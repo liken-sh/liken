@@ -1618,7 +1618,6 @@ target "recording-operator" {
   contexts = {
     "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
     "kubernetes" = "kubernetes"
-    "midi-operator" = "midi-operator"
     "notices" = "notices"
     "studio-operator" = "studio-operator"
   }
@@ -1703,7 +1702,7 @@ target "recording-operator-screen" {
 }
 
 target "recording-operator-control" {
-  description = "studio-control, which starts and stops the MIDI clock of a studio when its Recorder says so."
+  description = "studio-control, which reads the keyboard of a studio, says what its screen shows, and starts and stops its MIDI clock."
   context    = "recording-operator/control"
   dockerfile = "Dockerfile"
   platforms  = ["linux/amd64"]
@@ -1712,6 +1711,7 @@ target "recording-operator-control" {
     "notices" = "notices"
     "recording" = "recording-operator/recording"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
+    "screen-contract" = "recording-operator/screen-contract"
     "toolchains" = "toolchains"
   }
   args = {

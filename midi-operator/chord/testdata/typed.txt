@@ -1,6 +1,4 @@
-# What the package chord reads in a text. This command writes the file:
-#
-#     go test ./chord -run TestTheAnswers -update
+# What the crate chord reads in a text.
 #
 # A line has a text that a name can begin with, and after tabs the chord that it names, how that chord
 # is written, and each character with which the text is still the beginning of a name. A dot is none. The

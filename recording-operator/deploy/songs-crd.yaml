@@ -1,7 +1,7 @@
 # A `Song` is music that somebody records in layers: which stretches of which
 # Recordings it consists of, and what plays. The keys of a Recorder's screen
-# write the spec. The Go types are in recording/song.go, and recording/pieces.go
-# says which stretch of a file each layer plays.
+# write the spec. The Go types are in recording/song.go, and
+# control/src/song/pieces.rs says which stretch of a file each layer plays.
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:

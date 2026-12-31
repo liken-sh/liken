@@ -13,11 +13,6 @@ func RecorderPath(namespace, name string) string {
 	return "/apis/" + APIVersion + "/namespaces/" + namespace + "/recorders/" + name
 }
 
-// RecordersIn lists the Recorders of one namespace.
-func RecordersIn(namespace string) string {
-	return "/apis/" + APIVersion + "/namespaces/" + namespace + "/recorders"
-}
-
 // Recorder has the settings that every session of a studio repeats, and
 // the screen that starts one.
 type Recorder struct {
@@ -170,20 +165,8 @@ type Tuner struct {
 	// interface through the machine that has it. Without a name, it's the first one.
 	Playback string `json:"playback,omitempty"`
 
-	// ReferenceHertz is the pitch of A4. Reference reads it. The API server
-	// fills in the default, 440.
+	// ReferenceHertz is the pitch of A4. The API server fills in the default, 440.
 	ReferenceHertz int `json:"referenceHertz,omitempty"`
-}
-
-// defaultReference is the pitch of A4 in ISO 16.
-const defaultReference = 440
-
-// Reference returns the pitch of A4 in hertz.
-func (t Tuner) Reference() int {
-	if t.ReferenceHertz <= 0 {
-		return defaultReference
-	}
-	return t.ReferenceHertz
 }
 
 // Tunes returns the tuner of a Recorder, and nil when it has none or has no
@@ -223,17 +206,6 @@ type Screen struct {
 	// DarkAfter is a Go duration. DarkTime reads it. The API server fills in
 	// the default, 10m.
 	DarkAfter string `json:"darkAfter,omitempty"`
-}
-
-// DarkTime returns how long the screen shows nothing but Ready before it
-// goes black, and false when it never does. That is also the answer for a
-// value that nobody can read, because a black screen says nothing.
-func (s RecorderSpec) DarkTime() (time.Duration, bool) {
-	if s.Screen == nil {
-		return 0, false
-	}
-	after, err := time.ParseDuration(s.Screen.DarkAfter)
-	return after, err == nil && after > 0
 }
 
 // SequencerListener is where the notes of the Sequencers are, and whose.
@@ -316,25 +288,4 @@ type PlayAlongStatus struct {
 type PlayAlongPart struct {
 	Name string `json:"name"`
 	Key  string `json:"key,omitempty"`
-}
-
-// NewRecording returns a Recording with the Recorder's settings.
-func (r *Recorder) NewRecording(name string) *Recording {
-	armed := true
-	var clock *ClockOf
-	if r.Spec.SendsClock() != nil {
-		clock = &ClockOf{Recorder: r.Metadata.Name}
-	}
-	var chords *Chords
-	if r.Spec.Chords != nil && len(r.Spec.Chords.Inputs) > 0 {
-		chords = &Chords{Inputs: r.Spec.Chords.Inputs, Model: r.Spec.Chords.Model}
-	}
-	return &Recording{
-		APIVersion: APIVersion, Kind: Kind,
-		Metadata: Metadata{Name: name, Namespace: r.Metadata.Namespace},
-		Spec: Spec{
-			Studio: r.Spec.Studio, Armed: &armed, Channels: r.Spec.Channels, Outbox: r.Spec.Outbox, Archive: r.Spec.Archive,
-			TimeZone: r.Spec.TimeZone, MaxDuration: r.Spec.MaxDuration, Clock: clock, Chords: chords,
-		},
-	}
 }

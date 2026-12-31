@@ -5,8 +5,6 @@ package main
 // no other program can import.
 
 import (
-	"fmt"
-
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
@@ -37,34 +35,22 @@ type sound struct {
 	Channel int    `json:"channel,omitempty"`
 }
 
-// bank returns the place as the instrument's display has it, such as
-// PR-A 3. It is empty for a group that midi-operator doesn't know.
-func (s sound) bank() string {
-	if s.Group == "" {
-		return ""
-	}
-	return fmt.Sprintf("%s %d", s.Group, s.Number)
-}
-
 type synthesizerPart struct {
 	Number    int    `json:"number"`
 	Channel   int    `json:"channel"`
 	Patch     *sound `json:"patch,omitempty"`
 	RhythmSet *sound `json:"rhythmSet,omitempty"`
-	Level     *int   `json:"level,omitempty"`
-	Pan       *int   `json:"pan,omitempty"`
 }
 
-// plays returns the part's sound, and whether it is a rhythm set. The sound
-// is empty when the instrument hasn't told it.
-func (p synthesizerPart) plays() (sound, bool) {
+// plays returns the part's sound. It is empty when the instrument hasn't told it.
+func (p synthesizerPart) plays() sound {
 	switch {
 	case p.RhythmSet != nil:
-		return *p.RhythmSet, true
+		return *p.RhythmSet
 	case p.Patch != nil:
-		return *p.Patch, false
+		return *p.Patch
 	}
-	return sound{}, false
+	return sound{}
 }
 
 func (s synthesizer) answers() bool {
@@ -81,7 +67,7 @@ func (s synthesizer) parts() []recording.Part {
 	}
 	var parts []recording.Part
 	for _, each := range s.Status.Parts {
-		if plays, _ := each.plays(); plays.Name != "" {
+		if plays := each.plays(); plays.Name != "" {
 			parts = append(parts, recording.Part{Number: each.Number, Channel: each.Channel, Patch: plays.Name})
 		}
 	}

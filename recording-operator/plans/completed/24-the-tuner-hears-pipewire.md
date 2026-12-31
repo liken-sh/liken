@@ -12,7 +12,7 @@ These drills haven't run: a session on a real mixer without a gap while the tune
 a signal stops it, the time from a note to its letter before and after, an update on a real
 cluster, and a mixer that goes off and on.
 
-This is the first program of [root plan 111](../../../plans/111-the-studio-in-rust.md), which has the
+This is the first program of [root plan 111](../../../plans/completed/111-the-studio-in-rust.md), which has the
 reasons. [`recorder/TUNER.md`](../../recorder/TUNER.md) is the contract of the program. The tuner was
 in Go and got its sound from `audio-api`. Now it is the command `tuner` of the recorder's program,
 and hears the `Source` through PipeWire. The page of the screen doesn't change.

@@ -71,20 +71,6 @@ func (s *fakeSplitter) change(act func()) {
 // says sends one of the lines of the examples.
 func (s *fakeSplitter) says(line int) { s.change(func() { s.current = s.lines[line] }) }
 
-// puts returns the body of every PUT of the parts.
-func (s *fakeSplitter) puts() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Clone(s.got)
-}
-
-// orders returns every PUT with its path, in their order.
-func (s *fakeSplitter) orders() []string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return slices.Clone(s.asked)
-}
-
 func (s *fakeSplitter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.Method + " " + r.URL.Path {
 	case "GET /state":

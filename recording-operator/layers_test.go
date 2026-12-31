@@ -521,3 +521,19 @@ func TestTheArchiveGoesToTheNodeOfThePlayer(t *testing.T) {
 		})
 	}
 }
+
+// Only a player that failed changes a condition.
+func TestTheOperatorReadsEveryStateOfThePlayer(t *testing.T) {
+	t.Parallel()
+	seen := map[string]bool{}
+	for _, line := range linesOf(t, "play-state.jsonl") {
+		state, err := readPlayerSaying([]byte(line))
+		if err != nil || state.State == "" || state.works() == (state.State == playerFailed) || !state.works() && state.Message == "" {
+			t.Errorf("the operator reads %+v and %v from %s", state, err, line)
+		}
+		seen[state.State] = true
+	}
+	if len(seen) != 9 {
+		t.Errorf("the examples have the states %v, want all 9 of PLAYER.md", seen)
+	}
+}

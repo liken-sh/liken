@@ -7,7 +7,8 @@ type Pads struct {
 	Port string `json:"port"`
 	// Channel is the MIDI channel on which the pads send, from 1.
 	Channel int `json:"channel"`
-	// Keys says which pad is which key. Without it, the pads have usualPads.
+	// Keys says which pad is which key. Without it, control has the
+	// usual keys for them.
 	Keys []PadKey `json:"keys,omitempty"`
 }
 
@@ -17,21 +18,6 @@ type PadKey struct {
 	Note  int    `json:"note"`
 	Key   string `json:"key"`
 	Label string `json:"label,omitempty"`
-}
-
-// usualPads are for 8 pads in two rows that send the notes from 36 on, from the
-// lower left one, and have the numbers 1 to 8 on them in that order.
-var usualPads = []PadKey{
-	{40, "space", "5"}, {41, "enter", "6"}, {42, "backspace", "7"}, {43, "j", "8"},
-	{36, "left", "1"}, {37, "right", "2"}, {38, "b", "3"}, {39, "]", "4"},
-}
-
-// Mapped returns the pads and their keys.
-func (p Pads) Mapped() []PadKey {
-	if len(p.Keys) == 0 {
-		return usualPads
-	}
-	return p.Keys
 }
 
 // ReadsPads returns the pads, and nil when no pad does anything. They need a

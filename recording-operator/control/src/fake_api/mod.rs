@@ -12,6 +12,8 @@
 mod serve;
 mod store;
 
+pub use serve::Answer;
+
 use crate::cluster::Cluster;
 use recording::Object;
 use serde_json::Value;
@@ -72,6 +74,8 @@ pub enum Reply {
     Never,
     /// It carries out the request, and the answer gets lost.
     Lost,
+    /// It carries out the request, and only the beginning of the answer comes.
+    Half,
     /// The connection breaks before an answer.
     Broken,
     /// It refuses the request.
@@ -215,6 +219,12 @@ impl FakeApi {
             let now = state.now();
             state.store.put(T::PLURAL, object, &now)
         })
+    }
+
+    /// Stores an object with all its metadata, for the replay of what another API server had.
+    /// `what` is the kind of the event, such as `ADDED`.
+    pub fn follow(&self, plural: &str, what: &'static str, object: Value) {
+        self.change(|state| state.store.follow(plural, what, object));
     }
 
     /// Changes an object as a person or another program does.

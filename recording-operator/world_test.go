@@ -59,8 +59,6 @@ type world struct {
 	cluster   *fakeCluster
 	recorders *fakeRecorders
 	images    images
-	// audio is what somebody plays in the room. It is nil in a test without any sound.
-	audio *fakeAudio
 	// passes has the lines about passes that failed.
 	passes apiservertest.Log
 	stop   func()
@@ -70,7 +68,7 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	w := &world{images: testImages, api: startFakeAPI(t), recorders: startFakeRecorders(t)}
 	w.cluster = newFakeCluster(w.api)
-	w.cluster.tuners = &fakeTuners{t: t, api: w.api, room: func() *fakeAudio { return w.audio }, running: map[string]*fakeTuner{}, pods: map[string]fakeTunerPod{}}
+	w.cluster.tuners = &fakeTuners{t: t, api: w.api, running: map[string]*fakeTuner{}, pods: map[string]fakeTunerPod{}}
 	w.recorders.tuners = w.cluster.tuners
 	w.cluster.ports[sinkSelector] = true
 	w.api.put(sourcesKind, readySource(onPipeWire))
@@ -282,4 +280,9 @@ func expectPhase(t *testing.T, r recording.Recording, want recording.Phase) {
 	if r.Status.Phase != want {
 		t.Errorf("the phase is %q, want %q", r.Status.Phase, want)
 	}
+}
+
+func wait(d time.Duration) {
+	time.Sleep(d)
+	synctest.Wait()
 }

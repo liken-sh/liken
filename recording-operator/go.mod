@@ -4,15 +4,12 @@ go 1.27.5
 
 replace (
 	github.com/liken-sh/liken/kubernetes => ../kubernetes
-	github.com/liken-sh/liken/midi-operator => ../midi-operator
 	github.com/liken-sh/liken/studio-operator => ../studio-operator
 )
 
 require (
 	// The client, the watch, and the cache that the operators share.
 	github.com/liken-sh/liken/kubernetes v0.0.0-00010101000000-000000000000
-	// Only its package chord, which reads the names of chords.
-	github.com/liken-sh/liken/midi-operator v0.0.0-00010101000000-000000000000
 	github.com/liken-sh/liken/studio-operator v0.0.0-00010101000000-000000000000
 	k8s.io/api v0.37.4
 	k8s.io/apiextensions-apiserver v0.37.4

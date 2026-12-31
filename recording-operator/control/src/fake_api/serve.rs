@@ -3,7 +3,7 @@
 use super::store::{News, Refusal};
 use super::{Asked, End, FakeApi, Reply};
 use bytes::Bytes;
-use futures::stream;
+use futures::{StreamExt, stream};
 use http::{Request, Response};
 use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt, Full, StreamBody};
@@ -16,7 +16,7 @@ use std::io::{Error, ErrorKind};
 use std::time::Duration;
 use tokio::time::{Instant, sleep, sleep_until, timeout_at};
 
-type Answer = Response<UnsyncBoxBody<Bytes, Error>>;
+pub type Answer = Response<UnsyncBoxBody<Bytes, Error>>;
 
 /// The parts of a path such as `/apis/<group>/<version>/namespaces/<namespace>/<plural>/<name>/status`.
 #[derive(Default)]
@@ -44,7 +44,8 @@ impl Target {
 }
 
 impl FakeApi {
-    pub(super) async fn serve(&self, request: Request<Body>) -> Result<Answer, Error> {
+    /// Answers one request.
+    pub async fn serve(&self, request: Request<Body>) -> Result<Answer, Error> {
         let (parts, body) = request.into_parts();
         let body = body.collect().await.map_err(Error::other)?.to_bytes();
         let asked = Asked {
@@ -66,6 +67,13 @@ impl FakeApi {
             Reply::Lost => {
                 self.carry_out(&asked);
                 pending().await
+            }
+            Reply::Half => {
+                let mut answer = self.carry_out(&asked);
+                let begins = stream::iter([Ok(Frame::data(Bytes::from_static(b"{")))]);
+                let rest = stream::pending();
+                *answer.body_mut() = StreamBody::new(begins.chain(rest)).boxed_unsync();
+                return Ok(answer);
             }
             Reply::Broken => {
                 return Err(Error::new(

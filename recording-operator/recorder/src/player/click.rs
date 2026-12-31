@@ -58,7 +58,7 @@ impl Beats {
         Self {
             one,
             beats: i64::from(click.beats),
-            // `Bars` in recording/bars.go has the same operations in the same
+            // `Bars` in control/src/song/bars.rs has the same operations in the same
             // order, so that both round to the same frame.
             length: f64::from(rate) * 60.0 / click.beats_per_minute,
         }

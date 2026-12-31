@@ -20,10 +20,12 @@ image=$1
 
 docker run --rm --network none --read-only --cap-drop ALL "$image" --help
 
-if said=$(docker run --rm --network none --read-only --cap-drop ALL \
-  --env RECORDER_NAME=practice --env POD_NAMESPACE=music "$image" follow-clock 2>&1); then
-  echo "follow-clock ended well without an API server: $said" >&2
-  exit 1
-fi
-echo "$said"
-grep -q '^studio-control: ' <<<"$said"
+for command in follow-clock control; do
+  if said=$(docker run --rm --network none --read-only --cap-drop ALL \
+    --env RECORDER_NAME=practice --env POD_NAMESPACE=music "$image" "$command" 2>&1); then
+    echo "$command ended well without an API server: $said" >&2
+    exit 1
+  fi
+  echo "$said"
+  grep -q '^studio-control: ' <<<"$said"
+done

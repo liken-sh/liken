@@ -251,8 +251,11 @@ func TestTheNotesWaitForTheCablesOfTheListener(t *testing.T) {
 		"a program of another clock starts":   {func(w *world) { w.freeCables(2); w.play("bass", starts("node-1"), onAnotherClock) }, true},
 		"a program starts on another machine": {func(w *world) { w.freeCables(2); w.play("bass", starts("node-2"), onAnotherClock) }, false},
 		"nobody knows how many":               {func(*world) {}, false},
-		"the operator can't ask":              {func(w *world) { w.freeCables(1); w.api.change(func(a *fakeAPI) { a.forbidden[slicesKind] = true }) }, false},
-		"the listener's pod is gone":          {func(w *world) { w.freeCables(1); w.api.remove(podsKind, bandListenerKey+"-0") }, false},
+		"midi-operator has no cables": {func(w *world) {
+			w.api.put(slicesKind, object{"metadata": object{"name": "node-1-midi.liken.sh"}, "spec": object{"driver": "midi.liken.sh", "nodeName": "node-1", "devices": []any{}}})
+		}, false},
+		"the operator can't ask":     {func(w *world) { w.freeCables(1); w.api.change(func(a *fakeAPI) { a.forbidden[slicesKind] = true }) }, false},
+		"the listener's pod is gone": {func(w *world) { w.freeCables(1); w.api.remove(podsKind, bandListenerKey+"-0") }, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

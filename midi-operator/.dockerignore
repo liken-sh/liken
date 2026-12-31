@@ -13,9 +13,7 @@ coverage.out
 coverage.html
 smoke
 target
-# cargo reads the manifest of every crate in the workspace. The Go package chord isn't
-# here, because the image of recording-operator takes it from this directory, and
-# Docker applies this file to that build too.
+# cargo reads the manifest of every crate in the workspace.
 */src
 */testdata
 */tests

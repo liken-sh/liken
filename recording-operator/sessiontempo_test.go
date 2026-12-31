@@ -161,59 +161,6 @@ func TestAFileWithAnotherRateThanTheSink(t *testing.T) {
 	}
 }
 
-func TestWhichSessionHasOneTempo(t *testing.T) {
-	t.Parallel()
-	entry := func(frame int64) recording.TempoChange {
-		return recording.TempoChange{Frame: frame, StartAt: fmt.Sprint(frame)}
-	}
-	cases := []struct {
-		name   string
-		frames int64
-		held   []recording.TempoChange
-		want   bool
-	}{
-		{"none", 1000, nil, false},
-		{"one", 1000, []recording.TempoChange{entry(10)}, true},
-		{"two", 1000, []recording.TempoChange{entry(10), entry(500)}, false},
-		{"the second one is after the end", 1000, []recording.TempoChange{entry(10), entry(1000)}, true},
-		{"the end isn't known yet", 0, []recording.TempoChange{entry(10), entry(1000)}, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if got := (recording.Status{Frames: c.frames, Tempo: c.held}).OneTempo(0); (got != nil) != c.want {
-				t.Errorf("the tempo is %+v, want one: %t", got, c.want)
-			}
-		})
-	}
-}
-
-// The bars moved at two places, and the clock then stopped. The song page takes its bars
-// from the first entry.
-func TestOneTempoWhoseBarsMoved(t *testing.T) {
-	t.Parallel()
-	rock := meter(120, 4, 4)
-	held := recording.Status{Frames: 960_000, Tempo: []recording.TempoChange{
-		{Frame: 48_000, Tempo: rock, StartAt: firstStart, Bar: 1, Beat: 1},
-		{Frame: 383_000, Tempo: rock, StartAt: firstStart, Bar: 4, Beat: 3},
-		{Frame: 526_000, Tempo: rock, StartAt: firstStart, Bar: 6, Beat: 1, EndFrame: new(int64(718_000))},
-	}}
-	before := tempoLog(held.Tempo)
-	one := held.OneTempo(0)
-	if one == nil {
-		t.Fatal("there is no tempo, want one")
-	}
-	if got, want := tempoLog([]recording.TempoChange{*one}), "48000:120/4@1.1 until 718000"; got != want {
-		t.Errorf("the tempo is %q, want %q", got, want)
-	}
-	if got := tempoLog(held.Tempo); got != before {
-		t.Errorf("the entries became %q, want %q", got, before)
-	}
-	held.Tempo[1].Tempo = meter(90, 4, 4)
-	if one := held.OneTempo(0); one != nil {
-		t.Errorf("a session with another tempo in between has the tempo %+v, want none", one)
-	}
-}
-
 // savedJam is a clock that runs and a recorder that saves, both on the time of the
 // test.
 type savedJam struct {

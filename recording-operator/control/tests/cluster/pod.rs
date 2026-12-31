@@ -21,6 +21,7 @@ use tokio_rustls::TlsAcceptor;
 #[derive(Debug, Clone)]
 struct Got {
     token: String,
+    program: String,
     version: Version,
     group: Option<NamedGroup>,
     is_watch: bool,
@@ -68,6 +69,10 @@ async fn serve(credentials: &Path) -> Server {
                         .to_str()
                         .unwrap()
                         .to_string(),
+                    program: request.headers()["user-agent"]
+                        .to_str()
+                        .unwrap()
+                        .to_string(),
                     version: request.version(),
                     group,
                     is_watch: request
@@ -109,6 +114,9 @@ async fn it_reads_the_token_again_for_each_request() {
     let tokens: Vec<_> = got.iter().map(|got| got.token.as_str()).collect();
     assert_eq!(tokens, ["Bearer first", "Bearer second"]);
     assert!(got.iter().all(|got| got.version == Version::HTTP_11));
+    // The API server names it in its audit log and in managedFields.
+    let is_named = |got: &Got| got.program.starts_with("studio-control/");
+    assert!(got.iter().all(is_named), "{got:?}");
     assert!(
         got.iter()
             .all(|got| got.group == Some(NamedGroup::X25519MLKEM768))

@@ -1,6 +1,4 @@
-# What the package chord finds in the keys that are down. This command writes the file:
-#
-#     go test ./chord -run TestTheAnswers -update
+# What the crate chord finds in the keys that are down.
 #
 # First comes a letter for each answer, with its root and its bass in half steps above the lowest key, and
 # its third, its fifth, and its seventh in half steps above the root, with 0 for none. A dot is no chord.

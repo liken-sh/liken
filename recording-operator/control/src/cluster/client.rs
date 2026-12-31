@@ -2,7 +2,7 @@
 
 use super::Failure;
 use super::failure::causes;
-use crate::decoding;
+use crate::{decoding, encoding};
 use http::{Method, Request};
 use http_body_util::BodyExt;
 use kube::client::Body;
@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::time::Duration;
-use tokio::time::{Instant, sleep, timeout};
+use tokio::time::{Instant, sleep_until, timeout};
 use tower::{BoxError, Service};
 
 /// How long a request takes at most, unless [`Cluster::limited`] says something else.
@@ -19,6 +19,9 @@ const USUAL_LIMIT: Duration = Duration::from_secs(30);
 
 /// How long the API server can take until its answer begins.
 const ANSWER_LIMIT: Duration = Duration::from_secs(10);
+
+/// How long the program waits for the rest of an answer that it doesn't read.
+const DRAIN_LIMIT: Duration = Duration::from_secs(1);
 
 /// How long a request waits at most, over all its answers with a 429. While the API server
 /// sets up the storage of a CRD that has just come, it answers so for a second or two, and
@@ -36,6 +39,8 @@ pub struct Cluster {
     /// A connection of their own, so that pings can find out that it is dead.
     watches: kube::Client,
     limit: Duration,
+    /// When everything has to be over.
+    end: Option<Instant>,
 }
 
 impl Cluster {
@@ -60,6 +65,7 @@ impl Cluster {
             requests,
             watches,
             limit: USUAL_LIMIT,
+            end: None,
         }
     }
 
@@ -68,6 +74,17 @@ impl Cluster {
     pub fn limited(&self, limit: Duration) -> Self {
         Self {
             limit,
+            ..self.clone()
+        }
+    }
+
+    /// The same API server for the requests of one key press, which all have to be over at
+    /// `end`. A request waits no longer than that after a 429 either, and returns the 429
+    /// then. After `end`, none goes out.
+    #[must_use]
+    pub fn until(&self, end: Instant) -> Self {
+        Self {
+            end: Some(end),
             ..self.clone()
         }
     }
@@ -112,7 +129,7 @@ impl Cluster {
         manager: &str,
     ) -> Result<T, Failure> {
         let path = format!("{}?fieldManager={manager}", T::collection(namespace));
-        let body = serde_json::to_vec(object).map_err(|error| {
+        let body = encoding::to_vec(object).map_err(|error| {
             Failure::unanswered("POST", format!("encoding the object: {error}"))
         })?;
         self.request(Method::POST, &path, Some(("application/json", body)))
@@ -146,7 +163,9 @@ impl Cluster {
     }
 
     async fn merge<T: DeserializeOwned>(&self, path: &str, patch: &Value) -> Result<T, Failure> {
-        let body = patch.to_string().into_bytes();
+        let body = encoding::to_vec(patch).map_err(|error| {
+            Failure::unanswered("PATCH", format!("encoding the patch: {error}"))
+        })?;
         self.request(
             Method::PATCH,
             path,
@@ -163,31 +182,70 @@ impl Cluster {
         body: Option<(&str, Vec<u8>)>,
     ) -> Result<T, Failure> {
         let name = format!("{method} {path}");
+        let (status, body) = self.exchange(&name, method, path, body, true).await?;
+        decoding::from_slice(&body)
+            .and_then(|mut value| {
+                decoding::without_nulls(&mut value);
+                decoding::from_value(value)
+            })
+            .map_err(|error| Failure::unreadable(&name, status, &error))
+    }
+
+    /// Sends a write whose answer has nothing that the caller needs. The write went through as
+    /// soon as the API server says so, also when the rest of the answer never comes.
+    pub async fn write(
+        &self,
+        method: Method,
+        path: &str,
+        body: (&str, Vec<u8>),
+    ) -> Result<(), Failure> {
+        let name = format!("{method} {path}");
+        self.exchange(&name, method, path, Some(body), false)
+            .await?;
+        Ok(())
+    }
+
+    /// Returns the status and the body of a success. The body is empty when nobody `reads` it.
+    async fn exchange(
+        &self,
+        name: &str,
+        method: Method,
+        path: &str,
+        body: Option<(&str, Vec<u8>)>,
+        reads: bool,
+    ) -> Result<(u16, Vec<u8>), Failure> {
         let mut waited = Duration::ZERO;
         loop {
-            let once = self.send(&name, method.clone(), path, body.clone());
-            let answer = timeout(self.limit, once).await.unwrap_or_else(|_| {
-                let limit = self.limit.as_secs_f64();
+            let left = self.end.map(|end| end - Instant::now());
+            if left.is_some_and(|left| left.is_zero()) {
+                return Err(Failure::unanswered(name, "it is too late for the request"));
+            }
+            let limit = left.map_or(self.limit, |left| left.min(self.limit));
+            let once = self.send(name, method.clone(), path, body.clone(), reads);
+            let answer = timeout(limit, once).await.unwrap_or_else(|_| {
+                let limit = limit.as_secs_f64();
                 Err(Failure::unanswered(
-                    &name,
+                    name,
                     format!("no answer within {limit} s"),
                 ))
             });
-            let wait = match &answer {
-                Err(failure) => failure.retry_after(),
-                Ok(_) => None,
+            let failure = match answer {
+                Ok(success) => return Ok(success),
+                Err(failure) => failure,
             };
-            match wait {
-                Some(wait) if waited + wait <= MOST_THROTTLED => {
-                    waited += wait;
-                    sleep(wait).await;
-                }
-                _ => {
-                    let (status, body) = answer?;
-                    return decoding::from_slice(&body)
-                        .map_err(|error| Failure::unreadable(&name, status, &error));
-                }
+            let Some(wait) = failure
+                .retry_after()
+                .filter(|wait| waited + *wait <= MOST_THROTTLED)
+            else {
+                return Err(failure);
+            };
+            waited += wait;
+            let next = Instant::now() + wait;
+            if let Some(end) = self.end.filter(|end| *end <= next) {
+                sleep_until(end).await;
+                return Err(failure);
             }
+            sleep_until(next).await;
         }
     }
 
@@ -197,6 +255,7 @@ impl Cluster {
         method: Method,
         path: &str,
         body: Option<(&str, Vec<u8>)>,
+        reads: bool,
     ) -> Result<(u16, Vec<u8>), Failure> {
         let mut request = Request::builder()
             .method(method)
@@ -219,6 +278,11 @@ impl Cluster {
             })?
             .map_err(|error| Failure::unanswered(name, causes(&error)))?;
         let (parts, body) = answer.into_parts();
+        if parts.status.is_success() && !reads {
+            // The connection can take the next request only after the whole answer.
+            let _ = timeout(DRAIN_LIMIT, body.collect()).await;
+            return Ok((parts.status.as_u16(), Vec::new()));
+        }
         let body = body
             .collect()
             .await

@@ -29,6 +29,17 @@ fn another_command_line_is_refused() {
     }
 }
 
+/// `eprintln!` panics when nobody reads the log any more.
+#[test]
+fn it_needs_nobody_who_reads_its_log() {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let mut program = Command::new(env!("CARGO_BIN_EXE_studio-control"));
+    program.arg("follow-clock").env_remove("RECORDER_NAME");
+    let ended = program.stderr(writer).status().unwrap();
+    assert_eq!(ended.code(), Some(1));
+}
+
 #[test]
 fn follow_clock_says_what_its_pod_lacks() {
     let named = [("RECORDER_NAME", "practice"), ("POD_NAMESPACE", "music")];

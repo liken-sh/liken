@@ -1,6 +1,7 @@
 package recording
 
 import (
+	"math"
 	"slices"
 	"time"
 )
@@ -10,11 +11,6 @@ const SongKind = "Song"
 // SongPath returns the API path of one Song.
 func SongPath(namespace, name string) string {
 	return "/apis/" + APIVersion + "/namespaces/" + namespace + "/songs/" + name
-}
-
-// SongsIn lists the Songs of one namespace.
-func SongsIn(namespace string) string {
-	return "/apis/" + APIVersion + "/namespaces/" + namespace + "/songs"
 }
 
 // Song is music that somebody records in layers. It has no sound itself: each
@@ -67,9 +63,6 @@ func (s *SongSpec) Places() []Section {
 	}
 	return s.Flags
 }
-
-// SetPlaces replaces the sections, and removes the old name.
-func (s *SongSpec) SetPlaces(sections []Section) { s.Sections, s.Flags = sections, nil }
 
 // Click is the metronome of a song.
 type Click struct {
@@ -242,24 +235,22 @@ func (s *Song) Recording(uid string) *SongRecording {
 	return &s.Status.Recordings[at]
 }
 
-// Date returns when the song began: with the first of its Recordings, which can be
-// long before the Song. It is the zero time for a Song that nobody has written and
-// that has no Recording.
-func (s *Song) Date() time.Time {
-	var date time.Time
-	earlier := func(at *time.Time) {
-		if at != nil && (date.IsZero() || at.Before(date)) {
-			date = *at
+// End returns the frame of the Recording's files at which a take ends, and
+// false while nobody knows it. A take without Frames ends where the next take
+// of the same Recording begins, or with the Recording. A program that died in
+// the middle of a take leaves one like that.
+func (s *Song) End(t *Take) (int64, bool) {
+	if t.Frames != nil {
+		return t.From + *t.Frames, true
+	}
+	end, known := int64(math.MaxInt64), false
+	for _, other := range s.Spec.Takes {
+		if other.Recording.UID == t.Recording.UID && other.From > t.From {
+			end, known = min(end, other.From), true
 		}
 	}
-	unknown := len(s.Status.Recordings) == 0
-	for _, each := range s.Status.Recordings {
-		earlier(each.StartedAt)
-		unknown = unknown || each.StartedAt == nil
+	if from := s.Recording(t.Recording.UID); from != nil && from.Frames > 0 {
+		end, known = min(end, max(from.Frames, t.From)), true
 	}
-	if unknown {
-		// The Song was made while the first one ran, or later.
-		earlier(s.Metadata.CreationTimestamp)
-	}
-	return date
+	return end, known
 }

@@ -75,36 +75,6 @@ func TestTheOperatorRunsUnprivileged(t *testing.T) {
 	}
 }
 
-// The cluster role has every request that the operator sends, and lets it
-// write only the objects of a session.
-func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
-	t.Parallel()
-	needs := [][3]string{
-		{"", "events", "create"}, {"", "events", "patch"},
-		{"", "configmaps", "create"}, {"", "configmaps", "delete"},
-		{"", "persistentvolumeclaims", "get"}, {"resource.k8s.io", "resourceslices", "get"},
-		{recording.APIGroup, "recordings", "get"}, {recording.APIGroup, "recordings", "patch"},
-		{recording.APIGroup, "recordings/status", "update"},
-		{recording.APIGroup, "recorders", "get"}, {recording.APIGroup, "recorders", "patch"}, {recording.APIGroup, "recorders/status", "update"},
-		{"apps", "deployments", "update"},
-		{"rbac.authorization.k8s.io", "clusterroles", "bind"}, {"rbac.authorization.k8s.io", "clusterrolebindings", "update"},
-		{"rbac.authorization.k8s.io", "clusterroles", "update"},
-		{recording.APIGroup, "songs", "get"}, {recording.APIGroup, "songs/status", "update"},
-		{studio.APIGroup, "mixers", "get"}, {studio.APIGroup, "mixers/status", "get"}, {studio.APIGroup, "mixers/status", "patch"},
-		// The operator gives these to the pod of a screen, so it has to have them.
-		{sequencersGroup, "sequencers", "patch"}, {"rbac.authorization.k8s.io", "roles", "update"},
-	}
-	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource, recordersResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource, synthesizersResource, liveAccessResource, clusterRolesResource, songsResource, mixersResource, midiClocksResource, sequencersResource} {
-		needs = append(needs, [3]string{watched.Group, watched.Resource, "list"}, [3]string{watched.Group, watched.Resource, "watch"})
-	}
-	for _, created := range []schema.GroupVersionResource{podsResource, jobsResource, claimsResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource} {
-		for _, verb := range []string{"get", "create", "delete"} {
-			needs = append(needs, [3]string{created.Group, created.Resource, verb})
-		}
-	}
-	expectGrants(t, "recording-operator", needs)
-}
-
 // Whoever takes over the pod of a screen has these permissions.
 func TestTheScreensRoleAllowsWhatControlSends(t *testing.T) {
 	t.Parallel()
@@ -231,6 +201,36 @@ func TestTheOperatorCanGrantOnlyItsOwnRoles(t *testing.T) {
 			t.Errorf("the operator can %q the %q named %q, want only %q", rule.Verbs, rule.Resources, rule.ResourceNames, want)
 		}
 	}
+}
+
+// The cluster role has every request that the operator sends, and lets it
+// write only the objects of a session.
+func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
+	t.Parallel()
+	needs := [][3]string{
+		{"", "events", "create"}, {"", "events", "patch"},
+		{"", "configmaps", "create"}, {"", "configmaps", "delete"},
+		{"", "persistentvolumeclaims", "get"}, {"resource.k8s.io", "resourceslices", "get"},
+		{recording.APIGroup, "recordings", "get"}, {recording.APIGroup, "recordings", "patch"},
+		{recording.APIGroup, "recordings/status", "update"},
+		{recording.APIGroup, "recorders", "get"}, {recording.APIGroup, "recorders", "patch"}, {recording.APIGroup, "recorders/status", "update"},
+		{"apps", "deployments", "update"},
+		{"rbac.authorization.k8s.io", "clusterroles", "bind"}, {"rbac.authorization.k8s.io", "clusterrolebindings", "update"},
+		{"rbac.authorization.k8s.io", "clusterroles", "update"},
+		{recording.APIGroup, "songs", "get"}, {recording.APIGroup, "songs/status", "update"},
+		{studio.APIGroup, "mixers", "get"}, {studio.APIGroup, "mixers", "list"}, {studio.APIGroup, "mixers", "watch"}, {studio.APIGroup, "mixers/status", "get"}, {studio.APIGroup, "mixers/status", "patch"},
+		// The operator gives these to the pod of a screen, so it has to have them.
+		{sequencersGroup, "sequencers", "patch"}, {"rbac.authorization.k8s.io", "roles", "update"},
+	}
+	for _, watched := range []schema.GroupVersionResource{recordingsResource, studiosResource, sourcesResource, podsResource, jobsResource, claimsResource, recordersResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource, synthesizersResource, liveAccessResource, clusterRolesResource, songsResource, midiClocksResource, sequencersResource} {
+		needs = append(needs, [3]string{watched.Group, watched.Resource, "list"}, [3]string{watched.Group, watched.Resource, "watch"})
+	}
+	for _, created := range []schema.GroupVersionResource{podsResource, jobsResource, claimsResource, deploymentsResource, serviceAccountsResource, roleBindingsResource, rolesResource} {
+		for _, verb := range []string{"get", "create", "delete"} {
+			needs = append(needs, [3]string{created.Group, created.Resource, verb})
+		}
+	}
+	expectGrants(t, "recording-operator", needs)
 }
 
 // expectGrants checks that a ClusterRole has these permissions and no

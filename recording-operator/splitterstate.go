@@ -3,8 +3,7 @@ package main
 // The state of the splitter, a stream of JSON lines like the recorder's.
 // splitter/README.md documents it, and splitter/testdata/state.jsonl has
 // examples of the lines. The operator reads it for PlayAlongReady and for the
-// parts of the model, and control reads it for the screen
-// (playalongfeed.go).
+// parts of the model, and studio-control reads it for the screen.
 
 import (
 	"encoding/json"
@@ -67,7 +66,7 @@ func readSplitterState(line []byte) (splitterState, error) {
 	var state splitterState
 	err := json.Unmarshal(line, &state)
 	for index := range state.Parts {
-		if _, known := keyCodes[state.Parts[index].Key]; !known {
+		if key := state.Parts[index].Key; len(key) != 1 || key[0] < 'a' || key[0] > 'z' {
 			state.Parts[index].Key = ""
 		}
 	}

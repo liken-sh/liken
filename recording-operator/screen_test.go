@@ -106,7 +106,7 @@ func TestTheScreensPodSplitsTheHardwareAndTheAccess(t *testing.T) {
 		requests         []string
 		access           bool
 	}{
-		{controlContainer, testOwnImage, []string{"keyboard"}, true},
+		{controlContainer, testControlImage, []string{"keyboard"}, true},
 		{screenContainer, testScreenImage, []string{"display", "render"}, false},
 	}
 	for index, c := range cases {
@@ -320,6 +320,89 @@ func TestAnUnknownScreenImageStopsOnlyTheScreen(t *testing.T) {
 		w.record(t)
 		expectScreen(t, w.recorder(t), conditions.False, reasonScreenImageUnknown, screenImageVariable)
 		expect(t, w.recording(t), conditionCapturing, conditions.True, reasonSavingAudio)
+	})
+}
+
+// A cluster that sets the operator's image by digest has no tag for control's image. The
+// screen that already runs stays as it is, because an older control still works.
+func TestAnUnknownControlImageStopsOnlyTheScreen(t *testing.T) {
+	t.Parallel()
+	unknown := testImages
+	unknown.control, unknown.controlProblem = "", errors.New("set "+controlImageVariable)
+	cases := []struct {
+		name string
+		runs bool
+	}{{"a new Recorder", false}, {"a screen of the version before", true}}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.images = unknown
+				r := practice()
+				w.api.put(recordersKind, r)
+				if c.runs {
+					w.api.put(deploymentsKind, screenOfTheVersionBefore(r))
+				}
+				w.record(t)
+				expectScreen(t, w.recorder(t), conditions.False, reasonControlImageUnknown, controlImageVariable)
+				expect(t, w.recording(t), conditionCapturing, conditions.True, reasonSavingAudio)
+				if w.api.exists(deploymentsKind, screenKey) != c.runs || w.api.count("replace ") != 0 {
+					t.Errorf("the screen has a Deployment: %t after %d replacements, want %t and none", w.api.exists(deploymentsKind, screenKey), w.api.count("replace "), c.runs)
+				}
+			})
+		})
+	}
+}
+
+// screenOfTheVersionBefore is the Deployment of an operator whose own image had control.
+func screenOfTheVersionBefore(r recording.Recorder) *deployment {
+	before := testImages
+	before.control = testOwnImage
+	return newScreenDeployment(&r, before)
+}
+
+// Somebody updates the operator while a session runs, finds a fault, and goes back. Only
+// the pod of the screen changes, and with it the image of one container.
+func TestAnUpdateReplacesControlAndNotTheSession(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		before := testImages
+		before.control = testOwnImage
+		w.images = before
+		w.api.put(recordersKind, practice())
+		w.record(t)
+		recorder := stored[metav1.PartialObjectMetadata](t, w.api, podsKind, recorderKey)
+		requests, connections := w.api.count("create "), w.recorders.opened
+		old := stored[deployment](t, w.api, deploymentsKind, screenKey).Spec.Template.Spec
+
+		for _, each := range []struct {
+			images  images
+			control string
+		}{{testImages, testControlImage}, {before, testOwnImage}} {
+			w.images = each.images
+			w.restart(t)
+			w.wait(time.Minute)
+			now := stored[deployment](t, w.api, deploymentsKind, screenKey).Spec.Template.Spec
+			if got := now.Containers[0].Image; got != each.control {
+				t.Errorf("control has the image %s, want %s", got, each.control)
+			}
+			now.Containers[0].Image = old.Containers[0].Image
+			if !reflect.DeepEqual(now, old) {
+				t.Errorf("the pod is %+v, want only another image of control than in %+v", now, old)
+			}
+			if held := stored[metav1.PartialObjectMetadata](t, w.api, podsKind, recorderKey); held.UID != recorder.UID || held.ResourceVersion != recorder.ResourceVersion {
+				t.Errorf("the recorder's pod was %+v and is %+v, want the same one", recorder, held)
+			}
+			expect(t, w.recording(t), conditionCapturing, conditions.True, reasonSavingAudio)
+		}
+		if got := w.api.count("create "); got != requests {
+			t.Errorf("the operator created %d objects more, want none", got-requests)
+		}
+		// Each new operator reads the state of the recorder with one connection.
+		if got := w.recorders.opened; got != connections+2 {
+			t.Errorf("the recorder got %d connections more, want one for each start of the operator", got-connections)
+		}
 	})
 }
 

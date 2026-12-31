@@ -1,9 +1,8 @@
 package main
 
-// The pods of the tuners and the chord finders in a test. The fake cluster runs a program with
-// the arguments in the Deployment, so what a test sees on the screen came over
-// the program's stream. Both programs are commands of the recorder's image, in recorder/.
-// fakepitches_test.go and fakechords_test.go stand in for them.
+// The pods of the tuners and the chord finders in a test. Both programs are commands of the
+// recorder's image, in recorder/. A program here refuses the arguments in its Deployment as they
+// do. The operator reads only what a chord finder says about its model (fakechords_test.go).
 
 import (
 	"context"
@@ -18,8 +17,6 @@ import (
 type fakeTuners struct {
 	t   *testing.T
 	api *fakeAPI
-	// room is what somebody plays, and nil in a test without any sound.
-	room func() *fakeAudio
 	// blocked is a NetworkPolicy that lets nobody in.
 	blocked atomic.Bool
 
@@ -31,8 +28,6 @@ type fakeTuners struct {
 	born    int
 	// away keeps new pods from starting.
 	away bool
-	// plays answers instead of the tuner, when a test sets it.
-	plays http.HandlerFunc
 }
 
 type fakeTuner struct {
@@ -52,6 +47,9 @@ func imageOfModel(template object) string {
 }
 
 type fakeTunerPod struct{ key, template string }
+
+// isChordFinder and isTuner are about the key of a pod and an address.
+func isChordFinder(address string) bool { return strings.Contains(address, "-chords-") }
 
 func isTuner(address string) bool { return strings.Contains(address, "-tuner-") }
 
@@ -117,16 +115,12 @@ func (f *fakeTuners) start(key string, template, container object) {
 }
 
 func (f *fakeTuners) program(arguments []string, template object) (http.Handler, error) {
-	room := f.room()
-	if room == nil {
-		room = newFakeAudio()
-	}
 	if arguments[0] != chordsCommand {
-		wish, err := readTunerArguments(arguments)
-		return &fakePitches{wish, room}, err
+		_, err := readTunerArguments(arguments)
+		return http.NotFoundHandler(), err
 	}
-	wish, err := readChordsArguments(arguments)
-	return &fakeChords{wish, room, modelsInTest[imageOfModel(template)]}, err
+	_, err := readChordsArguments(arguments)
+	return modelsInTest[imageOfModel(template)], err
 }
 
 // remove ends the program and its pod.
@@ -166,14 +160,6 @@ func (f *fakeTuners) again(away bool) {
 	})
 }
 
-// says answers with this instead of the program, also on the open connections.
-func (f *fakeTuners) says(plays http.HandlerFunc) {
-	f.mu.Lock()
-	f.plays = plays
-	f.mu.Unlock()
-	f.again(false)
-}
-
 func (f *fakeTuners) at(address string) *fakeTuner {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -188,13 +174,7 @@ func (f *fakeTuners) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	defer context.AfterFunc(program.ctx, cancel)()
-	f.mu.Lock()
-	plays := f.plays
-	f.mu.Unlock()
-	if plays == nil || !isTuner(r.Host) {
-		plays = program.ServeHTTP
-	}
-	plays(w, r.WithContext(ctx))
+	program.ServeHTTP(w, r.WithContext(ctx))
 	if program.ctx.Err() != nil {
 		// A pod that dies sends no last chunk.
 		panic(http.ErrAbortHandler)

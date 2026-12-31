@@ -163,10 +163,8 @@ and the port is made from the declared object and never from the cable.
 - `grid/` reads the text of a pattern, for the drums and the bass. `midifile/` reads any MIDI
   file, for the drums and the file player.
 - `chord/` finds the chord in the keys that are down, and reads the names of chords. The bass
-  and the chord finder in `recording-operator/chord-ear` use the crate, and `recording-operator` the
-  Go package in the same directory. The Go tests write the package's answers to `chord/testdata/`,
-  and the tests of both read them. After a change to both, `go test ./chord -run TestTheAnswers
-  -update` writes them again. The Go package goes away when no Go program needs chords any more.
+  and the programs of `recording-operator` that know chords link it. `chord/testdata/` has its answers
+  to many hands and names. After a change that you want, correct the lines that differ by hand.
 - `testdata/recordings.txt` of each program has scripts of a clock, a keyboard, and changing
   files, and what the program wrote and logged, to the nanosecond. `clock/src/room.rs` plays them on
   a fake clock and says how to write one. The Go programs before the ones in Rust made the first

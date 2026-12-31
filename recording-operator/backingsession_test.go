@@ -224,20 +224,3 @@ func TestTheBackingTrackOfARecordingCantChange(t *testing.T) {
 		})
 	}
 }
-
-func TestTheKeyStartsASessionWithTheBackingTrack(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		r := newBackingRoom(t)
-		r.startSession()
-		var got []*recording.BackingOf
-		r.api.mu.Lock()
-		for _, each := range r.api.objects[recordingsKind] {
-			got = append(got, convert[recording.Recording](t, each).Spec.PlayAlong)
-		}
-		r.api.mu.Unlock()
-		if len(got) != 1 || got[0] == nil || got[0].Recorder != recorderName {
-			t.Errorf("the Recordings have the songs %+v, want one of the Recorder %s", got, recorderName)
-		}
-	})
-}

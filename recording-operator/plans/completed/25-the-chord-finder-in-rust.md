@@ -4,7 +4,7 @@ Built on 2026-12-31. These drills haven't run: a mixer and a splitter on a real 
 from a strum to its name before and after, an update from the Go programs, and a mixer that goes off
 and on.
 
-This is the second program of [root plan 111](../../../plans/111-the-studio-in-rust.md), which has the
+This is the second program of [root plan 111](../../../plans/completed/111-the-studio-in-rust.md), which has the
 reasons, after [the tuner](24-the-tuner-hears-pipewire.md).
 [`recorder/CHORDS.md`](../../recorder/CHORDS.md) is the contract. Nobody at the screen should notice
 the change.

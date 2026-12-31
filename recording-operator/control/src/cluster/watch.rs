@@ -594,8 +594,12 @@ impl<T: Object, D: FnMut(&reflector::Store<Watched<T>>)> Driver<T, D> {
                 self.shared.state().pace.failed(410);
                 Next::Continue
             }
-            // The connection ended. The watcher goes on from the last version.
-            (watcher::Error::WatchFailed(kube::Error::ReadEvents(_)), None) => Next::Continue,
+            // The connection broke. The watcher goes on from the last version, but not at once,
+            // because an API server that restarts answers again a moment later.
+            (watcher::Error::WatchFailed(kube::Error::ReadEvents(_)), None) => {
+                self.shared.state().pace.broke();
+                Next::Continue
+            }
             // An error on the stream, or something that isn't an event. kube goes on to
             // read the same stream, and that can lose a change.
             (error, None) => {

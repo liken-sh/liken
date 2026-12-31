@@ -5,7 +5,7 @@
 //! token. The volume that the operator projects has only the token and the CA.
 
 use super::Cluster;
-use http::header::{AUTHORIZATION, HeaderValue};
+use http::header::{AUTHORIZATION, HeaderValue, USER_AGENT};
 use http::uri::{Authority, Scheme};
 use http::{Request, Uri};
 use hyper_rustls::HttpsConnector;
@@ -21,6 +21,10 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::timeout;
 use tower::{BoxError, ServiceExt, service_fn};
+
+/// The name in the audit log of the API server, and in the `managedFields` of what the space bar
+/// writes.
+const PROGRAM: &str = concat!("studio-control/", env!("CARGO_PKG_VERSION"));
 
 /// Where the kubelet puts the token and the CA.
 pub const SERVICE_ACCOUNT: &str = "/var/run/secrets/kubernetes.io/serviceaccount";
@@ -140,26 +144,29 @@ fn authorized(
     token: PathBuf,
 ) -> kube::Client {
     let service = service_fn(move |request: Request<Body>| {
-        let (client, prepared) = (client.clone(), prepare(request, &server, &token));
+        let (client, server, token) = (client.clone(), server.clone(), token.clone());
         async move {
-            let request = prepared?;
+            let request = prepare(request, &server, &token).await?;
             client.oneshot(request).await.map_err(BoxError::from)
         }
     });
     kube::Client::new(service, "")
 }
 
-fn prepare(
+async fn prepare(
     mut request: Request<Body>,
     server: &Authority,
     token: &Path,
 ) -> Result<Request<Body>, BoxError> {
-    let secret = std::fs::read_to_string(token)
+    let secret = tokio::fs::read_to_string(token)
+        .await
         .map_err(|error| format!("reading service account token: {error}"))?;
     let mut bearer = HeaderValue::try_from(format!("Bearer {}", secret.trim_end()))
         .map_err(|_| "the service account token isn't a valid header")?;
     bearer.set_sensitive(true);
     request.headers_mut().insert(AUTHORIZATION, bearer);
+    let program = HeaderValue::from_static(PROGRAM);
+    request.headers_mut().insert(USER_AGENT, program);
     let mut parts = std::mem::take(request.uri_mut()).into_parts();
     parts.scheme = Some(Scheme::HTTPS);
     parts.authority = Some(server.clone());

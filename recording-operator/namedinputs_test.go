@@ -8,6 +8,19 @@ import (
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
+func TestInputsOfTwoInterfaces(t *testing.T) {
+	t.Parallel()
+	room := practiceRoom(func(s *studio.Studio) {
+		s.Spec.Sources = append(s.Spec.Sources, studio.SourceEntry{Name: "pocket", Channels: []studio.Channel{{Number: 1, Name: "guitar"}}})
+	})
+	if _, _, err := inputsNamed(&room, []string{"vocal", "guitar"}); err == nil || !strings.Contains(err.Error(), "vocal is on rack and guitar is on pocket") {
+		t.Errorf("the error is %v, want one that names both interfaces", err)
+	}
+	if found, _, err := inputsNamed(&room, []string{"guitar"}); err != nil || len(found) != 1 {
+		t.Errorf("the inputs of the second interface are %v and the error %v, want guitar", found, err)
+	}
+}
+
 func TestANameOfTheStudioIsAnInput(t *testing.T) {
 	t.Parallel()
 	room := practiceRoom(withPhone, withSynth, func(s *studio.Studio) {
@@ -36,7 +49,7 @@ func TestANameOfTheStudioIsAnInput(t *testing.T) {
 			found, unknown, err := inputsNamed(&room, strings.Fields(c.names))
 			var got []string
 			for _, each := range found {
-				got = append(got, each.name+"="+numbersOf(each.channels))
+				got = append(got, each.name+"="+channelNumbers(each.channels))
 			}
 			if err != nil || strings.Join(got, " ") != c.want || strings.Join(unknown, " ") != c.unknown {
 				t.Errorf("the inputs are %q without %q and the error %v, want %q without %q", got, unknown, err, c.want, c.unknown)
@@ -45,20 +58,7 @@ func TestANameOfTheStudioIsAnInput(t *testing.T) {
 	}
 }
 
-func TestInputsOfTwoInterfaces(t *testing.T) {
-	t.Parallel()
-	room := practiceRoom(func(s *studio.Studio) {
-		s.Spec.Sources = append(s.Spec.Sources, studio.SourceEntry{Name: "pocket", Channels: []studio.Channel{{Number: 1, Name: "guitar"}}})
-	})
-	if _, _, err := inputsNamed(&room, []string{"vocal", "guitar"}); err == nil || !strings.Contains(err.Error(), "vocal is on rack and guitar is on pocket") {
-		t.Errorf("the error is %v, want one that names both interfaces", err)
-	}
-	if found, _, err := inputsNamed(&room, []string{"guitar"}); err != nil || len(found) != 1 {
-		t.Errorf("the inputs of the second interface are %v and the error %v, want guitar", found, err)
-	}
-}
-
-func numbersOf(channels []studio.WiredChannel) string {
+func channelNumbers(channels []studio.WiredChannel) string {
 	var numbers []string
 	for _, each := range channels {
 		numbers = append(numbers, strconv.Itoa(each.Number))

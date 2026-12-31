@@ -250,15 +250,6 @@ const (
 	reasonConductorUnreachable = "ConductorUnreachable"
 )
 
-// The reasons of status.clock, beside the conductor's own in
-// recorder/CONDUCTOR.md.
-const (
-	reasonStartExpired       = "StartExpired"
-	reasonStartTooEarly      = "StartTooEarly"
-	reasonStartRefused       = "StartRefused"
-	reasonConductorRestarted = "ConductorRestarted"
-)
-
 // The reasons of Events that no condition's transition posts.
 const (
 	eventRecorderCreated = "RecorderCreated"

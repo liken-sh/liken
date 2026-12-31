@@ -42,6 +42,8 @@ impl<'de, T: Object> Deserialize<'de> for Watched<T> {
             // No program reads it, and it is often longer than the rest of the object.
             metadata.remove("managedFields");
         }
+        // A null means the same as a field that isn't there.
+        decoding::without_nulls(&mut value);
         let metadata = value.get("metadata").cloned().unwrap_or_default();
         let meta = decoding::from_value(metadata).map_err(serde::de::Error::custom)?;
         let object = decoding::from_value(value).map(Arc::new);

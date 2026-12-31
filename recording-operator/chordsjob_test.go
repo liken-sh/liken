@@ -45,8 +45,6 @@ func withPiano(s *studio.Studio) {
 	s.Spec.BackingTracks = append(s.Spec.BackingTracks, studio.BackingTrack{Name: "phone", Channels: []string{"phone-left"}})
 }
 
-func everyChannel(r *recording.Recording) { r.Spec.Channels = recording.Channels{} }
-
 func TestTheChordsOfASessionAreNamedAfterTheArchiveHasIt(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -664,21 +662,5 @@ func TestTheJobOfTheChords(t *testing.T) {
 		if !slices.Equal(fails, []int32{exitRefused, exitPerson}) {
 			t.Errorf("the Job fails at once for %v of the first container", fails)
 		}
-	}
-}
-
-// A key press takes over what the Recorder says about chords, so that the Recording alone says
-// what will be saved.
-func TestANewRecordingHasTheChordsOfItsRecorder(t *testing.T) {
-	t.Parallel()
-	r := practice(func(r *recording.Recorder) {
-		r.Spec.Chords = &recording.Chords{Inputs: []string{"vocal"}, Model: recording.ChordsModel{Image: chordsModelImage}}
-	})
-	if got := r.NewRecording("evening").Spec.Chords; got == nil || !slices.Equal(got.Inputs, []string{"vocal"}) || got.Model.Image != chordsModelImage {
-		t.Errorf("the Recording has %+v", got)
-	}
-	r.Spec.Chords = &recording.Chords{}
-	if got := r.NewRecording("evening").Spec.Chords; got != nil {
-		t.Errorf("the Recording has %+v, want none without inputs", got)
 	}
 }

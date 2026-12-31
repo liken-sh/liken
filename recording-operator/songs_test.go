@@ -188,6 +188,25 @@ func TestNoFaultOfASongKeepsASessionFromTheArchive(t *testing.T) {
 	}
 }
 
+// studio-control writes the chords of the takes into the same status.
+func TestTheOperatorLeavesTheChordsOfASong(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.api.put(songsKind, harbor())
+		w.record(t, forSong)
+		want := []recording.TakeChords{{Take: "t1", Inputs: []string{"guitar"}, Chords: []recording.TakeChord{{Name: "Am", Frames: 48_000}}}}
+		w.api.edit(songsKind, songKey, func(s object) { s["status"].(object)["chords"] = want })
+		w.disarm()
+		w.cluster.finishJob(archiveKey, archives(t))
+		w.wait(second)
+		held := w.song(t).Status
+		if held.Recordings[0].Archive == nil || !reflect.DeepEqual(held.Chords, want) {
+			t.Errorf("the status is %+v, want the archive and the chords", held)
+		}
+	})
+}
+
 // Every key of the song screen writes the Song.
 func TestAnEditOfASongWritesNothing(t *testing.T) {
 	t.Parallel()

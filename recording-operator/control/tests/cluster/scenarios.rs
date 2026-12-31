@@ -15,16 +15,22 @@ async fn a_watch_that_ran_goes_on_from_the_last_version() {
     let room = Room::ready().await;
     room.api.put::<Song>(song("c"));
     after(MOMENT).await;
-    for end in [End::Closed, End::Broken] {
+    // After a break the API server may need a moment.
+    for (end, pause) in [(End::Closed, MOMENT), (End::Broken, seconds(2))] {
         let version =
             room.api.put::<Song>(song(&format!("{end:?}")))["metadata"]["resourceVersion"].clone();
         after(seconds(5)).await;
         room.api.end_watches(end);
-        after(MOMENT).await;
+        after(pause).await;
         let last = room.api.asked().pop().unwrap();
         assert!(last.is_watch());
         assert_eq!(last.parameter("resourceVersion"), version.as_str());
-        assert!(last.at.elapsed() <= MOMENT, "it went on at once");
+        let waited = (pause - last.at.elapsed()).as_millis();
+        assert_eq!(
+            (800..=1601).contains(&waited),
+            end == End::Broken,
+            "{waited}"
+        );
         assert_eq!(room.lists(), 1);
         assert!(room.watch.synced());
     }

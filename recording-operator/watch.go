@@ -31,7 +31,6 @@ var (
 	deploymentsResource     = schema.GroupVersionResource{Group: "apps", Version: "v1", Resource: "deployments"}
 	serviceAccountsResource = schema.GroupVersionResource{Version: "v1", Resource: "serviceaccounts"}
 	synthesizersResource    = schema.GroupVersionResource{Group: "midi.liken.sh", Version: "v1alpha1", Resource: "synthesizers"}
-	mixersResource          = schema.GroupVersionResource{Group: studio.APIGroup, Version: "v1alpha1", Resource: "mixers"}
 	liveAccessResource      = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "clusterrolebindings"}
 	clusterRolesResource    = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "clusterroles"}
 	roleBindingsResource    = schema.GroupVersionResource{Group: "rbac.authorization.k8s.io", Version: "v1", Resource: "rolebindings"}
@@ -374,4 +373,26 @@ func anyChange(signal func()) cache.ResourceEventHandler {
 		UpdateFunc: func(any, any) { signal() },
 		DeleteFunc: func(any) { signal() },
 	}
+}
+
+// kindSeen is what the operator knows about the objects of a kind.
+type kindSeen string
+
+const (
+	// kindUnknown means that the watch is behind, or that the operator may not
+	// read the kind.
+	kindUnknown kindSeen = "unknown"
+	// kindMissing means that the cluster has no such kind.
+	kindMissing kindSeen = "missing"
+	kindThere   kindSeen = "there"
+)
+
+func seenOf(watched *informer.Collection) kindSeen {
+	switch {
+	case !watched.Synced():
+		return kindUnknown
+	case watched.View().Absent:
+		return kindMissing
+	}
+	return kindThere
 }

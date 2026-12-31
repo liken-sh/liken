@@ -4,7 +4,6 @@ package main
 // control runs. A real socket would stop the clock of a synctest bubble.
 
 import (
-	"context"
 	"net"
 	"sync"
 )
@@ -34,16 +33,3 @@ func (l *pipeListener) Close() error {
 }
 
 func (l *pipeListener) Addr() net.Addr { return &net.UnixAddr{Name: "pipe", Net: "pipe"} }
-
-// dial has the signature of net.Dialer.DialContext.
-func (l *pipeListener) dial(ctx context.Context, _, _ string) (net.Conn, error) {
-	client, server := net.Pipe()
-	select {
-	case l.accepted <- server:
-		return client, nil
-	case <-l.closed:
-		return nil, net.ErrClosed
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-}

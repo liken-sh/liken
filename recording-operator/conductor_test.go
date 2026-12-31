@@ -190,9 +190,6 @@ func TestWhyTheClockIsntReady(t *testing.T) {
 		{"midi-operator isn't there", func(w *world) { w.api.change(func(a *fakeAPI) { a.missing[midiClocksKind] = true }) }, reasonMidiClockKindMissing, "Install midi-operator"},
 		{"manifests of an earlier release", func(w *world) { w.api.change(func(a *fakeAPI) { a.forbidden[midiClocksKind] = true }) }, reasonAccessMissing, "MidiClocks"},
 		{"no answer about the Roles", func(w *world) { w.api.change(func(a *fakeAPI) { a.forbidden[rolesKind] = true }) }, reasonAccessMissing, "Roles"},
-		{"an image that nobody named", func(w *world) {
-			w.images.control, w.images.controlProblem = "", errors.New("the operator's image has no tag")
-		}, reasonControlImageUnknown, ""},
 		{"no such clock", func(w *world) { w.api.remove(midiClocksKind, clockName) }, reasonMidiClockNotFound, clockName},
 		{"a clock that isn't ready", put(midiClockNamed(clockName, clockNotReady)), reasonMidiClockNotReady, "The node node-1 isn't ready"},
 		{"a clock on another machine", put(midiClockNamed(clockName, onNode("node-2"))), reasonClockOnAnotherNode, "node-2"},
@@ -219,6 +216,25 @@ func TestWhyTheClockIsntReady(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The screen has the same image, so TestAnUnknownControlImageStopsOnlyTheScreen has its side.
+func TestAClockNeedsTheImageOfControl(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.images.control, w.images.controlProblem = "", errors.New("set "+controlImageVariable)
+		w.addPhone()
+		w.api.put(midiClocksKind, midiClockNamed(clockName))
+		w.api.put(recordersKind, practice(clocking))
+		w.run(t)
+		w.wait(time.Minute)
+		expectClock(t, w.recorder(t), conditions.False, reasonControlImageUnknown, controlImageVariable)
+		expectScreen(t, w.recorder(t), conditions.False, reasonControlImageUnknown, controlImageVariable)
+		if w.api.exists(deploymentsKind, conductorKey) {
+			t.Error("there is a conductor, want none")
+		}
+	})
 }
 
 // Only one claim can have the port of a clock.
@@ -657,6 +673,24 @@ func TestAnotherPodKnowsThatSomebodyStoppedTheClock(t *testing.T) {
 		}
 		if held := w.recorder(t).Status.Clock; held == nil || held.Running || held.Reason != "" {
 			t.Errorf("status.clock is %+v, want a clock that is stopped without a reason", held)
+		}
+	})
+}
+
+// The clock may go on while the program beside the conductor can't hear it. The operator
+// says that it doesn't know, and not that the clock stopped.
+func TestAClockThatNobodyHearsAnyMoreHasNoStatus(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.conduct(t, startsAt(0))
+		if held := w.recorder(t).Status.Clock; held == nil || !held.Running {
+			t.Fatalf("status.clock is %+v, want that the clock runs", held)
+		}
+		w.recorders.conductor.change(func() { w.recorders.conductor.down = true })
+		w.wait(2 * second)
+		if held := w.recorder(t).Status.Clock; held != nil {
+			t.Errorf("status.clock is %+v, want none", held)
 		}
 	})
 }

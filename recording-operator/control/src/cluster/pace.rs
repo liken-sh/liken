@@ -13,6 +13,10 @@ use tokio::time::Instant;
 const RAN: Duration = Duration::from_secs(1);
 
 const FIRST_WAIT: Duration = Duration::from_secs(1);
+/// client-go waits this long after a break, and up to twice as long. An API server that
+/// restarts answers again in that time, and nobody has to hear of it.
+const BROKEN_WAIT: Duration = Duration::from_millis(800);
+
 const LONGEST_WAIT: Duration = Duration::from_secs(30);
 
 /// The access to a kind, and the kind itself, often come a moment after the pod. So in the
@@ -27,6 +31,8 @@ pub(super) struct Pace {
     failures: u32,
     /// The last request failed, or its answer was useless.
     failed: bool,
+    /// The connection of a watch that ran broke.
+    broke: bool,
     refused: bool,
     /// The API server has forgotten the version, and the watcher lists again.
     gone: bool,
@@ -41,6 +47,7 @@ impl Pace {
             opened: None,
             failures: 0,
             failed: false,
+            broke: false,
             refused: false,
             gone: false,
             was_gone: false,
@@ -58,9 +65,15 @@ impl Pace {
         self.gone |= status == 410;
     }
 
+    /// The connection of a watch broke. client-go waits then too, and asks at once only after
+    /// a watch that the API server ended.
+    pub(super) fn broke(&mut self) {
+        (self.failed, self.broke) = (true, true);
+    }
+
     /// The next request goes out at once.
     pub(super) fn reset(&mut self) {
-        (self.failed, self.gone) = (false, false);
+        (self.failed, self.broke, self.gone) = (false, false, false);
     }
 
     /// Whether the last accepted watch ended before it ran for a second.
@@ -86,6 +99,9 @@ impl Pace {
             return Duration::ZERO;
         }
         self.failures += 1;
+        if std::mem::take(&mut self.broke) && self.failures == 1 {
+            return BROKEN_WAIT + BROKEN_WAIT * random() / 1000;
+        }
         let longest = if std::mem::take(&mut self.refused) && now - self.began < AT_FIRST {
             REFUSED_WAIT
         } else {
@@ -99,9 +115,14 @@ impl Pace {
 /// Takes up to a quarter off, so that the watches of many pods don't come at the same
 /// moment after an outage.
 fn spread(wait: Duration) -> Duration {
+    wait - wait / 4 * random() / 1000
+}
+
+/// Returns a number below 1000.
+fn random() -> u32 {
     // std has no other random numbers.
     let part = RandomState::new().hash_one(0u8) % 1000;
-    wait - wait / 4 * u32::try_from(part).unwrap_or_default() / 1000
+    u32::try_from(part).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -140,6 +161,18 @@ mod tests {
         assert_eq!(pace.wait(now + seconds(1)), Duration::ZERO);
         pace.failed(0);
         assert!(pace.wait(now) <= seconds(1));
+    }
+
+    #[test]
+    fn a_break_waits_as_long_as_in_client_go() {
+        let now = Instant::now();
+        for _ in 0..100 {
+            let mut pace = Pace::new(now);
+            pace.accepted(now);
+            pace.broke();
+            let wait = pace.wait(now + seconds(5)).as_millis();
+            assert!((800..1600).contains(&wait), "{wait}");
+        }
     }
 
     #[test]

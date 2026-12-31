@@ -4,7 +4,7 @@ Proposed and built on 2026-12-31: the click, the drums, the bass, the file playe
 are Rust programs. A drill is pending: a synthesizer that plays from them for an evening, with the
 time from a tick to its note measured before and after.
 
-This is step 2 of [root plan 111](../../../plans/111-the-studio-in-rust.md), which says why every
+This is step 2 of [root plan 111](../../../plans/completed/111-the-studio-in-rust.md), which says why every
 program that plays MIDI moves from Go to Rust. Nobody should hear a difference. So each program
 keeps its image's name, its environment, its files, its log, and `/sequencer.yaml`, and an image
 that somebody made from the drums or the bass still builds.

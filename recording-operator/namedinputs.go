@@ -1,8 +1,9 @@
 package main
 
 // The names in spec.tuner.inputs and spec.chords.inputs. One rule finds the channels of a
-// name, for the operator, which starts the programs, and for control, which draws what they
-// say. What an input is makes no difference to either program.
+// name, for the operator, which starts the programs. studio-control has the same rule
+// (control/src/inputs/named.rs), because it draws what they say. What an input is makes no
+// difference to either program.
 
 import (
 	"errors"
@@ -75,10 +76,6 @@ func inputNamed(from *studio.Studio, wiring *studio.Wiring, name string) (namedI
 		}
 	}
 	return namedInput{}, false
-}
-
-func isNamed(channel string) func(studio.WiredChannel) bool {
-	return func(w studio.WiredChannel) bool { return w.Name == channel }
 }
 
 func onOneInterface(channels []studio.WiredChannel) error {

@@ -579,27 +579,28 @@ Continue with [Record a session](/docs/guides/record-a-session/).
 
 ## Choose the images yourself
 
-The operator runs the images of the recorder, the screen, the splitter, and
-`control` from its own registry, at its own tag. So if you change the
-operator's tag, theirs change too. For example,
-`ghcr.io/liken-sh/recording-operator:<tag>` runs
+The operator runs the images of the recorder, the screen, the splitter, and `control`
+from its own registry, at its own tag. So if you change the operator's tag, theirs
+change too. For example, `ghcr.io/liken-sh/recording-operator:<tag>` runs
 `ghcr.io/liken-sh/recording-operator-recorder:<tag>`,
 `ghcr.io/liken-sh/recording-operator-screen:<tag>`,
 `ghcr.io/liken-sh/recording-operator-splitter:<tag>`, and
-`ghcr.io/liken-sh/recording-operator-control:<tag>`. The player of a song's
-layers, the tuner, and the chord finder use the recorder's image. The conductor's pod uses the recorder's image and the one of
-`control`. The model that splits a song is in an image of its own, which
-`spec.playAlong.model.image` of a `Recorder` names.
+`ghcr.io/liken-sh/recording-operator-control:<tag>`. The player of a song's layers, the
+tuner, and the chord finder use the recorder's image. A screen's pod
+uses the image of the screen and the one of `control`, and the conductor's pod the
+recorder's and the one of `control`. The model that splits a song is in an image of its
+own, which `spec.playAlong.model.image` of a `Recorder` names.
 
-If you set the operator's image by digest, it has no tag to copy. Set
-the variable `RECORDER_IMAGE` too, or the operator exits with an error
-that names the variable. Change it with each version of the operator: an older
-recorder [can refuse a session](#go-back-to-an-older-version). Set `SCREEN_IMAGE` if you use a screen. Without
-it, sessions still work, and `ScreenReady` is `False` with the reason
-`ScreenImageUnknown`. If a `Recorder` has `playAlong`, set `SPLITTER_IMAGE` in
-the same way, or `PlayAlongReady` is `False` with the reason
-`SplitterImageUnknown`. If a `Recorder` has `clock`, set `CONTROL_IMAGE`, or
-`ClockReady` is `False` with the reason `ControlImageUnknown`:
+If you set the operator's image by digest, it has no tag to copy. Set the variable
+`RECORDER_IMAGE` too, or the operator exits with an error that names the variable.
+Change it with each version of the operator: an older recorder [can refuse a
+session](#go-back-to-an-older-version). Set `SCREEN_IMAGE` and `CONTROL_IMAGE` if you
+use a screen. Without them, sessions still work, and `ScreenReady` is `False` with the
+reason `ScreenImageUnknown` or `ControlImageUnknown`. A screen that ran before an update
+goes on with its old images then, and a new one doesn't start. If a `Recorder` has
+`playAlong`, set `SPLITTER_IMAGE` in the same way, or `PlayAlongReady` is `False` with
+the reason `SplitterImageUnknown`. The clock of a `Recorder` needs `CONTROL_IMAGE` too.
+Without it, `ClockReady` is `False` with the reason `ControlImageUnknown`:
 
 ```yaml
 images:

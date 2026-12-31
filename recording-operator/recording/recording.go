@@ -27,11 +27,6 @@ func Path(namespace, name string) string {
 	return "/apis/" + APIVersion + "/namespaces/" + namespace + "/recordings/" + name
 }
 
-// RecordingsIn returns the API path of the Recordings of one namespace.
-func RecordingsIn(namespace string) string {
-	return "/apis/" + APIVersion + "/namespaces/" + namespace + "/recordings"
-}
-
 // Metadata is the part of a Recording's metadata that the operator reads.
 type Metadata struct {
 	Name              string            `json:"name"`

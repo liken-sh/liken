@@ -546,7 +546,7 @@ spec:
                             description: "The number of the MIDI note that the pad sends. It is often another one than the number that is printed on the pad."
                           key:
                             type: string
-                            # The names in keyNames of keyqueue.go, without the
+                            # The names of the keys in control/src/keys.rs, without the
                             # digits.
                             enum:
                               - space

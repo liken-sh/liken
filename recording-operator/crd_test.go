@@ -8,11 +8,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
-	"reflect"
-	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -359,29 +356,6 @@ func TestATunerUsesTheUsualPitchUnlessSomebodyChoseAnother(t *testing.T) {
 	}
 }
 
-// A key that the API server takes and control doesn't know would do nothing, and
-// nobody would hear why.
-func TestAPadCanHaveEveryKeyOfAPage(t *testing.T) {
-	t.Parallel()
-	names := slices.Collect(maps.Values(keyNames))
-	names = slices.DeleteFunc(names, func(name string) bool { return name == "digit" })
-	pads := structuralSchema(t, recordersCRD).Properties["spec"].Properties["pads"]
-	var accepted []string
-	for _, each := range pads.Properties["keys"].Items.Properties["key"].ValueValidation.Enum {
-		accepted = append(accepted, each.Object.(string))
-	}
-	slices.Sort(names)
-	slices.Sort(accepted)
-	if !slices.Equal(names, accepted) {
-		t.Errorf("a pad can have the keys\n%q\nand the pages know\n%q", accepted, names)
-	}
-	for _, pad := range (recording.Pads{}).Mapped() {
-		if !slices.Contains(accepted, pad.Key) {
-			t.Errorf("the default has the key %q, which nobody can write", pad.Key)
-		}
-	}
-}
-
 // Go has to read every limit that the API server accepts. Otherwise the
 // session would have no limit, and nobody would know.
 func TestGoReadsTheLongestTimeLimit(t *testing.T) {
@@ -393,29 +367,17 @@ func TestGoReadsTheLongestTimeLimit(t *testing.T) {
 	}
 }
 
-// A field of a Recorder's session that a Recording doesn't have would get
-// lost at the key press.
+// A key press copies the settings of the session from the Recorder to the Recording
+// (control/src/room/press.rs), and one that a Recording doesn't have would get lost.
 func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
 	t.Parallel()
-	created := practice(showing(true, true), tuning, playingAlong, findingChords("phone"), layering, padded, clocking)
-	next := clone(created.NewRecording("practice-2026-12-21-191502"))
-	expectErrors(t, validateObject(t, next, nil), "")
-	if got := next["spec"].(object)["clock"]; !reflect.DeepEqual(got, object{"recorder": recorderName}) {
-		t.Errorf("clock is %v in the Recording, want the name of the Recorder", got)
-	}
-	delete(next["spec"].(object), "clock")
-	settings := clone(created)["spec"].(object)
-	for _, field := range []string{"screen", "live", "tuner", "playAlong", "layers", "pads", "clock"} {
+	settings := clone(practice(showing(true, true), tuning, playingAlong, findingChords("phone"), layering, padded, clocking))["spec"].(object)
+	for _, field := range []string{"screen", "live", "tuner", "playAlong", "layers", "pads"} {
 		delete(settings, field)
-		if held, copied := next["spec"].(object)[field]; copied {
-			t.Errorf("the Recording has %s, %v", field, held)
-		}
 	}
-	for field, want := range settings {
-		if got := next["spec"].(object)[field]; !reflect.DeepEqual(got, want) {
-			t.Errorf("%s is %v in the Recording, want %v", field, got, want)
-		}
-	}
+	settings["clock"] = object{"recorder": recorderName}
+	next := object{"apiVersion": recording.APIVersion, "kind": recording.Kind, "metadata": object{"name": "practice-2026-12-21-191502", "namespace": namespace}, "spec": settings}
+	expectNothingPruned(t, next)
 }
 
 func TestTheSchemaKeepsTheStatusOfARecorder(t *testing.T) {

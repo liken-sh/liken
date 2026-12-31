@@ -11,6 +11,18 @@ import (
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
+const bandListenerKey = practiceKey + "-sequencer-listener"
+
+func (w *world) startSequencerListener(t *testing.T) {
+	t.Helper()
+	if !w.api.exists(deploymentsKind, bandListenerKey) {
+		t.Errorf("nothing listens to the Sequencers: there is no Deployment %s", bandListenerKey)
+		return
+	}
+	w.startPod(t, bandListenerKey, recorderContainer)
+	w.wait(second)
+}
+
 // listenToBand has drums and a click on the clock band, and a keyboard with pads. Both
 // listeners run.
 func (w *world) listenToBand(t *testing.T) {
@@ -220,6 +232,24 @@ func TestNoFaultOfTheSequencersReachesThePads(t *testing.T) {
 		}
 		if after := stored[deployment](t, w.api, deploymentsKind, listenerKey); after.ResourceVersion != before.ResourceVersion {
 			t.Error("the listener with the pads was replaced")
+		}
+	})
+}
+
+// The pads are on the listener of the keyboards, and somebody plays with them.
+func TestASequencerThatComesOrGoesLeavesThePadsAlone(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.listenToBand(t)
+		before := stored[deployment](t, w.api, deploymentsKind, listenerKey)
+		w.play("bass")
+		w.startSequencerListener(t)
+		w.expectBand(t, []string{"bass", "click", "drums"}, recorderName+"-sequencer-listener-")
+		w.api.remove(sequencersKind, namespace+"/bass")
+		w.wait(second)
+		if after := stored[deployment](t, w.api, deploymentsKind, listenerKey); after.ResourceVersion != before.ResourceVersion {
+			t.Errorf("the listener with the pads was replaced: %+v", after.Spec.Template)
 		}
 	})
 }

@@ -1,7 +1,7 @@
 package main
 
 // The screen of a Recorder. A Deployment runs one pod with the program
-// that draws and the program that reads the keyboard (control.go), and a
+// that draws and the program that reads the keyboard (control/), and a
 // ServiceAccount with a RoleBinding lets the second one create and end
 // Recordings.
 
@@ -59,6 +59,9 @@ func (o *operator) settleScreen(r *recording.Recorder) error {
 	}
 	if o.images.screenProblem != nil {
 		return o.reportScreen(r, conditions.False, waiting{reasonScreenImageUnknown, sentence(o.images.screenProblem.Error())})
+	}
+	if o.images.controlProblem != nil {
+		return o.reportScreen(r, conditions.False, waiting{reasonControlImageUnknown, sentence(o.images.controlProblem.Error())})
 	}
 	if o.refusedLately(r.Metadata.UID, conditionScreenReady) {
 		return nil

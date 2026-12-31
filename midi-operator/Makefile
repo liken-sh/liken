@@ -21,10 +21,7 @@ UNTESTED_PACKAGES := go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.Im
 
 # The tests run twice, once for the coverage and once for the race detector.
 # One run can do both with -covermode=atomic, but then the race detector
-# watches every counter of the coverage too. The survey of chord/ takes a
-# minute that way, and 3 seconds without the counters. The answers of chord/ to
-# a million sets of keys take a minute with either one, so both runs leave them
-# out, and they have a third run.
+# watches every counter of the coverage too.
 #
 # go-test-coverage is a `tool` dependency in go.mod, so test-go needs
 # only the Go toolchain.
@@ -37,10 +34,8 @@ test-go:
 	go test -coverprofile=coverage.out ./...
 	go tool go-test-coverage --config=.testcoverage.yml
 	go test -race -short -vet=off ./...
-	go test -vet=off -run TestTheAnswersToHeldKeys ./chord
 
-# The crate that finds and names chords, in the directory of the Go package
-# with the same job.
+# The crate that finds and names chords.
 .PHONY: test-chord
 test-chord:
 	$(MAKE) -C chord test

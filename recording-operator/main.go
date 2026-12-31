@@ -1,8 +1,7 @@
 // recording-operator records the sessions of a studio. For each
 // Recording, it runs one recorder on the machine that has the audio
 // interface, and moves the finished files to the archive when the session
-// ends. With the argument control, it is the part of a Recorder's screen
-// that reads the keyboard.
+// ends.
 package main
 
 import (
@@ -35,12 +34,7 @@ const (
 )
 
 func main() {
-	command := operate
-	switch {
-	case len(os.Args) == 2 && os.Args[1] == controlCommand:
-		command = runControl
-	}
-	if err := command(); err != nil {
+	if err := operate(); err != nil {
 		fmt.Fprintf(os.Stderr, "recording-operator: %v\n", err)
 		os.Exit(1)
 	}
@@ -79,44 +73,6 @@ func operate() error {
 		report:    func(line string) { fmt.Fprintf(os.Stderr, "recording-operator: %s\n", line) },
 		exit:      os.Exit,
 	}.operate(ctx)
-}
-
-// runControl builds the in-cluster clients and runs control (control.go) in
-// the pod of a Recorder's screen.
-func runControl() error {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-	defer stop()
-
-	recorder, namespace := os.Getenv(recorderNameVariable), os.Getenv(podNamespaceVariable)
-	if recorder == "" || namespace == "" {
-		return fmt.Errorf("%s and %s must be set", recorderNameVariable, podNamespaceVariable)
-	}
-	client, err := apiclient.InCluster(apiclient.InClusterOptions{Timeout: pressTimeout})
-	if err != nil {
-		return fmt.Errorf("building the API client: %w", err)
-	}
-	watcher, err := informer.InCluster()
-	if err != nil {
-		return fmt.Errorf("building the watch client: %w", err)
-	}
-	listener, err := net.Listen("tcp", screenAddress)
-	if err != nil {
-		return fmt.Errorf("listening for the screen: %w", err)
-	}
-	c := newControl(client, recorderTransport(), openKeyboards, namespace, recorder, func(line string) {
-		fmt.Fprintf(os.Stderr, "recording-operator control: %s\n", line)
-	})
-	patient := recorderTransport()
-	patient.ResponseHeaderTimeout = soundsPatience
-	c.patient = patient
-	go func() {
-		if err := c.serve(ctx, listener); err != nil {
-			fmt.Fprintf(os.Stderr, "recording-operator control: serving the screen: %v\n", err)
-			os.Exit(1)
-		}
-	}()
-	c.run(ctx, watcher)
-	return nil
 }
 
 // recorderTransport connects to the recorders' pods. The deadlines bound

@@ -314,7 +314,9 @@ func TestWhatReplacesTheTuner(t *testing.T) {
 		{"other channels", func(w *world) {
 			w.api.edit(recordersKind, practiceKey, func(r object) { r["spec"].(object)["channels"] = object{"include": []any{"vocal"}} })
 		}, "tuner --source " + sourceName + " --source-node " + backingNode + " --channel 11=vocal", 1},
-		{"another reference pitch", tunes(415), practiceTuner, 0},
+		{"another reference pitch", func(w *world) {
+			w.api.edit(recordersKind, practiceKey, func(r object) { r["spec"].(object)["tuner"] = object{"referenceHertz": 415} })
+		}, practiceTuner, 0},
 		{"a mixer that is off", func(w *world) { w.api.put(studiosKind, practiceRoom(mixerOff)) }, practiceTuner, 0},
 		{"a Source that loses its node", func(w *world) { w.api.put(sourcesKind, readySource()) }, practiceTuner, 0},
 		{"a Sink that nobody finds while the mixer is off", func(w *world) {

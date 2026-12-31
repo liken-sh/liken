@@ -7,6 +7,15 @@ import (
 	"time"
 )
 
+const (
+	// heartbeat is how often each program says its state when nothing changes. It takes a
+	// silence of 5 seconds for a program that hangs.
+	heartbeat = time.Second
+
+	// stuckReader is how long a reader can take nothing before its connection is closed.
+	stuckReader = 5 * time.Second
+)
+
 // asksForState answers every other request itself.
 func asksForState(w http.ResponseWriter, r *http.Request) bool {
 	if r.URL.Path != "/state" {

@@ -18,6 +18,18 @@ pub(crate) fn from_value<T: DeserializeOwned>(value: Value) -> Result<T, String>
     serde_path_to_error::deserialize(value).map_err(|error| describe(&error))
 }
 
+/// Takes away each field with `null`, which means the same as no field.
+pub(crate) fn without_nulls(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            fields.retain(|_, field| !field.is_null());
+            fields.values_mut().for_each(without_nulls);
+        }
+        Value::Array(values) => values.iter_mut().for_each(without_nulls),
+        _ => {}
+    }
+}
+
 fn describe(error: &serde_path_to_error::Error<serde_json::Error>) -> String {
     let what = without_values(error.inner());
     // The path is a dot when the whole text is wrong.

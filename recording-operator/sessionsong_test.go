@@ -2,10 +2,39 @@ package main
 
 import (
 	"encoding/json"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
+
+// roundTrips reads each line into T without a field that T doesn't have, writes
+// it again, and compares the two.
+func roundTrips[T any](t *testing.T, line string) T {
+	t.Helper()
+	var read T
+	decoder := json.NewDecoder(strings.NewReader(line))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&read); err != nil {
+		t.Fatalf("%v in %s", err, line)
+	}
+	written, err := json.Marshal(read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want any
+	if err := json.Unmarshal(written, &got); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(line), &want); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the operator reads %s\nand has %s", line, written)
+	}
+	return read
+}
 
 // The song that the example of the recorder's session file comes from.
 func TestTheSessionFileHasTheTakesOfItsSong(t *testing.T) {
@@ -47,4 +76,16 @@ func marshaled(t *testing.T, value any) string {
 		t.Fatal(err)
 	}
 	return string(body)
+}
+
+func TestASessionFileHasTheSectionsUnderTheirNewName(t *testing.T) {
+	t.Parallel()
+	song := recording.Song{Spec: recording.SongSpec{
+		Flags:  []recording.Section{{Letter: "A", Name: "chorus", At: 1_152_000}},
+		Layers: []recording.Layer{{ID: "l1", Name: "guitar", Take: "t1"}},
+		Takes:  []recording.Take{{ID: "t1", Number: 1, Layer: "l1", Inputs: []string{"guitar"}, Recording: recording.TakeRecording{Name: recordingName, UID: recordingUID}}},
+	}}
+	if got := songInSession(&song, recordingUID); got == nil || len(got.Sections) != 1 || got.Sections[0].Name != "chorus" {
+		t.Errorf("the file has %+v, want the chorus", got)
+	}
 }

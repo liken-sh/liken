@@ -1,15 +1,15 @@
 # Working on recording-operator
 
-`recording-operator` is a Go Kubernetes operator, and `recorder/` is the
-Rust program that its pods and `Job`s run. `screen/` is the Rust program
-that draws a studio's state on a monitor, and `splitter/` the one that takes
-parts out of a song. `playback/` is the Rust crate that plays on a mixer, for the
-splitter and for the player in `recorder/`. `hearing/` is the one that hears a `Source`, for
-the recorder, the tuner, and the chord finder in `recorder/`. `chord-ear/` is the one that finds
-chords in sound. `control/` is the Rust program that talks to
-the Kubernetes API for a studio, for now with the argument `follow-clock`.
-`screen-contract/` is the crate with the line that `control` writes and the screen reads.
-`README.md` says what they are for.
+`recording-operator` is a Go Kubernetes operator, and `recorder/` is the Rust program
+that its pods and `Job`s run. `screen/` is the Rust program that draws a studio's state
+on a monitor, and `splitter/` the one that takes parts out of a song. `playback/` is the
+Rust crate that plays on a mixer, for the splitter and for the player in `recorder/`.
+`hearing/` is the one that hears a `Source`, for the recorder, the tuner, and the chord
+finder in `recorder/`, and `chord-ear/` the one that finds chords in sound.
+`control/` is the Rust program that talks to the Kubernetes API for a studio:
+`studio-control control` reads the keyboard and says what the screen shows, and
+`studio-control follow-clock` starts the clock. `screen-contract/` is the crate with the
+line that `control` writes and the screen reads. `README.md` says what they are for.
 
 `recorder/README.md` is the contract between the operator and the recorder,
 `recorder/PLAYER.md` the one of the player with the operator and `control`,
@@ -34,20 +34,18 @@ The operator reads the pod's `GET /state` as a stream. A session that
 ended has a `Job` that archives it, and with `spec.chords` one more after it that names its chords
 with `recorder name-chords`.
 
-A `Recorder` with a screen has a `Deployment` with one pod and two
-containers. `control` is the operator's own binary with the argument
-`control`. It reads the space bar, creates and disarms `Recording`s, and
-serves `GET /screen` on the pod's loopback address. `screen` only draws
-what `control` serves. It has no token for the API server, because it
-needs none.
+A `Recorder` with a screen has a `Deployment` with one pod and two containers. `control`
+is `studio-control` in `control/`, with the argument `control`. It reads the space bar,
+creates and disarms `Recording`s, and serves `GET /screen` on the pod's loopback
+address. `screen` only draws what `control` serves. It has no token for the API server,
+because it needs none. Below, the names of `control`'s files are from `control/src/`.
 
-The notes of a session's instruments come from a second `ResourceClaim` of
-the recorder's pod. With `spec.live`, `control` also shows music between
-sessions. It reads the mixer's meters itself (`livefeeds.go`), and a pod of
-its own, the listener, reads the keyboards. With `spec.pads`, the same listener reads
-the pads that do what keys do. The notes of the sequencers come from a second listener
-(`sequencerlistener.go`), so nothing that happens to a `Sequencer` restarts the one with the
-pads.
+The notes of a session's instruments come from a second `ResourceClaim` of the
+recorder's pod. With `spec.live`, `control` also shows music between sessions. It reads
+the mixer's meters itself (`feeds/meters/`), and a pod of its own, the listener, reads
+the keyboards. With `spec.pads`, the same listener reads the pads that do what keys do.
+The notes of the sequencers come from a second listener (`sequencerlistener.go`), so
+nothing that happens to a `Sequencer` restarts the one with the pads.
 
 With `spec.tuner`, one more pod, the tuner, hears the session's `Source` through PipeWire and
 finds the pitch of the loudest channels. It is the recorder's program with the argument
@@ -58,7 +56,7 @@ keeps the last quarter of a second in memory and nothing else. While the mixer i
 an update still replaces the pod, with the arguments and the claim of before (`soundpod.go`).
 
 `control` reads the tuner's `GET /state`, all the time, and names the notes. The
-contract is [`recorder/TUNER.md`](recorder/TUNER.md), and `tunerstate.go` is this side of it. The tuner listens only while somebody reads that, so
+contract is [`recorder/TUNER.md`](recorder/TUNER.md). The tuner listens only while somebody reads that, so
 `control` decides when it's worth to try again. The screen gives its one tuner to
 one of the channels (`history/turn.rs`).
 
@@ -141,10 +139,10 @@ plays silence and counts the frames, and claims a port of each `Sequencer`. The 
 recorder never claims such a port, because a missing cable would hold up its start. The pod has
 the conductor's `PriorityClass`, so it can't evict the clock that somebody plays to.
 
-The pages only decide. Facts and a key go in, and effects and the page for the
-screen come out (`pages.go`). `pagescreen.go` collects the facts, and carries out the
-effects in their order. So the tests of the pages need no network, and
-`layeredevening_test.go` has the same with everything that `control` talks to.
+The pages only decide. Facts and a key go in, and effects and the page for the screen
+come out (`pages/mod.rs`). `control/facts.rs` collects the facts, and `control/turn.rs`
+carries out the effects in their order. So the tests of the pages need no network.
+`replay/` goes through the cases of `control/testdata/`.
 
 ## Every input is the same until a field says otherwise
 
@@ -157,13 +155,13 @@ is on it. Which ones the tuner, the chord finder, or another program listens to 
 
 A session can't be repeated, so check a change against these:
 
-- **Only a person or a time limit ends a session.** `deadline` in
-  `timelimit.go` is the only thing in the operator that ends one without a person. It has
-  no answer for a limit that is absent, zero, or unreadable, or before the
-  first sample, and the session then goes on. `status.endedAt` is set once,
-  and a session that has it never starts again. `control` has one more limit, for the
-  `Recording` of a song that everybody left: 30 minutes without a key, a take, or a
-  sound (`idlesong.go`). While nobody knows the levels, that time doesn't pass.
+- **Only a person or a time limit ends a session.** `deadline` in `timelimit.go` is the
+  only thing in the operator that ends one without a person. It has no answer for a
+  limit that is absent, zero, or unreadable, or before the first sample, and the session
+  then goes on. `status.endedAt` is set once, and a session that has it never starts
+  again. `control` has one more limit, for the `Recording` of a song that everybody
+  left: 30 minutes without a key, a take, or a sound (`pages/idle.rs`). While nobody
+  knows the levels, that time doesn't pass.
 - **Only one process writes to a session's directory.** The archive
   starts after the recorder's pod is gone, and a discard after the pods
   of the archive are gone.
@@ -225,41 +223,41 @@ A session can't be repeated, so check a change against these:
 People play or stop playing because of what the screen says:
 
 - **The screen says Ready only when `control` knows it.** When a watch or
-  the recorder doesn't answer, the state is `unknown` (`picture.go`).
+  the recorder doesn't answer, the state is `unknown` (`room/picture.rs`).
 - **The state comes from the cluster, never from the key.** A press that
   was lost is then visible.
-- **The screen is black only when it would say Ready and nothing else,** or that the pads
-  don't work, because a MIDI keyboard is often off for days. It stays lit
-  while a song plays or a take waits. `control` decides that (`dark.go`), and the screen stays lit when the two
-  don't understand each other. A press lights the screen before anything
-  answers, and there is no key that only wakes it, because that press would
+- **The screen is black only when it would say Ready and nothing else,** or that the
+  pads don't work, because a MIDI keyboard is often off for days. It stays lit while a
+  song plays or a take waits. `control` decides that (`room/dark.rs`), and the screen
+  stays lit when the two don't understand each other. A press lights the screen before
+  anything answers, and there is no key that only wakes it, because that press would
   lose a take.
 - **The screen always says what became of the newest session.** That is the
-  take that somebody just played (`sessionsOf` in `picture.go`).
+  take that somebody just played (`room/trouble.rs`).
 - **A session whose audio isn't archived because of a fault stays on the
   screen next to it.** The audio is only in the outbox. Once
   `status.archive.markers` is set, all audio is in the archive, and an edit of
   the markers that fails later is no reason to call the session unsaved
-  (`inArchive` in `picture.go`).
+  (`room/trouble.rs`).
 - **A press acts at once or never.** A press that `control` kept and sent
   minutes later would record a room that nobody expects to be recorded. A
   `Recording` that waits for the mixer would do the same, so a press creates
-  none while the `Studio` has no ready `Source` (`keypress.go`).
+  none while the `Studio` has no ready `Source` (`room/press.rs`).
 - **One press never does two things.** The key does nothing until the
   watch shows the result of the last press. The deadline of that wait is
-  there because the answer can be lost (`control.go`). A press that would
+  there because the answer can be lost (`control/session.rs`). A press that would
   create a `Recording` reads the API server first, because a second
   session would wait for the first one and then start by itself
-  (`keypress.go`).
+  (`room/press.rs`).
 
-- **A state never waits for the meters.** Levels and notes go out at most
-  every 50 ms, and a new state at once (`show` in `control.go`). Nothing in
-  the loop waits for the mixer or the listener. A line of the `Sequencer`s that comes
-  earlier draws no picture (`waitsForLine`). Only their notes may wait like this: a line of
-  another program can change the state, a level, or the clock.
+- **A state never waits for the meters.** Levels and notes go out at most every 50 ms,
+  and a new state at once (`control/show.rs`). Nothing in the loop waits for the mixer
+  or the listener. A line of the `Sequencer`s that comes earlier draws no picture
+  (`room/steady.rs`). Only their notes may wait like this: a line of another program can
+  change the state, a level, or the clock.
 - **A level from the mixer is never on the screen of a session that records
   or is interrupted.** It would say that audio is being saved
-  (`drawLive` in `livescreen.go`).
+  (`room/live.rs`).
 - **Without `spec.live`, `spec.tuner`, `spec.chords.inputs`, and `spec.playAlong`, nothing listens
   between sessions.** With `spec.live`, no sound is captured either, only levels and
   notes, and the manual says so. The pods of the tuner and the chord finder do receive the sound, and
@@ -269,7 +267,7 @@ People play or stop playing because of what the screen says:
   hears is on the node that records, which another interface of the `Studio` need not be
   (`outboxmount.go`).
 - **The tuner never gets in the way of a session.** The loop takes the last
-  result of `tunerfeed.go` and never waits for it. A tuner that is gone, is
+  result of `feeds/tuner.rs` and never waits for it. A tuner that is gone, is
   silent, or sends too much changes `tuner` in the line and nothing else: no
   state, no complaint, no light on a dark screen. Its pod has a lower priority
   than a recorder's.
@@ -277,66 +275,64 @@ People play or stop playing because of what the screen says:
   `control` counts from the arrival. The tuner therefore repeats a held note each
   50 ms, also when nothing changed.
 - **The space bar records or stops on every page.** Only in an open field does it type,
-  and no field is open in a take (`namefield.go`). A field that nobody types in closes
-  after 30 seconds, and no key works for 2 seconds after that, because the next letter
-  could throw a take away. After a pad closed it, the space bar works at once.
-- **No key gets in the way of the space bar.** All keys wait in one queue, in the
-  order of the presses. It drops a key when it is full, but never the space bar, so
-  the reader of the keyboard never waits for the loop (`keyqueue.go`). The requests
-  of the keys run beside the loop. On the live view, only the space bar creates and
-  ends a session.
+  and no field is open in a take (`songs/name_field.rs`). A field that nobody types in
+  closes after 30 seconds, and no key works for 2 seconds after that, because the next
+  letter could throw a take away. After a pad closed it, the space bar works at once.
+- **No key gets in the way of the space bar.** All keys wait in one queue, in the order
+  of the presses. It drops a key when it is full, but never the space bar, so the reader
+  of the keyboard never waits for the loop (`keyboard/queue.rs`). The requests of the
+  keys run beside the loop. On the live view, only the space bar creates and ends a
+  session.
 - **A key belongs to the page that was open when somebody pressed it.** The queue
   notes the page with the key. A key for another page does nothing, because the same
   key can throw a take away there.
-- **A pad is a key.** `pads.go` finds the hits in the listener's lines and puts each
-  into the queue of the keys, so no page has a rule for a pad except an open field
-  (`press` in `pages.go`). A pad can end a session, so these hits do nothing: an old one, a
-  late one, a repeated line, one that a later key press overtook, and for the keys in
-  `onceKeys` all of a roll but its first. A new connection doesn't know whether a roll
-  goes on, so those keys wait 0.7 seconds. A connection whose clock is in doubt begins
-  again. A hit is for the page that was open when somebody hit the pad. While a hit would do
-  nothing, the page says so, and goes dark all the same. A tempo takes its time from `when`
-  of the press.
-- **The kernel sends only the keys that do something now.** A person can type a
-  password on this keyboard. A mask replaces the one before it, so each has the
-  space bar (`keyMask` in `keyboard.go`). A page has one list of what can be done
-  now, and the mask, the foot of the page, and a press all come from it (`pages.go`).
-  No key, no part, and no input that a key muted is logged. The API server quotes a
-  value that it refuses, so for a `Song` the log and the page get only the HTTP status
-  (`songrefusal.go`).
+- **A pad is a key.** `room/pads/reader.rs` finds the hits in the listener's lines and
+  puts each into the queue of the keys, so no page has a rule for a pad except an open
+  field (`pages/press.rs`). A pad can end a session, so these hits do nothing: an old
+  one, a late one, a repeated line, one that a later key press overtook, and for the
+  keys in `onceKeys` all of a roll but its first. A new connection doesn't know whether
+  a roll goes on, so those keys wait 0.7 seconds. A connection whose clock is in doubt
+  begins again. A hit is for the page that was open when somebody hit the pad. While a
+  hit would do nothing, the page says so, and goes dark all the same. A tempo takes its
+  time from `when` of the press.
+- **The kernel sends only the keys that do something now.** A person can type a password
+  on this keyboard. A mask replaces the one before it, so each has the space bar
+  (`keyboard/node.rs`). A page has one list of what can be done now, and the mask, the
+  foot of the page, and a press all come from it (`pages/actions.rs`). No key, no part,
+  and no input that a key muted is logged. The API server quotes a value that it
+  refuses, so for a `Song` the log and the page get only the HTTP status
+  (`requests/mod.rs`).
 - **The keys write six things and nothing else:** a `Recording`, the parts in
   `spec.playAlong.without` and the fields of `spec.clock` of their own `Recorder`, the
   `Song`s of its namespace, `pattern` and `muted` of the `Sequencer`s that follow its
   clock, and the mutes in `status.commands` of a `Mixer` that its `Studio` names. The
   operator gives the access (`partsaccess.go`, `layersaccess.go`, `clockaccess.go`).
-- **A key of the clock writes a value and never a change of one,** so it can arrive twice.
-  A start is the time of the press, and the conductor takes each time once. The page
-  shows the value at once, and forgets it when the write fails (`specwrites.go`).
-- **`control` tells the conductor and the sequencers nothing.** It reads their status, and
-  the bar from the conductor's `GET /state`. A beat on the page is for the eyes: it comes
-  over the network, and nothing may be timed by it (`clockhearing.go`).
+- **A key of the clock writes a value and never a change of one,** so it can arrive
+  twice. A start is the time of the press, and the conductor takes each time once. The
+  page shows the value at once, and forgets it when the write fails (`clock/writes.rs`).
+- **`control` tells the conductor and the sequencers nothing.** It reads their status,
+  and the bar from the conductor's `GET /state`. A beat on the page is for the eyes: it
+  comes over the network, and nothing may be timed by it (`clock/hearing.rs`).
 - **An edit of a `Song` sets a value and never flips one.** It can run twice, on a
-  newer version of the `Song` or after an answer that got lost (`songwriter.go`).
-- **An edit of an old session waits until its inputs are known.** Before that, the `Song`
-  would have no layers (`write` in `openedsong.go`). When nothing was heard in the
+  newer version of the `Song` or after an answer that got lost (`songs/writer/`).
+- **An edit of an old session waits until its inputs are known.** Before that, the
+  `Song` would have no layers (`songs/writing.rs`). When nothing was heard in the
   session, the edits wait for the first take (`startSilent`).
-- **Whatever asks for the layers of a song leaves out the deleted ones**
-  (`KeptLayers` and `PlayedTo` in `recording/song.go`). Only the ids and the takes count
-  all of them.
+- **Whatever asks for the layers of a song leaves out the deleted ones** (`song/mod.rs`,
+  and `KeptLayers` and `PlayedTo` in `recording/song.go` for the session file). Only the
+  ids and the takes count all of them.
 - **A mute on the page is the mixer's.** The page shows what the mixer reports, and
-  `control` keeps no mute of its own (`mutes.go`).
-- **No attempt with sound is lost.** The rule in `whoplays.go` can name the wrong
+  `control` keeps no mute of its own (`inputs/mutes.rs`).
+- **No attempt with sound is lost.** The rule in `take/who.rs` can name the wrong
   input, so it only chooses the name of a take, and the key i repairs it. Without the
   API server, the takes wait and the page says so. When the player dies during a
   take, the take goes on by the recorder's clock until a key ends it (`goesOnAlone`).
   Before the two programs compared their clocks, it ends where it was heard last.
 - **A page offers only keys that do something.** The foot, the help, the caps, and the
-  keys that the kernel sends come from the same `actions`. `pagekeys_test.go` presses
-  each key of each example, so a new state of a page gets an entry there.
+  keys that the kernel sends come from the same `actions`.
 - **A `Recorder` without `spec.layers` has none of this.** Its line has no page, and
   `control` watches no `Song` for it, and a `Mixer` only for `spec.live`. With `spec.layers`, the
   space bar of the live view needs neither of them, nor the player.
-  `TestTheSpaceBarNeedsNoSong` and `TestARecorderWithoutLayersHasNoneOfIt` check it.
 - **A clock starts only because somebody just asked for it.** A `startAt` works once, within
   10 seconds of the present (`control/src/follow_clock/start.rs`). So no restart of a machine,
   a pod, or a container starts the drums in an empty house. A clock that ended by itself
@@ -364,103 +360,68 @@ People play or stop playing because of what the screen says:
 
 ## Finding things
 
-- `recording/song.go` has the kind `Song`. `recording/pieces.go` finds which part of
-  which take plays, and `recording/bars.go` has the bars and the count-in.
-- `playerstate.go` has what passes between `control` and the player, and
-  `recorder/PLAYER.md` is the contract. `page.go` has the page that the screen shows.
+- `recording/song.go` has the kind `Song`, and `recording/src/` the one of `control`.
 - For `spec.layers`, `layers.go` writes `LayersReady`, `player.go` is the player's pod,
   `layervolumes.go` what it mounts, and `songs.go` writes `status.recordings` of a
   `Song`.
-- `keyqueue.go` has the keys, and `pages.go` hands them to the page that is open:
-  `mainpage.go`, `songspage.go` with the list of the songs, or a song. `pagefacts.go`
-  has what a page knows, `effects.go` what it can ask for, and `pagepicture.go` draws it.
-- `openedsong.go` is the song that is open, also an old session without a `Song`.
-  `songkeys.go` and `takekeys.go` have its keys, `songedits.go` the changes of its
-  spec, `songrows.go` its rows, `songsound.go` what people hear, and `songhelp.go` the
-  help. `namefield.go` is the field for a name, `placekeys.go` has the sections, and
-  `deletedlayer.go` the layer that somebody just deleted.
-- `songrun.go` follows a listening or a take, and `songtake.go` is a take.
-  `takekept.go` decides what stays of an attempt, `takeplace.go` where it is in the
-  files, and `whoplays.go` who played.
-- `inputrows.go` makes the rows of the inputs from the wiring and the mixer. `mainrows.go`
-  puts them and the `Sequencer`s in their order, and keeps the digit of each row while the
-  page is open. `padhints.go` names the pads beside the keys.
-- `pagescreen.go` joins the pages to the loop of `control`. `songroom.go` starts and
-  ends the `Recording` of a song, `songwatch.go` watches the `Song`s, and
-  `songwriter.go` writes them.
-- `rack.go` watches the `Mixer`s and finds the inputs of a playback, `mutes.go` writes
-  the mutes, and `songswitch.go` has the key `S` and what the mixer says about it.
-- `playerfeed.go` has the connection to the player, `waves.go` passes its waves on to
-  the screen, and `sounds.go` asks it which inputs of an old session have sound.
-- For the chord loop on the live view, `looppage.go` has the line and what a key writes,
-  `loopfield.go` the bar that somebody types or plays, `loopteach.go` the loop that somebody
-  teaches, `loopsaving.go` what the page does until the Recorder has it, and
-  `heardchords.go` which chord was held in which half of a bar. `control` names
-  the chords of keys itself, from the notes of the listener, with `chord/` of `midi-operator`. Every
-  key writes the whole object, with a null for what it takes away. The page writes some of it
-  by itself, and pauses longer after each write that failed.
-- `chordfeed.go` has the connection to the chord finder, at
-  `status.chordsAddress`, and puts the chords of an instrument's notes in the place of its
-  sound's. `songline.go` puts them on the line of the chord loop, and `chordbeside.go` chooses
-  between a note and a chord in the tuner's place. The page
-  shows only what the finder is sure of. Without the finder, the line isn't there, and
-  nothing else on the page notices.
-- For `spec.clock`, `clockpage.go` has the keys and the rows of the live view,
-  `patternkeys.go` the brackets, which change several `Sequencer`s together,
-  `clockhearing.go` counts the beats of a bar, and `sequencer.go` has the fields of
-  `midi-operator`'s `Sequencer` that this program reads. `sequencersound.go` says which
-  sounds are certainly a `Sequencer`'s, and in every doubt it's a person who plays.
-  `clockscreen.go` watches the `Sequencer`s and joins all of it to the loop of
-  `control`, `specwrites.go` sends the changes, and `clockaccess.go` writes the `Role`
-  for them.
-- `playedparts.go` decides which parts of a synthesizer have a row.
+- `control/src/` is by what a person sees. `control/` in it is the loop, one file for
+  each thing that it follows, and `room/` turns the objects and what the programs say
+  into a line for the screen. `room/press.rs` is the space bar, `room/dark.rs` decides
+  when the screen goes black, and `keyboard/` reads the keys.
+- `pages/` hands a key to the page that is open: `live_view/`, or `songs/` with the list
+  of the songs and the one that is open. `facts.rs` has what a page knows, `effects.rs`
+  what it can ask for, and `pages/picture.rs` draws it.
+- `songs/` has the keys, the rows, and the edits of a song, and `songs/writer/` sends
+  them. `take/` is a listening or a take, `take/who.rs` says who played, and
+  `take/kept.rs` what stays of an attempt. `song/` has the bars, the pieces, and the
+  chords of a `Song`.
+- `inputs/` makes the rows of the inputs from the wiring and the mixer, with the mutes
+  and the key `S` (`inputs/switch.rs`).
+- `clock/` has the keys of the clock, the rows of the `Sequencer`s, and the beats of a
+  bar, and `chords/` the chord loop and the chords that somebody plays.
+- `feeds/` has one connection for each program that `control` listens to, and
+  `requests/` what its writes to the API server have in common.
+- `clockaccess.go` writes the `Role` for the keys of the clock, and `sequencer.go` has
+  the fields of `midi-operator`'s `Sequencer` that the operator reads.
 - `snapshot.go` decides when a session can start, and what it records.
 - `capture.go` is an armed session, and `finish.go` is one that ended.
 - `sessionjob.go` starts the `Job`s and decides when to try again.
 - `screen.go` creates the objects of a `Recorder`'s screen, and
   `screenpod.go` is its pod.
-- `control.go` is the loop of `control`, `picture.go` turns the objects
-  and the recorder's state into a line for the screen, `dark.go` decides
-  when the screen goes black, and `keyboard.go` reads the space bar.
 - `midiclaim.go` has the MIDI ports of a recorder's pod, `instruments.go`
   says which ports exist, and `notescondition.go` writes `NotesCaptured`.
 - `clusteraccess.go` writes the subjects of the bindings that every screen
   shares.
 - `live.go` and `listener.go` create what `spec.live` and `spec.pads` need, and write
-  `LiveReady` and `PadsReady`. `sequencerlistener.go` is the listener of the sequencers and
-  says when it leaves the cables to somebody else, and `sequencernotes.go` adds their
-  notes to a line. `pads.go` reads the pads, `recording/pads.go` has their
-  usual keys, and `padsroom_test.go` is a room with them. `liveview.go` is
-  what of a `Studio` the screen can show, `livescreen.go` adds it to a line,
-  `notebook.go` keeps the notes until a line had them, `remoteclock.go`
-  translates the listener's times, and `overview.go` is `GET /overview`.
-- `soundpod.go` has the pod that hears an audio interface, for the tuner and the chord finder, and
-  writes `TunerReady` and `ChordsReady`. `tunerpod.go`, and `chordspod.go` with `chordsarguments.go`,
-  have what each of them needs. In `control`, `tuner.go` chooses the sound that the tuner has to hear
-  and adds the pitches to a line, and `tunerfeed.go` follows the tuner. The tests of `control` have a
-  small fake of each program. The one of the tuner (`fakepitches_test.go`) knows the pitch of each
-  tone that a test plays, and the one of the chord finder (`fakechords_test.go`) the chord.
-- `chordfeed.go` reads the lines of the chord finder, and `chordsmodel.go` its answer to `GET /model`.
-  The arithmetic and the net are in `chord-ear/`, whose [`net/README.md`](chord-ear/net/README.md) has
-  the scripts that made the weights, and the format. `chordsstrummed_test.go` reads what the real
-  program says about strings that somebody strums, from `recorder/testdata/`.
-- `takechords.go` asks `GET /chords` of the chord finder. In `control`, `songchords.go` asks it about the takes
-  that have no chords yet, one at a time, and writes them. `recording/chords.go` puts the
-  chords of the takes at their places in the song and chooses the layer that they come from.
-- `chordsjob.go` has the `Job` that names the chords of an archived session, and `chordfile.go` the
-  arguments and the report of `recorder name-chords`, which writes `chords.yaml`.
+  `LiveReady` and `PadsReady`. `sequencerlistener.go` is the listener of the sequencers
+  and says when it leaves the cables to somebody else. `pads.go` finds the port with the
+  pads, and `recording/pads.go` has their usual keys.
+- `soundpod.go` has the pod that hears an audio interface, for the tuner and the chord
+  finder, and writes `TunerReady` and `ChordsReady`. `tunerpod.go` with `tunerarguments.go`,
+  and `chordspod.go` with `chordsarguments.go`, have what each of them needs. In
+  `control`, `room/tuner.rs` adds the pitches to a line, and `feeds/tuner.rs` follows the
+  tuner.
+- `feeds/chords.rs` reads the lines of the chord finder, and `chordsmodel.go` its answer to
+  `GET /model`. The arithmetic and the net are in `chord-ear/`, whose
+  [`net/README.md`](chord-ear/net/README.md) has the scripts that made the weights, and the
+  format.
+- In `control`, `songs/take_chords.rs` asks `GET /chords` of the chord finder about the
+  takes that have no chords yet, one at a time, and writes them. `song/chords.rs` puts the
+  chords of the takes at their places in the song and chooses the layer that they come
+  from.
+- `chordsjob.go` has the `Job` that names the chords of an archived session, and
+  `chordfile.go` the arguments and the report of `recorder name-chords`, which writes
+  `chords.yaml`.
 - `playalong.go` finds the backing track and writes `PlayAlongReady`,
   `splitter.go` is the splitter's pod, `splitterstate.go` follows its state, and
   `partsaccess.go` lets the keys patch their own `Recorder`. In `control`,
-  `playalongscreen.go` adds the song to a line, `playalongfeed.go` has the
-  connections, and `playalongkeys.go` the letters.
+  `control/splitter.rs` adds the song to a line, and `control/parts.rs` has the letters.
 - For `spec.clock`, `conductor.go` writes `ClockReady` and `status.clock`, `conductorpod.go`
   is the pod with its access, and `midiclock.go` has the fields of the `MidiClock` that this
   program reads. `conductorstate.go` has the lines that `follow-clock` serves and the operator
   reads. `statelines_test.go` serves such lines for the fakes.
 - `sessiontempo.go` makes `status.tempo` from what the conductor and the recorder say,
-  `missedclocks.go` replays what the recorder said while the operator was away, and
-  `jamsong.go` has the click and the bars of a session that opens as a song.
+  and `missedclocks.go` replays what the recorder said while the operator was away.
 - `secondrecorder.go` has the pod of a recorder beside the session's own, and
   `secondarchive.go` its end. `backingcapture.go` and `backingsession.go` are what the
   song of `spec.playAlong` adds to that, and `podnotes.go` what the notes of the
@@ -484,12 +445,11 @@ People play or stop playing because of what the screen says:
   `Recorder`s and conductors. The Rust program and its double in the Go tests both read it.
 - `session.go` writes the session file. The recorder refuses a field that
   it doesn't know, so add it there first.
-- `fakecluster_test.go` acts as the scheduler, the kubelet, and the `Job`
-  controller, `fakerecorder_test.go` as the recorders, `fakesplitter_test.go`
-  as the splitter, `fakeplayer_test.go` as the player, `fakeconductor_test.go` as the
-  conductor, `fakefollowclock_test.go` as `follow-clock`, and `fakechords_test.go` as the chord finder.
-  `fakeaudio_test.go` is what somebody plays in the room. The tests of the key write the kernel's records to a pipe.
-- `layeredroom_test.go` is a room in which people record a song in layers. It checks
-  that a take has everything that somebody played.
-- `whoplayssession_test.go` runs the rule of `whoplays.go` on the files of a real
-  session. Its header has the command.
+- `fakecluster_test.go` acts as the scheduler, the kubelet, and the `Job` controller,
+  `fakerecorder_test.go` as the recorders, `fakesplitter_test.go` as the splitter,
+  `fakeplayer_test.go` as the player, `fakeconductor_test.go` as the conductor,
+  `fakefollowclock_test.go` as `follow-clock`, and `fakechords_test.go` as the chord finder.
+- `testdata/evenings/` has what `control` wrote on five evenings, and `evenings_test.go`
+  sends it to the operator again. It checks that the screen's pod has the access to each
+  write, and that the CRDs keep every field. After a change of what a key writes, change
+  the file too.

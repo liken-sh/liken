@@ -491,6 +491,7 @@ kubectl -n music describe recorder practice
 | `CreateRefused` | The API server refused an object of the screen, and the message has its answer. A `ResourceQuota` or an admission policy of the namespace is the usual cause. |
 | `NameTaken` | An object that isn't the operator's has the name that the message gives. Delete it if nothing uses it, or give the `Recorder` another name. |
 | `ScreenImageUnknown` | The operator's image is set by digest, so [set `SCREEN_IMAGE` too](https://liken.sh/recording/docs/guides/install/#choose-the-images-yourself). |
+| `ControlImageUnknown` | The operator's image is set by digest, so [set `CONTROL_IMAGE` too](https://liken.sh/recording/docs/guides/install/#choose-the-images-yourself). A screen that ran before goes on with its old images. |
 
 If the message of `ScreenStarting` says that the pod waits for a claim,
 check that the `ResourceClaimTemplate` exists. The `Event`s of the pod have
@@ -910,7 +911,8 @@ kubectl -n music logs deployment/practice-screen -c screen
   [Let the operator reach the recorders](https://liken.sh/recording/docs/guides/install/#3-let-the-operator-reach-the-recorders)
   has the rule for the screen.
 - **Unknown, and "Lost contact with the recorder's controls".** The two
-  containers of the pod don't understand each other, or `control` doesn't run.
+  containers of the pod don't understand each other, or `control` doesn't run. That can
+  be because the machine can't pull its image, `recording-operator-control`.
   The log of `screen` says which, and the log of `control` says why.
 - **Dark, also with `darkAfter: 0s`.** Look at the log of `screen`, and
   check that the `ResourceClaimTemplate` selects the monitor that you mean.

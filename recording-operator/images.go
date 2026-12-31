@@ -2,9 +2,9 @@ package main
 
 // The operator starts pods from five images, and all of them have to be
 // of its own release. It reads its image from its pod. The recorder's
-// pods, the archive's Jobs, the screens, the splitters, and the container
-// follow-clock of a conductor run images beside it at the same tag, so one tag
-// in a kustomization sets all of them. RECORDER_IMAGE, SCREEN_IMAGE,
+// pods, the archive's Jobs, the screens with their control, the splitters, and
+// the container follow-clock of a conductor run images beside it at the same tag,
+// so one tag in a kustomization sets all of them. RECORDER_IMAGE, SCREEN_IMAGE,
 // SPLITTER_IMAGE, and CONTROL_IMAGE override that. A cluster
 // that sets the operator's image by digest needs them, because a digest has
 // no tag to copy.
@@ -32,8 +32,7 @@ const (
 
 // images are the images of the pods that the operator creates.
 type images struct {
-	// own is the operator's image. The container control of a screen's pod runs
-	// it too.
+	// own is the operator's image. The names of the others come from it.
 	own string
 	// recorder is also the one of the player, the tuner, and the chord finder.
 	recorder string
@@ -48,8 +47,9 @@ type images struct {
 	splitter        string
 	splitterProblem error
 
-	// control has the programs in Rust that talk to the API server, and
-	// controlProblem is why it is empty. Without it, no clock can start.
+	// control has the programs of a studio that talk to the API server, and
+	// controlProblem is why it is empty. Without it, no screen and no clock can
+	// start.
 	control        string
 	controlProblem error
 }

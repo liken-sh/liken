@@ -1,7 +1,7 @@
 package main
 
 // What the operator does for a Recorder with a tuner, the program that finds the pitch of what
-// people play. soundpod.go has the pod, and tunerstate.go the contract with the program.
+// people play. soundpod.go has the pod, and tunerarguments.go the contract with the program.
 
 import (
 	corev1 "k8s.io/api/core/v1"

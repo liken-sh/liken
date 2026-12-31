@@ -129,6 +129,26 @@ func TestTheRecorderGetsThePortsOfAnInstrument(t *testing.T) {
 	})
 }
 
+// In Patch mode, a Synthesizer lists no parts.
+func TestTheSessionFileNamesTheOnePatchOfAnInstrument(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.addSynth()
+		w.api.edit(synthesizersKind, "jv-2080", func(s object) {
+			status := s["status"].(object)
+			status["mode"], status["parts"] = "Patch", nil
+			status["selection"] = object{"group": "PR-A", "number": 3, "name": "Warm Piano", "channel": 2}
+		})
+		w.arm(t)
+		held := w.recording(t).Status.Snapshot.Instruments
+		want := []recording.Part{{Number: 1, Channel: 2, Patch: "Warm Piano"}}
+		if len(held) != 1 || !slices.Equal(held[0].Parts, want) || !strings.Contains(w.recorderFile(t), `"patch": "Warm Piano"`) {
+			t.Errorf("the snapshot has %+v, want one instrument with %+v, also in the session file:\n%s", held, want, w.recorderFile(t))
+		}
+	})
+}
+
 // addSecondSynth adds a rack that the same keyboard plays, with an output
 // of its own.
 func addSecondSynth(s *studio.Studio) {

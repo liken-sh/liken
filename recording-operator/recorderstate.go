@@ -265,3 +265,17 @@ func (s *stateReaders) keepOnly(existing map[string]bool) {
 	}
 	forget(s.saved, existing)
 }
+
+// filesClock says which frame of a recorder's files belongs to which position
+// of PipeWire's clock (recorder/README.md, The clock in the state).
+type filesClock struct {
+	ID          uint32 `json:"id"`
+	Cookie      uint32 `json:"cookie"`
+	Position    int64  `json:"position"`
+	Nanoseconds int64  `json:"nanoseconds"`
+	Frame       int64  `json:"frame"`
+	// whole is the moment of the last line before the files missed sound again.
+	whole int64
+	// since is the moment of the first line that this process heard.
+	since int64
+}

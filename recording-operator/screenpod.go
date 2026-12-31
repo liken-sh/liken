@@ -29,8 +29,14 @@ const (
 	// equals the built one.
 	annotationTemplate = recording.APIGroup + "/template-hash"
 
-	controlContainer = "control"
-	screenContainer  = "screen"
+	// controlContainer runs studio-control (control/) with the command of the
+	// same name. It reads the keyboard and the cluster, writes what the keys
+	// say, and serves what the other container draws.
+	controlContainer     = "control"
+	controlCommand       = "control"
+	recorderNameVariable = "RECORDER_NAME"
+
+	screenContainer = "screen"
 
 	// controlRole is the ClusterRole in deploy/rbac.yaml.
 	controlRole = "recorder-control"
@@ -140,7 +146,7 @@ func screenPod(r *recording.Recorder, use images) corev1.PodSpec {
 			SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
 		},
 		ResourceClaims: []corev1.PodResourceClaim{{Name: screenClaim, ResourceClaimTemplateName: &r.Spec.Screen.ResourceClaimTemplateName}},
-		Containers:     []corev1.Container{controlFor(r, use.own), screenFor(use.screen)},
+		Containers:     []corev1.Container{controlFor(r, use.control), screenFor(use.screen)},
 		Volumes:        []corev1.Volume{{Name: tokenVolume, VolumeSource: corev1.VolumeSource{Projected: apiAccess()}}},
 	}
 	for _, taint := range []string{corev1.TaintNodeNotReady, corev1.TaintNodeUnreachable} {

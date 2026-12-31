@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -20,8 +21,16 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	"github.com/liken-sh/liken/kubernetes/informer"
-	"github.com/liken-sh/liken/midi-operator/chord"
 	"github.com/liken-sh/liken/recording-operator/recording"
+)
+
+// The reasons of status.clock that the program gives, beside the conductor's own in
+// recorder/CONDUCTOR.md.
+const (
+	reasonStartExpired       = "StartExpired"
+	reasonStartTooEarly      = "StartTooEarly"
+	reasonStartRefused       = "StartRefused"
+	reasonConductorRestarted = "ConductorRestarted"
 )
 
 const (
@@ -58,7 +67,7 @@ type conductorCommand struct {
 	*recording.Tempo
 	Now bool `json:"now,omitempty"`
 
-	// These are for a loop. clockloop.go makes them.
+	// These are for a loop. loopCommand makes them.
 	Bars   []loopChords `json:"bars,omitempty"`
 	Begins *loopRun     `json:"begins,omitempty"`
 	Learn  *loopLearn   `json:"learn,omitempty"`
@@ -460,13 +469,49 @@ func chordsOf(field string, bars []string) ([]loopChords, error) {
 	for i, bar := range bars {
 		chords := loopChords{} // An empty bar is [] for the conductor, and not null.
 		for _, name := range strings.Fields(bar) {
-			c, err := chord.Read(name)
+			chord, err := readChord(name)
 			if err != nil {
 				return nil, fmt.Errorf("reading spec.clock.loop.%s[%d]: %w", field, i, err)
 			}
-			chords = append(chords, [5]int{c.Root, c.Bass, c.Third, c.Fifth, c.Seventh})
+			chords = append(chords, chord)
 		}
 		all = append(all, chords)
 	}
 	return all, nil
 }
+
+// readChord reads a name as midi-operator/chord does. The examples of that crate have
+// each name on every root, and the names over a bass only for some of them.
+func readChord(name string) (chord [5]int, err error) {
+	names := namesOfChords()
+	above, bass, over := strings.Cut(name, "/")
+	chord, known := names[above]
+	if over {
+		low, isNote := names[bass]
+		known = known && isNote && len(strings.TrimRight(bass, "#b")) == 1
+		chord[1] = low[0]
+	}
+	if !known {
+		return chord, fmt.Errorf("%q isn't a chord: want a letter from A to G, # or b after it if it needs one, and what kind of chord it is, as in Am, F#m7, C/E, or A5", name)
+	}
+	return chord, nil
+}
+
+var namesOfChords = sync.OnceValue(func() map[string][5]int {
+	raw, err := os.ReadFile("../midi-operator/chord/testdata/typed.txt")
+	if err != nil {
+		panic(err)
+	}
+	names := map[string][5]int{}
+	for line := range strings.Lines(string(raw)) {
+		// A name, its chord, how the crate writes it, and what can follow.
+		if fields := strings.Split(line, "\t"); len(fields) == 4 && fields[1] != "." {
+			var chord [5]int
+			if _, err := fmt.Sscan(fields[1], &chord[0], &chord[1], &chord[2], &chord[3], &chord[4]); err != nil {
+				panic(err)
+			}
+			names[fields[0]] = chord
+		}
+	}
+	return names
+})

@@ -30,12 +30,6 @@ type lineStream struct {
 	// repeats its last line when nothing changes, so a silent connection is
 	// one whose other end is gone.
 	silence time.Duration
-	// asks is called before each request, and can be nil.
-	asks func()
-	// ended is called whenever a connection ends, and can be nil.
-	ended func()
-	// failed gets the reason for that, and can be nil.
-	failed func(error)
 }
 
 // follow reads one connection's lines until it ends, and returns why it
@@ -51,9 +45,6 @@ func (s lineStream) follow(ctx context.Context, receive func(line []byte) error)
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("http://%s%s", s.address, s.path), nil)
 	if err != nil {
 		return err
-	}
-	if s.asks != nil {
-		s.asks()
 	}
 	response, err := s.transport.RoundTrip(request)
 	if err != nil {

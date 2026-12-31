@@ -1,5 +1,4 @@
-# The checks of the crate. The Go package in this directory is checked by
-# `make -C .. test-go`.
+# The checks of the crate.
 
 # A recipe that fails can leave a half-written target that is newer than
 # its inputs, which make would then treat as up to date.

@@ -171,9 +171,9 @@ subjects:
     name: recording-operator
     namespace: liken-system
 ---
-# What the container `control` of a Recorder's screen can do in the
-# namespace of the Recorder. The operator binds it there, and never in the
-# whole cluster.
+# What the container `control` of a Recorder's screen, which runs
+# `studio-control`, can do in the namespace of the Recorder. The operator binds
+# it there, and never in the whole cluster.
 #
 # RBAC can't limit a patch to one field. Someone who takes over that
 # container can create a Recording in the namespace and end one. They can

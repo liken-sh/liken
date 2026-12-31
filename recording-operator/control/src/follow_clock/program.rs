@@ -227,16 +227,16 @@ impl Lines {
     }
 }
 
-/// Follows both sides, and serves `GET /state`, until the future is dropped. It sends no stop
-/// then, because the conductor goes on without this program, and sends Stop itself when the
-/// pod ends.
+/// Follows both sides, and serves `GET /state`. It returns why the listener can't go on, and
+/// sends no stop when it ends or when the future is dropped, because the conductor goes on
+/// without this program, and sends Stop itself when the pod ends.
 pub async fn run(
     program: Arc<Program>,
     conductor: impl Conductor,
     cluster: &Cluster,
     (namespace, name): (&str, &str),
     listener: TcpListener,
-) {
+) -> io::Error {
     let (hearing, logging) = (Arc::clone(&program), Arc::clone(&program));
     let _watch = watch_one::<Recorder>(
         cluster,
@@ -245,8 +245,12 @@ pub async fn run(
         move |recorder| hearing.hear_recorder(recorder.as_deref()),
         move |line| (logging.log)(line),
     );
-    tokio::join!(
-        program.follow(&conductor),
-        state_lines::serve(listener, Arc::clone(&program))
-    );
+    let follows = async {
+        program.follow(&conductor).await;
+        std::future::pending().await
+    };
+    tokio::select! {
+        error = follows => error,
+        error = state_lines::serve(listener, Arc::clone(&program)) => error,
+    }
 }

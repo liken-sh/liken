@@ -1,6 +1,4 @@
-# How the package chord writes each chord. This command writes the file:
-#
-#     go test ./chord -run TestTheAnswers -update
+# How the crate chord writes each chord.
 #
 # A line has the root of a chord, from 0 for C to 11 for B, its third, its fifth, and its seventh, in half
 # steps above the root, with 0 for none, and then its name with each bass from C to B. A chord without a

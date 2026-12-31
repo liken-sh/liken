@@ -1,11 +1,9 @@
 package main
 
 import (
-	"os"
 	"strings"
 	"testing"
 
-	"github.com/liken-sh/liken/midi-operator/chord"
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
@@ -44,17 +42,5 @@ func TestTheSchemaOfALoop(t *testing.T) {
 			next["kind"] = recording.RecorderKind
 			expectErrors(t, validateObject(t, next, nil), c.want)
 		})
-	}
-}
-
-// follow-clock can read each name that the API server takes.
-func TestTheSchemaHasTheNamesOfTheChords(t *testing.T) {
-	t.Parallel()
-	crd, err := os.ReadFile("deploy/recorders-crd.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if want := "name.matches(r'^" + chord.Pattern() + "$')"; strings.Count(string(crd), want) != 2 {
-		t.Errorf("bars and heard don't both have the names that midi-operator/chord reads. Want this in both rules:\n%s", want)
 	}
 }

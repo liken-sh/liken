@@ -1,6 +1,6 @@
-//! The answers of the Go package in this directory. Its tests write the files in
-//! testdata/, and fail when a file isn't true any more. Each file says at its top what
-//! its lines are.
+//! The answers to many hands and names. A Go package with the same job wrote the files in
+//! testdata/ before this crate took its place. Each file says at its top what its lines are.
+//! After a change that you want, correct the lines that differ.
 
 use std::collections::HashMap;
 

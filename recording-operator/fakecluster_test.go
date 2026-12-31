@@ -145,7 +145,7 @@ func (c *fakeCluster) schedule() {
 	slices.Sort(keys)
 	for _, key := range keys {
 		held := c.api.objects[podsKind][key]
-		if held == nil || len(claimsOf(held)) == 0 || held["spec"].(object)["nodeName"] != nil || (isTuner(key) || isChords(key)) && c.tuners.away {
+		if held == nil || len(claimsOf(held)) == 0 || held["spec"].(object)["nodeName"] != nil || (isTuner(key) || isChordFinder(key)) && c.tuners.away {
 			continue
 		}
 		next := clone(held)

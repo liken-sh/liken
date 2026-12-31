@@ -160,13 +160,19 @@ func (o *operator) removePlayer(r *recording.Recorder) error {
 	return nil
 }
 
-// playerSaying is a line of the player's state, as the operator reads it. A
-// player sends twenty lines a second while a song plays.
-type playerSaying struct{ playerState }
+// playerFailed is the state of a player that can't play.
+const playerFailed = "failed"
+
+// playerSaying is what the operator reads of a line of the player's state. A player
+// sends twenty lines a second while a song plays. studio-control reads all of it.
+type playerSaying struct {
+	State   string `json:"state"`
+	Message string `json:"message"`
+}
 
 func readPlayerSaying(line []byte) (playerSaying, error) {
-	state, err := readPlayerState(line)
-	return playerSaying{state}, err
+	var state playerSaying
+	return state, json.Unmarshal(line, &state)
 }
 
 func (s playerSaying) works() bool { return s.State != playerFailed }

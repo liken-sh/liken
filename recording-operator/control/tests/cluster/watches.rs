@@ -2,6 +2,7 @@
 
 use crate::{Room, after, seconds, song, songs};
 use recording::{Object, Song};
+use std::time::Duration;
 use studio_control::cluster::{Absent, Options, Seen};
 use studio_control::fake_api::{End, FakeApi, Reply};
 
@@ -34,11 +35,28 @@ async fn each_change_wakes_the_reader() {
     woke("a deleted object");
     assert_eq!(room.names(), ["a", "b"]);
     room.api.go_down();
-    after(seconds(1)).await;
+    after(seconds(2)).await;
     woke("an outage");
     room.api.recover();
     after(seconds(10)).await;
     woke("the end of it");
+}
+
+/// The API server of one machine restarts now and then. Nobody has to hear of a moment.
+#[tokio::test(start_paused = true)]
+async fn an_outage_of_half_a_second() {
+    let room = Room::ready().await;
+    after(seconds(5)).await;
+    room.api.go_down();
+    for _ in 0..5 {
+        after(Duration::from_millis(100)).await;
+        assert_eq!(room.watch.seen(), Seen::There);
+    }
+    room.api.put::<Song>(song("c"));
+    room.api.recover();
+    after(seconds(1)).await;
+    assert_eq!(room.watch.seen(), Seen::There);
+    assert_eq!(room.names(), ["a", "b", "c"]);
 }
 
 #[tokio::test(start_paused = true)]
@@ -239,4 +257,17 @@ async fn a_watch_has_only_its_namespace() {
             .iter()
             .all(|asked| asked.path == Song::collection("music"))
     );
+}
+
+/// Go reads a null as a field that isn't there, and an object that it wrote can have one.
+#[tokio::test(start_paused = true)]
+async fn a_null_is_a_field_that_is_not_there() {
+    let room = Room::ready().await;
+    room.api.edit::<Song>("music", "a", |song| {
+        song["spec"]["sampleRate"] = serde_json::Value::Null;
+        song["metadata"]["labels"] = serde_json::Value::Null;
+    });
+    after(seconds(1)).await;
+    assert_eq!(room.names(), ["a", "b"]);
+    assert_eq!(room.log(), [""; 0]);
 }

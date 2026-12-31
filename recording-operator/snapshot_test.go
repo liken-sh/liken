@@ -173,6 +173,25 @@ func TestAChangeOfTheStudioChangesNothingInASession(t *testing.T) {
 	}
 }
 
+// The tap says whether a fader of the mixer changes what the files hold.
+func TestASessionSaysWhereTheMixerTakesEachChannel(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.api.put(studiosKind, practiceRoom(func(s *studio.Studio) {
+			s.Status.Sources[0].Channels = []studio.ChannelStatus{{Number: 1, Name: "kick", Tap: "PRE"}, {Number: 11, Name: "vocal", Tap: "POST"}}
+		}))
+		w.record(t)
+		taps := map[string]string{}
+		for _, track := range w.recording(t).Status.Snapshot.Tracks {
+			taps[track.Name] = track.Tap
+		}
+		if taps["kick"] != "PRE" || taps["vocal"] != "POST" || taps["snare"] != "" {
+			t.Errorf("the snapshot has the taps %v, want PRE for kick, POST for vocal, and none for snare", taps)
+		}
+	})
+}
+
 // Another copy of the operator can run on a machine whose clock is behind.
 func TestANewSnapshotComesAfterEveryOther(t *testing.T) {
 	t.Parallel()

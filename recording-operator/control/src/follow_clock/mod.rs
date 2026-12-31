@@ -15,7 +15,8 @@ pub use state::ConductorState;
 /// A value as one line of JSON, as Go writes it. Go escapes these characters, and the
 /// lines of both programs are the same letter for letter.
 fn line_of(value: &impl serde::Serialize) -> String {
-    let mut line = serde_json::to_string(value).expect("the lines have only fields that are JSON");
+    let mut line =
+        crate::encoding::to_string(value).expect("the lines have only fields that are JSON");
     for (character, escaped) in [
         ('&', "\\u0026"),
         ('<', "\\u003c"),

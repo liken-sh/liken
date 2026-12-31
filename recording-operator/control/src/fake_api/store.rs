@@ -165,6 +165,13 @@ impl Store {
         object
     }
 
+    pub(super) fn follow(&mut self, plural: &str, what: &'static str, object: Value) {
+        let version = object["metadata"]["resourceVersion"].as_str();
+        let version = version.and_then(|version| version.parse().ok());
+        self.version = version.map_or(self.version, |version: u64| version - 1);
+        self.store(plural, object, what);
+    }
+
     pub(super) fn put(&mut self, plural: &str, mut object: Value, now: &jiff::Timestamp) -> Value {
         let (namespace, name) = key(&object);
         let Some(held) = self.get(plural, &namespace, &name) else {

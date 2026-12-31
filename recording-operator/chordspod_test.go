@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -438,4 +439,17 @@ func TestInputsWithoutSoundNeedNoChordFinder(t *testing.T) {
 		}
 		expectChords(t, w.recorder(t), conditions.True, reasonChordsReady, "None of the inputs has sound", "The chords of synth come from its notes")
 	})
+}
+
+// mixerOff changes a Studio as studio-operator does while the mixer is off.
+func mixerOff(s *studio.Studio) {
+	s.Status.Conditions[0].Status, s.Status.Conditions[0].Reason = "False", "SourceNotReady"
+	s.Status.Conditions[0].Message = fmt.Sprintf("rack: The Source %q isn't ready: no PipeWire node", sourceName)
+}
+
+func orNothing[T any](act func(T)) func(T) {
+	if act == nil {
+		return func(T) {}
+	}
+	return act
 }

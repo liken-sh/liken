@@ -122,34 +122,40 @@ dir = "recording"
 run = "make test"
 coverage = ["coverage-recording.xml"]
 
-# cargo fmt, clippy, and the tests of studio-control with their coverage
-# floor. The tests need no cluster and no network.
+# The tests of studio-control with their coverage floor. They need no cluster
+# and no network.
 [[jobs]]
 name = "rust-control"
 toolchain = "rust"
 dir = "control"
-run = "make test"
+run = "make test-coverage"
 coverage = ["coverage-control.xml"]
+
+# cargo fmt and clippy of studio-control.
+[[jobs]]
+name = "rust-control-lint"
+toolchain = "rust"
+dir = "control"
+run = "make test-lint"
 
 # The hooks in .pre-commit-config.yaml.
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-# The go job and the nine rust jobs already run these checks.
+# The go job and the ten rust jobs already run these checks.
 skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-chord-ear", "cargo-fmt-hearing", "cargo-fmt-playback", "cargo-fmt-splitter", "cargo-fmt-screen", "cargo-fmt-screen-contract", "cargo-fmt-recording", "cargo-fmt-control"]
 
 [outputs]
 deploy = "deploy"
 
-# go.mod replaces the modules kubernetes, midi-operator, and studio-operator
-# with the directories beside this one, so the image build needs them as build
-# contexts. The notices context holds the script that copies the license
-# files.
+# go.mod replaces the modules kubernetes and studio-operator with the
+# directories beside this one, so the image build needs them as build contexts.
+# The notices context holds the script that copies the license files.
 [[outputs.images]]
 name = "recording-operator"
 description = "recording-operator, which records the sessions of a studio and archives them."
 file = "Dockerfile"
-contexts = { kubernetes = "kubernetes", midi-operator = "midi-operator", notices = "notices", studio-operator = "studio-operator" }
+contexts = { kubernetes = "kubernetes", notices = "notices", studio-operator = "studio-operator" }
 
 # The recorder's pod, the archive Job, and the pods of the tuner and the chord finder run
 # this image. The stage recorder isn't the last one, because the smoke check has a stage after
@@ -186,12 +192,13 @@ file = "screen/Dockerfile"
 contexts = { brand = "brand", notices = "notices", screen-contract = "recording-operator/screen-contract", toolchains = "toolchains" }
 smoke = "recording-operator/smoke/recording-operator-screen.sh"
 
-# The container follow-clock in the pod of a conductor runs this image. The
-# build of the image runs the program once, with --help.
+# The container control in the pod of a Recorder's screen and the container
+# follow-clock in the pod of a conductor run this image. The build of the image
+# runs the program once, with --help.
 [[outputs.images]]
 name = "recording-operator-control"
-description = "studio-control, which starts and stops the MIDI clock of a studio when its Recorder says so."
+description = "studio-control, which reads the keyboard of a studio, says what its screen shows, and starts and stops its MIDI clock."
 context = "control"
 file = "control/Dockerfile"
-contexts = { chord = "midi-operator/chord", notices = "notices", recording = "recording-operator/recording", toolchains = "toolchains" }
+contexts = { chord = "midi-operator/chord", notices = "notices", recording = "recording-operator/recording", screen-contract = "recording-operator/screen-contract", toolchains = "toolchains" }
 smoke = "recording-operator/smoke/recording-operator-control.sh"
