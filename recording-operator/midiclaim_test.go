@@ -286,7 +286,7 @@ func TestTheAudioNeverWaitsForMIDI(t *testing.T) {
 		{"somebody else has a claim of that name", func(w *world) {
 			w.addSynth()
 			ports := practicePorts()
-			held := newMIDIClaim(new(tuesdayPractice()), ports)
+			held := newMIDIClaim(new(tuesdayPractice()), ports, []string{"node-1-keys", "node-1-out"})
 			held.OwnerReferences = nil
 			w.api.put(claimsKind, held)
 		}, 0, nil, reasonNoPorts, "keys of synth"},
@@ -360,6 +360,31 @@ func TestARecorderIsNeverReplacedForMIDI(t *testing.T) {
 		w.wait(time.Hour)
 		if created, deleted := w.api.count("create pods"), w.api.count("delete pods"); created != 1 || deleted != 0 {
 			t.Errorf("the operator created %d pods and deleted %d, want one and none", created, deleted)
+		}
+	})
+}
+
+// The claim of the first pod keeps the device that it got. A pod that waits for a device that
+// is gone costs the session midiPatience of its audio, and then its notes.
+func TestTheNextPodOfASessionGetsTheOtherKeyboard(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.addSynth()
+		w.record(t)
+		claimOf := func() string {
+			return *stored[pod](t, w.api, podsKind, recorderKey).Spec.ResourceClaims[1].ResourceClaimName
+		}
+		before := claimOf()
+		w.api.put(studiosKind, practiceRoom(withSynth, movedKeys))
+		w.wait(second)
+		if claimOf() != before {
+			t.Error("the session's recorder was replaced for its MIDI ports")
+		}
+		w.kubeletEnds("Failed", "Terminated", "Pod was terminated in response to imminent node shutdown.")
+		w.wait(time.Minute)
+		if after := claimOf(); after == before {
+			t.Errorf("the next pod has the claim %s again, whose device is the old keyboard", after)
 		}
 	})
 }

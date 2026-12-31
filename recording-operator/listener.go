@@ -37,6 +37,8 @@ const (
 // played from one keyboard share it.
 type heardPort struct {
 	request, class, selector, node string
+	// midiPort is the MidiPort that the selector finds now.
+	midiPort string
 	// plays has the names of the instruments, and names what each of them
 	// calls the port.
 	plays, names []string
@@ -59,7 +61,7 @@ func heardPorts(instruments []studio.InstrumentStatus) []heardPort {
 				at = len(ports)
 				ports = append(ports, heardPort{request: names.next(port.Name), class: port.Class, selector: port.Selector})
 				if port.MidiPort != "" {
-					ports[at].node = port.Node
+					ports[at].midiPort, ports[at].node = port.MidiPort, port.Node
 				}
 			}
 			ports[at].plays = append(ports[at].plays, instrument.Name)
@@ -103,14 +105,17 @@ func listenerLabels(r *recording.Recorder, component string) map[string]string {
 }
 
 // newListenerClaim requests the ports. Its name has a hash of them, because
-// a claim can't change.
+// a claim can't change. The MidiPorts are in the hash too: somebody can put another
+// keyboard in the place of one, and an allocated claim keeps the device that is gone.
 func newListenerClaim(r *recording.Recorder, ports []heardPort) *resourceClaim {
 	claim := &resourceClaim{}
 	claim.APIVersion, claim.Kind = "resource.k8s.io/v1", "ResourceClaim"
+	var found []string
 	for _, port := range ports {
 		claim.Spec.Devices.Requests = append(claim.Spec.Devices.Requests, portRequest(port.request, port.class, port.selector))
+		found = append(found, port.midiPort)
 	}
-	claim.ObjectMeta = listenerMeta(r, componentListener, listenerClaimName(r, componentListener, hashOf(claim.Spec)))
+	claim.ObjectMeta = listenerMeta(r, componentListener, listenerClaimName(r, componentListener, hashOf([]any{claim.Spec, found})))
 	return claim
 }
 

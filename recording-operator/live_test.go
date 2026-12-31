@@ -111,6 +111,38 @@ func TestTheListenerReadsTheKeyboards(t *testing.T) {
 	})
 }
 
+// movedKeys gives the port keys another device that its selector matches too, as after
+// somebody put another keyboard in the place of the first one while the machine was off.
+func movedKeys(s *studio.Studio) {
+	for index := range s.Status.Instruments[0].Ports {
+		if held := &s.Status.Instruments[0].Ports[index]; held.Name == "keys" {
+			held.MidiPort = "node-1-other-keys"
+		}
+	}
+}
+
+// A claim keeps the device that it got, also when the device is gone. So the listener would
+// wait for the old keyboard for good.
+func TestAnotherKeyboardWithTheSameSelectorIsHeard(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.addSynth()
+		w.offerLive(t)
+		w.startListenerPod(t)
+		before := w.listenerClaims(t)[0].Name
+		w.api.put(studiosKind, practiceRoom(withSynth, movedKeys))
+		w.wait(second)
+		after := w.listenerClaims(t)
+		if len(after) != 1 || after[0].Name == before {
+			t.Errorf("the listener has the claims %+v, want one that isn't %s", after, before)
+		}
+		if mounted := *stored[deployment](t, w.api, deploymentsKind, listenerKey).Spec.Template.Spec.ResourceClaims[0].ResourceClaimName; mounted == before {
+			t.Errorf("the pod still has the claim %s, whose device is the old keyboard", before)
+		}
+	})
+}
+
 // The access reaches every Synthesizer and Mixer of the cluster, so an account
 // that somebody else made under the screen's name must not have it.
 func TestOnlyTheScreensOwnAccountGetsTheLiveAccess(t *testing.T) {

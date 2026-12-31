@@ -140,6 +140,7 @@ func TestNoFaultOfTheBackingTrackReachesTheSession(t *testing.T) {
 	}{
 		{"the scheduler can't place its pod", func(w *world) {
 			w.backingPodIs(object{"phase": "Pending", "conditions": []any{object{"type": "PodScheduled", "status": "False", "message": "Insufficient cpu"}}})
+			w.wait(placeLimit)
 		}, conditions.False, reasonUnschedulable},
 		{"its image is missing", func(w *world) { w.backingPodIs(waits("ErrImagePull", object{})) }, conditions.False, reasonContainerWaiting},
 		{"it crashes in a loop", func(w *world) {

@@ -45,6 +45,8 @@ type sequencerSpec struct {
 		Selector    string `json:"selector,omitempty"`
 		Channel     int    `json:"channel"`
 	} `json:"plays"`
+	// Hears has the other ports that the program reads.
+	Hears []struct{} `json:"hears,omitempty"`
 	// Pattern is empty when the program plays its own default.
 	Pattern string `json:"pattern,omitempty"`
 	Muted   bool   `json:"muted,omitempty"`
@@ -58,6 +60,10 @@ type sequencerPattern struct {
 	Beats int    `json:"beats,omitempty"`
 	Unit  int    `json:"unit,omitempty"`
 }
+
+// cables is how many virtual cables midi-operator gives the program: one for the clock and
+// the notes, and one for each port that it hears.
+func (s sequencer) cables() int64 { return 1 + int64(len(s.Spec.Hears)) }
 
 func (p sequencerPattern) fits(tempo recording.Tempo) bool {
 	return p.Beats == 0 || p.Beats == tempo.Beats && p.Unit == tempo.Unit

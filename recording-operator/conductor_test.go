@@ -245,7 +245,7 @@ func TestSomethingElseSendsTheClock(t *testing.T) {
 				w.wait(second)
 				template := stored[deployment](t, w.api, deploymentsKind, conductorKey).Spec.Template
 				w.api.put(podsKind, object{"metadata": object{"name": recorderName + "-conductor-0", "namespace": namespace, "labels": template.Labels}, "spec": clone(template.Spec)})
-				w.wait(second)
+				w.wait(placeLimit + second)
 				expectClock(t, w.recorder(t), conditions.False, reasonClockSentElsewhere, c.word, clockName)
 			})
 		})

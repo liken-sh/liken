@@ -277,7 +277,7 @@ func (o *operator) replaceSecond(s secondRecorder, r *recording.Recording, ended
 
 // followSecond reports what the pod is doing.
 func (o *operator) followSecond(s secondRecorder, r *recording.Recording, c *cluster, running *pod) error {
-	if message := unscheduled(running); message != "" {
+	if message := o.unplaced(running); message != "" {
 		return o.update(r, nil, s.set().failed(waiting{reasonUnschedulable, fmt.Sprintf("The scheduler can't place the pod %s: %s", running.Name, message)}))
 	}
 	status := recorderStatus(running)

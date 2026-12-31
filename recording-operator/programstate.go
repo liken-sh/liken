@@ -29,7 +29,7 @@ func (o *operator) programPod(r *recording.Recorder, component, name, container,
 		}
 		return nil, refused, err
 	}
-	if message := unscheduled(p); message != "" {
+	if message := o.unplaced(p); message != "" {
 		return p, &waiting{reasonUnschedulable, fmt.Sprintf("The scheduler can't place the pod %s: %s", p.Name, message)}, nil
 	}
 	status := containerStatus(p, container)

@@ -50,14 +50,15 @@ func portRequest(name, class, selector string) resourceapi.DeviceRequest {
 
 // newMIDIClaim requests the ports for a recorder's pod. A claim can't
 // change, so its name has a hash of the ports, and the next pod of the
-// session can have others.
-func newMIDIClaim(r *recording.Recording, ports []recording.Port) *resourceClaim {
+// session can have others. midiPorts are the MidiPorts that they are now. They
+// are in the hash too, because an allocated claim keeps a device that is gone.
+func newMIDIClaim(r *recording.Recording, ports []recording.Port, midiPorts []string) *resourceClaim {
 	claim := &resourceClaim{}
 	claim.APIVersion, claim.Kind = "resource.k8s.io/v1", "ResourceClaim"
 	for _, port := range distinct(ports) {
 		claim.Spec.Devices.Requests = append(claim.Spec.Devices.Requests, portRequest(port.Request, port.Class, port.Selector))
 	}
-	claim.ObjectMeta = childMeta(r, midiSuffix+"-"+hashOf(claim.Spec), componentRecorder)
+	claim.ObjectMeta = childMeta(r, midiSuffix+"-"+hashOf([]any{claim.Spec, midiPorts}), componentRecorder)
 	return claim
 }
 
@@ -69,11 +70,11 @@ func (o *operator) claimPorts(r *recording.Recording, c *cluster) (string, []rec
 	if gaveUp(r) {
 		return "", nil, nil
 	}
-	ports := c.portsNow(r)
+	ports, midiPorts := c.portsNow(r)
 	if len(ports) == 0 {
 		return "", nil, nil
 	}
-	wanted := newMIDIClaim(r, ports)
+	wanted := newMIDIClaim(r, ports, midiPorts)
 	held, err := o.claims.get(wanted.Namespace, wanted.Name)
 	if err == nil && held == nil {
 		var created bool

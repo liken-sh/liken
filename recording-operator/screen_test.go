@@ -180,6 +180,7 @@ func TestScreenReady(t *testing.T) {
 				w := newWorld(t)
 				w.offerScreen(t)
 				w.startScreenPod(t, screenPodSuffix, c.status)
+				w.wait(placeLimit)
 				expectScreen(t, w.recorder(t), c.want, c.reason, c.words)
 			})
 		})

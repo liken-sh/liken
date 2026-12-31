@@ -310,7 +310,7 @@ func TestWhatTheTunersPodSays(t *testing.T) {
 		w := newWorld(t)
 		w.cluster.tuners.away = true
 		w.offerTuner(t)
-		w.wait(second)
+		w.wait(placeLimit + second)
 		expectTuner(t, w.recorder(t), conditions.False, reasonUnschedulable, "Insufficient cpu")
 		if got := w.recorder(t).Status.TunerAddress; got != "" {
 			t.Errorf("the address is %q, want none without a pod that runs", got)

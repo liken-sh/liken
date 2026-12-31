@@ -211,7 +211,7 @@ func TestNoFaultOfTheSequencersReachesThePads(t *testing.T) {
 		w.api.edit(podsKind, bandListenerKey+"-0", func(p object) {
 			p["status"] = object{"phase": "Pending", "conditions": []any{object{"type": "PodScheduled", "status": "False", "message": "0/1 nodes are available: 1 cannot allocate all claims."}}}
 		})
-		w.wait(second)
+		w.wait(placeLimit + second)
 		r := w.recorder(t)
 		expectLive(t, r, conditions.False, reasonUnschedulable, "no notes of the Sequencers", "cannot allocate all claims")
 		expectPads(t, r, conditions.True, reasonPadsReady)

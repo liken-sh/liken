@@ -178,12 +178,24 @@ func (o *operator) cablesComeBack(r *recording.Recording) bool {
 		if each.Namespace != r.Metadata.Namespace || each.Labels[labelInstance] != listener || each.Spec.NodeName == "" || endedpods.Ended(string(each.Status.Phase)) {
 			continue
 		}
-		if free, known := o.freeCables(each.Spec.NodeName); known && free < int64(len(r.Status.Pods.Sequencers)) {
+		if free, known := o.freeCables(each.Spec.NodeName); known && free-o.cablesOfStarting(each.Spec.NodeName) < int64(len(r.Status.Pods.Sequencers)) {
 			o.wakeAt(limit)
 			return true
 		}
 	}
 	return false
+}
+
+// cablesOfStarting returns how many cables the Sequencers of a machine take that start now.
+// A cable counts as free until the kubelet has prepared the claim for it. One of a claim
+// that is prepared already counts twice, and then the notes only wait for the listener's end.
+func (o *operator) cablesOfStarting(node string) (count int64) {
+	for _, each := range informer.CachedList[sequencer](o.watched.sequencers.View()) {
+		if each.Status.Node == node && each.starts() {
+			count += each.cables()
+		}
+	}
+	return count
 }
 
 // freeCables returns how many cables midi-operator has on a machine for the ports of

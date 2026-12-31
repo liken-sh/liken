@@ -318,6 +318,7 @@ func TestWhatTheSplittersPodSays(t *testing.T) {
 				w.offerScreen(t, playingAlong)
 				expectPlayAlong(t, w.recorder(t), conditions.False, reasonSplitterStarting)
 				w.startSplitterPod(t, c.status)
+				w.wait(placeLimit)
 				expectPlayAlong(t, w.recorder(t), conditions.False, c.reason, c.words)
 			})
 		})

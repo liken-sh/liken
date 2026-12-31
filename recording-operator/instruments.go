@@ -119,15 +119,15 @@ func deviceVariable(request string) string {
 // portsNow returns the ports of a session's snapshot that a pod beside the
 // audio interface can claim now. A pod that claims another one would stay
 // Pending. The snapshot fixes the selectors, so a port whose selector was
-// edited since then doesn't count.
-func (c *cluster) portsNow(r *recording.Recording) []recording.Port {
+// edited since then doesn't count. midiPorts has the MidiPort of each one.
+func (c *cluster) portsNow(r *recording.Recording) (ports []recording.Port, midiPorts []string) {
 	from, found := c.studios[r.Metadata.Namespace+"/"+r.Spec.Studio]
 	if !found {
-		return nil
+		return nil, nil
 	}
 	current, err := from.CurrentInstruments()
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	machine := ""
 	for _, source := range from.Status.Sources {
@@ -135,19 +135,19 @@ func (c *cluster) portsNow(r *recording.Recording) []recording.Port {
 			machine = source.Node
 		}
 	}
-	var ports []recording.Port
 	for _, instrument := range r.Status.Snapshot.Instruments {
 		at := slices.IndexFunc(current, func(s studio.InstrumentStatus) bool { return s.Name == instrument.Name })
 		if at < 0 {
 			continue
 		}
 		for _, port := range instrument.Ports {
-			if slices.ContainsFunc(current[at].NotePorts(), func(now studio.InstrumentPort) bool {
+			now := current[at].NotePorts()
+			if is := slices.IndexFunc(now, func(now studio.InstrumentPort) bool {
 				return now.Name == port.Name && now.Class == port.Class && now.Selector == port.Selector && (machine == "" || now.Node == machine)
-			}) {
-				ports = append(ports, port)
+			}); is >= 0 {
+				ports, midiPorts = append(ports, port), append(midiPorts, now[is].MidiPort)
 			}
 		}
 	}
-	return ports
+	return ports, midiPorts
 }

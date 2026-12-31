@@ -190,7 +190,7 @@ func (o *operator) screenState(r *recording.Recorder) (conditions.Status, waitin
 	if p == nil {
 		return conditions.False, waiting{reasonScreenStarting, fmt.Sprintf("The Deployment %s has no pod yet", name)}, nil
 	}
-	if message := unscheduled(p); message != "" {
+	if message := o.unplaced(p); message != "" {
 		return conditions.False, waiting{reasonUnschedulable, fmt.Sprintf("The scheduler can't place the pod %s: %s", p.Name, message)}, nil
 	}
 	for _, c := range p.Status.Conditions {

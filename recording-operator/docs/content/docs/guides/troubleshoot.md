@@ -31,6 +31,11 @@ kubectl -n music logs tuesday-practice-recorder
 kubectl -n music logs job/tuesday-practice-archive
 ```
 
+The scheduler refuses a pod for a moment while another pod gets, or gives
+back, a device that both need. So a pod of the `Recorder`, or the second pod
+of a session, is still starting for the first five seconds, and only then has
+the reason `Unschedulable`.
+
 ## The session waits to start
 
 `Capturing` is `False`, and the operator has created nothing yet. The

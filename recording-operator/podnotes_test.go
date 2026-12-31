@@ -226,6 +226,14 @@ func (w *world) freeCables(count int) {
 	}})
 }
 
+func starts(node string) func(object) { return doesntPlay(node, sequencerStarting) }
+
+func onAnotherClock(s object) { s["spec"].(object)["clock"] = "another" }
+
+func hearsKeys(s object) {
+	s["spec"].(object)["hears"] = []any{object{"name": "chords", "selector": keysSelector}}
+}
+
 // The listener of the live view gives its cables back at the start of a session. A kubelet
 // that finds none for the recorder of the notes tries again only after 10 seconds or more.
 func TestTheNotesWaitForTheCablesOfTheListener(t *testing.T) {
@@ -234,11 +242,17 @@ func TestTheNotesWaitForTheCablesOfTheListener(t *testing.T) {
 		arrange func(w *world)
 		waits   bool
 	}{
-		"the machine has too few":    {func(w *world) { w.freeCables(1) }, true},
-		"the machine has enough":     {func(w *world) { w.freeCables(2) }, false},
-		"nobody knows how many":      {func(*world) {}, false},
-		"the operator can't ask":     {func(w *world) { w.freeCables(1); w.api.change(func(a *fakeAPI) { a.forbidden[slicesKind] = true }) }, false},
-		"the listener's pod is gone": {func(w *world) { w.freeCables(1); w.api.remove(podsKind, bandListenerKey+"-0") }, false},
+		"the machine has too few": {func(w *world) { w.freeCables(1) }, true},
+		"the machine has enough":  {func(w *world) { w.freeCables(2) }, false},
+		// The session saves the notes of the bass too.
+		"a program starts and takes one":      {func(w *world) { w.freeCables(3); w.play("bass", starts("node-1")) }, true},
+		"there is one for that program too":   {func(w *world) { w.freeCables(4); w.play("bass", starts("node-1")) }, false},
+		"that program hears a keyboard":       {func(w *world) { w.freeCables(4); w.play("bass", starts("node-1"), hearsKeys) }, true},
+		"a program of another clock starts":   {func(w *world) { w.freeCables(2); w.play("bass", starts("node-1"), onAnotherClock) }, true},
+		"a program starts on another machine": {func(w *world) { w.freeCables(2); w.play("bass", starts("node-2"), onAnotherClock) }, false},
+		"nobody knows how many":               {func(*world) {}, false},
+		"the operator can't ask":              {func(w *world) { w.freeCables(1); w.api.change(func(a *fakeAPI) { a.forbidden[slicesKind] = true }) }, false},
+		"the listener's pod is gone":          {func(w *world) { w.freeCables(1); w.api.remove(podsKind, bandListenerKey+"-0") }, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

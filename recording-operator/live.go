@@ -122,7 +122,7 @@ func (o *operator) listenerState(r *recording.Recorder) (string, *waiting) {
 	if p == nil {
 		return "", &waiting{reasonListenerStarting, fmt.Sprintf("The Deployment %s has no pod yet", listenerName(r, componentListener))}
 	}
-	if message := unscheduled(p); message != "" {
+	if message := o.unplaced(p); message != "" {
 		return "", &waiting{reasonUnschedulable, fmt.Sprintf("The scheduler can't place the pod %s: %s", p.Name, message)}
 	}
 	status := recorderStatus(p)

@@ -1,8 +1,8 @@
 package main
 
-// A pod that the scheduler placed and whose container doesn't start. The
-// kubelet keeps trying without an end, so such a pod never fails, and
-// neither does its Job.
+// A pod that doesn't start, because the scheduler can't place it or because the
+// kubelet can't start its container. Both keep trying without an end, so such a
+// pod never fails, and neither does its Job.
 
 import (
 	"fmt"
@@ -10,6 +10,30 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 )
+
+// placeLimit is how long the scheduler can refuse a pod before the operator reports it.
+// Two pods can need one claim, such as the ports of the Sequencers. While the claim of the
+// first one gets its devices, the scheduler refuses the other one, and it also refuses a pod
+// whose claim another pod has just given back. It tries again by itself after a second, and
+// then after two. The pod's status is the same as for a claim that no machine can fulfil,
+// so only the time tells them apart.
+const placeLimit = 5 * time.Second
+
+// unplaced returns the scheduler's message for a pod that it has refused for placeLimit, and
+// an empty string for a pod that it can still place by itself.
+func (o *operator) unplaced(p *pod) string {
+	message := unscheduled(p)
+	if message == "" {
+		return ""
+	}
+	// The scheduler changes this time only when the status changes, and not at each try.
+	since := later(p.CreationTimestamp.Time, podCondition(p, corev1.PodScheduled).LastTransitionTime.Time)
+	if due := since.Add(placeLimit); time.Now().Before(due) {
+		o.wakeAt(due)
+		return ""
+	}
+	return message
+}
 
 // startLimit is how long a container can take to start before the operator
 // reports it. The kubelet gives no reason in the pod's status when it can't
