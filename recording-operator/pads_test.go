@@ -407,7 +407,10 @@ func TestTheSpaceBarWorksAfterAPadClosedAField(t *testing.T) {
 // The hit waited in the network, and somebody used the keyboard meanwhile.
 func TestAHitThatAKeyOvertookDoesNothing(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct{ pad, key string }{{"space", "space"}, {"enter", "space"}, {"backspace", "up"}, {"space", "enter"}} {
+	for _, c := range []struct{ pad, key, want string }{
+		{"space", "space", "nothing"}, {"enter", "space", "nothing"}, {"backspace", "up", "nothing"},
+		{"space", "enter", "complaint=" + spaceTooLate},
+	} {
 		t.Run(c.pad+" after "+c.key, func(t *testing.T) {
 			e := opened(t, withChorus("guitar", "guitar 2")).saving()
 			k := keyNamed(c.pad)
@@ -416,10 +419,84 @@ func TestAHitThatAKeyOvertookDoesNothing(t *testing.T) {
 			e.key(c.key)
 			e.wait(800 * time.Millisecond)
 			k.page = e.p.id()
-			if got := changedBy(e, func() { e.carry(e.p.press(e.f, k)) }); got != "nothing" {
-				t.Errorf("the hit asks for %q, want nothing", got)
+			if got := changedBy(e, func() { e.carry(e.p.press(e.f, k)) }); got != c.want {
+				t.Errorf("the hit asks for %q, want %q", got, c.want)
 			}
 		})
+	}
+}
+
+// late has somebody hit the pad for space, and then do something else before control
+// knows of the hit.
+func (e *evening) late(others func()) {
+	k := keyNamed("space")
+	// The queue notes the page of the moment of the hit.
+	k.page, k.pad, k.at = e.p.id(), true, e.f.now
+	e.wait(100 * time.Millisecond)
+	others()
+	e.wait(100 * time.Millisecond)
+	e.carry(e.p.press(e.f, k))
+}
+
+// Whether the session is recorded is what matters most on the live view, and no other key
+// there begins something that a space would end.
+func TestALateSpaceOfAPadCountsOnceOnTheLiveView(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		others  []string
+		presses int
+		says    string
+	}{
+		"nothing else":     {nil, 1, ""},
+		"the clock":        {[]string{"j"}, 1, ""},
+		"a row":            {[]string{"down", "m"}, 1, ""},
+		"a bar of a loop":  {[]string{"right", "f"}, 1, ""},
+		"the space bar":    {[]string{"space"}, 1, ""},
+		"space and a row":  {[]string{"space", "down"}, 1, ""},
+		"a row and space":  {[]string{"down", "space"}, 1, ""},
+		"the songs opened": {[]string{"enter"}, 0, spaceTooLate},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := withLoop(t, "Am")
+			e.late(func() { e.key(c.others...) })
+			if got := len(effectsOf[pressRoom](e)); got != c.presses || c.says != "" && e.message() != c.says {
+				t.Errorf("%d presses for the session, want %d, and the page says %q, want %q", got, c.presses, e.message(), c.says)
+			}
+		})
+	}
+}
+
+func TestALateSpaceOfAPadIsNeverLostSilently(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		key, says string
+	}{
+		"after another key":   {"up", spaceTooLate},
+		"after a take":        {"enter", spaceTooLate},
+		"after the space bar": {"space", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := opened(t, withChorus("guitar", "guitar 2")).saving()
+			did := 0
+			e.late(func() { e.key(c.key); did = len(e.did) })
+			if len(e.did) != did || e.message() != c.says {
+				t.Errorf("the hit did %v, and the page says %q, want nothing and %q", e.did[did:], e.message(), c.says)
+			}
+		})
+	}
+}
+
+// The page of a hit can be gone without a key that did something on it.
+func TestALateSpaceOfAPadForAFieldThatClosed(t *testing.T) {
+	t.Parallel()
+	e := opened(t, withChorus("guitar", "guitar 2")).saving()
+	e.key("n")
+	did := 0
+	e.late(func() { e.key("enter"); did = len(e.did) })
+	if len(e.did) != did || e.message() != spaceTooLate {
+		t.Errorf("the hit did %v, and the page says %q, want nothing and %q", e.did[did:], e.message(), spaceTooLate)
 	}
 }
 

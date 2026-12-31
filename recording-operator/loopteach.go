@@ -27,6 +27,9 @@ type taught struct {
 	from time.Time
 	// chords has a name for each half that is over. It's empty when nobody played.
 	chords []string
+	// lost means that some bars were over before this program heard anything, and that the
+	// Recorder doesn't have them.
+	lost bool
 }
 
 // bars returns what the halves are as bars of a loop. The last one can be half over.
@@ -206,8 +209,9 @@ func (p *pages) followTeaching(f facts) {
 		from = from.Add(-time.Duration(over * 60 / heard.tempo.BeatsPerMinute * float64(time.Second)))
 	}
 	if p.taught == nil || p.taught.begins != learn.LoopBegin {
-		// After a restart of control, the bars before are in the Recorder.
-		p.taught = &taught{begins: learn.LoopBegin, half: half, from: from, chords: halvesOf(learn.Heard, half)}
+		// After a restart of control, the bars before are in the Recorder. The ones that the
+		// API server refused until then are nowhere.
+		p.taught = &taught{begins: learn.LoopBegin, half: half, from: from, chords: halvesOf(learn.Heard, half), lost: len(learn.Heard) < min(at, learn.Length)}
 	}
 	t := p.taught
 	if half > t.half {
@@ -279,7 +283,7 @@ func (p *pages) clockLeft(f facts, loop recording.Loop) {
 
 // learned writes the loop that somebody taught.
 func (p *pages) learned(f facts, loop recording.Loop) {
-	learn, bars := *loop.Learn, p.taught.bars()
+	learn, bars, lost := *loop.Learn, p.taught.bars(), p.taught.lost
 	bars = bars[:min(learn.Length, len(bars))]
 	// Somebody who wanted to end it here presses a little late, and would begin another one.
 	p.teachesAt = f.now.Add(endedAlone)
@@ -289,6 +293,9 @@ func (p *pages) learned(f facts, loop recording.Loop) {
 		return
 	}
 	p.endTeachingWith(f, learn.LoopBegin, recording.Loop{Bars: bars, Begins: &learn.LoopBegin})
+	if lost {
+		p.complain(f, "A part of the loop got lost. Press ← to type it")
+	}
 }
 
 // whatStays says what the clock has when nobody taught it anything.

@@ -73,7 +73,8 @@ type notebook struct {
 
 	ports []heardPortNotes
 	notes map[noteKey]*notedNote
-	// past has the notes of the last seconds that no line needs any more (heardchords.go).
+	// past has the notes of the last seconds that no line needs any more, for the chords
+	// (heardchords.go).
 	past []pastNote
 	// ended has the notes that the last line said were over. The listener
 	// can repeat a line, and those notes aren't new.
@@ -220,15 +221,17 @@ func (b *notebook) view(ports []string) []heardChannel {
 }
 
 // sent forgets the notes whose end is in the line that was drawn last. It
-// also forgets the ones that ended long ago and that no instrument shows.
-func (b *notebook) sent(now time.Time) {
+// also forgets the ones that ended long ago and that no instrument shows. It returns
+// all of them.
+func (b *notebook) sent(now time.Time) (over []pastNote) {
 	old := milliseconds(now.Add(-playedLately).Sub(b.began))
 	for key, held := range b.notes {
 		if held.shown || held.end != nil && *held.end < old {
-			b.remember(key.channel, held.heardNote, now)
+			over = append(over, pastNote{key.channel, held.heardNote})
 			delete(b.notes, key)
 		}
 	}
+	return over
 }
 
 // isUntouched reports whether it's known that nobody plays on some ports: each one has

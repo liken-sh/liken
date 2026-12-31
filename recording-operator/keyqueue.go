@@ -67,11 +67,15 @@ type keyQueue struct {
 
 	mu   sync.Mutex
 	page string
-	// before is the page that was open until since.
-	before  string
-	since   time.Time
+	// before has the pages of the last second, each with the time until it was open.
+	before  []pageUntil
 	wanted  []uint16
 	waiting []keyPress
+}
+
+type pageUntil struct {
+	page  string
+	until time.Time
 }
 
 func newKeyQueue() *keyQueue {
@@ -84,7 +88,9 @@ func (q *keyQueue) want(page string, codes []uint16) {
 	q.mu.Lock()
 	same := slices.Equal(codes, q.wanted)
 	if page != q.page {
-		q.before, q.since = q.page, time.Now()
+		now := time.Now()
+		q.before = slices.DeleteFunc(q.before, func(p pageUntil) bool { return now.Sub(p.until) > freshHit })
+		q.before = append(q.before, pageUntil{q.page, now})
 	}
 	q.page, q.wanted = page, codes
 	q.mu.Unlock()
@@ -110,8 +116,10 @@ func (q *keyQueue) add(k keyPress) {
 		return
 	}
 	k.page = q.page
-	if k.pad && k.at.Before(q.since) {
-		k.page = q.before
+	if k.pad {
+		if at := slices.IndexFunc(q.before, func(p pageUntil) bool { return k.at.Before(p.until) }); at >= 0 {
+			k.page = q.before[at].page
+		}
 	}
 	q.waiting = append(q.waiting, k)
 	wakeUp(q.ready)

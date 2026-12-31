@@ -107,6 +107,8 @@ type control struct {
 	began        time.Time
 	watcher      dynamic.Interface
 	signal, tell func()
+	// tellPlayed wakes the loop for a line of the Sequencers.
+	tellPlayed func()
 
 	// The rest is what the picture is made of.
 	recorders, recordings, studios *informer.Collection
@@ -239,7 +241,8 @@ func (c *control) serve(ctx context.Context, listener net.Listener) error {
 func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 	wake, signal := wakeups()
 	news, tell := wakeups()
-	c.watcher, c.signal, c.tell = watcher, signal, tell
+	played, tellPlayed := wakeups()
+	c.watcher, c.signal, c.tell, c.tellPlayed = watcher, signal, tell, tellPlayed
 	ctx, cancel := context.WithCancel(ctx)
 	// A press must not act on a watch that has fallen behind, so a watch
 	// that fails is not ready until it works again.
@@ -300,6 +303,10 @@ func (c *control) run(ctx context.Context, watcher dynamic.Interface) {
 			c.hear()
 			c.hearLive()
 			c.hearBacking()
+		case <-played:
+			if c.waitsForLine(time.Now()) {
+				continue
+			}
 		case <-beat.C:
 			c.look(ctx, tell)
 			repeat = true
@@ -471,6 +478,20 @@ func (c *control) show(repeat bool) {
 	c.steady, c.published, c.publishedAt = steady, line, now
 	c.screen.publish(c.encode(next))
 	c.sentLive(now)
+}
+
+// waitsForLine is for a line of the Sequencers, which changes nothing but the notes of the
+// next picture. While that has to wait for lineGap, nobody would see a picture, so none is
+// drawn. A key, a level, and the clock wake the loop in another way.
+func (c *control) waitsForLine(now time.Time) bool {
+	wait := c.publishedAt.Add(lineGap).Sub(now)
+	if wait <= 0 || c.isDark {
+		return false
+	}
+	if c.due == nil {
+		c.due = time.After(wait)
+	}
+	return true
 }
 
 func (c *control) encode(p picture) []byte {

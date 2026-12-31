@@ -215,7 +215,9 @@ People play or stop playing because of what the screen says:
 
 - **A state never waits for the meters.** Levels and notes go out at most
   every 50 ms, and a new state at once (`show` in `control.go`). Nothing in
-  the loop waits for the mixer or the listener.
+  the loop waits for the mixer or the listener. A line of the `Sequencer`s that comes
+  earlier draws no picture (`waitsForLine`). Only their notes may wait like this: a line of
+  another program can change the state, a level, or the clock.
 - **A level from the mixer is never on the screen of a session that records
   or is interrupted.** It would say that audio is being saved
   (`drawLive` in `livescreen.go`).

@@ -707,6 +707,9 @@ What the command prints also shows these:
   pressing harder on it does nothing. When the network is slow and a hit comes a
   second late, or after somebody pressed a key, it does nothing. Hit the pad again when the
   screen shows no effect.
+- **A late hit of the pad for `space` still counts on the live view,** also after another key.
+  When somebody pressed the space bar after it, the two are one press. On the other
+  pages, it could end what the other key began, so it does nothing and the screen says so.
 - **After a hit of the pad for `space`, wait 0.7 seconds** before you hit it again. A hit
   before that does nothing and starts the wait again, so drumming on the pad doesn't start and
   end recordings. `backspace`, `delete`, `x`, `j`, and `l` have the same rule. The keys of

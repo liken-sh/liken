@@ -218,7 +218,9 @@ old loop stays. A loop that you turned off stays off until then too.
   notes have to sound together. So you can play a melody between two chords.
 - **If the API server doesn't take the loop,** the screen says so. It goes on with your chords,
   and tries again after 1 second, then 2, and at last every 30. The bass can only play them when
-  that worked.
+  that worked. Until then, only the screen's pod has these bars. If it starts again, they
+  are lost, and the screen says so at the end of the loop. The bars from before that stay,
+  and you can type the others.
 - **The guitar can't teach a loop yet.** Only the MIDI keyboard can.
 
 ### Type it, or correct a bar

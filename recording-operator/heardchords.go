@@ -61,10 +61,10 @@ type pastNote struct {
 }
 
 // remember keeps a note for the chords, and forgets the old ones.
-func (b *notebook) remember(channel int, note heardNote, now time.Time) {
+func (b *notebook) remember(note pastNote, now time.Time) {
 	oldest := milliseconds(now.Add(-rememberedNotes).Sub(b.began))
 	b.past = slices.DeleteFunc(b.past, func(p pastNote) bool { return *p.note.end < oldest })
-	b.past = append(b.past, pastNote{channel, note})
+	b.past = append(b.past, note)
 }
 
 // anyConnected reports whether a keyboard is there.

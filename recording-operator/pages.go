@@ -69,8 +69,9 @@ type pages struct {
 
 	deafUntil time.Time
 	held      heldKey
-	// actedAt is when somebody pressed the last key that did something.
-	actedAt time.Time
+	// actedAt is when somebody pressed the last key that did something, and spacedAt the
+	// last space bar.
+	actedAt, spacedAt time.Time
 
 	ears ears
 	// heard is the input that somebody played last, and heardAt is when the
@@ -91,6 +92,10 @@ type pages struct {
 
 	effects []effect
 }
+
+// spaceTooLate is for a hit that nobody else would hear of: somebody can believe that the
+// recording began.
+const spaceTooLate = "The hit of the pad for space came too late, so it did nothing. The top says what space does now"
 
 // action is what a key does now.
 type action func(f facts, k keyPress)
@@ -142,12 +147,24 @@ func (p *pages) press(f facts, k keyPress) []effect {
 		// On the computer keyboard, J can be a letter of a chord.
 		k.page = p.id()
 	}
+	late := k.pad && k.at.Before(p.actedAt)
+	if late && k.code == spaceBar && !p.spacedAt.Before(k.at) {
+		// Somebody pressed space since, because the hit did nothing yet.
+		return p.settle(f)
+	}
 	if k.page != p.id() {
+		if k.pad && k.code == spaceBar {
+			p.complain(f, spaceTooLate)
+		}
 		return nil
 	}
-	if k.pad && k.at.Before(p.actedAt) {
+	if late && (k.code != spaceBar || p.pageID() != pageMain) {
 		// The hit waited in the network, and somebody pressed a key since. It was for
-		// what the page showed before that, and could end what the key began.
+		// what the page showed before that, and could end what the key began. On the live
+		// view no other key begins what space ends, so there it still counts.
+		if k.code == spaceBar {
+			p.complain(f, spaceTooLate)
+		}
 		return p.settle(f)
 	}
 	p.idle.used(f.now)
@@ -197,6 +214,9 @@ func (p *pages) press(f facts, k keyPress) []effect {
 	}
 	if !k.repeat {
 		p.actedAt = k.when(f.now)
+		if name == "space" {
+			p.spacedAt = p.actedAt
+		}
 	}
 	p.note, p.complaint = "", lost
 	if name != "space" {

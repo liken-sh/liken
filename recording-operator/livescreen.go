@@ -85,20 +85,20 @@ func (c *control) lookLive(ctx context.Context) {
 	if shows.Notes || wired != nil {
 		address = c.seen.recorder.Status.ListenerAddress
 	}
-	c.notes = c.keepNotes(ctx, c.notes, address, wired)
-	c.sequenced = c.keepNotes(ctx, c.sequenced, sequencersHeard(c.seen.recorder).Address, nil)
+	c.notes = c.keepNotes(ctx, c.notes, address, wired, c.tell)
+	c.sequenced = c.keepNotes(ctx, c.sequenced, sequencersHeard(c.seen.recorder).Address, nil, c.tellPlayed)
 	c.hearLive()
 }
 
 // keepNotes returns the feed of a listener, which is a new one after a change of its
 // address or of the pads, and nil without an address.
-func (c *control) keepNotes(ctx context.Context, feed *noteFeed, address string, wired *padWiring) *noteFeed {
+func (c *control) keepNotes(ctx context.Context, feed *noteFeed, address string, wired *padWiring, changed func()) *noteFeed {
 	if feed != nil && (feed.address != address || !reflect.DeepEqual(feed.wired, wired)) {
 		feed.stop()
 		feed = nil
 	}
 	if feed == nil && address != "" {
-		feed = startNotes(ctx, &c.live, c.transport, address, wired, c.began, c.keys.add, c.tell)
+		feed = startNotes(ctx, &c.live, c.transport, address, wired, c.began, c.keys.add, changed)
 	}
 	return feed
 }
@@ -222,10 +222,16 @@ func (c *control) sentLive(now time.Time) {
 	for _, held := range c.metered {
 		held.shown = true
 	}
-	for _, feed := range []*noteFeed{c.notes, c.sequenced} {
-		if feed != nil {
-			feed.read(func(book *notebook) { book.sent(now) })
-		}
+	if c.notes != nil {
+		c.notes.read(func(book *notebook) {
+			for _, each := range book.sent(now) {
+				book.remember(each, now)
+			}
+		})
+	}
+	if c.sequenced != nil {
+		// Nobody asks for these notes again.
+		c.sequenced.read(func(book *notebook) { book.sent(now) })
 	}
 	if c.backing != nil {
 		c.backing.shown()

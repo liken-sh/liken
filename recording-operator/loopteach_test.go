@@ -564,6 +564,50 @@ func TestControlBeginsAgainWhileSomebodyTeaches(t *testing.T) {
 	}
 }
 
+// The API server refused some bars, and control started again before it took them. The
+// Recorder is the only other place that has them.
+func TestControlBeginsAgainWhileTheRecorderMissesBars(t *testing.T) {
+	t.Parallel()
+	const lost = "A part of the loop got lost. Press ← to type it"
+	for name, c := range map[string]struct {
+		saved []string
+		// after is when control is there again. The last bar ends after 10 seconds.
+		after      time.Duration
+		want, says string
+	}{
+		"after the end, without the last bar": {[]string{"Am", "F", "C"}, 10100 * time.Millisecond, "Am|F|C| from 4", lost},
+		"after the end, with all bars":        {[]string{"Am", "F", "C", "G"}, 10100 * time.Millisecond, "Am|F|C|G from 4", ""},
+		"after the end, without any":          {nil, 10100 * time.Millisecond, "", "No chord was heard in 4 bars. Press L to try again"},
+		"in the last bar, without the third":  {[]string{"Am", "F"}, 8100 * time.Millisecond, "Am|F|| from 4", lost},
+		"in the last bar, with the third":     {[]string{"Am", "F", "C"}, 8100 * time.Millisecond, "Am|F|C| from 4", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := at120(t)
+			e.key("l")
+			e.wait(time.Second)
+			learn := *e.f.clock.wanted.Loop.Learn
+			e.wait(c.after - time.Second)
+			learn.Heard = c.saved
+			e.f.clock.wanted.Loop, e.p = &recording.Loop{Learn: &learn}, &pages{}
+			e.wait(10200*time.Millisecond - c.after)
+			if got := loopOf(e); got != c.want || e.message() != c.says {
+				t.Errorf("the loop is %q and the page says %q, want %q and %q", got, e.message(), c.want, c.says)
+			}
+		})
+	}
+}
+
+// What the message says to do.
+func TestTheLastBarThatGotLostIsTyped(t *testing.T) {
+	t.Parallel()
+	e := withLoop(t, "Am", "F", "C", "")
+	e.key("left", "g", "enter")
+	if got, want := loopOf(e), "Am|F|C|G"; got != want {
+		t.Errorf("the loop is %q, want %q", got, want)
+	}
+}
+
 func TestShiftLTurnsTheLoopOffAndOn(t *testing.T) {
 	t.Parallel()
 	e := at120(t, "C", "G")

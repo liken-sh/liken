@@ -73,6 +73,10 @@ keyboard.
 - **A hit that a key overtook does nothing.** A hit can come up to a second late. When
   somebody pressed a key since, the hit was for what the page showed before, and could end a take
   that the space bar just began.
+- **`space` from a pad is never lost without a word.** On the live view, no other key begins
+  something that a space would end, so a late hit counts there. After a space from the computer
+  keyboard it doesn't, because that was the second try of the same person. On every other page
+  it does nothing, and a message says so.
 - **While somebody types a name** ([plan 11](11-names-and-sections-of-a-song.md)), the pad
   for `space` closes the field, saves nothing of the name, and records. Nobody types with a
   pad, and what they play next is worth more than half a name. The other pads do nothing. So

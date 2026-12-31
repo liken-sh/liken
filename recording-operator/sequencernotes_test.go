@@ -218,3 +218,45 @@ func TestTheNotesOfASequencerWaitForTheNextLine(t *testing.T) {
 		}
 	})
 }
+
+// The band sends a line every few milliseconds. The picture is drawn for the ones that can go
+// out, and what somebody does still shows at once.
+func TestControlDrawsOnlyWhatAPersonCanSee(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	for name, c := range map[string]struct {
+		c     *control
+		waits bool
+	}{
+		"right after a line":   {&control{publishedAt: now.Add(-lineGap / 2)}, true},
+		"when a line can go":   {&control{publishedAt: now.Add(-lineGap)}, false},
+		"on a dark screen":     {&control{publishedAt: now.Add(-lineGap / 2), isDark: true}, false},
+		"before the first one": {&control{}, false},
+	} {
+		if got := c.c.waitsForLine(now); got != c.waits || got != (c.c.due != nil) {
+			t.Errorf("%s, the notes wait: %v, and something draws them later: %v, want %v for both", name, got, c.c.due != nil, c.waits)
+		}
+	}
+}
+
+func TestAKeyShowsAtOnceWhileTheBandPlays(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newBandRoom(t)
+		r.startsClock(t)
+		lit := func() (row int) {
+			return slices.IndexFunc(r.picture(t).Page.Rows, func(row picturedRow) bool { return row.Lit })
+		}
+		before := lit()
+		for n := range 12 {
+			at := 700000 + 7*n
+			r.bandPlays(at, fmt.Sprintf("[42,70,%d,%d]", at-5, at), "")
+			key := []string{"down", "up"}[n%2]
+			r.types(key)
+			if got, want := lit(), before+1-n%2; got != want {
+				t.Fatalf("right after %s, the row %d is lit, want %d", key, got, want)
+			}
+			wait(7 * time.Millisecond)
+		}
+	})
+}
