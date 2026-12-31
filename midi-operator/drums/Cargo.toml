@@ -1,0 +1,20 @@
+# The drums play the MIDI files of their image on a MIDI clock. The program
+# drum-patterns makes those files from the text in patterns/, in the build of the
+# image.
+[package]
+name = "drums"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clock.path = "../clock"
+grid.path = "../grid"
+midifile.path = "../midifile"
+
+[dev-dependencies]
+clock = { path = "../clock", features = ["room"] }
+rustix.workspace = true
+tempfile.workspace = true

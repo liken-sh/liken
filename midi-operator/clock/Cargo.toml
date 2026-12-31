@@ -1,0 +1,26 @@
+# Plays a part on a MIDI clock: reads the clock, knows the bar and the tick,
+# and sends the notes. The drums, the bass, and the file player are such parts.
+# The program send-clock sends the clock of a MidiClock with spec.internal.
+[package]
+name = "clock"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# What tests have in place of a clock, of devices, and of a person who plays.
+room = []
+
+[dependencies]
+rustix.workspace = true
+signal-hook.workspace = true
+unicode-properties.workspace = true
+
+# The tests of the crate use its own room.
+[dev-dependencies]
+chord.path = "../chord"
+clock = { path = ".", features = ["room"] }
+serde_json.workspace = true
+tempfile.workspace = true

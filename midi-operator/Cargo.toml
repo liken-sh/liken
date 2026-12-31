@@ -1,0 +1,37 @@
+# The sequencers of midi-operator and what they share. One workspace has one
+# lock file and one target directory, so all of them resolve the same versions.
+# The crate chord is a workspace of its own, because the programs of
+# recording-operator link it too.
+[workspace]
+resolver = "3"
+members = ["bass", "click", "clock", "drums", "file-player", "grid", "midifile"]
+exclude = ["chord"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+[workspace.lints.rust]
+# Not forbid, because the allocator that counts for the tests needs it. It's in
+# clock/src/allocations.rs, and in no program.
+unsafe_code = "deny"
+
+# signal-hook turns SIGTERM into bytes on a socket, so that one poll waits for
+# the clock and for the end of the program.
+[workspace.dependencies]
+rustix = { version = "=1.1.7", default-features = false, features = ["event", "fs", "std"] }
+serde_json = "=1.0.157"
+signal-hook = { version = "=0.4.7", default-features = false }
+tempfile = "=3.27.0"
+unicode-properties = { version = "=0.1.5", default-features = false, features = ["general-category"] }
+
+# The tests replay hours of music on a clock of their own.
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

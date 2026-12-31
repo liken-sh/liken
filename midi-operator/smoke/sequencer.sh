@@ -25,7 +25,7 @@ esac
 # notices/check.sh checks that the image has the license notices of its
 # third-party software.
 "$(dirname "$0")/../../notices/check.sh" "$image" \
-	usr/share/doc/go/LICENSE
+	usr/share/doc/rust/COPYRIGHT-library.html
 
 work=$(mktemp -d)
 container=

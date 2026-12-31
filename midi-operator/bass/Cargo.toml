@@ -1,0 +1,23 @@
+# The bass follows the chord loop of a MIDI clock, or the chords that somebody
+# holds on a keyboard.
+[package]
+name = "bass"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chord.path = "../chord"
+clock.path = "../clock"
+grid.path = "../grid"
+
+# The preview tool in examples/ plays the bass with the drums, on a clock of its
+# own.
+[dev-dependencies]
+clock = { path = "../clock", features = ["room"] }
+rustix.workspace = true
+tempfile.workspace = true
+drums.path = "../drums"
+midifile.path = "../midifile"

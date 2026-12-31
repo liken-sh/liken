@@ -41,6 +41,13 @@ repos:
         language: system
         files: \.go$|^go\.(mod|sum)$
         pass_filenames: false
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --check
+        language: system
+        files: \.rs$|^rust-toolchain\.toml$
+        exclude: ^chord/
+        pass_filenames: false
       - id: cargo-fmt-chord
         name: cargo fmt (chord)
         entry: bash -c 'cd chord && cargo fmt --check'

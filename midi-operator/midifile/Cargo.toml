@@ -1,0 +1,11 @@
+# Reads and writes Standard MIDI Files, for the drums and the file player.
+[package]
+name = "midifile"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+clock = { path = "../clock", features = ["room"] }

@@ -1,5 +1,6 @@
-# The image build needs only the module files and the Go sources.
-# Everything else is documentation or manifests.
+# The image build needs only the module files and the Go sources, and for the program
+# send-clock the crate clock. Everything else is documentation, manifests, or a
+# program with an image of its own.
 deploy
 docs
 plans
@@ -11,20 +12,16 @@ Makefile
 coverage.out
 coverage.html
 smoke
-# The click, the drums, the bass, and the file player are images of their own, and each has an
-# ignore file beside its Dockerfile. The operator imports none of their packages.
-# The package chord isn't here, because the image of recording-operator takes it
-# from this directory, and Docker applies this file to that build too. No
-# image has the crate in the same directory yet, so its files are here.
-chord/Cargo.*
-chord/src
+target
+# cargo reads the manifest of every crate in the workspace. The Go package chord isn't
+# here, because the image of recording-operator takes it from this directory, and
+# Docker applies this file to that build too.
+*/src
+*/testdata
+*/tests
+!clock/src
+bass/examples
+bass/patterns
 chord/target
-chord/testdata
-chord/tests
-click
-drums
-bass
-clock
-grid
-file-player
-midifile
+click/sequencer.yaml
+drums/patterns

@@ -9,9 +9,10 @@ This skill is the guide at https://liken.sh/midi/docs/guides/write-a-sequencer/,
 
 A sequencer reads a clock and writes notes. Any language that can read
 and write a file will do. This guide goes through the
-[click](https://github.com/liken-sh/liken/blob/main/midi-operator/click/main.go)
-of `midi-operator`, one Go file that uses only the standard library. It
-plays a wood block on each beat.
+[click](https://github.com/liken-sh/liken/tree/main/midi-operator/click/src)
+of `midi-operator`, a small Rust program that plays a wood block on each
+beat. `main.rs` opens the devices and waits for them, and `click.rs` knows
+the clock and the notes.
 
 [Clock messages](https://liken.sh/midi/docs/reference/clock-messages/) has the bytes of each
 message.
@@ -45,31 +46,58 @@ The container runs as the user of its image, with no privileges, no
 Linux capabilities, and no token for the API server. It can use 256 MiB
 of memory. When the program ends, the kubelet starts it again.
 
-## 1. Open the clock first
+## The crates
+
+The standard library of Rust has no `poll` and no signals, so the click
+takes them from two crates. This is a `Cargo.toml` for a copy of it:
+
+```toml
+[package]
+name = "click"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+rustix = { version = "1", features = ["event", "fs"] }
+signal-hook = "0.4"
+```
+
+## 1. Listen for SIGTERM, then open the clock
+
+The kubelet sends `SIGTERM` when the pod has to end. Your program is
+process 1 of its container, and Linux drops a signal that process 1 has no
+handler for. The program then plays on until the kubelet kills it. So set
+up the handler before anything that can take time, such as opening a
+device. The click's handler writes a byte to a socket:
+
+```rust
+    let (ending, signal) = UnixStream::pair().map_err(|error| error.to_string())?;
+    for each in [SIGTERM, SIGINT] {
+        let signal = signal.try_clone().map_err(|error| error.to_string())?;
+        pipe::register(each, signal).map_err(|error| error.to_string())?;
+    }
+```
 
 A cable delivers nothing until its reader reads for the first time. So
-open the clock before anything else, and read all the time. When both
-variables name one device, open it once, to read and write:
+open the clock next, and read all the time. When both variables name one
+device, open it once, to read and write:
 
-```go
-	from, to := env("MIDI_DEVICE_CLOCK"), env("MIDI_DEVICE_OUT")
-	mode := os.O_RDONLY
-	if from == to {
-		mode = os.O_RDWR
-	}
-	clock, err := os.OpenFile(from, mode, 0)
+```rust
+    let (from, to) = (variable("MIDI_DEVICE_CLOCK"), variable("MIDI_DEVICE_OUT"));
+    let clock = open(&from, OpenOptions::new().read(true).write(from == to))
 ```
+
+Then wait for the clock and for `SIGTERM` at the same time. The click
+waits for its device and its socket with one `poll`.
 
 ## 2. Take the bytes apart
 
 A read can return half a message, or three. A tick, `F8`, can come
 between the bytes of another message. So look at each byte alone:
 
-```go
-	case b == 0xF8: // Timing Clock
-		c.timingClock()
-	case b == 0xFC: // Stop
-		c.stop()
+```rust
+            0xF8 => self.timing_clock(),
+            0xFC => self.stop(),
 ```
 
 The other messages have several bytes. The click collects them, and acts
@@ -81,15 +109,15 @@ The Bar Marker says that the next tick begins a bar, and which one. The
 click waits for it, so one that starts in the middle of a song comes in
 at the next bar. The number is 0 or negative in a count-in:
 
-```go
-		c.begins, c.countIn = true, bar == 0 || bar > 0x2000
+```rust
+                    bar => (self.begins, self.count_in) = (true, bar == 0 || bar > 0x2000),
 ```
 
 The Time Signature comes before it, and says how many ticks a beat has:
 24 for a quarter note, and 12 for an eighth.
 
-```go
-		c.ticksPerBeat = max(96>>m[7], 1)
+```rust
+                self.ticks_per_beat = 96_u32.checked_shr(unit.into()).unwrap_or(0).max(1);
 ```
 
 ## 4. Count the ticks
@@ -97,18 +125,16 @@ The Time Signature comes before it, and says how many ticks a beat has:
 Each tick is a 24th of a quarter note. The click begins a note on the
 first tick of each beat, and ends it half a beat later:
 
-```go
-	switch c.tick % c.beat {
-	case 0:
-		if c.tick == 0 {
-			c.strike(highWoodBlock, 112)
-		} else {
-			c.strike(lowWoodBlock, 88)
-		}
-	case c.beat / 2:
-		c.release()
-	}
-	c.tick++
+```rust
+        let in_beat = self.tick % self.beat;
+        if self.tick == 0 {
+            self.strike(HIGH_WOOD_BLOCK, 112);
+        } else if in_beat == 0 {
+            self.strike(LOW_WOOD_BLOCK, 88);
+        } else if in_beat == self.beat / 2 {
+            self.release();
+        }
+        self.tick += 1;
 ```
 
 It needs no timer, so it stays in time when the tempo changes.
@@ -117,8 +143,8 @@ A note is three bytes: what happens and on which channel, the note, and
 how hard it's struck. The channel counts from 0 there, so channel 10 is
 `99`:
 
-```go
-		c.send(0x90|c.channel, note, velocity)
+```rust
+            self.messages.push([0x90 | self.channel, note, velocity]);
 ```
 
 **Write the important notes first.** A synthesizer plays the notes of
@@ -147,11 +173,11 @@ the lost note for one that is still held, and the notes after it stay
 silent. So when your program plays such a sound, send "all notes off"
 (controller 123) on your channel in a rest once in each bar.
 
-```go
-func (c *click) stop() {
-	c.release()
-	c.playing, c.begins = false, false
-}
+```rust
+    pub fn stop(&mut self) {
+        self.release();
+        (self.playing, self.begins) = (false, false);
+    }
 ```
 
 ## List its patterns
@@ -173,13 +199,16 @@ The operator sends `program`, from 1 to 128, as a MIDI Program Change on
 your channel, when `spec.pattern` changes and once in each bar. The
 message counts from 0. Play the new pattern from the next bar on:
 
-```go
-	case len(m) == 2 && m[0]&0xF0 == 0xC0: // Program Change, from the next bar on
-		if m[1] < 2 {
-			c.nextPattern = m[1] == 1
-		}
-		c.message = m[:1] // The kernel leaves out a first byte that repeats.
+```rust
+            [0xC0..=0xCF, program] => {
+                if program < 2 {
+                    self.next_pattern = program == 1;
+                }
+                self.message.truncate(1);
+            }
 ```
+
+The kernel leaves out a first byte that repeats, so the click keeps that one.
 
 The file can have at most 64 KiB and 128 patterns. The operator refuses a
 larger file, or one that isn't YAML, with the reason `PatternsRefused`.
@@ -213,11 +242,17 @@ Don't end your program because of a bad file. The others can still play.
 
 ## Build the image
 
+An image with nothing but a static program is small, and starts fast. The
+flag `crt-static` puts the C library into the program. `--locked` needs the
+file `Cargo.lock`, which `cargo generate-lockfile` makes:
+
 ```dockerfile
-FROM golang AS build
+FROM rust AS build
 WORKDIR /src
 COPY . .
-RUN CGO_ENABLED=0 go build -o /click .
+ENV RUSTFLAGS="-C target-feature=+crt-static"
+RUN cargo build --release --locked --target "$(rustc --print host-tuple)" \
+    && cp target/*/release/click /click
 
 FROM scratch
 COPY --from=build /click /click

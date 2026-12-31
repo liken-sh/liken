@@ -2080,6 +2080,48 @@ jobs:
           path: midi-operator
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['midi-operator'].check && contains(fromJSON(needs.plan.outputs.components)['midi-operator'].jobs, 'rust-bass') }}
+        with:
+          name: coverage-midi-operator-rust-bass
+          path: midi-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['midi-operator'].check && contains(fromJSON(needs.plan.outputs.components)['midi-operator'].jobs, 'rust-click') }}
+        with:
+          name: coverage-midi-operator-rust-click
+          path: midi-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['midi-operator'].check && contains(fromJSON(needs.plan.outputs.components)['midi-operator'].jobs, 'rust-clock') }}
+        with:
+          name: coverage-midi-operator-rust-clock
+          path: midi-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['midi-operator'].check && contains(fromJSON(needs.plan.outputs.components)['midi-operator'].jobs, 'rust-drums') }}
+        with:
+          name: coverage-midi-operator-rust-drums
+          path: midi-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['midi-operator'].check && contains(fromJSON(needs.plan.outputs.components)['midi-operator'].jobs, 'rust-file-player') }}
+        with:
+          name: coverage-midi-operator-rust-file-player
+          path: midi-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['midi-operator'].check && contains(fromJSON(needs.plan.outputs.components)['midi-operator'].jobs, 'rust-grid') }}
+        with:
+          name: coverage-midi-operator-rust-grid
+          path: midi-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['midi-operator'].check && contains(fromJSON(needs.plan.outputs.components)['midi-operator'].jobs, 'rust-midifile') }}
+        with:
+          name: coverage-midi-operator-rust-midifile
+          path: midi-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['people-operator'].check && contains(fromJSON(needs.plan.outputs.components)['people-operator'].jobs, 'go') }}
         with:
           name: coverage-people-operator-go

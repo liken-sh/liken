@@ -1,0 +1,15 @@
+# What every pattern has in common when a person writes it as text, and the
+# list of patterns for the operator. The drums and the bass use it.
+[package]
+name = "grid"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clock.path = "../clock"
+
+[dev-dependencies]
+tempfile.workspace = true

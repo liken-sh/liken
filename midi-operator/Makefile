@@ -7,8 +7,12 @@
 # than its inputs, which make would then treat as up to date.
 .DELETE_ON_ERROR:
 
+# The crates of the workspace in Cargo.toml, which the images of the sequencers and
+# the program send-clock are built from.
+CRATES := bass click clock drums file-player grid midifile
+
 .PHONY: test
-test: test-go test-chord test-docs
+test: test-go test-chord $(addprefix test-,$(CRATES)) test-docs
 
 # A package with no test file adds nothing to the coverage profile, so
 # the coverage check would pass it unmeasured. test-go fails when this
@@ -41,6 +45,28 @@ test-go:
 test-chord:
 	$(MAKE) -C chord test
 
+# The minimum percentage of lines that the tests of a crate cover. Raise it when
+# they cover more, and don't lower it.
+FLOOR_bass := 96
+FLOOR_click := 95
+FLOOR_clock := 92
+FLOOR_drums := 91
+FLOOR_file-player := 90
+FLOOR_grid := 96
+FLOOR_midifile := 98
+
+# CI has a job for each crate. The run with the counters of the coverage is the only one
+# of the tests. It doesn't optimize, because rustc puts small functions into their
+# callers, and llvm-cov then says that nobody called them.
+.PHONY: $(addprefix test-,$(CRATES))
+$(addprefix test-,$(CRATES)): test-%:
+	cargo fmt -p $* --check
+	cargo clippy -p $* --all-targets --locked -- -D warnings
+# A program that an earlier run built from other sources would count as not covered.
+	cargo llvm-cov clean --workspace
+	CARGO_PROFILE_DEV_OPT_LEVEL=0 cargo llvm-cov -p $* --all-targets --locked --fail-under-lines $(FLOOR_$*)
+	cargo llvm-cov report -p $* --cobertura --output-path coverage-$*.xml
+
 .PHONY: test-docs
 test-docs:
 # The reference pages are generated and committed. A fresh checkout
@@ -62,21 +88,23 @@ test-docs:
 		|| { git status --short -- skills; exit 1; }
 	$(MAKE) -C docs build
 
-# coverage-report renders the coverage of the Go programs and of the crate
-# as one HTML page for the site. It reads the files that test-go and
-# test-chord wrote. `test` does not depend on it, so a failure to render the
-# report fails no test. coverage is a tool of the docs module, so the command
-# runs from docs/.
+# coverage-report renders the coverage of the Go programs and of each crate as one HTML
+# page for the site. It reads the files that test-go and the tests of the crates wrote.
+# `test` does not depend on it, so a failure to render the report fails no test.
+# coverage is a tool of the docs module, so the command runs from docs/.
+RUST_REPORTS := $(patsubst %,coverage-%.xml,chord $(CRATES))
+
 .PHONY: coverage-report
-coverage-report: coverage.out coverage-chord.xml
+coverage-report: coverage.out $(RUST_REPORTS)
 	cd docs && go tool coverage \
 		-title midi-operator \
 		-root .. \
 		-out ../coverage.html \
-		-label Go -label "Rust (chord)" ../coverage.out ../coverage-chord.xml
+		-label Go $(foreach crate,chord $(CRATES),-label "Rust ($(crate))") \
+		../coverage.out $(addprefix ../,$(RUST_REPORTS))
 
 coverage.out:
 	$(MAKE) test-go
 
-coverage-chord.xml:
-	$(MAKE) test-chord
+coverage-%.xml:
+	$(MAKE) test-$*

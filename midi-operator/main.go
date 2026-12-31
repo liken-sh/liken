@@ -9,10 +9,11 @@
 // connections (node.go). It's also the DRA driver that gives a port to a
 // pod (driver.go).
 //
-// The matcher runs the same image in other pods. send-clock sends the
-// beat of a MidiClock (send.go), and read-patterns reads what the image of
-// a Sequencer can play (patterns.go). watch-list is a container beside a
-// program that plays somebody's files (files.go).
+// The matcher runs the same image in other pods. read-patterns reads what
+// the image of a Sequencer can play (patterns.go), and watch-list is a
+// container beside a program that plays somebody's files (files.go). The image
+// also has the program send-clock, which sends the beat of a MidiClock and is
+// in the crate clock.
 package main
 
 import (
@@ -57,14 +58,12 @@ func main() {
 		err = runMatcher(ctx)
 	case arguments[0] == nodeCommand && len(arguments) == 1:
 		err = runNode(ctx)
-	case arguments[0] == sendCommand:
-		err = runSender(ctx, arguments[1:], os.Getenv(clockVariable))
 	case arguments[0] == patternsCommand && len(arguments) == 1:
 		err = readPatterns(patternsFile, corev1.TerminationMessagePathDefault, report)
 	case arguments[0] == listCommand && len(arguments) == 1:
 		err = watchList(ctx, listPath, corev1.TerminationMessagePathDefault, report)
 	default:
-		err = fmt.Errorf("the arguments are %q, and the first is none, %q, %q, %q, or %q", arguments, nodeCommand, sendCommand, patternsCommand, listCommand)
+		err = fmt.Errorf("the arguments are %q, and the first is none, %q, %q, or %q", arguments, nodeCommand, patternsCommand, listCommand)
 	}
 	if err != nil {
 		report(err.Error())

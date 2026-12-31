@@ -1466,6 +1466,8 @@ target "midi-operator" {
     "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
     "kubernetes" = "kubernetes"
     "notices" = "notices"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
+    "toolchains" = "toolchains"
   }
   args = {
     VERSION = VERSION
@@ -1478,11 +1480,13 @@ target "midi-operator" {
 target "midi-operator-click" {
   description = "The click of midi-operator, a sequencer that plays a wood block on each beat of a MIDI clock."
   context    = "midi-operator"
-  dockerfile = "click/Dockerfile"
+  dockerfile = "Dockerfile.sequencers"
+  target     = "click"
   platforms  = ["linux/amd64"]
   contexts = {
-    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
     "notices" = "notices"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
+    "toolchains" = "toolchains"
   }
   args = {
     VERSION = VERSION
@@ -1495,11 +1499,13 @@ target "midi-operator-click" {
 target "midi-operator-drums" {
   description = "The drums of midi-operator, a sequencer that plays drum patterns from MIDI files on a MIDI clock."
   context    = "midi-operator"
-  dockerfile = "drums/Dockerfile"
+  dockerfile = "Dockerfile.sequencers"
+  target     = "drums"
   platforms  = ["linux/amd64"]
   contexts = {
-    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
     "notices" = "notices"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
+    "toolchains" = "toolchains"
   }
   args = {
     VERSION = VERSION
@@ -1512,11 +1518,13 @@ target "midi-operator-drums" {
 target "midi-operator-bass" {
   description = "The bass of midi-operator, a sequencer that follows the chords of a keyboard on a MIDI clock."
   context    = "midi-operator"
-  dockerfile = "bass/Dockerfile"
+  dockerfile = "Dockerfile.sequencers"
+  target     = "bass"
   platforms  = ["linux/amd64"]
   contexts = {
-    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
     "notices" = "notices"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
+    "toolchains" = "toolchains"
   }
   args = {
     VERSION = VERSION
@@ -1529,11 +1537,13 @@ target "midi-operator-bass" {
 target "midi-operator-file-player" {
   description = "The file player of midi-operator, a sequencer that plays any MIDI file on a MIDI clock."
   context    = "midi-operator"
-  dockerfile = "file-player/Dockerfile"
+  dockerfile = "Dockerfile.sequencers"
+  target     = "file-player"
   platforms  = ["linux/amd64"]
   contexts = {
-    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
     "notices" = "notices"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
+    "toolchains" = "toolchains"
   }
   args = {
     VERSION = VERSION

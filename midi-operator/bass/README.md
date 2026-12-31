@@ -102,10 +102,10 @@ RUN ["/bass", "index"]
 ## Listen to a pattern
 
 ```sh
-go test ./bass -run TestPreview -preview /tmp/preview
+cargo run -p bass --example preview /tmp/preview
 ```
 
-This writes a MIDI file for each pattern, with the drums on channel 10, the bass
+Run it in `midi-operator/`. It writes a MIDI file for each pattern, with the drums on channel 10, the bass
 on channel 2, and the hand that plays the chords on channel 1. For three of them,
 the hand also comes 40 ms early and 40 ms late. Two more files for each pattern have
 the bass on a chord loop, `Am F C G` and `G C D C`. The second one has two chords in

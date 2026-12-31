@@ -1,0 +1,18 @@
+# The click is the example of the guide "Write a sequencer", so it uses nothing of
+# the other programs. rustix waits for the devices, and signal-hook hears SIGTERM.
+[package]
+name = "click"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rustix.workspace = true
+signal-hook.workspace = true
+
+# The tests send the click the clock that the other programs get.
+[dev-dependencies]
+clock = { path = "../clock", features = ["room"] }
+tempfile.workspace = true

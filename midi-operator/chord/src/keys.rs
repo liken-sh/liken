@@ -46,7 +46,14 @@ impl Keys {
 
     /// What the keys mean, or nothing for a melody and for keys that are no chord.
     pub fn chord(&self) -> Option<Chord> {
-        find::chord(&self.iter().collect::<Vec<_>>())
+        // Not a Vec, because the bass asks between two notes, and an allocation can wait.
+        let mut held = [0; NOTES as usize];
+        let mut count = 0;
+        for note in self.iter() {
+            held[count] = note;
+            count += 1;
+        }
+        find::chord(&held[..count])
     }
 }
 

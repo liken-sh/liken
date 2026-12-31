@@ -1,7 +1,7 @@
 # Working on midi-operator
 
-`midi-operator` is a Go Kubernetes operator. `README.md` says what it
-is for and describes its kinds.
+`midi-operator` is a Kubernetes operator in Go, with programs in Rust that play
+MIDI. `README.md` says what it is for and describes its kinds.
 
 ## How it runs
 
@@ -100,7 +100,7 @@ and the port is made from the declared object and never from the cable.
 - **The bass sends All Notes Off after the last note of each bar.** A cable or
   a USB transfer can lose the end of a note, and nothing tells the program.
   A synthesizer that plays one note at a time, with legato, then stays silent
-  on that channel. `sweep` in `bass/player.go` never sends it while a note
+  on that channel. `sweep` in `bass/src/player.rs` never sends it while a note
   sounds, and never on a beat, because it takes a millisecond on the cable.
   The drums need none, because a drum sounds anew each time.
 - **What a program hears has a cable of its own.** An entry of
@@ -135,12 +135,12 @@ and the port is made from the declared object and never from the cable.
 - **The bar of the clock says which bar of a file plays.** Two `Sequencer`s with one
   file, for the drums and the rest, are then always at the same place. A song that began
   where somebody chose it would drift apart from its own drums.
-- **A clock can say the chords of a loop,** in a SysEx message of our own. `clock/loop.go`
+- **A clock can say the chords of a loop,** in a SysEx message of our own. `clock/src/loops.rs`
   reads it, and says which bar of a pattern plays, so that every part ends its pattern with
   the loop. The conductor of `recording-operator` writes it, and its tests have a copy of
   `clock/testdata/loop-messages.jsonl`. Change both together.
 - **On a chord loop, the bass takes the chord at each tick and ignores the hand,**
-  because the clock can say a bar again at any time. `looped` in `bass/player.go`
+  because the clock can say a bar again at any time. `looped` in `bass/src/player.rs`
   makes that choice. `approach` in a pattern can have another step in the same place,
   so that each line plays without a loop as it did before.
 - **A sender may be half a second late.** `beat.go`, `clock/`, and `click/`
@@ -151,24 +151,35 @@ and the port is made from the declared object and never from the cable.
 
 - `sequencer/` speaks to the kernel's ALSA sequencer and has no
   Kubernetes code. `silence.go` sends the note-off messages.
-- `click/`, `drums/`, `bass/`, and `file-player/` are programs of their own, each with an
-  image. They use only the standard library, and share no code with the
-  operator but `changes/`. The manual builds the click step by step, so it stays one file.
-  The READMEs of the drums and the bass say how to add a pattern.
-- `midifile/` reads any MIDI file, for the drums and the file player. `changes/` says when the
-  files in a directory change.
-- `clock/` follows a MIDI clock and `grid/` reads the text of a pattern, for
-  the drums and the bass. `chord/` finds the chord in the keys that are down, and reads the
-  names of chords, also for `recording-operator`.
-- The Rust crate `chord` is in the same directory and does the same. The programs that root
-  plan 111 moves to Rust will link it, and nothing does yet. The Go tests write the package's
-  answers to `chord/testdata/`, and the tests of both read them. After a change to both,
-  `go test ./chord -run TestTheAnswers -update` writes them again. The Go package goes away
-  when no Go program needs chords any more.
+- `click/`, `drums/`, `bass/`, and `file-player/` are programs in Rust, each with an
+  image. `Dockerfile.sequencers` has a target for each. They're crates of the workspace in
+  `Cargo.toml`, and share no code with the operator. [Plan
+  06](plans/completed/06-the-sequencers-in-rust.md) has the reasons. The manual builds the click step
+  by step, so the click uses no other crate of the workspace, and a test compares the two. The
+  READMEs of the drums and the bass say how to add a pattern.
+- `clock/` follows a MIDI clock for the drums, the bass, and the file player. It also has the
+  program `send-clock`, which the operator's image has beside the operator, for the pod of a
+  `MidiClock` with `spec.internal`.
+- `grid/` reads the text of a pattern, for the drums and the bass. `midifile/` reads any MIDI
+  file, for the drums and the file player.
+- `chord/` finds the chord in the keys that are down, and reads the names of chords. The bass
+  uses the crate, and `recording-operator` the Go package in the same directory. The Go tests
+  write the package's answers to `chord/testdata/`, and the tests of both read them. After a
+  change to both, `go test ./chord -run TestTheAnswers -update` writes them again. The Go package
+  goes away when no Go program needs chords any more.
+- `testdata/recordings.txt` of each program has scripts of a clock, a keyboard, and changing
+  files, and what the program wrote and logged, to the nanosecond. `clock/src/room.rs` plays them on
+  a fake clock and says how to write one. The Go programs before the ones in Rust made the first
+  ones. After a change that you want, correct the lines that differ by hand, and say in the
+  commit why they changed.
+- The other test tools are in `clock/src/`, behind the feature `room`. `pipes.rs` has pipes in place
+  of devices, with a time limit on each wait, so that a broken program fails its test and doesn't
+  hang. `allocations.rs` counts allocations, because a program that plays may not allocate.
+  `random.rs` plays a part on random clocks, and checks that no note stays on.
 - A bass pattern has the number and the name of the drum pattern that it goes
-  with, and a test compares them. `go test ./bass -run TestPreview -preview
-  <directory>` writes both as MIDI files, with a hand that comes early or late, and on a
-  chord loop.
+  with, and a test compares them. `cargo run -p bass --example preview <directory>` writes
+  both as MIDI files, with a hand that comes early or late, and on a chord loop.
+- `changes/` says when the files in a directory change, for `watch-list`.
 - `matcher.go` and `selection.go` choose the ports. `node.go` and
   `inventory.go` are the part that runs on a machine.
 - `links.go` has the connections that people asked for, the links in the
@@ -176,8 +187,7 @@ and the port is made from the declared object and never from the cable.
 - `foreignreaders.go` reports programs that read a cable through the router.
 - `clocks.go` and `programs.go` are the node's part of a clock and of a
   `Sequencer`. `clock_match.go`, `sequencer_match.go`, `hears.go`, and
-  `workload.go` are the matcher's. `send.go` is the program of an internal clock, and
-  `patterns.go` reads an image's list.
+  `workload.go` are the matcher's. `patterns.go` reads an image's list.
 - `instruments.go` holds private SysEx subscriptions outside the list
   of connections. `instrument.go` and `select.go` pace requests and
   commands. `roland/` speaks the JV-2080 protocol.

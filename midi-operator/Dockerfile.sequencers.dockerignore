@@ -1,0 +1,19 @@
+# The build reads only these files, so a change to the operator, to a test, or to a
+# README doesn't build the images again.
+*
+!Cargo.toml
+!Cargo.lock
+!static-libc.sh
+!*/Cargo.toml
+!bass/patterns
+!bass/src
+!chord/src
+!click/sequencer.yaml
+!click/src
+!clock/src
+!drums/patterns
+!drums/src
+!file-player/src
+!grid/src
+!midifile/src
+**/tests.rs

@@ -98,6 +98,6 @@ number of the song's bar decides which one plays. With a
 [chord loop](../docs/content/docs/guides/follow-a-chord-loop.md), the place in the loop
 decides it, and the last bar of the loop plays the last bar of the pattern.
 
-`make test-go` in `midi-operator/` plays every pattern on a clock and compares
+`make test-drums` in `midi-operator/` plays every pattern on a clock and compares
 the notes with the text. It also finds two patterns of a style that are nearly
 the same.

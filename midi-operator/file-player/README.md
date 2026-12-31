@@ -12,17 +12,12 @@ sequencer](../docs/content/docs/guides/write-a-sequencer.md#play-files-of-a-pers
 
 | File | What it does |
 |---|---|
-| `song.go` | Turns a file into the bars of a clock: which channels, where each bar begins, how long each note is |
-| `library.go` | Finds the files, and gives them names and numbers |
-| `shelf.go` | Reads and loads in a goroutine of its own, so that the clock never waits for a disk |
-| `player.go` | Plays on the clock, and ends each note |
-| `tunes/` | Makes the two tunes of the image, which are older than any copyright |
+| `song.rs` | Turns a file into the bars of a clock: which channels, where each bar begins, how long each note is |
+| `walk.rs`, `library.rs`, `names.rs` | Find the files, read them, and give them names and numbers |
+| `shelf.rs`, `watch.rs`, `tend.rs` | Read and load in a thread of its own when a file changes, so that the clock never waits for a disk |
+| `player.rs` | Plays on the clock, and ends each note |
+| `tunes.rs` | Makes the two tunes of the image, which are older than any copyright |
 
-`testdata/` has every message of a whole file. After a change that should alter them, run
-`go test ./file-player -run TestAWholeFile -update`, and read the difference. For
-the files that somebody else made, run the fuzz tests for a while:
-
-```sh
-go test ./midifile -run XXX -fuzz FuzzReadSong -fuzztime 5m
-go test ./file-player -run XXX -fuzz FuzzArrange -fuzztime 5m
-```
+`testdata/arrangements.txt` has MIDI files, also broken ones, with the bars that they become.
+`testdata/recordings.txt` has what the program wrote, to the nanosecond, while a clock ran and
+files changed.

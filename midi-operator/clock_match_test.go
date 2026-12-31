@@ -1,15 +1,10 @@
 package main
 
 import (
-	"bytes"
-	"context"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
-	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -112,10 +107,11 @@ func TestTheOperatorSendsAnInternalClock(t *testing.T) {
 		if pod.Spec.Containers[0].Image != "midi-operator:1" || pod.Spec.PriorityClassName != programPriority {
 			t.Errorf("the pod is %+v, want the operator's image and the low priority", pod.Spec)
 		}
-		expectSame(t, "the arguments", pod.Spec.Containers[0].Args, []string{sendCommand, "96.5", "6", "8"})
+		expectSame(t, "the program", pod.Spec.Containers[0].Command, []string{"/send-clock"})
+		expectSame(t, "the arguments", pod.Spec.Containers[0].Args, []string{"96.5", "6", "8"})
 		environment := w.mustPrepare(t, w.schedule(t, sender))
 		w.setPodStatus(sender, runs(0, up, ""))
-		if !slices.Contains(environment, clockVariable+"=/dev/snd/midiC7D0") {
+		if !slices.Contains(environment, "MIDI_DEVICE_CLOCK=/dev/snd/midiC7D0") {
 			t.Errorf("the environment is %q, want the clock's cable", environment)
 		}
 		w.expectClock(t, stage, conditions.True, reasonClockPublished)
@@ -130,34 +126,4 @@ func TestTheOperatorSendsAnInternalClock(t *testing.T) {
 			t.Error("the pod or the claim is still there")
 		}
 	})
-}
-
-func TestTheSenderSendsAnEvenBeat(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		var out bytes.Buffer
-		ctx, stop := context.WithTimeout(t.Context(), 3*time.Second-time.Millisecond)
-		defer stop()
-		must(t, sendClock(ctx, &out, 120, meter{3, 4}))
-		ticks := bytes.Repeat([]byte{timingClock}, 72)
-		want := slices.Concat(timeSignature(meter{3, 4}), barMarker(1), []byte{clockStart}, ticks, timeSignature(meter{3, 4}), barMarker(2), ticks, timeSignature(meter{3, 4}), barMarker(3), []byte{clockStop})
-		if !bytes.Equal(out.Bytes(), want) {
-			t.Errorf("sent %x, want %x", out.Bytes(), want)
-		}
-	})
-}
-
-func TestTheSenderChecksItsArguments(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "cable")
-	must(t, os.WriteFile(path, nil, 0o644))
-	ended, stop := context.WithCancel(t.Context())
-	stop()
-	for _, arguments := range [][]string{nil, {"fast", "4", "4"}, {"0", "4", "4"}, {"120", "4", "3"}, {"120", "0", "4"}} {
-		if err := runSender(ended, arguments, path); err == nil {
-			t.Errorf("%q were accepted", arguments)
-		}
-	}
-	must(t, runSender(ended, []string{"120", "4", "4"}, path))
-	if err := runSender(ended, []string{"120", "4", "4"}, path+"-gone"); err == nil {
-		t.Error("a missing cable was accepted")
-	}
 }

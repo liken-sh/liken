@@ -206,6 +206,11 @@ func programCables(slice resourceapi.ResourceSlice) (left int64, published bool)
 // spec.internal. They're in the operator's own namespace.
 func senderName(c *midiClock) string { return "midi-clock-" + c.Metadata.Name }
 
+// sendCommand is the crate clock's program in the image of the operator. It
+// takes the tempo and the meter, and sends to the device that the claim names
+// in MIDI_DEVICE_CLOCK.
+const sendCommand = "/send-clock"
+
 // sendInternal runs the operator's own sender while spec.internal.running
 // is true. A change of the beat replaces the pod, so the clock stops and
 // starts again at bar 1.
@@ -223,8 +228,8 @@ func (m *matcher) sendInternal(item *midiClock, node string) (*problem, error) {
 	name := item.Metadata.Name
 	out := midiPort{Metadata: metadata{Name: clockPort(node, name, destination)}, Status: midiPortStatus{Node: node, Direction: destination, Port: 1, Clock: name}}
 	requests := []resourceapi.DeviceRequest{deviceRequest("clock", out)}
-	program := corev1.Container{Image: image, ImagePullPolicy: corev1.PullIfNotPresent, Args: []string{
-		sendCommand, strconv.FormatFloat(beat.QuarterNotesPerMinute, 'f', -1, 64), strconv.Itoa(beat.Beats), strconv.Itoa(beat.Unit),
+	program := corev1.Container{Image: image, ImagePullPolicy: corev1.PullIfNotPresent, Command: []string{sendCommand}, Args: []string{
+		strconv.FormatFloat(beat.QuarterNotesPerMinute, 'f', -1, 64), strconv.Itoa(beat.Beats), strconv.Itoa(beat.Unit),
 	}}
 	running, trouble, err := m.ensure(workload{
 		owner: owner, namespace: m.namespace, name: senderName(item),
