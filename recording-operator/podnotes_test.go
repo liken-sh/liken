@@ -409,3 +409,30 @@ func TestThePodOfTheNotesGoesAfterAnOlderOperatorEndedTheSession(t *testing.T) {
 		expect(t, w.recording(t), conditionPodsCaptured, conditions.False, reasonStatusLost, "still in the outbox")
 	})
 }
+
+// The recorder of the notes always starts after the session, so one gap at the start is
+// no loss.
+func TestTheTimeWithoutAListenerInTheNotesOfTheSequencers(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		gaps   int
+		frames int64
+		want   string
+	}{
+		{"none", 0, 0, "in the claim recordings"},
+		{"only the start", 1, 105_600, "in the claim recordings. Their recorder started 2.2s after the session, so the files begin without notes"},
+		{"a loss too", 2, 129_600, "in the claim recordings. Nothing listened to the sequencers for 2.7s in 2 gaps, and the first one is from before their recorder started"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := tuesdayPractice()
+
+			got := podNotes{}.archived(&r, &archiveReport{SampleRate: 48_000, Gaps: c.gaps, GapFrames: c.frames,
+				Notes: []archivedNotes{{Instrument: "click", Count: 80}}})
+			if got.Status != conditions.True || !strings.HasSuffix(got.Message, c.want) {
+				t.Errorf("the condition is %s with %q, want True with %q at the end", got.Status, got.Message, c.want)
+			}
+		})
+	}
+}

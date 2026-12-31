@@ -276,6 +276,10 @@ have its parts, also the ones that nobody heard. They begin at the same sample a
 the session's tracks, so import the files of both directories at the start, and
 everything lines up. The first seconds are silent, because the second pod starts
 after the session. That is why its `session.yaml` always has a gap at the start.
+If a song plays already when the session starts, what you hear of it in those
+seconds isn't saved. **To save a song from its first note, start the session, and
+then the song.** You hear it some seconds after the phone sends it, and by then the
+second pod usually runs.
 
 `without` in that `session.yaml` says which parts were out, and from when.
 `alignedTo.exact` is `true` when every sample is known to be at its place. It is

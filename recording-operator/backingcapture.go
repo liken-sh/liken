@@ -71,9 +71,14 @@ func (b backingTrack) judge(r *recording.Recording, running *pod, _ *recorderSta
 func (b backingTrack) archived(r *recording.Recording, report *archiveReport) conditions.Condition {
 	message := fmt.Sprintf("%s of the song and session.yaml are in %s in the claim %s",
 		count(b.tracks(r), "track"), r.Status.PlayAlong.Archive.Directory, r.Spec.Archive.ClaimName)
-	if report.Gaps > 0 {
-		message += fmt.Sprintf(". They have %s of silence in %s, and the first one is from before the song's recorder started",
-			length(report.GapFrames, report.SampleRate, time.Millisecond), count(report.Gaps, "gap"))
+	// The first gap is the time before this recorder's own start, which every session
+	// has. Only the ones after it are a loss.
+	silence := length(report.GapFrames, report.SampleRate, time.Millisecond)
+	switch {
+	case report.Gaps == 1:
+		message += fmt.Sprintf(". The song's recorder started %s after the session, so the files begin with silence", silence)
+	case report.Gaps > 1:
+		message += fmt.Sprintf(". They have %s of silence in %s, and the first one is from before the song's recorder started", silence, count(report.Gaps, "gap"))
 	}
 	return conditions.Condition{Type: conditionPlayAlongCaptured, Status: conditions.True, Reason: reasonFilesVerified, Message: message}
 }

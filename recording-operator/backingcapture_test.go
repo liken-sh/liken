@@ -123,6 +123,32 @@ func TestASessionSavesItsBackingTrack(t *testing.T) {
 	})
 }
 
+// The song's recorder always starts after the session, so one gap at the start is no
+// loss.
+func TestTheSilenceInTheFilesOfTheBackingTrack(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name   string
+		gaps   int
+		frames int64
+		want   string
+	}{
+		{"none", 0, 0, "in the claim recordings"},
+		{"only the start", 1, 60_432, "in the claim recordings. The song's recorder started 1.259s after the session, so the files begin with silence"},
+		{"a loss too", 2, 84_432, "in the claim recordings. They have 1.759s of silence in 2 gaps, and the first one is from before the song's recorder started"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := tuesdayPractice(withBacking)
+			r.Status.Snapshot = &recording.Snapshot{}
+			got := backingTrack{}.archived(&r, &archiveReport{SampleRate: 48_000, Gaps: c.gaps, GapFrames: c.frames})
+			if got.Status != conditions.True || !strings.HasSuffix(got.Message, c.want) {
+				t.Errorf("the condition is %s with %q, want True with %q at the end", got.Status, got.Message, c.want)
+			}
+		})
+	}
+}
+
 // None of this reaches the session: it saves its audio, and the archive gets
 // it.
 func TestNoFaultOfTheBackingTrackReachesTheSession(t *testing.T) {

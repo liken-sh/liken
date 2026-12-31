@@ -283,8 +283,13 @@ func (podNotes) archived(r *recording.Recording, report *archiveReport) conditio
 		return podsCaptured(conditions.False, fault.reason, fault.message)
 	}
 	message := fmt.Sprintf("%s are in %s in the claim %s", strings.Join(files, ", "), r.Status.Pods.Archive.Directory, r.Spec.Archive.ClaimName)
-	if report.Gaps > 0 {
-		message += fmt.Sprintf(". Nothing listened to the sequencers for %s, and the first part of that is from before their recorder started", length(report.GapFrames, report.SampleRate, time.Millisecond))
+	// As with the song (backingcapture.go), the first gap is this recorder's own start.
+	silence := length(report.GapFrames, report.SampleRate, time.Millisecond)
+	switch {
+	case report.Gaps == 1:
+		message += fmt.Sprintf(". Their recorder started %s after the session, so the files begin without notes", silence)
+	case report.Gaps > 1:
+		message += fmt.Sprintf(". Nothing listened to the sequencers for %s in %s, and the first one is from before their recorder started", silence, count(report.Gaps, "gap"))
 	}
 	return podsCaptured(conditions.True, reasonFilesVerified, message)
 }
