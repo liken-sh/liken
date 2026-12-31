@@ -465,6 +465,10 @@ func (p *pages) sequencerRow(f facts, s sequencer, cap string, lit bool) picture
 	row := picturedRow{Kind: rowSequencer, Cap: cap, Name: s.Metadata.Name, Print: s.playing(f.clock.tempo()), Muted: s.Spec.Muted, Lit: lit}
 	row.PlaysInto, row.Channel = f.clock.playsInto(s), s.Spec.Plays.Channel
 	row.Note, row.Dim = s.unready(f.clock.tempo(), func(trouble string) string { return p.patternAdvice(f, s, trouble) })
+	if ready, _ := conditions.Find(s.Status.Conditions, "Ready"); row.Dim && ready.Reason == "MeterNotPlayed" && !p.clockGoes(f) {
+		// It hears of the new meter when the clock starts, and nothing starts before that.
+		row.Note, row.Dim = "", false
+	}
 	return row
 }
 

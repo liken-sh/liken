@@ -150,6 +150,18 @@ func TestARowWhoseNewPatternFitsHasNoFault(t *testing.T) {
 	e.wait(time.Second)
 }
 
+// Somebody changed the meter while the clock stands. The programs hear of it at the next
+// start, so nothing is wrong with a pattern that fits, and nothing starts.
+func TestARowSaysNothingWhileTheNewMeterWaitsForTheClock(t *testing.T) {
+	t.Parallel()
+	e := withClock(t)
+	e.unready("drums", "MeterNotPlayed", "The pattern is in 4/4 and the clock in 3/4")
+	rows := e.drawn().Rows
+	if last := rows[len(rows)-1]; last.Note != "" || last.Dim {
+		t.Errorf("the row is %+v", last)
+	}
+}
+
 // Somebody dropped in some MIDI files and pressed J. The first one in 4/4 plays.
 func TestAPlayerOfFilesShowsWhatPlaysBeforeAChoice(t *testing.T) {
 	t.Parallel()
