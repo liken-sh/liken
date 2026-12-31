@@ -68,6 +68,21 @@ func TestTheChordsOfASongOnTheLiveView(t *testing.T) {
 			e.f.now = e.f.now.Add(chordStays)
 		}, "?|G|C|?"},
 		"the first chord": {func(e *evening) { e.plays2s("", "Am", "") }, "?|?|>Am|?"},
+		"before the first chord": {func(e *evening) {
+			e.plays2s("", "", "Am")
+			e.f.chords.soundedAt = time.Time{}
+		}, "?|?|?|+Am"},
+		"before the first chord, and it didn't come": {func(e *evening) {
+			e.plays2s("", "", "Am")
+			e.f.chords.soundedAt, e.f.chords.at = time.Time{}, e.f.now
+		}, "nothing"},
+		"the next song after a rest": {func(e *evening) {
+			e.plays2s("G C", "", "Am")
+			e.f.chords.from, e.f.chords.soundedAt = time.Time{}, e.f.now.Add(-songRests)
+			for index := range e.f.chords.past {
+				e.f.chords.past[index].to = e.f.chords.past[index].to.Add(-songRests)
+			}
+		}, "?|?|?|+Am"},
 		"another input": {func(e *evening) {
 			e.plays2s("G C", "Am", "F")
 			e.f.chords.source = "guitar"

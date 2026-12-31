@@ -187,7 +187,8 @@ rows, large enough to read while you play:
   a moment for a new chord, and the one of before stays lit until then. When it takes longer
   than a second or so, the lit ground goes away and the name gets small.
 - **The large name after it is the next chord.** While the song is split, it's there most of
-  the time. In `direct`, its place is mostly empty.
+  the time. In `direct`, its place is mostly empty. The first chord of a split song is there
+  some seconds before the song begins, so that you can come in with it.
 - **The thin line at the lower edge of the lit block says when.** It grows from the left, and
   the chord changes at about the time when it reaches the right end.
 - **The small names before it** are the two chords that you heard last.

@@ -33,9 +33,15 @@ func (c songChords) isHeard(now time.Time) bool {
 	return c.source == sourcePhone && !c.soundedAt.IsZero() && now.Sub(c.soundedAt) < songRests
 }
 
+// comes reports whether a song is about to sound. With the splitter, its first chord is
+// known some seconds before anybody hears it, so that somebody can come in with it.
+func (c songChords) comes(now time.Time) bool {
+	return c.source == sourcePhone && c.next != "" && c.at.After(now)
+}
+
 // drawPlayedSong returns nil when there is nothing to show.
 func (p *pages) drawPlayedSong(f facts) *picturedLoop {
-	if !f.chords.isHeard(f.now) {
+	if !f.chords.isHeard(f.now) && !f.chords.comes(f.now) {
 		return nil
 	}
 	var drawn *picturedLoop
