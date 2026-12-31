@@ -198,6 +198,9 @@ impl Server {
     }
 
     fn respond(&self, connection: &TcpStream, arriving: Reader) -> io::Result<()> {
+        // Otherwise the kernel can keep a line for 40 ms, until the reader has acknowledged
+        // the one before.
+        connection.set_nodelay(true)?;
         let mut timed = Timed::new(connection);
         let request = read_request(&mut timed)?;
         let mut words = request.split(' ');
@@ -659,6 +662,19 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         let error = timed.write(b"line").unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+    }
+
+    #[test]
+    fn a_line_does_not_wait_for_the_acknowledgment_of_the_one_before() {
+        let server = rig(stopped()).server;
+        let listener = listen(0).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let mut client = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        client.write_all(b"GET /other HTTP/1.1\r\n\r\n").unwrap();
+        let (connection, _) = listener.accept().unwrap();
+        let arriving = server.arriving.enter().unwrap();
+        server.respond(&connection, arriving).unwrap();
+        assert!(connection.nodelay().unwrap());
     }
 
     #[test]
