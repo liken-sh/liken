@@ -151,9 +151,7 @@ learned from no recording. Ten times a second it does this:
 1. **A spectrum in thirds of a semitone,** from the last 0.17 s, and from 0.34 s for the bass.
    It follows the tuning of the record, because old ones are often a third of a semitone off.
 2. **The notes that explain it** with their overtones, by least squares. That gives 24 numbers:
-   how much of each of the 12 notes there is, in the bass and above it. With too little above the
-   bass there is no chord, because the kick of drums alone has a pitch too. A chord that rings
-   keeps its name for 4 s after that, since its high notes die away first.
+   how much of each of the 12 notes there is, in the bass and above it.
 3. **How well each of 24 chords fits,** major and minor. One table of 50 numbers says it for all
    roots. A test in the package makes up 300 pieces of music, with strings, organ, piano,
    bass, drums, and a voice, and learns the table from them in half a minute.
@@ -214,8 +212,15 @@ reads the sound in both directions.
 - **`spec.chords.model.image` puts another one in its place,** as with the splitter's model. A net
   that learned from real songs is better, and the owner of a studio can decide about its license.
   Better ones need no new operator.
-- **A net can say that there is no chord,** with the limit `sounds` in its `model.json`. Ours
-  doesn't use it, because the rule for drums alone in the arithmetic was enough.
+- **The net says when there is no chord,** as in drums alone, whose kick has a pitch. It learned
+  that no root is likelier than another there: the likeliest one gets about 9%, and the limit
+  `sounds` in `model.json` is 10.5%. A higher limit finds more of the drums, but takes the names of
+  quiet passages from real songs: with 15%, one song had none for 29% of its time. When people
+  hear the phone itself, there's no net, so drums alone can get a name.
+- **The level changes nothing.** The same song has the same chords from +3 to -30 dB. An earlier
+  rule for drums compared the notes above the bass with a fixed number. That number depended on the
+  level, so a quiet phone with low piano chords had no chords for half a minute. The only fixed
+  level now is the one for silence, about -74 dB.
 - **A file from outside never stops the chord finder.** When it's broken, missing, or too large,
   the chord finder takes its own net, and `ChordsReady` and the log say why. Only an image that
   can't be pulled keeps the pod from starting, because the kubelet mounts it.
@@ -244,6 +249,9 @@ Then we took 24 songs that nobody had used for anything, and ran them once:
 It found 69% of their changes, with 6 too many a minute. With so few songs of a kind, only the
 last line says much. When people hear the phone itself, without the net, it's 78% and 72%, and 23
 changes too many a minute.
+
+We measured the 24 songs and the next two points with the earlier rule for drums, above. The change
+took 0.3 points of the names on the 36 songs, and the table of those has the new marks.
 
 - **More is sure, outside jazz.** The chord now is sure 73% of the time and right in 91%, with
   numbers chosen on other songs. The arithmetic alone has 62% and 89%.

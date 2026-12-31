@@ -62,8 +62,8 @@ func (p *chordsProgram) loadModel(directory string) {
 	}
 	p.phone.ended = func(song *heardSong) {
 		if heard := song.ear.Heard(); p.answers.count > 0 && heard > 0 {
-			p.log(fmt.Sprintf("the end of a song of %v. Finding its chords took %.1f%% of that time, and %v at most in one go. An answer of the model took %v on average and %v at most",
-				heard.Round(time.Second), 100*p.hearing.all.Seconds()/heard.Seconds(), tenths(p.hearing.worst),
+			p.log(fmt.Sprintf("the end of a song of %v. No chord sounded in %.0f%% of it. Finding its chords took %.1f%% of that time, and %v at most in one go. An answer of the model took %v on average and %v at most",
+				heard.Round(time.Second), 100*song.ear.Silent().Seconds()/heard.Seconds(), 100*p.hearing.all.Seconds()/heard.Seconds(), tenths(p.hearing.worst),
 				tenths(p.answers.all/time.Duration(p.answers.count)), tenths(p.answers.worst)))
 		}
 		p.answers, p.hearing = stopwatch{}, stopwatch{}

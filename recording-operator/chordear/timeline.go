@@ -7,8 +7,10 @@ import (
 )
 
 const (
-	// quietest is the loudness under which nothing sounds, about -60 dB of full scale.
-	quietest = 1e-3
+	// quietest is the loudness under which nothing sounds, about -74 dB of full scale. It's the only
+	// thing here that depends on the level, so it's far below a soft passage on a phone at half of
+	// its volume. The noise of an input that nobody uses is about 20 dB lower.
+	quietest = 2e-4
 
 	// remembered is how many chords the Ear keeps, about 20 minutes of a song.
 	remembered = 512

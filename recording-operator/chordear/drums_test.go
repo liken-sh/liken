@@ -6,8 +6,6 @@ import (
 	"math/rand/v2"
 	"testing"
 	"time"
-
-	"github.com/liken-sh/liken/recording-operator/chordnet"
 )
 
 // drumsAlone is a kick on the first beat, a snare on the second, and cymbals, at 120 beats a minute.
@@ -26,45 +24,29 @@ func drumsAlone(seconds int, pitch, fall float64) []float32 {
 }
 
 // Somebody who plays along to a song that begins with drums reads no name, though a kick and a
-// snare have a pitch.
+// snare have a pitch. That's the net's work. The arithmetic alone can name such a kick.
 func TestDrumsAloneAreNoChord(t *testing.T) {
 	t.Parallel()
-	own, err := chordnet.Own()
-	if err != nil {
-		t.Fatal(err)
-	}
 	for kick, sound := range map[string]struct{ pitch, fall float64 }{
 		"long and low": {45, 8}, "long": {55, 8}, "long and high": {65, 8},
 		"short and low": {45, 20}, "short": {55, 20}, "short and high": {65, 20},
 	} {
-		for name, test := range map[string]struct {
-			net  Net
-			late time.Duration
-		}{
-			"live":                      {nil, 0},
-			"later":                     {nil, splitterLate},
-			"with a net that's certain": {&knowingNet{chords: []int{inF}, arithmetic: 0.2, weight: 0.3}, splitterLate},
-			"with the program's net":    {chordnet.New(own), splitterLate},
-		} {
-			t.Run(kick+", "+name, func(t *testing.T) {
+		for level, much := range map[string]float32{"as loud as it gets": 1, "at half of the volume": 0.1} {
+			t.Run(kick+", "+level, func(t *testing.T) {
 				t.Parallel()
-				ear := listens(t, earRate)
-				if test.net != nil {
-					ear = listensWith(t, earRate, test.net)
+				drums := drumsAlone(40, sound.pitch, sound.fall)
+				for i := range drums {
+					drums[i] *= much
 				}
-				var sure, all int
-				for left := drumsAlone(40, sound.pitch, sound.fall); len(left) > 0; left = left[earRate/10:] {
-					ear.Hear(left[:earRate/10])
-					if ear.Heard() < 10*time.Second {
-						continue
-					}
-					all++
-					if s := ear.state(test.late); s.Sounds && s.Now.Sure {
-						sure++
+				var named int
+				names := shown(t, drums, ownNet(t), splitterLate)[100:]
+				for _, name := range names {
+					if name != "nothing" {
+						named++
 					}
 				}
-				if 20*sure > all {
-					t.Errorf("it's sure of a chord in %d of %d tenths of a second, want less than 5%%", sure, all)
+				if 20*named > len(names) {
+					t.Errorf("it names a chord in %d of %d tenths of a second, want less than 5%%", named, len(names))
 				}
 			})
 		}

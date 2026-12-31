@@ -17,17 +17,6 @@ const (
 
 	// smoothed is over how many frames these numbers are an average.
 	smoothed = 3
-
-	// leastAbove is how much the notes above the bass add up to, on average over aboveLasts frames,
-	// when somebody plays a chord. In drums alone, the kick has a pitch in the bass, and the
-	// arithmetic would be sure of a chord on it. Drums add up to about 0.7. The lowest power chord
-	// of a guitar has one note above the bass, and with the overtones it adds up to 1.
-	leastAbove = 0.8
-	aboveLasts = 10
-
-	// A chord still rings for ringsOn frames after that. Its high notes die away first, so the sum
-	// falls to that of drums while everybody hears the chord.
-	ringsOn = 40
 )
 
 // fitter finds the notes that explain a spectrum together with their overtones. No note is
@@ -72,8 +61,8 @@ func between(x, a, b, c, d float64) float64 {
 }
 
 // fit writes 24 numbers: how much of each note, from C on, there is above and in the bass. Both
-// halves have the length 1. It returns what the notes above added up to before that.
-func (f *fitter) fit(spectrum *[bins]float64, out *[numbers]float64) (above float64) {
+// halves have the length 1.
+func (f *fitter) fit(spectrum *[bins]float64, out *[numbers]float64) {
 	var wanted, has [notes]float64
 	for note := range notes {
 		for bin := range bins {
@@ -101,12 +90,8 @@ func (f *fitter) fit(spectrum *[bins]float64, out *[numbers]float64) (above floa
 			length += out[i] // The square of its root.
 			out[i] = math.Sqrt(out[i])
 		}
-		if half == 0 {
-			above = length
-		}
 		for i := half; i < half+12; i++ {
 			out[i] /= math.Sqrt(length) + 1e-6
 		}
 	}
-	return above
 }

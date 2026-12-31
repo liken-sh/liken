@@ -208,8 +208,7 @@ func TestItTakesTheRatesOfSoundCards(t *testing.T) {
 		sound := make([]float32, 2*rate)
 		for i := range sound {
 			for _, note := range []float64{45, 57, 60, 64} { // A minor
-				angle := float64(i) * 2 * math.Pi * hertz(note) / float64(rate)
-				sound[i] += float32(0.1*math.Sin(angle) + 0.02*math.Sin(2*angle))
+				sound[i] += float32(0.1 * math.Sin(float64(i)*2*math.Pi*hertz(note)/float64(rate)))
 			}
 		}
 		ear.Hear(sound)

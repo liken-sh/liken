@@ -67,6 +67,8 @@ func (e *plainEar) Heard() time.Duration {
 	return time.Duration(float64(e.heard) / float64(e.rate) * float64(time.Second))
 }
 
+func (e *plainEar) Silent() time.Duration { return 0 }
+
 func (e *plainEar) Later(on bool) { e.later = on }
 
 func (e *plainEar) Restart() { e.heard, e.chords, e.sounds = 0, nil, nil }

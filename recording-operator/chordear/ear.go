@@ -38,9 +38,7 @@ type Ear struct {
 	tuning *tuning
 	fitter *fitter
 	last   [smoothed][numbers]float64
-	above  [aboveLasts]float64 // what the notes above the bass added up to
-	rings  int                 // for how many more frames a chord can ring
-	mean   [numbers]float64    // of the last frames, what the names come from
+	mean   [numbers]float64 // of the last frames, what the names come from
 
 	filter *filter
 	names  *timeline
@@ -116,6 +114,21 @@ func (e *Ear) Heard() time.Duration {
 	return time.Duration(float64(e.heard) / float64(e.rate) * float64(time.Second))
 }
 
+// Silent is for how much of the sound a person who heard it saw no chord.
+func (e *Ear) Silent() time.Duration {
+	names := &e.names.now
+	if e.second != nil && e.second.on {
+		names = &e.second.names.now
+	}
+	frames := 0
+	for i := names.first(); i < names.count; i++ {
+		if s := names.at(i); s.chord == noChord {
+			frames += s.frames()
+		}
+	}
+	return time.Duration(frames) * frameTime
+}
+
 // Beat tells the Ear about a beat of a clock that it can trust. Beats come in order, and at the
 // latest a tenth of a second after they were played. One that is still to come is better, because
 // the Ear can then place the next chord. While beats come, chords change only on beats.
@@ -127,7 +140,7 @@ func (e *Ear) ClockStopped() { e.clock.reset() }
 // Restart forgets everything, for another song, or after a gap whose length nobody knows. The
 // next sample is at 0 again.
 func (e *Ear) Restart() {
-	e.heard, e.at, e.inHop, e.loud, e.rings = 0, 0, 0, 0, 0
+	e.heard, e.at, e.inHop, e.loud = 0, 0, 0, 0
 	clear(e.ring[:])
 	e.last = [smoothed][numbers]float64{}
 	e.convert.reset()
@@ -162,11 +175,8 @@ func (e *Ear) frame(loudness float64) {
 	whiten(&tuned, &clear)
 
 	number := e.names.count
-	e.above[number%aboveLasts] = e.fitter.fit(&clear, &e.last[number%smoothed])
-	if e.rings--; e.hasNotes(number + 1) {
-		e.rings = ringsOn
-	}
-	quiet := loudness < quietest || e.rings <= 0
+	e.fitter.fit(&clear, &e.last[number%smoothed])
+	quiet := loudness < quietest
 	mean := &e.mean
 	*mean = [numbers]float64{}
 	for ago := range smoothed {
@@ -189,16 +199,6 @@ func (e *Ear) frame(loudness float64) {
 	if e.second != nil {
 		e.second.hear(fits, quiet, change, tuning)
 	}
-}
-
-// hasNotes says whether the last frames, of this many in all, had notes above the bass.
-func (e *Ear) hasNotes(count int) bool {
-	frames := min(count, aboveLasts)
-	var sum float64
-	for ago := range frames {
-		sum += e.above[(count-1-ago)%aboveLasts]
-	}
-	return sum >= leastAbove*float64(frames)
 }
 
 // table is how much each note speaks for a major chord and for a minor one: 12 notes from the root

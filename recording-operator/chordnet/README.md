@@ -91,7 +91,7 @@ hand too. [`train/train.py`](train/train.py) turns the songs into frames and tra
 them. No recording, no sample, and no chords that somebody published are in the songs.
 
 We did use 36 real songs, which aren't in this repository, to choose the size of the net and the
-numbers in `mix` and `sure`. The weights learned nothing from them.
+numbers in `mix`, `sounds`, and `sure`. The weights learned nothing from them.
 [Plan 16](../plans/16-a-chord-loop-learned-by-ear.md#a-net-that-helps-it) has the marks.
 
 ```sh

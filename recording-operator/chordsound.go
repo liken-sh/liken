@@ -38,6 +38,7 @@ const (
 type songEar interface {
 	Hear(samples []float32) bool
 	Heard() time.Duration
+	Silent() time.Duration
 	At(place time.Duration, s *chordear.State)
 	Restart()
 	Later(on bool)

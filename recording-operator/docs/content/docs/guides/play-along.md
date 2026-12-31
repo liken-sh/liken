@@ -347,8 +347,9 @@ kubectl -n music get recorder practice -o jsonpath='{.status.conditions[?(@.type
 - **When the image can't be pulled,** the pod doesn't start, and there are no chords at all.
   `ChordsReady` is then `False` with the reason `ContainerWaiting`. Correct the name, or take
   `chords.model` away.
-- **On a slow machine,** look at the log after a song. It says how much of the song's time
-  the chord finder worked, and how long an answer of the net took. The net answers once a
+- **When chords are missing, or on a slow machine,** look at the log after a song. It says in how
+  much of the song no chord sounded, with the 4 seconds of silence at its end. It also says how
+  much of the song's time the chord finder worked, and how long an answer of the net took. The net answers once a
   second. The splitter and a session go first when the processor is busy.
 
 ```sh
