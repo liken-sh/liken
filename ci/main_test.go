@@ -49,7 +49,7 @@ type fakeEnv struct {
 
 func newFakeEnv(t *testing.T, fake *fakeRegistry) *fakeEnv {
 	t.Helper()
-	registry := fake.serve(t)
+	registry := fake.serve()
 	w := &fakeEnv{vars: map[string]string{}, out: &bytes.Buffer{}, err: &bytes.Buffer{}, recorded: &recorder{registry: fake}, signed: map[string]bool{}}
 	w.Env = Env{
 		Published: Published{Registry: registry, Channel: channel(t, fixtureVersions), Client: http.DefaultClient},

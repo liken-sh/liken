@@ -209,6 +209,11 @@ func (r Registry) Labels(pkg, tag string) (map[string]string, error) {
 		}
 		resp, err := r.client().Do(req)
 		if err != nil {
+			// ghcr.io redirects the read of a blob to a URL whose query
+			// is a signature that lets its holder read the blob.
+			if failed, ok := errors.AsType[*url.Error](err); ok {
+				failed.URL, _, _ = strings.Cut(failed.URL, "?")
+			}
 			return false, err
 		}
 		defer resp.Body.Close()

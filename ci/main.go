@@ -122,7 +122,7 @@ func (e Env) run(args []string) error {
 		if err != nil {
 			return err
 		}
-		p := Publisher{Root: *root, Registry: e.Published.Registry, Run: e.Run, Commit: commit, Created: created, Components: components, SARIF: *sarif, DockerConfig: dockerConfig(e.Getenv)}
+		p := Publisher{Root: *root, Registry: e.Published.Registry, Run: e.Run, Commit: commit, Created: created, Components: components, SARIF: *sarif, DockerConfig: dockerConfig(e.Getenv), Log: e.Stdout}
 		return p.Publish(c, *version, *mode)
 	case "scan":
 		return e.scan(*root, components, *image, *version, *sarif)

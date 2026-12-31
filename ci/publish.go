@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -28,13 +29,17 @@ const source = "https://github.com/liken-sh/liken"
 type Runner func(dir, name string, args ...string) error
 
 // ExecRunner runs the command, prints it first, and connects its output
-// to this program's.
+// to this program's. A command that fails returns a commandError.
 func ExecRunner(dir, name string, args ...string) error {
 	fmt.Printf("+ %s %s\n", name, strings.Join(args, " "))
 	cmd := exec.Command(name, args...)
 	cmd.Dir = dir
-	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	return cmd.Run()
+	var stderr tail
+	cmd.Stdout, cmd.Stderr = os.Stdout, io.MultiWriter(os.Stderr, &stderr)
+	if err := cmd.Run(); err != nil {
+		return &commandError{err: err, stderr: string(stderr.kept)}
+	}
+	return nil
 }
 
 // Publisher pushes one component's images and deploy artifact.
@@ -63,6 +68,9 @@ type Publisher struct {
 	// registry credential. cosign uses it to push each signature. See
 	// sign.
 	DockerConfig string
+	// Log is where a publish writes a warning for each failed step that
+	// it tries again. See again.
+	Log io.Writer
 }
 
 // Publish pushes the component's outputs under the version. It pushes
@@ -226,8 +234,11 @@ func (p Publisher) image(c *Component, image Image, version, mode, recipe string
 		defer os.Remove(metadataFile.Name())
 		args = append(args, tools.attestArgs(target)...)
 		args = append(args, "--metadata-file", metadataFile.Name(), target)
-		if err := p.Run(p.Root, "docker", args...); err != nil {
-			return fmt.Errorf("pushing %s: %w", ref(image.Name, version), err)
+		pushing := "pushing " + ref(image.Name, version)
+		if err := p.again(pushing, pushPauses, pushAgain, func() error {
+			return p.Run(p.Root, "docker", args...)
+		}); err != nil {
+			return fmt.Errorf("%s: %w", pushing, err)
 		}
 		if !dry {
 			digest, err := pushedDigest(metadataFile.Name(), target)
@@ -324,16 +335,14 @@ func (p Publisher) deploy(c *Component, version, mode string) error {
 // failure, so the publish tries again after any of them. Setting the
 // same tag twice changes nothing.
 func (p Publisher) moveDeployToLatest(artifact string) error {
-	for try := 1; ; try++ {
-		err := p.Run(p.Root, "flux", "tag", "artifact", artifact, "--tag", "latest")
-		if err == nil {
-			return nil
-		}
-		if try == pushedReadTries {
-			return fmt.Errorf("tagging %s latest, after %d tries: %w", artifact, try, err)
-		}
-		time.Sleep(time.Duration(try) * pushedReadPause)
+	tagging := "tagging " + artifact + " latest"
+	anyFailure := func(error) bool { return true }
+	if err := p.again(tagging, readPauses, anyFailure, func() error {
+		return p.Run(p.Root, "flux", "tag", "artifact", artifact, "--tag", "latest")
+	}); err != nil {
+		return fmt.Errorf("%s: %w", tagging, err)
 	}
+	return nil
 }
 
 func orDefault(value, fallback string) string {

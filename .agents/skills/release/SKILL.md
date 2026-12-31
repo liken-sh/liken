@@ -119,6 +119,11 @@ failed job into one of these cases:
   <image>` when the pushed digest was still missing after the retries.
   Each is a fault of the registry, so the cause is outside the
   repository, as in the first case.
+- **ghcr.io did not know a blob that it had just accepted.** buildx
+  fails with `blob unknown to registry`. The publish tries the push
+  again three times (`ci/retry.go`), so the job fails only when ghcr.io
+  answers this way for more than a minute. The cause is outside the
+  repository, as in the first case.
 - **You cannot tell**, such as a smoke drill that failed once. Report
   what the log shows, and ask.
 

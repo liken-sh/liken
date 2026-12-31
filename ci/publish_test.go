@@ -2,9 +2,11 @@ package main
 
 import (
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net/url"
 	"os"
@@ -13,7 +15,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -32,6 +36,8 @@ type recorder struct {
 	commands  []string
 	registry  *fakeRegistry
 	inherited map[string]string
+	// log is what the publish logs.
+	log strings.Builder
 }
 
 func (r *recorder) run(dir, name string, args ...string) error {
@@ -134,7 +140,7 @@ func fixturePublisher(t *testing.T, root string, tags map[string][]string) (Publ
 	}
 	fake := &fakeRegistry{tags: map[string][]string{}}
 	rec := &recorder{registry: fake}
-	p := Publisher{Root: root, Registry: fake.serve(t), Run: rec.run, Commit: fixtureCommit, Created: fixtureCreated, Components: components, DockerConfig: fixtureDockerConfig}
+	p := Publisher{Root: root, Registry: fake.serve(), Run: rec.run, Commit: fixtureCommit, Created: fixtureCreated, Components: components, DockerConfig: fixtureDockerConfig, Log: &rec.log}
 	addPublishedTags(t, p, fake, tags)
 	return p, rec, components
 }
@@ -324,30 +330,28 @@ func TestAPushWhoseLabelsDifferIsNeverSigned(t *testing.T) {
 	}
 }
 
-// The fake registry responds immediately, so the pause between reads of
-// what it just pushed is set to zero.
-func init() {
-	pushedReadPause = 0
-}
-
 // A registry can return 404 for a digest that it accepted a moment
 // before. The publish reads the labels again, so a late response does
 // not fail a publish whose image is in the registry.
 func TestAPublishWaitsForTheRegistryToServeWhatItPushed(t *testing.T) {
-	p, rec, c := publishFixture(t, nil)
-	rec.registry.lag = 2
+	synctest.Test(t, func(t *testing.T) {
+		p, rec, c := publishFixture(t, nil)
+		rec.registry.lag = 2
 
-	if err := p.Publish(c, "2026.10.02-001", publishRelease); err != nil {
-		t.Fatalf("publishing the component: %v", err)
-	}
+		if err := p.Publish(c, "2026.10.02-001", publishRelease); err != nil {
+			t.Fatalf("publishing the component: %v", err)
+		}
 
-	if signs := signCommands(rec.commands); len(signs) == 0 {
-		t.Error("the publish signed nothing")
-	}
+		if signs := signCommands(rec.commands); len(signs) == 0 {
+			t.Error("the publish signed nothing")
+		}
+	})
 }
 
 // A registry can answer 503, or not answer before the client's timeout,
-// while it serves other requests. The publish reads the labels again,
+// while it serves other requests. It can also reset the connection, as
+// the host of ghcr.io's blobs did on 2026-12-31 at the read of a config.
+// The publish reads the labels again,
 // so a busy registry does not fail a publish whose image it accepted.
 //
 // The labels of a pushed image take three reads: the index, the
@@ -355,19 +359,27 @@ func TestAPublishWaitsForTheRegistryToServeWhatItPushed(t *testing.T) {
 // one of them.
 func TestAPublishReadsAgainWhenTheRegistryIsUnavailable(t *testing.T) {
 	for _, read := range []string{"index", "manifest", "config"} {
-		t.Run("at the read of the "+read, func(t *testing.T) {
-			p, rec, c := publishFixture(t, nil)
-			rec.registry.unavailable = 2
-			rec.registry.unavailableRead = read
+		for fault, resets := range map[string]bool{"503": false, "reset": true} {
+			t.Run(fault+" at the read of the "+read, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					p, rec, c := publishFixture(t, nil)
+					rec.registry.unavailable = 2
+					rec.registry.unavailableRead = read
+					rec.registry.resets = resets
 
-			if err := p.Publish(c, "2026.10.02-001", publishRelease); err != nil {
-				t.Fatalf("publishing the component: %v", err)
-			}
+					if err := p.Publish(c, "2026.10.02-001", publishRelease); err != nil {
+						t.Fatalf("publishing the component: %v", err)
+					}
 
-			if signs := signCommands(rec.commands); len(signs) == 0 {
-				t.Error("the publish signed nothing")
-			}
-		})
+					if signs := signCommands(rec.commands); len(signs) == 0 {
+						t.Error("the publish signed nothing")
+					}
+					if warnings := strings.Count(rec.log.String(), "::warning::"); warnings != 2 {
+						t.Errorf("the publish logged %d failed tries, want 2:\n%s", warnings, rec.log.String())
+					}
+				})
+			})
+		}
 	}
 }
 
@@ -391,6 +403,10 @@ func TestTheReadsOfAPushedDigestThatThePublishRepeats(t *testing.T) {
 		"a 503":                                {fmt.Errorf("reading the labels: %w", errRegistryUnavailable), true},
 		"a client timeout":                     {fmt.Errorf("reading the labels: %w", &url.Error{Op: "Get", URL: "https://ghcr.io/v2/", Err: timeoutError{}}), true},
 		"an image of the index not served yet": {fmt.Errorf("reading the manifest sha256:2 of a:sha256:1: %w", orNotFound(nil)), true},
+		"a connection reset":                   {fmt.Errorf("reading the config: %w", &url.Error{Op: "Get", URL: "https://ghcr.io/v2/", Err: os.NewSyscallError("read", syscall.ECONNRESET)}), true},
+		"an answer that was cut off":           {fmt.Errorf("reading the config: %w", io.ErrUnexpectedEOF), true},
+		"a connection closed with no answer":   {fmt.Errorf("reading the config: %w", &url.Error{Op: "Get", URL: "https://ghcr.io/v2/", Err: io.EOF}), true},
+		"a certificate that does not verify":   {fmt.Errorf("reading the config: %w", &url.Error{Op: "Get", URL: "https://ghcr.io/v2/", Err: x509.UnknownAuthorityError{}}), false},
 		"a refused token":                      {errors.New("reading the labels: the registry returned 403 Forbidden"), false},
 		"labels that differ":                   {errors.New(`ghcr.io/liken-sh/a@sha256:1 has maintainer="a person"`), false},
 	}
@@ -406,17 +422,19 @@ func TestTheReadsOfAPushedDigestThatThePublishRepeats(t *testing.T) {
 // When the registry never serves the pushed digest, the publish fails
 // and the image is not signed.
 func TestAPushThatTheRegistryNeverServesIsNeverSigned(t *testing.T) {
-	p, rec, c := publishFixture(t, nil)
-	rec.registry.lag = 1000
+	synctest.Test(t, func(t *testing.T) {
+		p, rec, c := publishFixture(t, nil)
+		rec.registry.lag = 1000
 
-	err := p.Publish(c, "2026.10.02-001", publishRelease)
+		err := p.Publish(c, "2026.10.02-001", publishRelease)
 
-	if !errors.Is(err, errNoImage) {
-		t.Fatalf("the publish returned %v, want the error that the registry serves no image", err)
-	}
-	if signs := signCommands(rec.commands); len(signs) > 0 {
-		t.Errorf("the publish signed:\n%s\nwant no signature", strings.Join(signs, "\n"))
-	}
+		if !errors.Is(err, errNoImage) {
+			t.Fatalf("the publish returned %v, want the error that the registry serves no image", err)
+		}
+		if signs := signCommands(rec.commands); len(signs) > 0 {
+			t.Errorf("the publish signed:\n%s\nwant no signature", strings.Join(signs, "\n"))
+		}
+	})
 }
 
 // When a publish runs again after a failure, it checks the labels of
@@ -536,17 +554,19 @@ func TestTheMoveOfADeployArtifactToLatestIsTriedAgain(t *testing.T) {
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			p, rec, c := publishFixture(t, nil)
-			runner := &lateTag{recorder{registry: rec.registry}, test.failures}
-			p.Run = runner.run
-			if err := p.Publish(c, "2026.10.02-001", publishRelease); (err != nil) != test.fails {
-				t.Errorf("the publish returned %v, want an error: %t", err, test.fails)
-			}
-			move := "flux tag artifact oci://ghcr.io/liken-sh/operator-deploy:2026.10.02-001 --tag latest"
-			moves := slices.DeleteFunc(slices.Clone(runner.commands), func(command string) bool { return command != move })
-			if len(moves) != test.moves {
-				t.Errorf("the publish moved latest %d times, want %d", len(moves), test.moves)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				p, rec, c := publishFixture(t, nil)
+				runner := &lateTag{recorder: recorder{registry: rec.registry}, failures: test.failures}
+				p.Run = runner.run
+				if err := p.Publish(c, "2026.10.02-001", publishRelease); (err != nil) != test.fails {
+					t.Errorf("the publish returned %v, want an error: %t", err, test.fails)
+				}
+				move := "flux tag artifact oci://ghcr.io/liken-sh/operator-deploy:2026.10.02-001 --tag latest"
+				moves := slices.DeleteFunc(slices.Clone(runner.commands), func(command string) bool { return command != move })
+				if len(moves) != test.moves {
+					t.Errorf("the publish moved latest %d times, want %d", len(moves), test.moves)
+				}
+			})
 		})
 	}
 }

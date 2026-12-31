@@ -5,11 +5,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 )
 
@@ -36,6 +39,26 @@ type fakeRegistry struct {
 	// name, each read of a manifest fails.
 	unavailable     int
 	unavailableRead string
+	// resets makes each of the unavailable reads end in a connection
+	// reset, with no answer.
+	resets bool
+}
+
+// handlerTransport answers each request from the handler in the
+// caller's goroutine. A socket would stop the clock of a synctest
+// bubble. A handler that panics with http.ErrAbortHandler resets the
+// connection, as it does in a real server.
+type handlerTransport struct{ handler http.Handler }
+
+func (h handlerTransport) RoundTrip(r *http.Request) (resp *http.Response, err error) {
+	defer func() {
+		if recover() == http.ErrAbortHandler {
+			err = &net.OpError{Op: "read", Net: "tcp", Err: os.NewSyscallError("read", syscall.ECONNRESET)}
+		}
+	}()
+	w := httptest.NewRecorder()
+	h.handler.ServeHTTP(w, r)
+	return w.Result(), nil
 }
 
 // refuses reports whether the registry answers this read with a 503,
@@ -45,6 +68,9 @@ func (f *fakeRegistry) refuses(read string) bool {
 		return false
 	}
 	f.unavailable--
+	if f.resets {
+		panic(http.ErrAbortHandler)
+	}
 	return true
 }
 
@@ -71,9 +97,8 @@ func (f *fakeRegistry) push(pkg, tag, digest string, labels map[string]string) {
 	f.tags[pkg] = append(f.tags[pkg], tag)
 }
 
-func (f *fakeRegistry) serve(t *testing.T) Registry {
-	t.Helper()
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func (f *fakeRegistry) serve() Registry {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		switch {
@@ -152,14 +177,13 @@ func (f *fakeRegistry) serve(t *testing.T) Registry {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	t.Cleanup(server.Close)
-	return Registry{Base: server.URL, Owner: "liken-sh", Client: server.Client()}
+	})
+	return Registry{Base: "https://registry.test", Owner: "liken-sh", Client: &http.Client{Transport: handlerTransport{handler}}}
 }
 
 func TestTheTagsOfAPackageAreReadAcrossPages(t *testing.T) {
 	fake := &fakeRegistry{tags: map[string][]string{"operator": {"2026.09.26-001", "latest", "2026.09.27-001"}}}
-	registry := fake.serve(t)
+	registry := fake.serve()
 	tags, err := registry.Tags("operator")
 	if err != nil {
 		t.Fatalf("listing the tags of operator: %v", err)
@@ -170,7 +194,7 @@ func TestTheTagsOfAPackageAreReadAcrossPages(t *testing.T) {
 }
 
 func TestAPackageThatDoesNotExistHasNoTags(t *testing.T) {
-	registry := (&fakeRegistry{}).serve(t)
+	registry := (&fakeRegistry{}).serve()
 	tags, err := registry.Tags("new-operator")
 	if err != nil || tags != nil {
 		t.Errorf("Tags(new-operator) = %v, %v, want no tags and no error", tags, err)
@@ -178,7 +202,7 @@ func TestAPackageThatDoesNotExistHasNoTags(t *testing.T) {
 }
 
 func TestAPackageTheTokenServiceRefusesHasNoTags(t *testing.T) {
-	registry := (&fakeRegistry{}).serve(t)
+	registry := (&fakeRegistry{}).serve()
 	tags, err := registry.Tags("missing")
 	if err != nil || tags != nil {
 		t.Errorf("Tags(missing) = %v, %v, want no tags and no error", tags, err)
@@ -191,7 +215,7 @@ func TestAPackageTheTokenServiceRefusesHasNoTags(t *testing.T) {
 
 func TestAPushProbeProvesWriteAccessAndLeavesNothing(t *testing.T) {
 	fake := &fakeRegistry{writers: map[string]bool{"writer": true}}
-	registry := fake.serve(t)
+	registry := fake.serve()
 	registry.Token = "writer"
 	if err := registry.CanPush("operator"); err != nil {
 		t.Fatalf("probing a push to operator: %v", err)
@@ -202,7 +226,7 @@ func TestAPushProbeProvesWriteAccessAndLeavesNothing(t *testing.T) {
 }
 
 func TestAPushProbeReportsARefusal(t *testing.T) {
-	registry := (&fakeRegistry{}).serve(t)
+	registry := (&fakeRegistry{}).serve()
 	registry.Token = "reader"
 	if err := registry.CanPush("operator"); err == nil || !strings.Contains(err.Error(), "403") {
 		t.Errorf("CanPush(operator) with a reader token returned %v, want an error that holds 403", err)
@@ -237,7 +261,7 @@ func imageFixture() *fakeRegistry {
 }
 
 func TestTheLabelsOfAnImageAreRead(t *testing.T) {
-	registry := imageFixture().serve(t)
+	registry := imageFixture().serve()
 	cases := []struct {
 		pkg, tag string
 		want     map[string]string
@@ -259,7 +283,7 @@ func TestTheLabelsOfAnImageAreRead(t *testing.T) {
 }
 
 func TestATagResolvesToTheDigestOfItsManifest(t *testing.T) {
-	registry := imageFixture().serve(t)
+	registry := imageFixture().serve()
 	cases := []struct {
 		pkg, tag, want string
 		found          bool
@@ -284,7 +308,7 @@ func sha256Of(text string) string {
 }
 
 func TestAnIndexThatPointsAtNothingIsAnError(t *testing.T) {
-	registry := imageFixture().serve(t)
+	registry := imageFixture().serve()
 	if _, err := registry.Labels("base", "3"); err == nil || !strings.Contains(err.Error(), "no such object") {
 		t.Errorf("Labels(base, 3) returned %v, want an error that holds \"no such object\"", err)
 	}

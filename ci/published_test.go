@@ -19,7 +19,7 @@ func TestTheVersionsOfADeployArtifactWithAReleaseAreItsTags(t *testing.T) {
 		"operator-deploy": {"2026.09.29-001", "buildcache"},
 		"crd-deploy":      {"buildcache"},
 	}}
-	published := Published{Registry: registry.serve(t)}
+	published := Published{Registry: registry.serve()}
 	cases := map[string][]string{
 		"operator": {"2026.09.29-001", "buildcache"},
 		"crd":      {"buildcache"},
