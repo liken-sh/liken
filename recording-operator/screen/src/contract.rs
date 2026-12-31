@@ -243,7 +243,7 @@ pub struct Clock {
     pub count_in: bool,
 }
 
-/// The chord loop of the clock.
+/// The chord loop of the clock, or the chords of a song in its place.
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(default)]
 pub struct Loop {
@@ -252,11 +252,28 @@ pub struct Loop {
     /// The chord that plays, and the one that follows it.
     pub now: Option<ChordPlace>,
     pub next: Option<ChordPlace>,
+    /// When the bar of `now` begins and ends, in the milliseconds of the line.
+    pub from: Option<f64>,
+    pub until: Option<f64>,
+    /// These are the last chords of a song and the next one. A bar without one has nothing
+    /// in it.
+    pub heard: bool,
+    /// Whose chords these are, when somebody could take them for the loop.
+    pub name: Option<String>,
     /// Nobody plays the loop.
     pub off: bool,
     /// Somebody teaches it now.
     pub taught: bool,
     pub typing: Option<TypedBar>,
+}
+
+impl Loop {
+    /// How much of the lit bar is over at this second, up to all of it.
+    pub fn over(&self, now: f64) -> Option<f32> {
+        let (from, until) = (self.from?, self.until?);
+        let over = (now * 1000. - from) / (until - from);
+        (until > from).then_some(over.clamp(0., 1.) as f32)
+    }
 }
 
 /// A bar of the loop, and one of its chords. Both count from 1.

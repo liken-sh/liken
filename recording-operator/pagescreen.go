@@ -113,12 +113,12 @@ func (c *control) knownSongs(kit *layerKit) facts {
 // facts collects what is true now.
 func (c *control) facts(now time.Time) facts {
 	f := c.known
-	f.now, f.recorder, f.parts = now, c.seen.recorder, c.parts()
+	f.now, f.began, f.recorder, f.parts = now, c.began, c.seen.recorder, c.parts()
 	f.keyboardLost, f.keyboard = c.keyboardLost.Load(), c.keyboards.Load()
 	f.pressing = c.pressed != nil && c.pressed.waits()
 	f.padsLost, f.dark = c.padsLost(now), c.isDark
 	f.song, f.splits = c.song, c.splits()
-	f.clock, f.played = c.clockNow(now), c.keysNow(now)
+	f.clock, f.played, f.chords = c.clockNow(now), c.keysNow(now), c.chordsOfSong()
 	f.song.phone.tracks, f.song.playback = c.rack.wanted(c.song.phone.tracks), c.song.playback.withWishes(&c.rack)
 	f.room = savedRoom{state: draw(c.seen, c.heard, c.moment(now)).State, blocked: c.seen.recorder == nil || c.seen.blocked != "", shown: c.seen.shown, saved: c.heard.current(now)}
 	if c.layers == nil || c.layers.watch == nil {

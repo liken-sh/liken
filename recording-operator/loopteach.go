@@ -364,6 +364,7 @@ func (p *pages) drawTeaching(f facts, learn recording.Learn) *picturedLoop {
 		return drawn
 	}
 	drawn.Now = &picturedChord{Bar: at + 1, Chord: 1}
+	drawn.lastsABar(f)
 	if p.taught == nil {
 		return drawn
 	}

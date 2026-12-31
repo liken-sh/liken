@@ -62,7 +62,7 @@ func newEvening(t *testing.T) *evening {
 	r.Spec.Screen = &recording.Screen{}
 	r.Spec.Layers = &recording.Layers{Playback: "computer", RoundTrip: "6ms"}
 	e := &evening{t: t, p: &pages{}, loud: map[string]float64{}}
-	e.f = facts{now: time.Date(2026, 12, 21, 20, 1, 0, 0, time.UTC), recorder: r, sampleRate: songRate, mounted: "archive", inputs: deskInputs(), room: savedRoom{state: stateReady}}
+	e.f = facts{now: time.Date(2026, 12, 21, 20, 1, 0, 0, time.UTC), began: time.Date(2026, 12, 21, 20, 0, 0, 0, time.UTC), recorder: r, sampleRate: songRate, mounted: "archive", inputs: deskInputs(), room: savedRoom{state: stateReady}}
 	e.anchor()
 	e.wait(time.Second)
 	return e

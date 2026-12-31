@@ -69,7 +69,7 @@ impl Place {
         };
         let middle = top + height / 2. + below;
         // The name in a low tuner is beside the letter and not above it.
-        let (base, line) = if dense { (16., 74.) } else { (90., 139.) };
+        let (base, line) = if dense { (16., 95.) } else { (90., 139.) };
         Self {
             top,
             dense,

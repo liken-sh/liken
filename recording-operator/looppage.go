@@ -87,6 +87,15 @@ type picturedLoop struct {
 	// Now is the chord that plays, and Next the first other one after it.
 	Now  *picturedChord `json:"now,omitempty"`
 	Next *picturedChord `json:"next,omitempty"`
+	// From and Until are when the lit bar begins and ends, as a time of the line. They are
+	// absent while nobody knows.
+	From  *float64 `json:"from,omitempty"`
+	Until *float64 `json:"until,omitempty"`
+	// Heard means that these are the last chords of a song and the next one, which don't
+	// come around again. A bar without one is a place for a chord that nobody is sure of.
+	Heard bool `json:"heard,omitempty"`
+	// Name says whose chords these are, in the place of the tempo. It is empty for the loop.
+	Name string `json:"name,omitempty"`
 	// Off means that nobody plays the loop.
 	Off bool `json:"off,omitempty"`
 	// Taught means that somebody teaches it now.
@@ -108,11 +117,37 @@ type picturedChoice struct {
 	Text string `json:"text"`
 }
 
-// drawLoop returns nil without a loop that somebody can see.
+// lineStep is how exact the times of the lit bar are. The clock of another program is never
+// known to the millisecond, and nobody sees less than this.
+const lineStep = 10 * time.Millisecond
+
+// lasts says how long the lit bar has been there, and until when.
+func (l *picturedLoop) lasts(f facts, from, until time.Time) {
+	of := func(at time.Time) *float64 { return new(milliseconds(at.Sub(f.began).Round(lineStep))) }
+	l.From, l.Until = of(from), of(until)
+}
+
+// barTimes returns when the bar of the clock began and when it ends, and false while
+// nobody knows.
+func (h conductorHearing) barTimes() (from, until time.Time, known bool) {
+	if h.beatsAt.IsZero() || h.tempo.BeatsPerMinute <= 0 || h.tempo.Beats <= 0 {
+		return time.Time{}, time.Time{}, false
+	}
+	from = h.beatsAt.Add(-time.Duration(h.beats * 60 / h.tempo.BeatsPerMinute * float64(time.Second)))
+	return from, from.Add(lengthOfBar(h.tempo)), true
+}
+
+// drawLoop returns nil without chords that somebody can see. While the clock stands, a
+// song from the phone is what people play along to, and not the loop of before.
 func (p *pages) drawLoop(f facts) *picturedLoop {
 	loop := p.loopNow(f)
 	if loop.Learn != nil {
 		return p.drawTeaching(f, *loop.Learn)
+	}
+	if p.chords == nil && (len(loop.Bars) == 0 || !p.clockGoes(f)) {
+		if song := p.drawPlayedSong(f); song != nil {
+			return song
+		}
 	}
 	if len(loop.Bars) == 0 && p.chords == nil {
 		return nil
@@ -130,6 +165,7 @@ func (p *pages) drawLoop(f facts) *picturedLoop {
 		if len(drawn.Bars[at]) == 2 && heard.inSecondHalf(f.now) {
 			drawn.Now.Chord = 2
 		}
+		drawn.lastsABar(f)
 		if heard.state == clockRunning {
 			drawn.Next = nextChord(drawn.Bars, *drawn.Now)
 		}
@@ -137,6 +173,13 @@ func (p *pages) drawLoop(f facts) *picturedLoop {
 		drawn.Next = &picturedChord{Bar: 1, Chord: 1}
 	}
 	return drawn
+}
+
+// lastsABar is for a lit bar of the clock.
+func (l *picturedLoop) lastsABar(f facts) {
+	if from, until, known := f.clock.heard().barTimes(); known {
+		l.lasts(f, from, until)
+	}
 }
 
 // barsOfLoop splits the bars of a loop. In an empty one, the chord before goes on, also

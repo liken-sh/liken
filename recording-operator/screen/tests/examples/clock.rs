@@ -131,7 +131,7 @@ fn no_line_runs_over_a_clip() {
     let mut line = read("page-main-clock-band");
     line["tracks"][5]["peak"] = json!(0);
     let picture = drawn("clip-in-a-group", &line);
-    let label = [104, 590, 26, 28];
+    let label = [104, 607, 26, 28];
     assert_eq!(colored(&picture, label, look::RED), 26 * 28);
 }
 

@@ -249,7 +249,7 @@ impl Studio {
             return None;
         }
         let silence = self.heard_at + SILENCE;
-        if self.counts() {
+        if self.counts() || self.fills(at) {
             return Some(at);
         }
         if self.names_its_header() {
@@ -279,6 +279,14 @@ impl Studio {
             .into_iter()
             .chain(Some(silence))
             .min_by(f64::total_cmp)
+    }
+
+    /// The line below the chord of now grows until the next one.
+    pub fn fills(&self, at: f64) -> bool {
+        let page = self.line.page.as_ref();
+        let chords = page.and_then(|page| page.r#loop.as_ref());
+        let over = chords.and_then(|chords| chords.over(self.history.now(at)));
+        !self.line.dark && over.is_some_and(|over| over < 1.)
     }
 
     /// The page counts the seconds until a song is heard.

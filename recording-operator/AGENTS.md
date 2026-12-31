@@ -364,6 +364,10 @@ People play or stop playing because of what the screen says:
   the chords itself, from the notes of the listener, with `chord/` of `midi-operator`. Every
   key writes the whole object, with a null for what it takes away. The page writes some of it
   by itself, and pauses longer after each write that failed.
+- `chordfeed.go` has the connection to the chord finder, at
+  `status.chordsAddress`, and `songline.go` puts them on the line of the chord loop. The page
+  shows only what the finder is sure of. Without the finder, the line isn't there, and
+  nothing else on the page notices.
 - For `spec.clock`, `clockpage.go` has the keys and the rows of the live view,
   `patternkeys.go` the brackets, which change several `Sequencer`s together,
   `clockhearing.go` counts the beats of a bar, and `sequencer.go` has the fields of

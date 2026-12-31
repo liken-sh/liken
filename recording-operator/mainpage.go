@@ -161,8 +161,10 @@ func (p *pages) drawMain(f facts) *picturedPage {
 	if page.Clock = p.drawClock(f); page.Clock != nil {
 		page.Tempo = ""
 	}
-	if f.clock.wanted != nil {
-		page.Loop = p.drawLoop(f)
+	// Beside the chords of a song, everybody reads the tempo of a clock that stands as the
+	// one of the song. The keys change it only while the clock runs.
+	if page.Loop = p.drawLoop(f); page.Loop != nil && page.Loop.Name != "" {
+		page.Tempo = ""
 	}
 	if p.chords != nil {
 		p.chordFoot(f, page)

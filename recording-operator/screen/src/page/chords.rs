@@ -1,8 +1,9 @@
 //! The chord loop of the clock, on one line below the tuner: its bars share the width of the
-//! chart. The bar that plays is on a lit ground and the next chord is brighter than the
-//! others, so a player finds both without reading.
+//! chart. The bar that plays is on a lit ground. The chord of now and the next one are much
+//! larger than the others, because a player reads them from across the room.
 //!
-//! Nothing here moves. The light goes on to the next bar.
+//! The light goes on to the next bar. Until then, a thin line grows at its lower edge, and
+//! nothing else here moves.
 use super::{
     Canvas, Sheet,
     grid::Grid,
@@ -22,7 +23,12 @@ use iced_winit::core::{Color, Rectangle};
 const MOST: usize = 8;
 const FEWER: [usize; 3] = [MOST, 4, 2];
 
-/// Below this size, nobody reads a chord across the room.
+/// The size of the chord of now and of the next one. It is less only for long names, and
+/// fewer bars are on the line before it is less than the second size.
+const LARGE: f32 = 80.;
+const STILL_LARGE: f32 = 60.;
+
+/// Below this size, nobody reads what they type.
 const LEGIBLE: f32 = 30.;
 const LEAST: f32 = 20.;
 
@@ -34,29 +40,39 @@ const GAP: f32 = 6.;
 const INSIDE: f32 = 18.;
 const APART: f32 = 14.;
 
+/// The height of the line between two bars.
+const RULE: f32 = 36.;
+
+/// The height of the line that grows, and the round corner of the tile beside it.
+const FILL: f32 = 6.;
+const EDGE: f32 = 6.;
+
 /// The place that the words beside a long loop take from its bars.
 const BESIDE: f32 = 136.;
 
-/// Where the line is, and the largest size of its text.
+/// Where the line is, and the largest size of the chords that only say what is around.
 pub struct Line {
     pub top: f32,
     height: f32,
-    size: f32,
+    /// The baseline. The tail of a `j` ends at the line that grows.
+    base: f32,
+    small: f32,
 }
 
 impl Line {
     pub fn of(grid: &Grid) -> Self {
         let line = tuner::line(grid);
         // It ends above the first row, whose light begins at the end of the tuner.
-        let (above, below, size) = if grid.dense {
-            (44., 11., 44.)
+        let (above, below, small) = if grid.dense {
+            (71., 23., 44.)
         } else {
-            (54., 6., 48.)
+            (84., 10., 48.)
         };
         Self {
             top: line - above,
             height: above + below,
-            size,
+            base: line + below - 23.,
+            small,
         }
     }
 }
@@ -102,7 +118,8 @@ fn wide(name: &str, size: f32, letters_width: fn(&str, f32) -> f32) -> f32 {
     pieces(name).iter().map(wide).sum()
 }
 
-/// The bars on the line, and the size of their chords.
+/// The bars on the line, and the size of the chord of now and the next one. Every chord of
+/// the loop has room at this size, because each of them is the one of now at some time.
 #[derive(Debug, Clone, PartialEq)]
 struct Window {
     /// The places of the bars in the loop, from 0.
@@ -121,7 +138,7 @@ struct Bars<'a> {
 impl Bars<'_> {
     /// The largest size at which each chord has room. The second one of a bar begins in the
     /// middle, as it does in the music.
-    fn fit(&self, wide: f32, most: f32) -> f32 {
+    fn fit(&self, wide: f32) -> f32 {
         let wide = wide - GAP;
         let half = wide / 2.;
         let names = self.names.iter().flat_map(|names| {
@@ -129,27 +146,32 @@ impl Bars<'_> {
             let rooms = [first - INSIDE - APART, half - APART];
             names.iter().map(|name| width(name, 1.)).zip(rooms)
         });
-        // A text is drawn from the start of the bar to its cursor.
-        let typed = self
-            .typed
-            .map(|text| (typed_width(text, 1.), wide - INSIDE - APART));
-        let sizes = names
-            .chain(typed)
-            .map(|(name, room)| room / name.max(f32::EPSILON));
-        sizes.fold(most, f32::min).max(LEAST)
+        let sizes = names.map(|(name, room)| room / name.max(f32::EPSILON));
+        sizes.fold(LARGE, f32::min).max(LEAST)
+    }
+
+    /// The largest size of the text that somebody types, from the start of its bar to the
+    /// cursor.
+    fn typed(&self, wide: f32, most: f32) -> f32 {
+        let room = wide - GAP - INSIDE - APART;
+        let long = self.typed.map_or(0., |text| typed_width(text, 1.));
+        (room / long.max(f32::EPSILON)).clamp(LEAST, most)
+    }
+
+    fn legible(&self, wide: f32) -> bool {
+        self.fit(wide) >= STILL_LARGE && self.typed(wide, LARGE) >= LEGIBLE
     }
 }
 
 impl Window {
     /// All bars, or the ones around the bar at this place. They go on by half of the line at
     /// once, so the next bar is always there and the line stays the same for some bars.
-    fn of(bars: &Bars, count: usize, at: usize, wide: f32, most: f32) -> Self {
-        let size = |shown: usize, wide: f32| bars.fit(wide / shown as f32, most);
-        let whole = size(count, wide);
-        if count <= 2 || count <= MOST && whole >= LEGIBLE {
+    fn of(bars: &Bars, count: usize, at: usize, wide: f32) -> Self {
+        let each = |shown: usize, wide: f32| wide / shown as f32;
+        if count <= 2 || count <= MOST && bars.legible(each(count, wide)) {
             return Self {
                 bars: (0..count).collect(),
-                size: whole,
+                size: bars.fit(each(count, wide)),
                 part: false,
             };
         }
@@ -157,12 +179,12 @@ impl Window {
         let shown = FEWER
             .into_iter()
             .filter(|shown| *shown < count)
-            .find(|shown| size(*shown, wide) >= LEGIBLE)
+            .find(|shown| bars.legible(each(*shown, wide)))
             .unwrap_or(2);
         let from = at - at % (shown / 2);
         Self {
             bars: (from..from + shown).map(|i| i % count).collect(),
-            size: size(shown, wide),
+            size: bars.fit(each(shown, wide)),
             part: true,
         }
     }
@@ -185,7 +207,7 @@ impl Sheet<'_> {
             names: &chords.bars,
             typed: typed.map(|typed| typed.text.as_str()),
         };
-        let window = Window::of(&bars, count, at, all, line.size);
+        let window = Window::of(&bars, count, at, all);
         // The lines of the time axis end above the chords.
         self.rect(f, lane.from, line.top, all + 1., line.height, self.ground);
 
@@ -199,25 +221,33 @@ impl Sheet<'_> {
             let is_lit = plays || typed.is_some();
             if is_lit {
                 self.tile(f, (x, line.top), (wide - GAP, line.height), typed.is_some());
-            } else if !before_lit {
-                let (top, height) = (line.top + 0.2 * line.height, 0.6 * line.height);
-                self.rect(f, x - GAP / 2. - 0.75, top, 1.5, height, look::RULE);
+                if plays && typed.is_none() {
+                    // A page that stands still has no time, and the bar is over then.
+                    let over = chords.over(if self.p.still { f64::MAX } else { self.p.now });
+                    let long = over.unwrap_or(0.) * (wide - GAP - 2. * EDGE);
+                    let top = line.top + line.height - FILL;
+                    self.rect(f, x + EDGE, top, long, FILL, look::HAND);
+                }
+            } else if !(before_lit || chords.heard && chords.bars[*bar].is_empty()) {
+                let middle = line.base - look::CAPITAL * line.small / 2.;
+                let top = middle - RULE / 2.;
+                self.rect(f, x - GAP / 2. - 0.75, top, 1.5, RULE, look::RULE);
             }
             before_lit = is_lit;
-            let base = look::centered(line.top + line.height / 2., window.size);
+            let base = line.base;
             if let Some(typed) = typed {
-                let end = self.chord(f, (x + INSIDE, base), &typed.text, window.size, text());
-                self.cursor(f, (end + 3., base), window.size);
+                let size = bars.typed(wide, line.small);
+                let end = self.chord(f, (x + INSIDE, base), &typed.text, size, text());
+                self.cursor(f, (end + 3., base), size);
                 continue;
             }
             let names = chords.bars.get(*bar).map_or(&[][..], Vec::as_slice);
-            if names.is_empty() {
+            if names.is_empty() && !chords.heard {
                 let ink = match () {
                     () if plays => text(),
                     () if place(chords.next) == Some(bar + 1) => look::HAND,
                     () => look::DIM,
                 };
-                let base = look::centered(line.top + line.height / 2., SMALL);
                 self.text(
                     f,
                     (x + INSIDE, base),
@@ -242,17 +272,23 @@ impl Sheet<'_> {
                 } else {
                     look::DIM
                 };
-                let end = self.chord(f, (x, base), name, window.size, ink);
+                let near = !chords.off && (chords.now == here || chords.next == here);
+                let size = if near {
+                    window.size
+                } else {
+                    window.size.min(line.small)
+                };
+                let end = self.chord(f, (x, base), name, size, ink);
                 if chords.off {
-                    let middle = line.top + line.height / 2. - 1.;
+                    let middle = base - look::CAPITAL * size / 2. - 1.;
                     self.rect(f, x - 4., middle, end - x + 8., 2., look::OUT);
                 }
             }
         }
-        if window.part {
+        // Chords that don't come around again have no place to count.
+        if window.part && !chords.heard {
             let words = beside(typed.map(|typed| typed.bar), place(chords.now), count);
-            let base = look::centered(line.top + line.height / 2., SMALL);
-            self.text(f, (lane.to, base), words, SMALL, muted(), Right);
+            self.text(f, (lane.to, line.base), words, SMALL, muted(), Right);
         }
     }
 
@@ -331,22 +367,31 @@ mod tests {
     #[test]
     fn a_short_loop_is_there_as_a_whole() {
         liken_iced::font::load();
-        for text in ["Am", "Am|F|C G|G", "Am7|D7|Gmaj7|Cmaj7|F#m7b5|B7|Em|Em"] {
+        for text in ["Am", "Am|F|C G|G", "Am|D7|G7|C7|F|B7|Em|E7"] {
             let bars = bars(text);
-            let window = Window::of(&names(&bars), bars.len(), 0, WIDE, 44.);
+            let window = Window::of(&names(&bars), bars.len(), 0, WIDE);
             assert_eq!(window.bars.len(), bars.len(), "{text}");
-            assert!(!window.part && window.size >= LEGIBLE, "{text}: {window:?}");
+            assert!(
+                !window.part && window.size >= STILL_LARGE,
+                "{text}: {window:?}"
+            );
         }
     }
 
-    /// Two long chords in each of eight bars would be too small to read.
+    /// The chord of now and the next one stay large, and the others give their room.
     #[test]
     fn a_loop_with_long_names_has_fewer_bars_on_the_line() {
         liken_iced::font::load();
-        let bars = bars(&["F#m7b5 B7#5"; 8].join("|"));
-        let window = Window::of(&names(&bars), 8, 5, WIDE, 44.);
-        assert_eq!(window.bars, [4, 5, 6, 7]);
-        assert!(window.part && window.size >= LEAST, "{window:?}");
+        for (bar, shown) in [
+            ("Gmaj7", vec![4, 5, 6, 7]),
+            ("C#m7b5", vec![4, 5, 6, 7]),
+            ("F#m7b5 B7#5", vec![5, 6]),
+        ] {
+            let bars = bars(&[bar; 8].join("|"));
+            let window = Window::of(&names(&bars), 8, 5, WIDE);
+            assert_eq!(window.bars, shown, "{bar}");
+            assert!(window.part && window.size >= STILL_LARGE, "{window:?}");
+        }
     }
 
     /// Somebody sees the bar that plays and the next one, however long their names are.
@@ -355,7 +400,7 @@ mod tests {
         liken_iced::font::load();
         let bars = bars("F#m7b5/C# Bbmaj7#11/Eb|Am|F#mmaj7/A# G#maj7#5/D#|G");
         for at in 0..4 {
-            let window = Window::of(&names(&bars), 4, at, WIDE, 48.);
+            let window = Window::of(&names(&bars), 4, at, WIDE);
             assert_eq!(window.bars, [at, (at + 1) % 4]);
             assert!(window.part && window.size >= LEGIBLE, "{window:?}");
         }
@@ -375,12 +420,13 @@ mod tests {
                 names: &bars,
                 typed: Some(typed),
             };
-            let window = Window::of(&typing, bars.len(), 0, WIDE, 48.);
+            let window = Window::of(&typing, bars.len(), 0, WIDE);
             let room = WIDE - if window.part { BESIDE } else { 0. };
             let bar = room / window.bars.len() as f32 - GAP;
-            let ends = INSIDE + typed_width(typed, window.size);
+            let size = typing.typed(bar + GAP, 48.);
+            let ends = INSIDE + typed_width(typed, size);
             assert!(ends + 6. < bar, "{typed:?} ends at {ends} of {bar}");
-            assert!(window.size >= LEGIBLE, "{window:?}");
+            assert!(size >= LEGIBLE, "{typed:?} has {size}");
         }
     }
 
@@ -390,7 +436,7 @@ mod tests {
         for count in [9, 12, 16, 31, 32] {
             let bars = bars(&vec!["Am"; count].join("|"));
             for at in 0..count {
-                let window = Window::of(&names(&bars), count, at, WIDE, 44.);
+                let window = Window::of(&names(&bars), count, at, WIDE);
                 let place = window.bars.iter().position(|bar| *bar == at);
                 let next = window.bars.get(place.unwrap() + 1);
                 assert_eq!(next, Some(&((at + 1) % count)), "bar {at} of {count}");

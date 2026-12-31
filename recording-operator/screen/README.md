@@ -451,8 +451,8 @@ the beat is a large number in the place of the letter:
 each beat. So a number can be late by what the network takes, and the screen moves nothing
 between two beats. When the next bar doesn't come, the count stays at the last beat.
 
-**The chord loop** of a room, `page.loop`, is on `main` while there is a loop, or while
-somebody teaches or types one. It is one line between the tuner and the rows, as wide as the
+**The chord loop** of a room, `page.loop`, is on `main` while there is a loop, while a song
+from the phone has chords, or while somebody teaches or types one. It is one line between the tuner and the rows, as wide as the
 chart. Nothing else moves when it comes or goes:
 
 | Field | Meaning |
@@ -460,16 +460,20 @@ chart. Nothing else moves when it comes or goes:
 | `loop.bars[]` | The chords of each bar: one, two, or none. A bar without one that is still unknown shows its number. Any other one shows nothing, because the chord before goes on |
 | `loop.now` | The `bar` and the `chord` in it that play, both from 1. Absent while the clock stands |
 | `loop.next` | The next chord with another name, in the same form. While somebody waits for the bar in which they begin to teach, it is that bar |
+| `loop.from`, `loop.until` | When the lit bar begins and ends, in milliseconds of `now`, or when the chord of a song began and the next one comes. A line grows at the lower edge of the bar between the two, and stays full after `until`. Absent while nobody knows |
+| `loop.heard` | `true` for the last chords of a song and the next one, which don't come around again. A bar without a chord is then an empty place: nobody is sure of that chord |
+| `loop.name` | Whose chords these are, for those of a song. It is in the place of `page.tempo`, which is absent then |
 | `loop.off` | `true` while the loop is turned off. Its chords are struck through |
 | `loop.taught` | `true` while somebody teaches it. Then every chord that was heard is as bright as the next one, and a bar without one is unknown |
 | `loop.typing` | The `bar` that somebody chose, and its `text` so far, with a space between two chords. The bar has an outline and a cursor |
 
-The bar of `now` is on a lit ground, and its chord is white. A bar that doesn't fit makes the
-text of all of them smaller. At most 8 bars are on the line, or 4 when 8 would have text of less
-than 30 pixels. A longer loop has `8 of 32` at the right end, for the open bar or else the one
-that plays, and moves on by half of the bars on the line. Names that are too long even for that
-leave 2 bars, the one that plays and the next one, also of a loop of 3 or 4. `#` and `b` are
-drawn as ♯ and ♭.
+The bar of `now` is on a lit ground, and its chord is white. The chords of `now` and `next` have
+a size of 80 pixels, and all others 44, or 48 on a page with few rows. When a name doesn't fit
+at 80, the two get smaller, down to 60. Before they get smaller than that, 4 bars are on the
+line in place of 8, and then 2. So every loop has as many bars on the line as its longest name
+allows, and that number doesn't change while it plays. A longer loop has `8 of 32` at the right
+end, for the open bar or else the one that plays, and moves on by half of the bars on the line.
+`#` and `b` are drawn as ♯ and ♭.
 
 **The chart** of a song has its times in seconds from the start of the song:
 
@@ -614,7 +618,8 @@ covered, or whose monitor is off, still draws and stays.
 The page draws only when something on it changes. While the traces move, it
 draws at most 20 times a second. On Ready they stop when the last sound above
 -60 dBFS, note or pitch has left the page, so the noise of a quiet room draws
-nothing. A dark screen is one picture, and the
+nothing. The line below the chord of now also moves, until `loop.until`. A dark
+screen is one picture, and the
 program goes on to check that its window is up to date.
 
 ## Checks

@@ -177,6 +177,27 @@ With `--field-manager`, the change counts as one of the keys. Without it, Flux
 takes over what `kubectl` wrote and removes `without` at its next reconcile. The
 names are in `status.playAlong.parts` of the `Recorder`.
 
+### See which chord comes next
+
+The [chord finder](#the-chord-finder) names the chords of the song. They are on a line above the
+rows, large enough to read while you play:
+
+- **The lit block is the chord that you hear now.** In `direct`, the chord finder often needs
+  a moment for a new chord, and the one of before stays lit until then. When it takes longer
+  than a second or so, the lit ground goes away and the name gets small.
+- **The large name after it is the next chord.** While the song is split, it's there most of
+  the time. In `direct`, its place is mostly empty.
+- **The thin line at the lower edge of the lit block says when.** It grows from the left, and
+  the chord changes at about the time when it reaches the right end.
+- **The small names before it** are the two chords that you heard last.
+
+A name such as `A5` is a chord on A, and the chord finder can't tell major from minor.
+
+`from the phone` is at the left of the line, where the tempo of [the
+clock](/docs/guides/play-with-drums/) is at other times. The line goes away 4 seconds after the
+last sound of the song. Chords that you play yourself aren't on it. While the clock runs with a
+chord loop, the line shows your loop, and not the song.
+
 ### The phone or the split song
 
 The mute of the phone's channels on the mixer is the only switch between the two:

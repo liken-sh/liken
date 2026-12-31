@@ -3,8 +3,9 @@
 Proposed on 2026-12-30. On the same day, the field `spec.clock.loop` was built, and the conductor
 that says it on the clock. The live view with the line, the typing, and `L` with a MIDI keyboard
 came on the same day too. [What was built differently](#what-was-built-differently) has the
-differences. The chord finder came a day later, for the song from a phone. The guitar, the name
-beside the tuner, and `status.chords` are still open.
+differences. The chord finder came a day later, for the song from a phone, and with it the line of
+[the chords of such a song](#the-chords-of-a-song-from-the-phone) on the live view. The guitar,
+the name beside the tuner, and `status.chords` are still open.
 
 [Root plan 110](../../plans/110-a-chord-loop-that-every-sequencer-follows.md) has the whole
 idea, and [`midi-operator` plan
@@ -256,8 +257,43 @@ The line of the loop is between the tuner and the rows. Its bars share the width
 the one that plays is on a lit ground, the next one is brighter than the others, and the place
 says enough about the rest. While somebody teaches it, the bars to come have only their numbers.
 While the clock stands, all are dim. With more than 8 bars, the line shows the 8 around the one
-that plays, and `9–16 of 32`. When bars have two chords and the text would be smaller than 30,
-it shows 4. [Plan 15](completed/15-a-page-with-a-tree.md) has the heights.
+that plays, and `9 of 32`. When names are too long for that, it shows 4 or 2. [Plan
+15](completed/15-a-page-with-a-tree.md) has the heights.
+
+## The chords of a song from the phone
+
+Built on 2026-12-31. Somebody who plays along wants to know the next chord, and about when it
+comes.
+
+- **It's the line of the loop.** The lit block is the chord of now, the bright one is the next,
+  and the rest is dim. Whoever can read a loop can read a song.
+- **The chord of now is always in the third of four places,** with the two before it at the left
+  and the next one at the right. So the eye doesn't have to look for it.
+- **A guess is never shown.** The program says for each name whether it's sure. Without that, the
+  place is empty. Before the first sure name there is no line.
+- **Now and next are 80 pixels high, and the others 44 or 48.** People read these two from
+  across the room, with a guitar in their hands. A page with 14 rows has the same sizes, because
+  its rows are 5% lower. They begin at the same place without chords, so that nothing moves.
+- **A name that goes away stays in its place** until there is another one, and is lit for 1.3 s
+  more. When people hear the phone itself, the finder is unsure for up to a second near each
+  change, and a line that showed that would blink with every chord. So the name of before can
+  be lit for a moment too long. `A5` and `Am` after each other are one chord too, because the
+  third of a chord is often known later than its root.
+- **A chord that is late is due.** While a splitter starts slowly, the next chord can have a time
+  that is over. The line below the lit block is full then.
+- **A thin line at the lower edge of the lit block says when.** It grows until the change. A loop
+  and a form have it too, and there it grows with each bar. A number would have to be read, and
+  the time of a change is only about right. When the change is late, the line stays full.
+- **A form that comes around again,** such as 12 bars, would be a loop with the place in it.
+  `control` can show one, and the finder doesn't say any yet.
+- **The loop of the room is the truth while the clock runs.** While the clock stands and a song
+  sounds, people play to the song. The line then says `from the phone` in the place of the tempo.
+  Beside the chords of a song, everybody would read the tempo of our clock as the one of the
+  song.
+- **The line stays for 4 s without sound,** so that a rest in a song doesn't make it blink.
+
+When the finder is gone, silent, or says something that `control` can't read, the line goes away
+some seconds later. So nobody notices a connection that comes back.
 
 ## In a session and a song
 
@@ -317,7 +353,6 @@ The page and the keyboard, on 2026-12-30:
   until `enter`.
 - **`L` has its hint only while the clock stands.** While it runs, the foot has no room, and the
   list of all keys has it.
-- **The text of the line is 44 or 48 pixels high,** by the height of the page.
 
 The chord finder, on 2026-12-31:
 

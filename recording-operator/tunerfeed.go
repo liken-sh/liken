@@ -51,28 +51,35 @@ func startTuner(ctx context.Context, running *sync.WaitGroup, transport http.Rou
 	f := &tunerFeed{address: address, wish: wish, changed: changed, stop: cancel, last: tuned{state: tunerStarting}}
 	stream := lineStream{program: componentTuner, transport: transport, address: address, path: "/state", silence: tunerSilence, ended: f.lose}
 	running.Go(func() {
-		began, lines := time.Now(), 0
-		keepFollowing(ctx, stream, func(line []byte) error {
-			if time.Since(began) >= tunerPace {
-				began, lines = time.Now(), 0
-			}
-			if lines++; lines > fastest {
-				select {
-				case <-time.After(time.Until(began.Add(tunerPace))):
-				case <-ctx.Done():
-					return ctx.Err()
-				}
-				began, lines = time.Now(), 1
-			}
+		keepFollowing(ctx, stream, paced(ctx, func(line []byte) error {
 			state, err := readTunerState(line)
 			if err != nil {
 				return err
 			}
 			f.hear(state)
 			return nil
-		})
+		}))
 	})
 	return f
+}
+
+// paced slows a program down that sends more lines than it should.
+func paced(ctx context.Context, receive func(line []byte) error) func(line []byte) error {
+	began, lines := time.Now(), 0
+	return func(line []byte) error {
+		if time.Since(began) >= tunerPace {
+			began, lines = time.Now(), 0
+		}
+		if lines++; lines > fastest {
+			select {
+			case <-time.After(time.Until(began.Add(tunerPace))):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			began, lines = time.Now(), 1
+		}
+		return receive(line)
+	}
 }
 
 func (f *tunerFeed) take() tuned {

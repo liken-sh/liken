@@ -52,6 +52,11 @@ type fakeRecorders struct {
 	// clocks is the answer to GET /clocks. An older recorder has none, and "hangs" never
 	// comes.
 	clocks string
+	// chords is the last line of the chord finder. Nothing
+	// answers while it is empty.
+	chords func() string
+	// chordsAsked is what control asked that program for.
+	chordsAsked string
 	// band is the last line of the listener of the Sequencers.
 	band string
 	// keyboard answers GET /notes in place of notes, when a test sets it.
@@ -92,6 +97,11 @@ func (f *fakeRecorders) RoundTrip(r *http.Request) (*http.Response, error) {
 	f.mu.Unlock()
 	if f.tuners.has(r.URL.Host) {
 		down = f.tuners.at(r.URL.Host) == nil
+	}
+	if isChords(r.URL.Host) {
+		f.mu.Lock()
+		down = f.chords == nil
+		f.mu.Unlock()
 	}
 	if isConductor(r.URL.Host) {
 		down = f.conductor.program() == nil && f.clock == ""
@@ -157,6 +167,10 @@ func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_, _ = fmt.Fprint(w, answer)
+		return
+	}
+	if isChords(r.Host) {
+		f.serveChords(w, r)
 		return
 	}
 	if r.URL.Path != "/state" {

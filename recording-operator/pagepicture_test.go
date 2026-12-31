@@ -278,6 +278,34 @@ func examplePages() map[string]func(t *testing.T) *evening {
 			e.key("up", "/")
 			return e
 		},
+		"main-chords": func(t *testing.T) *evening {
+			e := withPhoneMuted(t, true)
+			e.plays2s("Dm G C", "Am", "F")
+			return e
+		},
+		"main-chords-not-sure": func(t *testing.T) *evening {
+			e := withPhoneMuted(t, true)
+			e.f.chords = songOf(e.f.now.Add(-7*time.Second), "Dm0 G1 C3 ?5")
+			e.f.chords.soundedAt = e.f.now
+			return e
+		},
+		"main-chords-form": func(t *testing.T) *evening {
+			e := withPhoneMuted(t, true)
+			e.plays2s("Dm G C", "Am", "F")
+			e.fourBars(1)
+			return e
+		},
+		"main-chords-12-bars": func(t *testing.T) *evening {
+			e := withPhoneMuted(t, true)
+			e.plays2s("E7", "A7", "E7")
+			e.twelveBars(4.3)
+			return e
+		},
+		"main-chords-not-the-loop": func(t *testing.T) *evening {
+			e := aBandWithALoop(t, "Dm", "A7", "Bb", "C")
+			e.plays2s("Dm G C", "Am", "F")
+			return e
+		},
 		// The line of this one has no_pads, and the page is as always.
 		"main-pads-lost": func(t *testing.T) *evening {
 			e := newEvening(t)
@@ -333,6 +361,7 @@ func TestTheExamplesOfThePages(t *testing.T) {
 				t.Fatal(err)
 			}
 			e := evening(t)
+			e.f.began = e.f.now.Add(-fromMilliseconds(want.Now))
 			page, message := e.p.draw(e.f)
 			if got, want := indented(t, page), indented(t, want.Page); got != want {
 				t.Errorf("the page is\n%s\nwant\n%s", got, want)

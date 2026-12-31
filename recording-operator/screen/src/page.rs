@@ -221,6 +221,7 @@ impl Page {
         // A song says by itself what moves on its page.
         let still = (words.status == Status::Ready || other.is_some() && words.named)
             && !studio.history.moves(at)
+            && !studio.fills(at)
             && wait.is_none();
         let foot = if shown.is_some() {
             grid::KEYS
@@ -748,8 +749,13 @@ impl Sheet<'_> {
         }
         if let Some(clock) = &p.beat {
             self.clock(f, clock);
-        } else if let Some(tempo) = &p.tempo {
-            self.tempo(f, tempo);
+        } else {
+            // While a song plays, its chords are what the line is about, and not the tempo
+            // of a clock that stands.
+            let name = p.chords.as_ref().and_then(|chords| chords.name.as_ref());
+            if let Some(words) = name.or(p.tempo.as_ref()) {
+                self.tempo(f, words);
+            }
         }
         if let Some(chords) = &p.chords {
             self.chords(f, chords);

@@ -157,7 +157,9 @@ type control struct {
 	// tuner is nil while there is nothing to hear or no tuner that could.
 	// tunedFrom is what a person calls the interface, noted has the last note of
 	// each channel that has a pitch, and tunedAt is when somebody last held one.
-	tuner     *tunerFeed
+	tuner *tunerFeed
+	// chords follows the chord finder.
+	chords    *chordFeed
 	tunedFrom string
 	noted     map[string]int
 	tunedAt   time.Time
@@ -354,6 +356,7 @@ func (c *control) look(ctx context.Context, news func()) {
 	c.listen(ctx, news)
 	c.lookLive(ctx)
 	c.lookTuner(ctx)
+	c.lookChords(ctx)
 	c.lookSwitch(ctx)
 	c.lookPlayAlong(ctx)
 	c.lookLayers(ctx)
@@ -531,6 +534,11 @@ func (p picture) steady() picture {
 	if p.PlayAlong != nil {
 		p.PlayAlong = new(*p.PlayAlong)
 		p.PlayAlong.Delay, p.PlayAlong.Left, p.PlayAlong.Heard = nil, nil, nil
+	}
+	if p.Page != nil && p.Page.Loop != nil {
+		p.Page = new(*p.Page)
+		p.Page.Loop = new(*p.Page.Loop)
+		p.Page.Loop.From, p.Page.Loop.Until = nil, nil
 	}
 	if p.Page != nil && p.Page.Chart != nil {
 		p.Page = new(*p.Page)

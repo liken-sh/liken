@@ -14,6 +14,8 @@ import (
 // facts is what is true at one moment, as far as control knows.
 type facts struct {
 	now time.Time
+	// began is the zero of the times in a line.
+	began time.Time
 	// recorder is nil when it doesn't exist.
 	recorder *recording.Recorder
 	inputs   []inputRow
@@ -71,6 +73,8 @@ type facts struct {
 	// played returns the notes of the keyboards in the last seconds. It is nil without a
 	// keyboard.
 	played func() []playedKey
+	// chords is what somebody hears of a song (chordfeed.go).
+	chords songChords
 
 	// keyboardLost means that there is no keyboard, and keyboard counts the times
 	// that one was found.

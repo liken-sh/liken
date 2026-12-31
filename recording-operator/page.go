@@ -40,7 +40,8 @@ type picturedPage struct {
 	Tempo string `json:"tempo,omitempty"`
 	// Clock is there while the clock of the room runs, on the live view only.
 	Clock *picturedClock `json:"clock,omitempty"`
-	// Loop is the chord loop of the clock, on the live view only.
+	// Loop is the chord loop of the clock or what a song has in its place, on the live
+	// view only.
 	Loop *picturedLoop `json:"loop,omitempty"`
 	// Pad says which pads do what the space bar does.
 	Pad  string         `json:"pad,omitempty"`

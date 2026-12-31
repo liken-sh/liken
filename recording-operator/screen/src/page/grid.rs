@@ -109,12 +109,16 @@ pub const KEYS: f32 = 132.;
 pub const TUNER: (f32, f32) = (122., 330.);
 const LOW_TUNER: (f32, f32) = (112., 160.);
 
+/// The line of the clock and the chords needs this below a low tuner. The rows begin there
+/// also without chords, so nothing moves when they come.
+const BELOW: f32 = 41.;
+
 /// A row that is any lower needs small text.
 const TALL: f32 = 36.;
 
 /// The least height at which the smallest text of the page fits. Lower rows
 /// go into two columns.
-const LEAST: f32 = 26.;
+const LEAST: f32 = 25.;
 
 /// With few inputs, higher rows make the levels easier to compare.
 const HIGHEST: f32 = 80.;
@@ -128,7 +132,7 @@ const CHILD: f32 = 0.86;
 /// The sizes of the text for rows of this height, from the highest ones: the name, the
 /// name of a child, and the small print.
 const SIZES: [(f32, [f32; 3]); 3] = [
-    (46., [36., 32., 22.]),
+    (44., [36., 32., 22.]),
     (TALL, [33., 29., 20.]),
     (0., [26., 26., 16.]),
 ];
@@ -187,7 +191,7 @@ pub fn lay(items: &[Item], bottom: f32) -> Grid {
         strip: strip.0,
     };
     let usual = TUNER.0 + TUNER.1;
-    let low = LOW_TUNER.0 + LOW_TUNER.1 + 8.;
+    let low = LOW_TUNER.0 + LOW_TUNER.1 + BELOW;
     let roomy = column(items, usual, STRIP).heights();
     let (tuner, top, strip, (unit, child), split) = if roomy.0 >= TALL {
         (TUNER, usual, STRIP, roomy, items.len())
@@ -338,6 +342,25 @@ mod tests {
                 assert!(grid.rows.iter().all(|row| row.height >= LEAST), "{name}");
             }
         }
+    }
+
+    /// Six inputs with three microphones below one and five parts below another leave the
+    /// line of the chords its height, and the names their size.
+    #[test]
+    fn a_full_studio_has_room_for_large_chords() {
+        let sound = |i| Item::of(Kind::Sound(i));
+        let mut items: Vec<_> = (0..4).map(sound).collect();
+        items.extend((4..7).map(|i| Item::below(Kind::Sound(i))));
+        items.push(Item {
+            strip: true,
+            ..sound(7)
+        });
+        items.push(sound(8));
+        items.extend((9..14).map(|i| Item::below(Kind::Sound(i))));
+        let grid = lay(&items, 1080. - KEYS);
+        assert_eq!((grid.rows.len(), grid.columns, grid.dense), (14, 1, true));
+        assert_eq!((grid.text, grid.child_text), (36., 32.));
+        assert_eq!(grid.rows[0].top, 313.);
     }
 
     /// The strip is under the row of the song, and nothing else is there.

@@ -185,7 +185,14 @@ and nobody played, the beat stops. That never ends a recording.
 Play four chords once, and a bass plays them with you, again and again, while both of your
 hands are on the guitar. That is the *chord loop*: a row of bars with a chord in each, or two.
 On the screen it is a line below the tuner. The bar that plays is on a lit ground, and the
-next chord is brighter than the others. Without a loop, the line isn't there.
+next chord is as large, without the ground. A thin line grows along the lower edge of the lit
+bar, and when it reaches the end, the next bar begins. Without a loop, the line of chords
+isn't there.
+
+While the beat stands and a song from a phone plays, the same line shows
+[the chords of that song](/docs/guides/play-along/#see-which-chord-comes-next), and says
+`from the phone` in the place of the tempo. Your loop is back when you start the beat, or 4 seconds after
+the song ends.
 
 Only a `Sequencer` that knows chords plays them, such as a
 [bass](https://liken.sh/midi/docs/guides/run-a-sequencer/). Drums begin their pattern with
