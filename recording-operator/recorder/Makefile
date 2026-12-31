@@ -17,7 +17,7 @@ build:
 # this about a point under the total in the report, so that a new
 # platform's small differences don't fail the build.
 COVERAGE_FLOOR ?= 95
-COVERAGE_FLAGS := --ignore-filename-regex '(smoke/|/hearing/|/playback/)'
+COVERAGE_FLAGS := --ignore-filename-regex '(smoke/|/chord/|/chord-ear/|/hearing/|/playback/)'
 
 test:
 	cargo fmt --check

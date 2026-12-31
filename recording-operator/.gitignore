@@ -11,6 +11,7 @@
 # publishes. CI writes them on every run and reads them once; they
 # never belong to the tree.
 /coverage.out
+/coverage-chord-ear.xml
 /coverage-control.xml
 /coverage-hearing.xml
 /coverage-playback.xml

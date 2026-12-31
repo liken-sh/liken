@@ -1,5 +1,5 @@
 # Builds the recorder, the program that the recorder pod, the archive Job,
-# the player, the conductor, and the tuner run.
+# the player, the conductor, the tuner, and the chord finder run.
 #
 # The build and the runtime files come from one Debian snapshot, the one
 # that audio-operator's PipeWire comes from. The `rust` image is Debian
@@ -46,22 +46,31 @@ WORKDIR /src
 # `rust` image, so rust-toolchain.toml stays out: rustup would download
 # the components that only the tests need.
 COPY Cargo.toml Cargo.lock ./
-# The crates hearing and playback are path dependencies outside this directory,
-# and have the same paths relative to /src here.
+# The crates chord-ear, hearing, and playback are path dependencies outside this directory,
+# and have the same paths relative to /src here. chord-ear takes the crate chord from
+# midi-operator in the same way.
+COPY --from=chord Cargo.toml Cargo.lock /midi-operator/chord/
+COPY --from=chord-ear Cargo.toml Cargo.lock /chord-ear/
 COPY --from=hearing Cargo.toml Cargo.lock /hearing/
 COPY --from=playback Cargo.toml Cargo.lock /playback/
-RUN mkdir -p src smoke /hearing/src /playback/src \
+RUN mkdir -p src smoke /midi-operator/chord/src /chord-ear/src /hearing/src /playback/src \
     && echo 'fn main() {}' > src/main.rs \
     && : > src/lib.rs \
+    && : > /midi-operator/chord/src/lib.rs \
+    && : > /chord-ear/src/lib.rs \
     && : > /hearing/src/lib.rs \
     && : > /playback/src/lib.rs \
-    && echo 'fn main() {}' | tee smoke/signal.rs > smoke/mixer.rs
+    && mkdir /chord-ear/examples \
+    && echo 'fn main() {}' | tee smoke/signal.rs smoke/mixer.rs > /chord-ear/examples/pack.rs
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     cargo auditable build --release --locked
 
 FROM deps AS build
 COPY src/ src/
+COPY --from=chord src/ /midi-operator/chord/src/
+COPY --from=chord-ear src/ /chord-ear/src/
+COPY --from=chord-ear net/own/ /chord-ear/net/own/
 COPY --from=hearing src/ /hearing/src/
 COPY --from=playback src/ /playback/src/
 COPY --from=notices cargo.sh /
@@ -71,7 +80,8 @@ COPY --from=notices cargo.sh /
 # a cache mount exists only during the RUN that mounts it.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    touch src/main.rs src/lib.rs /hearing/src/lib.rs /playback/src/lib.rs \
+    touch src/main.rs src/lib.rs /midi-operator/chord/src/lib.rs /chord-ear/src/lib.rs \
+        /hearing/src/lib.rs /playback/src/lib.rs \
     && cargo auditable build --release --locked \
     && cp target/release/recorder /recorder \
     && sh /cargo.sh /notices

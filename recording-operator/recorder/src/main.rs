@@ -12,6 +12,8 @@ use jiff::Timestamp;
 use recorder::align::Reference;
 use recorder::beside::Beside;
 use recorder::capture::{Capture, Does, Link, Scheduling, Status, Target};
+use recorder::chords::command::{self as chords, Flags as ChordsFlags};
+use recorder::chords::job::name_chords;
 use recorder::clocks::Clocks;
 use recorder::conductor::command::{self as conductor, Flags as ConductorFlags};
 use recorder::gaps;
@@ -33,13 +35,13 @@ use recorder::time::monotonic;
 use recorder::tuner::command::{self as tuner, Flags as TunerFlags};
 use recorder::volume::Disk;
 use recorder::writer::{Now, Writer};
-use recorder::{archive, capture, discard, overview};
+use recorder::{archive, bug, capture, discard, overview};
 
 const USAGE: &str = "\
 Records the tracks of a session from PipeWire, and archives or discards them.
 Also serves the notes of MIDI ports without a session, plays the layers of a
 song on a mixer, sends a MIDI clock at the speed of that mixer, and finds the
-pitch of what people play.
+pitch and the chords of what people play.
 
 Usage:
   recorder record [flags]   Record until SIGTERM. The source is the node that
@@ -60,23 +62,42 @@ Usage:
                             and stops it.
   recorder tuner [flags]    Find the pitch of channels of the Source until
                             SIGTERM, while somebody reads GET /state.
+  recorder chords [flags]   Find the chords of inputs of the Source until
+                            SIGTERM, while somebody reads GET /state.
+  recorder name-chords [flags]
+                            Write the chords of an archived session to
+                            chords.yaml beside its tracks.
 
 Flags:
   --session PATH  The session file (default /etc/recorder/session.json)
   --outbox PATH   The directory with a directory for each session
-                  (default /outbox)
-  --archive PATH  archive, play: the root of the archive (default /archive)
+                  (default /outbox). chords: the same, and without it
+                  there is no GET /chords
+  --archive PATH  archive, play, name-chords: the root of the archive
+                  (default /archive)
   --port NUMBER   record: the port of GET /state, GET /levels, and
                   GET /overview. listen: the port of GET /notes
                   play: the port of its requests
-                  tuner: the port of GET /state (default 8080)
+                  tuner, chords: the port of GET /state (default 8080)
   --source-node NAME
-                  play, measure, tuner: the PipeWire node of the Source that
-                  is recorded. Required
-  --source NAME   tuner: the name of the Source, for its state. Required
+                  play, measure, tuner, chords: the PipeWire node of the Source
+                  that is recorded. Required
+  --source NAME   tuner, chords: the name of the Source. Required
   --channel NUMBER=NAME
                   tuner: a channel of the Source, such as 4=trumpet. Required,
                   and can come again for more channels
+  --input NAME=LIST
+                  chords: an input with its channels of the Source, such as
+                  phone=17,18. name-chords: an input with its tracks, such as
+                  piano=piano-left,piano-right. Required, and can come again
+  --splitter NAME chords: an --input before it that people hear through the
+                  splitter. Can come again
+  --model PATH    chords, name-chords: the directory of another net than the
+                  program's own
+  --directory NAME
+                  name-chords: the directory of the session in the archive.
+                  Required
+  --uid UID       name-chords: the uid of the Recording. Required
   --return CHANNELS
                   play, measure: the Sink's one or two channels to play on, such
                   as 15,16. Required
@@ -84,14 +105,14 @@ Flags:
                   on. Required
   --socket PATH   conduct: the Unix socket for its client
                   (default /run/conductor/clock.sock)
-  --report PATH   Where the report of archive, discard, or measure, or the reason of a failure,
-                  goes (default /dev/termination-log)
+  --report PATH   Where the report of archive, discard, measure, or name-chords, or
+                  the reason of a failure, goes (default /dev/termination-log)
   --help          Show this text
 
 Exit status:
   0  The recording was stopped and saved, everything is archived, the
-     session is deleted, the player, the clock, or the tuner was stopped, or
-     the time is measured
+     session is deleted, the player, the clock, the tuner, or the chord
+     finder was stopped, the time is measured, or chords.yaml is written
   1  A failure that another run can fix
   2  The command line, the environment, or the session file is wrong
   3  A failure of the archive that only a person can fix
@@ -178,9 +199,15 @@ fn main() -> ExitCode {
     if command == "tuner" {
         return tune(&rest);
     }
+    if command == "chords" {
+        return find_chords(&rest);
+    }
+    if command == "name-chords" {
+        return ExitCode::from(name_chords(&rest));
+    }
     if !["record", "archive", "discard", "listen"].contains(&command.as_str()) {
         eprintln!(
-            "recorder: got command {command:?}, want record, archive, discard, listen, play, measure, conduct, or tuner\n\n{USAGE}"
+            "recorder: got command {command:?}, want record, archive, discard, listen, play, measure, conduct, tuner, chords, or name-chords\n\n{USAGE}"
         );
         return ExitCode::from(2);
     }
@@ -239,23 +266,43 @@ fn conduct(arguments: &[String]) -> ExitCode {
 
 /// Finds the pitch of what people play until the process is told to stop.
 fn tune(arguments: &[String]) -> ExitCode {
+    hear(TunerFlags::parse(arguments), "the tuner", tuner::tune)
+}
+
+/// Finds the chords of what people play until the process is told to stop.
+fn find_chords(arguments: &[String]) -> ExitCode {
+    hear(
+        ChordsFlags::parse(arguments),
+        "the chord finder",
+        chords::find,
+    )
+}
+
+/// Runs a program that hears the Source and serves what it finds. Its `run` ends when the function
+/// that it gets returns.
+fn hear<F>(
+    flags: Result<F, String>,
+    program: &str,
+    run: impl FnOnce(F, Box<dyn FnOnce()>) -> io::Result<()>,
+) -> ExitCode {
     // The claim is for a Sink of the same machine, and libpipewire would send every stream to
     // its node.
     // SAFETY: no other thread runs yet that could read the environment.
     unsafe { env::remove_var("PIPEWIRE_NODE") };
-    let flags = match TunerFlags::parse(arguments) {
+    let flags = match flags {
         Ok(flags) => flags,
         Err(message) => {
             eprintln!("recorder: {message}\n\n{USAGE}");
             return ExitCode::from(2);
         }
     };
+    bug::ends_the_process();
     // Every thread inherits this, so it comes before the first of them.
     let signals = block_signals();
-    match tuner::tune(flags, || wait_for_signal(&signals)) {
+    match run(flags, Box::new(move || wait_for_signal(&signals))) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("recorder: starting the tuner: {error}");
+            eprintln!("recorder: starting {program}: {error}");
             ExitCode::from(1)
         }
     }

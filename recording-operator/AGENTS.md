@@ -5,7 +5,8 @@ Rust program that its pods and `Job`s run. `screen/` is the Rust program
 that draws a studio's state on a monitor, and `splitter/` the one that takes
 parts out of a song. `playback/` is the Rust crate that plays on a mixer, for the
 splitter and for the player in `recorder/`. `hearing/` is the one that hears a `Source`, for
-the recorder and for the tuner in `recorder/`. `control/` is the Rust program that talks to
+the recorder and for the tuner in `recorder/`. `chord-ear/` is the one that finds chords in sound.
+`control/` is the Rust program that talks to
 the Kubernetes API for a studio, for now with the argument `follow-clock`.
 `screen-contract/` is the crate with the line that `control` writes and the screen reads.
 `README.md` says what they are for.
@@ -13,6 +14,7 @@ the Kubernetes API for a studio, for now with the argument `follow-clock`.
 `recorder/README.md` is the contract between the operator and the recorder,
 `recorder/PLAYER.md` the one of the player with the operator and `control`,
 `recorder/TUNER.md` the one of the tuner with the operator and `control`,
+`recorder/CHORDS.md` the one of the chord finder with the same two,
 `recorder/CONDUCTOR.md` the one of the conductor with `follow-clock`,
 `screen/README.md` the one between `control` and the screen, and
 `splitter/README.md` the one of the splitter with the operator and `control`. The `testdata/` of

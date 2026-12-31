@@ -1,6 +1,8 @@
 //! What the program serves. `record` has `GET /state` and `GET /levels`, as
 //! streams of JSON lines, and `GET /overview` and `GET /clocks`, each as one document.
 //! `listen` has `GET /notes`, and `tuner` has a `GET /state` of its own. Both are streams too.
+//! `chords` has `GET /state` and `GET /model` as streams, `GET /chords` as one document, and
+//! `GET /healthz` for the kubelet.
 
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
@@ -12,6 +14,8 @@ use rustix::net::sockopt::set_socket_send_buffer_size;
 use serde::Serialize;
 
 use crate::beside::Beside;
+use crate::chords::program::Chords;
+use crate::chords::server as chords;
 use crate::clocks::Clocks;
 use crate::levels::Levels;
 use crate::listen::Listener;
@@ -105,6 +109,7 @@ enum Content {
     Clocks(Clocks),
     Notes(Listener),
     Tuner(Tuner),
+    Chords(Chords, chords::Path),
 }
 
 /// Each path has its own limit. The operator depends on the state, so
@@ -143,6 +148,12 @@ impl Server {
     /// The server of `tuner`.
     pub fn of_tuner(tuner: Tuner) -> Self {
         Self::new(vec![("/state", Content::Tuner(tuner))])
+    }
+
+    /// The server of `chords`.
+    pub fn of_chords(finder: &Chords) -> Self {
+        let content = |(path, each)| (path, Content::Chords(finder.clone(), each));
+        Self::new(chords::PATHS.map(content).into())
     }
 
     fn new(contents: Vec<(&'static str, Content)>) -> Self {
@@ -191,8 +202,8 @@ impl Server {
         let request = read_request(&mut timed)?;
         let mut words = request.split(' ');
         let (method, target) = (words.next(), words.next().unwrap_or_default());
-        let path = target.split('?').next();
-        let Some(route) = self.routes.iter().find(|route| Some(route.path) == path) else {
+        let (path, query) = target.split_once('?').unwrap_or((target, ""));
+        let Some(route) = self.routes.iter().find(|route| route.path == path) else {
             return refuse(&mut timed, "404 Not Found");
         };
         if method != Some("GET") {
@@ -225,6 +236,10 @@ impl Server {
             Content::Tuner(tuner) => {
                 set_socket_send_buffer_size(connection, LEVELS_BUFFER_BYTES)?;
                 stream_lines(connect, tuner.join())
+            }
+            Content::Chords(finder, path) => {
+                set_socket_send_buffer_size(connection, LEVELS_BUFFER_BYTES)?;
+                chords::respond(connection, finder, *path, query)
             }
         }
     }
@@ -356,7 +371,7 @@ fn stream_levels<W: Write>(connection: impl Fn() -> W, levels: &Levels) -> io::R
 }
 
 /// Sends the lines of a reader until they end.
-fn stream_lines<W: Write>(
+pub(crate) fn stream_lines<W: Write>(
     connection: impl Fn() -> W,
     reader: impl Iterator<Item = impl Serialize>,
 ) -> io::Result<()> {

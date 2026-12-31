@@ -1631,13 +1631,15 @@ target "recording-operator" {
 }
 
 target "recording-operator-recorder" {
-  description = "recorder, which saves each channel of an audio interface to its own file, moves the files to an archive, and finds the pitch of what people play."
+  description = "recorder, which saves each channel of an audio interface to its own file, moves the files to an archive, and finds the pitch and the chords of what people play."
   context    = "recording-operator/recorder"
   dockerfile = "Dockerfile"
   target     = "recorder"
   platforms  = ["linux/amd64"]
   contexts = {
     "builder" = "vulkan"
+    "chord" = "midi-operator/chord"
+    "chord-ear" = "recording-operator/chord-ear"
     "debian" = "docker-image://debian:sid-slim@sha256:519babd7eb8bea95d110bfcd2c322c1a4ddb453dcba0aec454073917eec5d28a"
     "hearing" = "recording-operator/hearing"
     "notices" = "notices"

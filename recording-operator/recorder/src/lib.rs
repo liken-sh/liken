@@ -11,7 +11,8 @@
 //! of its own keeps the [`notes`] of the [`midi`] ports and the [`overview`]
 //! of the session. [`listen`] is a command that only serves notes, and
 //! [`player`] one that plays the layers of a song. [`conductor`] sends a MIDI
-//! clock at the speed of the interface. [`tuner`] finds the pitch of what people play.
+//! clock at the speed of the interface. [`tuner`] finds the pitch of what people play,
+//! and [`chords`] the names of the chords. Those two end at a [`bug`].
 
 pub use hearing::{capture, clock, ring};
 
@@ -19,10 +20,13 @@ pub mod align;
 pub mod archive;
 pub mod backlog;
 pub mod beside;
+pub mod bug;
+pub mod chords;
 pub mod clocks;
 pub mod conductor;
 pub mod copy;
 pub mod discard;
+mod fault;
 pub mod gaps;
 pub mod http;
 pub mod journal;

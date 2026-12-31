@@ -1,0 +1,48 @@
+# Hears chords in sound, and says which one comes next. src/ear.rs has the
+# arithmetic, and src/net.rs a small neural net that helps it where people
+# hear the sound some seconds later. net/README.md has the format of the
+# net's files.
+#
+# It's pure: no files, no network, no threads, and no clock. The chord finder
+# in ../recorder has those.
+[package]
+name = "chord-ear"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "chord_ear"
+
+# Writes the files of a net from the arrays of NumPy. net/README.md says how.
+# An example, so that no program that hears chords needs a reader of ZIP files.
+
+[dependencies]
+chord = { path = "../../midi-operator/chord" }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+
+[dev-dependencies]
+tempfile = "=3.27.0"
+# Reads the arrays of NumPy, in examples/pack, which writes the files of a net.
+zip = { version = "=9.10.1", default-features = false, features = ["deflate"] }
+
+# examples/pack is a tool with tests of its own.
+[[example]]
+name = "pack"
+test = true
+
+[lints.rust]
+unsafe_code = "deny"
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+
+# The tests hear minutes of sound, which takes long without this.
+[profile.dev]
+opt-level = 3

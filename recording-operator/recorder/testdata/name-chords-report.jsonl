@@ -1,0 +1,4 @@
+{"model":"small-1"}
+{"model":"own-1","modelFailure":"opening model.json: No such file or directory (os error 2)"}
+{"failed":[{"file":"piano-left.wav","reason":"Missing","message":"the archive has no piano-left.wav"}]}
+{"failed":[{"file":"chords.yaml","reason":"CopyFailed","message":"opening the archive: Permission denied (os error 13)"}]}

@@ -151,7 +151,7 @@ impl Last {
         is_news
     }
 
-    /// Says that the client of PipeWire can't start. Another reader starts another one.
+    /// Says that the client of PipeWire can't start. The tuner tries again.
     pub fn fail(&mut self, error: &io::Error, now: Instant) {
         *self = Self {
             stage: Stage::Failed,

@@ -3,8 +3,8 @@
 `recorder` records the tracks of a session from PipeWire, with the notes of
 its instruments, and archives them. `recording-operator` runs it in the pod that
 records, in the `Job` that moves or deletes the finished files, and in the pod
-that serves notes between sessions. Three more pods play the layers of a song,
-send a MIDI clock, and find the pitch of what people play. The files in `testdata/`
+that serves notes between sessions. Four more pods play the layers of a song,
+send a MIDI clock, and find the pitch and the chords of what people play. The files in `testdata/`
 are complete examples of everything that passes between the operator and
 this program. The tests here check that the program reads and writes
 exactly those files, and the operator's tests can use the same ones.
@@ -21,6 +21,8 @@ exactly those files, and the operator's tests can use the same ones.
 | `recorder measure` | Finds how long a sound takes through the mixer. It is in the same file |
 | `recorder conduct` | Sends a MIDI clock until `SIGTERM`. [`CONDUCTOR.md`](CONDUCTOR.md) has its contract |
 | `recorder tuner` | Serves the pitch of channels of a `Source` until `SIGTERM`. [`TUNER.md`](TUNER.md) has its contract and its flags |
+| `recorder chords` | Serves the chords of inputs of a `Source` until `SIGTERM`. [`CHORDS.md`](CHORDS.md) has its contract and its flags |
+| `recorder name-chords` | Writes the chords of an archived session into `chords.yaml`. It is in the same file |
 
 | Flag | Command | Default |
 | --- | --- | --- |
@@ -799,7 +801,7 @@ A session whose chords somebody asked for has `chords`, as in
 
 ### The chords in the archive
 
-The operator's program `name-chords` writes `chords.yaml` beside the tracks after `archive` is
+`recorder name-chords` writes `chords.yaml` beside the tracks after `archive` is
 done, and then `archive` runs once more. [`testdata/chords.yaml`](testdata/chords.yaml) is an example.
 
 | Field | What it has |
@@ -877,7 +879,7 @@ only with `OutboxLocked` or `OutboxFailed`, and exits with status 1.
 ## Working on it
 
 `make test` runs the checks that CI runs. It needs PipeWire's headers and
-libclang, but no daemon. The recorder and the tuner call PipeWire through the crate
+libclang, but no daemon. The recorder, the tuner, and the chord finder call PipeWire through the crate
 `../hearing`, whose `src/capture.rs` no test covers. So run `smoke/run.sh` after a change
 to it.
 The player calls PipeWire through the crate `../playback`, which the splitter uses

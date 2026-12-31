@@ -1,0 +1,32 @@
+# The chords that recording-operator heard in the tracks of this session.
+# offsetFrames counts the samples from the start of every file, and offset
+# is the same as hours, minutes, and seconds. Between two chords, nothing
+# played or the name wasn't sure. A name with a 5, as in A5, is a chord
+# whose third wasn't clear.
+recording: tuesday-practice
+uid: 6f1c8a52-3f0e-4c5b-9a57-0d5b8f0c7e21
+sampleRate: 16000
+frames: 960000
+model: own-1
+inputs:
+- name: piano
+  tracks:
+  - left
+  - right
+  chords:
+  - {offset: 0:00:00.000, offsetFrames: 0, length: 0:00:04.000, lengthFrames: 64000, chord: G}
+  - {offset: 0:00:04.000, offsetFrames: 64000, length: 0:00:04.000, lengthFrames: 64000, chord: D}
+  - {offset: 0:00:08.000, offsetFrames: 128000, length: 0:00:04.000, lengthFrames: 64000, chord: Em}
+  - {offset: 0:00:12.000, offsetFrames: 192000, length: 0:00:04.000, lengthFrames: 64000, chord: C}
+  - {offset: 0:00:16.000, offsetFrames: 256000, length: 0:00:04.000, lengthFrames: 64000, chord: G}
+  - {offset: 0:00:20.000, offsetFrames: 320000, length: 0:00:04.000, lengthFrames: 64000, chord: D}
+  - {offset: 0:00:24.000, offsetFrames: 384000, length: 0:00:01.000, lengthFrames: 16000, chord: Em}
+  - {offset: 0:00:33.000, offsetFrames: 528000, length: 0:00:04.000, lengthFrames: 64000, chord: G}
+  - {offset: 0:00:37.000, offsetFrames: 592000, length: 0:00:04.000, lengthFrames: 64000, chord: D}
+  - {offset: 0:00:41.000, offsetFrames: 656000, length: 0:00:04.000, lengthFrames: 64000, chord: Em}
+  - {offset: 0:00:45.000, offsetFrames: 720000, length: 0:00:04.000, lengthFrames: 64000, chord: C}
+  - {offset: 0:00:49.000, offsetFrames: 784000, length: 0:00:04.000, lengthFrames: 64000, chord: G}
+- name: singer
+  tracks:
+  - silent
+  chords: []

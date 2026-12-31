@@ -59,7 +59,7 @@ was sent, and it never has a pitch that is older than 300 ms.
 | `it has 2 channels, and the Studio names the channel 11` | The node has fewer channels than a `--channel` needs |
 | `no sound arrives from it` | The stream is linked, and nothing came for 5 seconds |
 | `PipeWire doesn't answer` | PipeWire isn't there, or doesn't link the stream, for 5 seconds |
-| `its PipeWire client can't start: `, and an error | The tuner has no thread or no file for it. The next reader starts another one |
+| `its PipeWire client can't start: `, and an error | The tuner has no thread or no file for it. It tries again every second |
 
 ## The pitch
 

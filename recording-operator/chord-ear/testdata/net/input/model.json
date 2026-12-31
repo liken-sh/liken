@@ -1,0 +1,1 @@
+{"name": "made-up-input", "format": "safetensors", "kind": "chords-cqt-1", "file": "chords.safetensors", "sampleRate": 22050, "hop": 1024, "norm": "input", "mix": {"arithmetic": 0.25, "net": 0.2}}

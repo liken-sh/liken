@@ -15,6 +15,7 @@ use hearing::ring::Waker;
 
 use super::ear::Ear;
 use super::state::{Input, Last, Line};
+use crate::fault::LastFault;
 
 /// The longest time between two lines. A reader can tell a room where nobody plays from a
 /// tuner that died.
@@ -23,6 +24,9 @@ const LONGEST: Duration = Duration::from_secs(1);
 /// How long the wait for a block lasts when no moment changes the state. A change of the link
 /// ends it, so its length doesn't matter.
 const UNTIL_NEWS: Duration = Duration::from_secs(3600);
+
+/// How long to wait before the client of PipeWire starts again.
+const RETRY: Duration = Duration::from_secs(1);
 
 /// Opens the sound.
 pub type Open = Arc<dyn Fn() -> io::Result<Listener> + Send + Sync>;
@@ -117,9 +121,15 @@ impl Tuner {
 
     fn start(&self, number: u64) -> Sound {
         let tuner = self.clone();
-        let thread = thread::spawn(move || match (tuner.0.open)() {
-            Ok(listener) => tuner.follow(listener, number),
-            Err(error) => tuner.fail(&error, number),
+        let thread = thread::spawn(move || {
+            let mut last = LastFault::default();
+            loop {
+                match (tuner.0.open)() {
+                    Ok(listener) => return tuner.follow(listener, number),
+                    Err(error) if tuner.fail(&error, number, &mut last) => {}
+                    Err(_) => return,
+                }
+            }
         });
         Sound {
             waker: None,
@@ -127,15 +137,28 @@ impl Tuner {
         }
     }
 
-    fn fail(&self, error: &io::Error, number: u64) {
-        eprintln!("tuner: starting the PipeWire client: {error}");
+    /// Says that the client can't start, once for each reason, and waits until it's time to try
+    /// again. Returns whether somebody still wants this sound.
+    fn fail(&self, error: &io::Error, number: u64, last: &mut LastFault) -> bool {
         let mut state = self.state();
-        if state.sounds == number {
+        if state.sounds != number {
+            return false;
+        }
+        if last.is_news(&error.to_string()) {
+            eprintln!(
+                "tuner: starting the PipeWire client, which is tried again every second: {error}"
+            );
             state.last.fail(error, Instant::now());
             state.news += 1;
-            drop(state);
             self.0.changed.notify_all();
         }
+        let is_newest = |state: &mut State| state.sounds == number;
+        let (state, _) = self
+            .0
+            .changed
+            .wait_timeout_while(state, RETRY, is_newest)
+            .unwrap_or_else(PoisonError::into_inner);
+        state.sounds == number
     }
 
     /// Hears the sound until it isn't the newest one.
@@ -241,6 +264,7 @@ mod tests {
     use hearing::capture::{Link, Status, Wait};
     use hearing::clock::{Arrival, Cause, Reading};
     use hearing::ring::{Producer, Unmetered, ring};
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     const RATE: u32 = 16_000;
 
@@ -360,8 +384,9 @@ mod tests {
         assert!(reader.by_ref().take(5).any(|line| listens(&line)));
         let status = rig.streams.lock().unwrap()[0].1.clone();
         status.set(Link::Waiting(Wait::SignalLost, "no node".into()));
+        // Each block that waits, up to 40 of them, is a line before the news of the link.
         let states: Vec<Stage> = reader
-            .take(20)
+            .take(60)
             .map(|line| line.state)
             .skip_while(|state| *state == Stage::Listening)
             .take(3)
@@ -370,10 +395,16 @@ mod tests {
         assert_eq!(states[2], Stage::Failed);
     }
 
+    /// The reader is `control`, which never connects again by itself.
     #[test]
     fn a_reader_hears_that_the_client_cannot_start() {
-        let nothing = || Err(io::Error::other("too many open files"));
-        let tuner = Tuner::new("mixer".into(), Vec::new(), Arc::new(nothing));
+        let (rig, tries) = (Rig::new(), AtomicUsize::new(0));
+        let of_the_rig = Arc::clone(&rig.tuner.0.open);
+        let open = move || match tries.fetch_add(1, Ordering::Relaxed) {
+            0 => Err(io::Error::other("too many open files")),
+            _ => of_the_rig(),
+        };
+        let tuner = Tuner::new("mixer".into(), Vec::new(), Arc::new(open));
         let mut lines = tuner.join();
         let line = lines.find(|line| line.state != Stage::Starting).unwrap();
         let message = "its PipeWire client can't start: too many open files";
@@ -381,6 +412,7 @@ mod tests {
             (line.state, line.message.as_str()),
             (Stage::Failed, message)
         );
+        rig.wait_for_streams(1);
     }
 
     #[test]

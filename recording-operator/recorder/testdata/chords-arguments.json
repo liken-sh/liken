@@ -1,0 +1,1 @@
+["chords","--source","node-1-usb-mixer","--source-node","alsa_input.usb-mixer.pro-input-0","--input","phone=17,18","--input","guitar=9","--splitter","phone","--model","/model","--outbox","/outbox"]

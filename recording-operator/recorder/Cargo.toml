@@ -36,6 +36,8 @@ path = "smoke/mixer.rs"
 # log, and session.yaml. Every time is in UTC, so the binary needs no
 # time zone database.
 jiff = { version = "=1.1.1", default-features = false, features = ["serde", "std"] }
+# The chord finder's ear and its net.
+chord-ear = { path = "../chord-ear" }
 libc = "=0.2.192"
 # The stream that takes the audio of a Source, which the tuner has too.
 hearing = { path = "../hearing" }

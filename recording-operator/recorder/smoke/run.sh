@@ -54,7 +54,7 @@ stuck=
 cleanup() {
   if [ -n "$stuck" ]; then kill -KILL "$stuck" 2> /dev/null || true; fi
   docker rm -f "$run-pipewire" "$run-wireplumber" "$run-source" "$run-recorder" "$run-song" \
-    "$run-tuner" "$run-tones" > /dev/null 2>&1 || true
+    "$run-tuner" "$run-chords" "$run-tones" > /dev/null 2>&1 || true
   docker volume rm "$run" > /dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -326,9 +326,17 @@ wait_for '.plays' tuner
 cat "$work/state"
 jq -e '[.channels[].hertz // empty] | length > 0 and all(. as $hertz | any(440, 220; . - $hertz | fabs < 0.01))' \
   "$work/state" > /dev/null || fail "the pitch is wrong"
+# Channels 2 to 6 are the tones of an A major chord, two of them a little too low.
+client_options=(-e PIPEWIRE_NODE=another-node)
+client chords "$recorder" chords --source smoke-tones --source-node smoke-tones --input guitar=2,3,4,5,6
+wait_for '.inputs[0].now | .name == "A" and .sure' chords
+# The chord has sounded since the first reader came, and no line says that it is still to come.
+jq -e '(.time - .inputs[0].now.from) / 1e9 | . > 0 and . < 30' "$work/state" > /dev/null || fail "the time of the chord is wrong"
 stop tones
 wait_for '.state == "failed"' tuner
 cat "$work/state"
+wait_for '.inputs[0].now == null' chords
+end chords
 end tuner
 
 session resampled
