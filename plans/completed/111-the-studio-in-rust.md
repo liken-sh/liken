@@ -142,6 +142,34 @@ file with all names and many hands.
   process that refuses a write to an older version, ends a watch, and answers late. A key never acts
   on a watch that failed, and a refused write never repeats what somebody typed.
 
+## What a studio measured
+
+On 2026-12-31, a studio with an 18-channel mixer and a synthesizer ran the Go programs and then the Rust
+ones. The full band is drums, bass, a click, and a MIDI file, while a session records and the
+tuner and the chord finder listen. Each number is the mean of two runs, in thousandths of a
+core and in MB:
+
+| Program | Core, Go | Core, Rust | Memory, Go | Memory, Rust |
+| --- | --- | --- | --- | --- |
+| `control` | 249 | 69 | 21 | 7 |
+| Chord finder | 82 | 39 | 17 | 12 |
+| Tuner | 40 | 25 | 11 | 6 |
+| Drums | 6.8 | 2.0 | 2.8 | 0.6 |
+| Bass | 6.2 | 1.9 | 3.2 | 0.5 |
+| Player of MIDI files | 5.8 | 2.2 | 1.9 | 0.4 |
+| Click | 5.1 | 1.9 | 1.4 | 0.3 |
+| `follow-clock` | 1.3 | 0.7 | 9.3 | 1.5 |
+
+- **The same answers.** One scripted evening on the real keyboard and the pads showed the same 37
+  pages with both. The band played the same notes. The `Job` for the names of the chords wrote the
+  same bytes for 23 sessions, in 508 seconds in place of 934.
+- **The same time.** The name of a chord was there 1.0 second after its strum, and 1.1 with Go.
+- **No gap.** Sessions had none while the tuner and the chord finder were frozen and then killed,
+  and none in five minutes while the screen's pod was deleted. After 20 seconds without the mixer's
+  USB audio, every program went on by itself.
+- **The ticks of the clock** went out at most 0.32 ms late, but for one of 1.79 ms in about 25,000.
+  We don't know its cause. The conductor that sends them was in Rust before.
+
 ## What we set aside
 
 - **A share of the `Source` for each program,** with `spec.sharedClaims`. It says best what they do.
