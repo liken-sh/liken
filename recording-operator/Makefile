@@ -21,7 +21,8 @@ UNTESTED_PACKAGES := go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.Im
 # One run can do both with -covermode=atomic, but then the race detector
 # watches every counter of the coverage too, and that run takes longer than
 # these two together. CI gives each its own job, test-go-coverage and
-# test-go-race.
+# test-go-race. The race run has -short, which leaves out the long tests that
+# only compute: they start nothing that could race.
 .PHONY: test-go
 test-go: test-go-coverage test-go-race
 
@@ -38,7 +39,7 @@ test-go-coverage:
 
 .PHONY: test-go-race
 test-go-race:
-	go test -race -vet=off ./...
+	go test -race -short -vet=off ./...
 
 .PHONY: test-docs
 test-docs:

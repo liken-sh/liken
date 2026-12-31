@@ -9,7 +9,8 @@ import (
 	"github.com/liken-sh/liken/recording-operator/chordnet"
 )
 
-// lowSong is a piano that plays below middle C, with a bass and drums, from a phone that is quiet. Each chord lasts two seconds.
+// lowSong is a piano that plays below middle C, with a bass and drums, from a phone that is quiet.
+// Each chord lasts two seconds.
 func lowSong(seconds int, roots ...int) []float32 {
 	b := newBand(5)
 	b.cents = 0
@@ -109,6 +110,9 @@ func TestLowChordsHaveANameAllTheTime(t *testing.T) {
 
 // A phone at half of its volume plays the same song.
 func TestTheLevelOfThePhoneChangesNoName(t *testing.T) {
+	if testing.Short() {
+		t.Skip("only numbers, which the race detector makes slow")
+	}
 	t.Parallel()
 	sound := lowSong(30, inG, inD, inE+minor, inC)
 	for name, way := range waysToHear {

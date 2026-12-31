@@ -26,6 +26,9 @@ func drumsAlone(seconds int, pitch, fall float64) []float32 {
 // Somebody who plays along to a song that begins with drums reads no name, though a kick and a
 // snare have a pitch. That's the net's work. The arithmetic alone can name such a kick.
 func TestDrumsAloneAreNoChord(t *testing.T) {
+	if testing.Short() {
+		t.Skip("only numbers, which the race detector makes slow")
+	}
 	t.Parallel()
 	for kick, sound := range map[string]struct{ pitch, fall float64 }{
 		"long and low": {45, 8}, "long": {55, 8}, "long and high": {65, 8},
