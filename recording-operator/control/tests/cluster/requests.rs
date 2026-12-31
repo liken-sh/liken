@@ -2,11 +2,13 @@
 
 use crate::{after, seconds, song, songs};
 use http::Method;
-use recording::Song;
+use recording::{Object, Song};
 use serde_json::json;
-use studio_control::cluster::Failure;
+use std::time::Duration;
+use studio_control::cluster::{Cluster, Failure};
 use studio_control::fake_api::{FakeApi, Reply};
-use tokio::time::Instant;
+use tokio::time::{Instant, timeout};
+use tower::service_fn;
 
 async fn patch(api: &FakeApi, patch: serde_json::Value) -> Result<Song, Failure> {
     api.cluster()
@@ -157,6 +159,50 @@ async fn a_request_has_a_limit() {
     let began = Instant::now();
     api.cluster().get::<Song>("music", "a").await.unwrap_err();
     assert_eq!(began.elapsed(), seconds(10));
+}
+
+/// The API server says that it carried out a write before the rest of its answer, also when it
+/// says so at the end of the time.
+#[tokio::test(start_paused = true)]
+async fn a_write_went_through_when_only_the_rest_of_its_answer_is_missing() {
+    for late in [0, 3900, 4100, 4999] {
+        let api = songs();
+        api.answer(|_| Reply::Half);
+        let server = api.clone();
+        let slow = Cluster::over(service_fn(move |request| {
+            let server = server.clone();
+            async move {
+                after(Duration::from_millis(late)).await;
+                server.serve(request).await
+            }
+        }));
+        let began = Instant::now();
+        let patch = br#"{"spec": {"recorder": "x"}}"#.to_vec();
+        let written = slow
+            .limited(seconds(5))
+            .write(
+                Method::PATCH,
+                &Song::path("music", "a"),
+                ("application/merge-patch+json", patch),
+            )
+            .await;
+        assert_eq!(written, Ok(()), "headers after {late} ms");
+        assert!(began.elapsed() <= seconds(5), "{:?}", began.elapsed());
+        let song = api.get::<Song>("music", "a").unwrap();
+        assert_eq!(song["spec"]["recorder"], "x");
+    }
+}
+
+/// The API server can begin an answer and never end it.
+#[tokio::test(start_paused = true)]
+async fn an_answer_that_somebody_reads_has_the_same_limit() {
+    let api = songs();
+    api.answer(|_| Reply::Half);
+    let quick = api.cluster().limited(seconds(5));
+    let began = Instant::now();
+    let list = timeout(seconds(60), quick.list::<Song>("music")).await;
+    let failure = list.expect("the list ends").unwrap_err();
+    assert_eq!((failure.status(), began.elapsed()), (0, seconds(5)));
 }
 
 /// The API server quotes the value that it refuses, and somebody can type a password by

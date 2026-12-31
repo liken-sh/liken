@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::time::Duration;
-use tokio::time::{Instant, sleep_until, timeout};
+use tokio::time::{Instant, sleep_until, timeout, timeout_at};
 use tower::{BoxError, Service};
 
 /// How long a request takes at most, unless [`Cluster::limited`] says something else.
@@ -221,15 +221,8 @@ impl Cluster {
                 return Err(Failure::unanswered(name, "it is too late for the request"));
             }
             let limit = left.map_or(self.limit, |left| left.min(self.limit));
-            let once = self.send(name, method.clone(), path, body.clone(), reads);
-            let answer = timeout(limit, once).await.unwrap_or_else(|_| {
-                let limit = limit.as_secs_f64();
-                Err(Failure::unanswered(
-                    name,
-                    format!("no answer within {limit} s"),
-                ))
-            });
-            let failure = match answer {
+            let answer = self.send(name, method.clone(), path, body.clone(), reads, limit);
+            let failure = match answer.await {
                 Ok(success) => return Ok(success),
                 Err(failure) => failure,
             };
@@ -249,6 +242,8 @@ impl Cluster {
         }
     }
 
+    /// Sends a request once, and returns within `limit`. When only the rest of an answer that
+    /// nobody `reads` is missing then, the request is still a success.
     async fn send(
         &self,
         name: &str,
@@ -256,6 +251,7 @@ impl Cluster {
         path: &str,
         body: Option<(&str, Vec<u8>)>,
         reads: bool,
+        limit: Duration,
     ) -> Result<(u16, Vec<u8>), Failure> {
         let mut request = Request::builder()
             .method(method)
@@ -269,23 +265,26 @@ impl Cluster {
         let request = request
             .body(content)
             .map_err(|error| Failure::unanswered(name, error))?;
-        let began = Instant::now();
-        let answer = timeout(ANSWER_LIMIT, self.requests.send(request))
+        let late = |limit: Duration| {
+            let limit = limit.as_secs_f64();
+            Failure::unanswered(name, format!("no answer within {limit} s"))
+        };
+        let end = Instant::now() + limit;
+        let begins = limit.min(ANSWER_LIMIT);
+        let answer = timeout(begins, self.requests.send(request))
             .await
-            .map_err(|_| {
-                let waited = began.elapsed().as_secs();
-                Failure::unanswered(name, format!("no answer within {waited} s"))
-            })?
+            .map_err(|_| late(begins))?
             .map_err(|error| Failure::unanswered(name, causes(&error)))?;
         let (parts, body) = answer.into_parts();
         if parts.status.is_success() && !reads {
             // The connection can take the next request only after the whole answer.
-            let _ = timeout(DRAIN_LIMIT, body.collect()).await;
+            let end = end.min(Instant::now() + DRAIN_LIMIT);
+            let _ = timeout_at(end, body.collect()).await;
             return Ok((parts.status.as_u16(), Vec::new()));
         }
-        let body = body
-            .collect()
+        let body = timeout_at(end, body.collect())
             .await
+            .map_err(|_| late(limit))?
             .map_err(|error| Failure::unreadable(name, parts.status.as_u16(), &causes(&error)))?
             .to_bytes();
         if parts.status.is_success() {
