@@ -1,0 +1,191 @@
+{
+  "apiVersion": "recording.liken.sh/v1alpha1",
+  "kind": "Recorder",
+  "metadata": {
+    "annotations": {
+      "example.org/note": "kept"
+    },
+    "creationTimestamp": "2026-12-31T09:00:00Z",
+    "deletionTimestamp": "2026-12-31T09:30:00Z",
+    "finalizers": [
+      "example.org/finalizer"
+    ],
+    "generation": 7,
+    "name": "an-object",
+    "namespace": "music",
+    "resourceVersion": "4711",
+    "uid": "b7e0c1c2-0d8a-4a55-9a3e-4d6c0a9f7b11"
+  },
+  "spec": {
+    "archive": {
+      "claimName": "text 4"
+    },
+    "channels": {
+      "exclude": [
+        "text 7",
+        "text 8"
+      ],
+      "include": [
+        "text 10",
+        "text 11"
+      ]
+    },
+    "chords": {
+      "inputs": [
+        "text 14",
+        "text 15"
+      ],
+      "model": {
+        "image": "text 17"
+      }
+    },
+    "clock": {
+      "beats": 19,
+      "beatsPerMinute": 20.25,
+      "loop": {
+        "bars": [
+          "text 23",
+          "text 24"
+        ],
+        "begins": {
+          "bar": 26,
+          "startAt": "text 27"
+        },
+        "learn": {
+          "bar": 29,
+          "heard": [
+            "text 31",
+            "text 32"
+          ],
+          "length": 33,
+          "startAt": "text 34"
+        },
+        "off": true
+      },
+      "name": "text 36",
+      "playback": "text 37",
+      "sequencers": [
+        "text 39",
+        "text 40"
+      ],
+      "startAt": "2026-12-31T10:00:41.5Z",
+      "stopImmediately": true,
+      "unit": 16
+    },
+    "layers": {
+      "playback": "text 45",
+      "roundTrip": "text 46"
+    },
+    "live": {
+      "levels": true,
+      "notes": true
+    },
+    "maxDuration": "text 50",
+    "outbox": {
+      "claimName": "text 52"
+    },
+    "pads": {
+      "channel": 54,
+      "keys": [
+        {
+          "key": "x",
+          "label": "text 58",
+          "note": 59
+        },
+        {
+          "key": "delete",
+          "label": "text 62",
+          "note": 63
+        }
+      ],
+      "port": "text 64"
+    },
+    "playAlong": {
+      "backingTrack": "text 66",
+      "model": {
+        "image": "text 68"
+      },
+      "without": [
+        "text 70",
+        "text 71"
+      ]
+    },
+    "screen": {
+      "darkAfter": "text 73",
+      "resourceClaimTemplateName": "text 74"
+    },
+    "studio": "text 75",
+    "timeZone": "text 76",
+    "tuner": {
+      "inputs": [
+        "text 79",
+        "text 80"
+      ],
+      "referenceHertz": 81
+    }
+  },
+  "status": {
+    "chordsAddress": "text 83",
+    "clock": {
+      "beats": 85,
+      "beatsPerMinute": 86.25,
+      "message": "text 87",
+      "reason": "text 88",
+      "running": true,
+      "startAt": "text 90",
+      "unit": 91
+    },
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-31T10:01:34.5Z",
+        "message": "text 95",
+        "observedGeneration": 96,
+        "reason": "text 97",
+        "status": "Unknown",
+        "type": "text 99"
+      },
+      {
+        "lastTransitionTime": "2026-12-31T10:01:41.5Z",
+        "message": "text 102",
+        "observedGeneration": 103,
+        "reason": "text 104",
+        "status": "True",
+        "type": "text 106"
+      }
+    ],
+    "conductorAddress": "text 107",
+    "lastStart": {
+      "message": "text 109",
+      "reason": "text 110",
+      "running": true,
+      "startAt": "text 112"
+    },
+    "listenerAddress": "text 113",
+    "playAlong": {
+      "image": "text 115",
+      "model": "text 116",
+      "node": "text 117",
+      "parts": [
+        {
+          "key": "text 120",
+          "name": "text 121"
+        },
+        {
+          "key": "text 123",
+          "name": "text 124"
+        }
+      ],
+      "resourceClaimName": "text 125"
+    },
+    "playerAddress": "text 126",
+    "sequencerListener": {
+      "address": "text 128",
+      "sequencers": [
+        "text 130",
+        "text 131"
+      ]
+    },
+    "splitterAddress": "text 132",
+    "tunerAddress": "text 133"
+  }
+}

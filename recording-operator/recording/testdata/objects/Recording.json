@@ -1,0 +1,343 @@
+{
+  "apiVersion": "recording.liken.sh/v1alpha1",
+  "kind": "Recording",
+  "metadata": {
+    "annotations": {
+      "example.org/note": "kept"
+    },
+    "creationTimestamp": "2026-12-31T09:00:00Z",
+    "deletionTimestamp": "2026-12-31T09:30:00Z",
+    "finalizers": [
+      "example.org/finalizer"
+    ],
+    "generation": 7,
+    "name": "an-object",
+    "namespace": "music",
+    "resourceVersion": "4711",
+    "uid": "b7e0c1c2-0d8a-4a55-9a3e-4d6c0a9f7b11"
+  },
+  "spec": {
+    "archive": {
+      "claimName": "text 4"
+    },
+    "armed": true,
+    "channels": {
+      "exclude": [
+        "text 8",
+        "text 9"
+      ],
+      "include": [
+        "text 11",
+        "text 12"
+      ]
+    },
+    "chords": {
+      "inputs": [
+        "text 15",
+        "text 16"
+      ],
+      "model": {
+        "image": "text 18"
+      }
+    },
+    "clock": {
+      "recorder": "text 20"
+    },
+    "markers": [
+      {
+        "label": "text 23",
+        "time": "2026-12-31T10:00:24.5Z"
+      },
+      {
+        "label": "text 26",
+        "time": "2026-12-31T10:00:27.5Z"
+      }
+    ],
+    "maxDuration": "text 28",
+    "outbox": {
+      "claimName": "text 30"
+    },
+    "playAlong": {
+      "recorder": "text 32"
+    },
+    "song": "text 33",
+    "studio": "text 34",
+    "timeZone": "text 35"
+  },
+  "status": {
+    "archive": {
+      "directory": "text 38",
+      "failure": {
+        "attempts": 40,
+        "command": "discard",
+        "message": "text 42",
+        "reason": "text 43",
+        "retryAt": "2026-12-31T10:00:44.5Z"
+      },
+      "job": "text 45",
+      "markers": "text 46"
+    },
+    "chords": {
+      "failure": {
+        "attempts": 49,
+        "command": "name-chords",
+        "message": "text 51",
+        "reason": "text 52",
+        "retryAt": "2026-12-31T10:00:53.5Z"
+      },
+      "file": "text 54",
+      "job": "text 55",
+      "model": "text 56"
+    },
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-31T10:00:59.5Z",
+        "message": "text 60",
+        "observedGeneration": 61,
+        "reason": "text 62",
+        "status": "True",
+        "type": "text 64"
+      },
+      {
+        "lastTransitionTime": "2026-12-31T10:01:06.5Z",
+        "message": "text 67",
+        "observedGeneration": 68,
+        "reason": "text 69",
+        "status": "False",
+        "type": "text 71"
+      }
+    ],
+    "endedAt": "2026-12-31T10:01:12.5Z",
+    "frames": 73,
+    "gaps": 74,
+    "length": "text 75",
+    "phase": "Pending",
+    "playAlong": {
+      "archive": {
+        "directory": "text 79",
+        "failure": {
+          "attempts": 81,
+          "command": "archive",
+          "message": "text 83",
+          "reason": "text 84",
+          "retryAt": "2026-12-31T10:01:25.5Z"
+        },
+        "job": "text 86",
+        "markers": "text 87"
+      },
+      "recorder": "Created",
+      "startedAt": "2026-12-31T10:01:29.5Z",
+      "without": [
+        {
+          "parts": [
+            "text 93",
+            "text 94"
+          ],
+          "time": "2026-12-31T10:01:35.5Z"
+        },
+        {
+          "parts": [
+            "text 98",
+            "text 99"
+          ],
+          "time": "2026-12-31T10:01:40.5Z"
+        }
+      ]
+    },
+    "pods": {
+      "archive": {
+        "directory": "text 103",
+        "failure": {
+          "attempts": 105,
+          "command": "archive",
+          "message": "text 107",
+          "reason": "text 108",
+          "retryAt": "2026-12-31T10:01:49.5Z"
+        },
+        "job": "text 110",
+        "markers": "text 111"
+      },
+      "recorder": "Created",
+      "resourceClaimName": "text 113",
+      "sequencers": [
+        "text 115",
+        "text 116"
+      ],
+      "startedAt": "2026-12-31T10:01:57.5Z"
+    },
+    "recorder": "Created",
+    "recorderAddress": "text 119",
+    "recorderPorts": [
+      "text 121",
+      "text 122"
+    ],
+    "sampleRate": 123,
+    "snapshot": {
+      "channels": [
+        {
+          "name": "text 127",
+          "number": 128
+        },
+        {
+          "name": "text 130",
+          "number": 131
+        }
+      ],
+      "chords": [
+        {
+          "name": "text 134",
+          "tracks": [
+            "text 136",
+            "text 137"
+          ]
+        },
+        {
+          "name": "text 139",
+          "tracks": [
+            "text 141",
+            "text 142"
+          ]
+        }
+      ],
+      "class": "text 143",
+      "groups": [
+        {
+          "members": [
+            "text 147",
+            "text 148"
+          ],
+          "name": "text 149"
+        },
+        {
+          "members": [
+            "text 152",
+            "text 153"
+          ],
+          "name": "text 154"
+        }
+      ],
+      "instruments": [
+        {
+          "name": "text 157",
+          "parts": [
+            {
+              "channel": 160,
+              "number": 161,
+              "patch": "text 162"
+            },
+            {
+              "channel": 164,
+              "number": 165,
+              "patch": "text 166"
+            }
+          ],
+          "ports": [
+            {
+              "class": "text 169",
+              "name": "text 170",
+              "request": "text 171",
+              "role": "text 172",
+              "selector": "text 173"
+            },
+            {
+              "class": "text 175",
+              "name": "text 176",
+              "request": "text 177",
+              "role": "text 178",
+              "selector": "text 179"
+            }
+          ],
+          "returns": [
+            "text 181",
+            "text 182"
+          ],
+          "synthesizer": "text 183"
+        },
+        {
+          "name": "text 185",
+          "parts": [
+            {
+              "channel": 188,
+              "number": 189,
+              "patch": "text 190"
+            },
+            {
+              "channel": 192,
+              "number": 193,
+              "patch": "text 194"
+            }
+          ],
+          "ports": [
+            {
+              "class": "text 197",
+              "name": "text 198",
+              "request": "text 199",
+              "role": "text 200",
+              "selector": "text 201"
+            },
+            {
+              "class": "text 203",
+              "name": "text 204",
+              "request": "text 205",
+              "role": "text 206",
+              "selector": "text 207"
+            }
+          ],
+          "returns": [
+            "text 209",
+            "text 210"
+          ],
+          "synthesizer": "text 211"
+        }
+      ],
+      "mixer": "text 212",
+      "playAlong": {
+        "model": "text 214",
+        "node": "text 215",
+        "parts": [
+          "text 217",
+          "text 218"
+        ],
+        "resourceClaimName": "text 219"
+      },
+      "selector": "text 220",
+      "source": "text 221",
+      "takenAt": "2026-12-31T10:03:42.5Z",
+      "tracks": [
+        {
+          "name": "text 225",
+          "number": 226,
+          "tap": "text 227"
+        },
+        {
+          "name": "text 229",
+          "number": 230,
+          "tap": "text 231"
+        }
+      ]
+    },
+    "startedAt": "2026-12-31T10:03:52.5Z",
+    "tempo": [
+      {
+        "bar": 235,
+        "beat": 236,
+        "beats": 237,
+        "beatsPerMinute": 238.25,
+        "endFrame": 239,
+        "frame": 240,
+        "startAt": "text 241",
+        "unit": 242
+      },
+      {
+        "bar": 244,
+        "beat": 245,
+        "beats": 246,
+        "beatsPerMinute": 247.25,
+        "endFrame": 248,
+        "frame": 249,
+        "startAt": "text 250",
+        "unit": 251
+      }
+    ]
+  }
+}

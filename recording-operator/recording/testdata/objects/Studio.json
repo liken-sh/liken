@@ -1,0 +1,377 @@
+{
+  "apiVersion": "studio.liken.sh/v1alpha1",
+  "kind": "Studio",
+  "metadata": {
+    "annotations": {
+      "example.org/note": "kept"
+    },
+    "creationTimestamp": "2026-12-31T09:00:00Z",
+    "deletionTimestamp": "2026-12-31T09:30:00Z",
+    "finalizers": [
+      "example.org/finalizer"
+    ],
+    "generation": 7,
+    "name": "an-object",
+    "namespace": "music",
+    "resourceVersion": "4711",
+    "uid": "b7e0c1c2-0d8a-4a55-9a3e-4d6c0a9f7b11"
+  },
+  "spec": {
+    "backingTracks": [
+      {
+        "channels": [
+          "text 6",
+          "text 7"
+        ],
+        "name": "text 8",
+        "playback": "text 9"
+      },
+      {
+        "channels": [
+          "text 12",
+          "text 13"
+        ],
+        "name": "text 14",
+        "playback": "text 15"
+      }
+    ],
+    "groups": [
+      {
+        "members": [
+          "text 19",
+          "text 20"
+        ],
+        "name": "text 21"
+      },
+      {
+        "members": [
+          "text 24",
+          "text 25"
+        ],
+        "name": "text 26"
+      }
+    ],
+    "instruments": [
+      {
+        "name": "text 29",
+        "playedFrom": [
+          {
+            "class": "text 32",
+            "name": "text 33",
+            "selector": "text 34"
+          },
+          {
+            "class": "text 36",
+            "name": "text 37",
+            "selector": "text 38"
+          }
+        ],
+        "port": {
+          "class": "text 40",
+          "selector": "text 41"
+        },
+        "returns": [
+          "text 43",
+          "text 44"
+        ],
+        "synthesizer": "text 45"
+      },
+      {
+        "name": "text 47",
+        "playedFrom": [
+          {
+            "class": "text 50",
+            "name": "text 51",
+            "selector": "text 52"
+          },
+          {
+            "class": "text 54",
+            "name": "text 55",
+            "selector": "text 56"
+          }
+        ],
+        "port": {
+          "class": "text 58",
+          "selector": "text 59"
+        },
+        "returns": [
+          "text 61",
+          "text 62"
+        ],
+        "synthesizer": "text 63"
+      }
+    ],
+    "playback": [
+      {
+        "channels": [
+          67,
+          68
+        ],
+        "class": "text 69",
+        "mixer": "text 70",
+        "name": "text 71"
+      },
+      {
+        "channels": [
+          74,
+          75
+        ],
+        "class": "text 76",
+        "mixer": "text 77",
+        "name": "text 78"
+      }
+    ],
+    "sources": [
+      {
+        "channels": [
+          {
+            "name": "text 83",
+            "number": 84
+          },
+          {
+            "name": "text 86",
+            "number": 87
+          }
+        ],
+        "mixer": "text 88",
+        "name": "text 89",
+        "source": {
+          "class": "text 91",
+          "selector": "text 92"
+        }
+      },
+      {
+        "channels": [
+          {
+            "name": "text 96",
+            "number": 97
+          },
+          {
+            "name": "text 99",
+            "number": 100
+          }
+        ],
+        "mixer": "text 101",
+        "name": "text 102",
+        "source": {
+          "class": "text 104",
+          "selector": "text 105"
+        }
+      }
+    ]
+  },
+  "status": {
+    "backingTracks": [
+      {
+        "channels": [
+          {
+            "channel": "text 111",
+            "number": 112,
+            "source": "text 113"
+          },
+          {
+            "channel": "text 115",
+            "number": 116,
+            "source": "text 117"
+          }
+        ],
+        "name": "text 118"
+      },
+      {
+        "channels": [
+          {
+            "channel": "text 122",
+            "number": 123,
+            "source": "text 124"
+          },
+          {
+            "channel": "text 126",
+            "number": 127,
+            "source": "text 128"
+          }
+        ],
+        "name": "text 129"
+      }
+    ],
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-31T10:02:12.5Z",
+        "message": "text 133",
+        "observedGeneration": 134,
+        "reason": "text 135",
+        "status": "False",
+        "type": "text 137"
+      },
+      {
+        "lastTransitionTime": "2026-12-31T10:02:19.5Z",
+        "message": "text 140",
+        "observedGeneration": 141,
+        "reason": "text 142",
+        "status": "Unknown",
+        "type": "text 144"
+      }
+    ],
+    "groups": [
+      {
+        "channels": [
+          "text 148",
+          "text 149"
+        ],
+        "name": "text 150"
+      },
+      {
+        "channels": [
+          "text 153",
+          "text 154"
+        ],
+        "name": "text 155"
+      }
+    ],
+    "instruments": [
+      {
+        "name": "text 158",
+        "ports": [
+          {
+            "class": "text 161",
+            "connected": true,
+            "midiPort": "text 163",
+            "name": "text 164",
+            "node": "text 165",
+            "role": "In",
+            "selector": "text 167"
+          },
+          {
+            "class": "text 169",
+            "connected": true,
+            "midiPort": "text 171",
+            "name": "text 172",
+            "node": "text 173",
+            "role": "PlayedFrom",
+            "selector": "text 175"
+          }
+        ],
+        "returns": [
+          {
+            "channel": "text 178",
+            "number": 179,
+            "source": "text 180"
+          },
+          {
+            "channel": "text 182",
+            "number": 183,
+            "source": "text 184"
+          }
+        ],
+        "synthesizer": "text 185"
+      },
+      {
+        "name": "text 187",
+        "ports": [
+          {
+            "class": "text 190",
+            "connected": true,
+            "midiPort": "text 192",
+            "name": "text 193",
+            "node": "text 194",
+            "role": "PlayedFrom",
+            "selector": "text 196"
+          },
+          {
+            "class": "text 198",
+            "connected": true,
+            "midiPort": "text 200",
+            "name": "text 201",
+            "node": "text 202",
+            "role": "Out",
+            "selector": "text 204"
+          }
+        ],
+        "returns": [
+          {
+            "channel": "text 207",
+            "number": 208,
+            "source": "text 209"
+          },
+          {
+            "channel": "text 211",
+            "number": 212,
+            "source": "text 213"
+          }
+        ],
+        "synthesizer": "text 214"
+      }
+    ],
+    "playback": [
+      {
+        "channels": [
+          218,
+          219
+        ],
+        "class": "text 220",
+        "name": "text 221",
+        "node": "text 222",
+        "selector": "text 223",
+        "sink": "text 224"
+      },
+      {
+        "channels": [
+          227,
+          228
+        ],
+        "class": "text 229",
+        "name": "text 230",
+        "node": "text 231",
+        "selector": "text 232",
+        "sink": "text 233"
+      }
+    ],
+    "sources": [
+      {
+        "channels": [
+          {
+            "mixerName": "text 238",
+            "name": "text 239",
+            "number": 240,
+            "signal": "text 241",
+            "tap": "text 242"
+          },
+          {
+            "mixerName": "text 244",
+            "name": "text 245",
+            "number": 246,
+            "signal": "text 247",
+            "tap": "text 248"
+          }
+        ],
+        "class": "text 249",
+        "name": "text 250",
+        "node": "text 251",
+        "selector": "text 252",
+        "source": "text 253"
+      },
+      {
+        "channels": [
+          {
+            "mixerName": "text 257",
+            "name": "text 258",
+            "number": 259,
+            "signal": "text 260",
+            "tap": "text 261"
+          },
+          {
+            "mixerName": "text 263",
+            "name": "text 264",
+            "number": 265,
+            "signal": "text 266",
+            "tap": "text 267"
+          }
+        ],
+        "class": "text 268",
+        "name": "text 269",
+        "node": "text 270",
+        "selector": "text 271",
+        "source": "text 272"
+      }
+    ]
+  }
+}

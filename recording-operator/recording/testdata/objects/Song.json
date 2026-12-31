@@ -1,0 +1,200 @@
+{
+  "apiVersion": "recording.liken.sh/v1alpha1",
+  "kind": "Song",
+  "metadata": {
+    "annotations": {
+      "example.org/note": "kept"
+    },
+    "creationTimestamp": "2026-12-31T09:00:00Z",
+    "deletionTimestamp": "2026-12-31T09:30:00Z",
+    "finalizers": [
+      "example.org/finalizer"
+    ],
+    "generation": 7,
+    "name": "an-object",
+    "namespace": "music",
+    "resourceVersion": "4711",
+    "uid": "b7e0c1c2-0d8a-4a55-9a3e-4d6c0a9f7b11"
+  },
+  "spec": {
+    "click": {
+      "beats": 2,
+      "beatsPerMinute": 5.25,
+      "countInBars": 6,
+      "muted": true,
+      "unit": 4
+    },
+    "flags": [
+      {
+        "at": 11,
+        "letter": "text 12",
+        "name": "text 13"
+      },
+      {
+        "at": 15,
+        "letter": "text 16",
+        "name": "text 17"
+      }
+    ],
+    "grid": {
+      "beatsPerMinute": 19.25
+    },
+    "layers": [
+      {
+        "deleted": true,
+        "id": "text 23",
+        "muted": true,
+        "name": "text 25",
+        "soloed": true,
+        "take": "text 27"
+      },
+      {
+        "deleted": true,
+        "id": "text 30",
+        "muted": true,
+        "name": "text 32",
+        "soloed": true,
+        "take": "text 34"
+      }
+    ],
+    "recorder": "text 35",
+    "sampleRate": 36,
+    "sections": [
+      {
+        "at": 39,
+        "letter": "text 40",
+        "name": "text 41"
+      },
+      {
+        "at": 43,
+        "letter": "text 44",
+        "name": "text 45"
+      }
+    ],
+    "takes": [
+      {
+        "at": 48,
+        "breaks": [
+          {
+            "at": 51,
+            "from": 52
+          },
+          {
+            "at": 54,
+            "from": 55
+          }
+        ],
+        "frames": 56,
+        "from": 57,
+        "id": "text 58",
+        "inputs": [
+          "text 60",
+          "text 61"
+        ],
+        "layer": "text 62",
+        "number": 63,
+        "over": "text 64",
+        "recording": {
+          "name": "text 66",
+          "uid": "text 67"
+        },
+        "thrownAway": true
+      },
+      {
+        "at": 70,
+        "breaks": [
+          {
+            "at": 73,
+            "from": 74
+          },
+          {
+            "at": 76,
+            "from": 77
+          }
+        ],
+        "frames": 78,
+        "from": 79,
+        "id": "text 80",
+        "inputs": [
+          "text 82",
+          "text 83"
+        ],
+        "layer": "text 84",
+        "number": 85,
+        "over": "text 86",
+        "recording": {
+          "name": "text 88",
+          "uid": "text 89"
+        },
+        "thrownAway": true
+      }
+    ],
+    "title": "text 91"
+  },
+  "status": {
+    "chords": [
+      {
+        "chords": [
+          {
+            "frames": 97,
+            "from": 98,
+            "name": "text 99"
+          },
+          {
+            "frames": 101,
+            "from": 102,
+            "name": "text 103"
+          }
+        ],
+        "inputs": [
+          "text 105",
+          "text 106"
+        ],
+        "take": "text 107"
+      },
+      {
+        "chords": [
+          {
+            "frames": 111,
+            "from": 112,
+            "name": "text 113"
+          },
+          {
+            "frames": 115,
+            "from": 116,
+            "name": "text 117"
+          }
+        ],
+        "inputs": [
+          "text 119",
+          "text 120"
+        ],
+        "take": "text 121"
+      }
+    ],
+    "recordings": [
+      {
+        "archive": {
+          "claimName": "text 125",
+          "directory": "text 126"
+        },
+        "frames": 127,
+        "name": "text 128",
+        "sampleRate": 129,
+        "startedAt": "2026-12-31T10:02:10.5Z",
+        "uid": "text 131"
+      },
+      {
+        "archive": {
+          "claimName": "text 134",
+          "directory": "text 135"
+        },
+        "frames": 136,
+        "name": "text 137",
+        "sampleRate": 138,
+        "startedAt": "2026-12-31T10:02:19.5Z",
+        "uid": "text 140"
+      }
+    ]
+  }
+}

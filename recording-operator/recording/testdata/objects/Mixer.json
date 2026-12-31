@@ -1,0 +1,131 @@
+{
+  "apiVersion": "studio.liken.sh/v1alpha1",
+  "kind": "Mixer",
+  "metadata": {
+    "annotations": {
+      "example.org/note": "kept"
+    },
+    "creationTimestamp": "2026-12-31T09:00:00Z",
+    "deletionTimestamp": "2026-12-31T09:30:00Z",
+    "finalizers": [
+      "example.org/finalizer"
+    ],
+    "generation": 7,
+    "name": "an-object",
+    "namespace": "music",
+    "resourceVersion": "4711",
+    "uid": "b7e0c1c2-0d8a-4a55-9a3e-4d6c0a9f7b11"
+  },
+  "spec": {
+    "behringer": {
+      "address": "text 4"
+    },
+    "source": {
+      "class": "text 6",
+      "selector": "text 7"
+    }
+  },
+  "status": {
+    "address": "text 9",
+    "behringer": {
+      "aux": {
+        "muted": true,
+        "name": "text 13"
+      },
+      "usb": [
+        {
+          "channel": 16,
+          "input": 17,
+          "signal": "text 18",
+          "tap": "text 19"
+        },
+        {
+          "channel": 21,
+          "input": 22,
+          "signal": "text 23",
+          "tap": "text 24"
+        }
+      ]
+    },
+    "commands": {
+      "mute": {
+        "1": {
+          "at": "2026-12-31T10:00:28.5Z",
+          "id": "text 29",
+          "muted": true
+        },
+        "2": {
+          "at": "2026-12-31T10:00:32.5Z",
+          "id": "text 33",
+          "muted": true
+        }
+      }
+    },
+    "conditions": [
+      {
+        "lastTransitionTime": "2026-12-31T10:00:37.5Z",
+        "message": "text 38",
+        "observedGeneration": 39,
+        "reason": "text 40",
+        "status": "Unknown",
+        "type": "text 42"
+      },
+      {
+        "lastTransitionTime": "2026-12-31T10:00:44.5Z",
+        "message": "text 45",
+        "observedGeneration": 46,
+        "reason": "text 47",
+        "status": "True",
+        "type": "text 49"
+      }
+    ],
+    "firmware": "text 50",
+    "inputs": [
+      {
+        "faderDecibels": "text 53",
+        "fromUSB": 54,
+        "muted": true,
+        "name": "text 56",
+        "number": 57,
+        "preamp": {
+          "gainDecibels": "text 59",
+          "number": 60,
+          "phantomPower": true
+        }
+      },
+      {
+        "faderDecibels": "text 63",
+        "fromUSB": 64,
+        "muted": true,
+        "name": "text 66",
+        "number": 67,
+        "preamp": {
+          "gainDecibels": "text 69",
+          "number": 70,
+          "phantomPower": true
+        }
+      }
+    ],
+    "model": "text 72",
+    "results": {
+      "mute": {
+        "1": {
+          "id": "text 76",
+          "reason": "text 77",
+          "result": "Confirmed"
+        },
+        "2": {
+          "id": "text 80",
+          "reason": "text 81",
+          "result": "Confirmed"
+        }
+      }
+    },
+    "source": {
+      "class": "text 84",
+      "node": "text 85",
+      "selector": "text 86",
+      "source": "text 87"
+    }
+  }
+}
