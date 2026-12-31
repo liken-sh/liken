@@ -70,7 +70,8 @@ kustomization. The base puts these in the cluster:
   place of that pod. That pod never takes the place of another one;
 - the `PriorityClass` `recorder-tuner`, which is the same for the pod of the
   [tuner](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch) and of the
-  [chord finder](https://liken.sh/recording/docs/guides/show-the-chords/);
+  [chord finder](https://liken.sh/recording/docs/guides/show-the-chords/), and for the `Job` that finds
+  the [chords of a session](https://liken.sh/recording/docs/guides/record-a-session/#the-chords-of-a-session);
 - the `PriorityClass` `recorder-conductor`, which is the same for the pod that sends a
   [MIDI clock](https://liken.sh/recording/docs/guides/play-with-a-midi-clock/), and for the one that saves the notes
   of the sequencers;
@@ -739,6 +740,9 @@ From `2026.12.31-004` or older, a `Recorder` with a chord finder needs an edit:
 
 A `tuner` without `inputs` now hears every channel that the `Recorder` records.
 
+With `chords.inputs`, each session that a key starts has one more `Job` after the archive's, which
+[saves the names of the chords](https://liken.sh/recording/docs/guides/record-a-session/#the-chords-of-a-session).
+
 You can run more than one replica. Only the copy that holds the `Lease`
 acts, and the others wait to take it over.
 
@@ -754,7 +758,8 @@ kubectl -n music wait recording/tuesday-practice --timeout=1h --for=condition=Ar
 ```
 
 For a session with [the song](https://liken.sh/recording/docs/guides/record-a-session/#save-the-song-that-you-play-along-to)
-or with a clock, also wait for `PlayAlongCaptured` or `PodsCaptured` in the same way.
+or with a clock, also wait for `PlayAlongCaptured` or `PodsCaptured` in the same way. For one with `spec.chords`, wait for
+`ChordsSaved`, because an older version doesn't save the chords any more.
 
 If you went back while a session was still running:
 

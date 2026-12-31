@@ -791,6 +791,30 @@ A session with takes of a song has `song`, as in
 can place each take with it: `offset` is where the take starts in its `files`, and
 `at` is where it starts in the song.
 
+A session whose chords somebody asked for has `chords`, as in
+[`testdata/session-chords.yaml`](testdata/session-chords.yaml), with the size and the hash of
+`chords.yaml`. See [The chords in the archive](#the-chords-in-the-archive).
+
+### The chords in the archive
+
+The operator's program `name-chords` writes `chords.yaml` beside the tracks after `archive` is
+done, and then `archive` runs once more. [`testdata/chords.yaml`](testdata/chords.yaml) is an example.
+
+| Field | What it has |
+| --- | --- |
+| `recording`, `uid`, `sampleRate`, `frames` | The same as in `session.yaml` |
+| `model` | The name of the net that found the chords. A file without it comes from the arithmetic alone |
+| `inputs[]` | `name` in the `Studio`, the `tracks` that were heard together as one sound, and `chords` |
+| `chords[]` | `offsetFrames` and `lengthFrames` in samples, `offset` and `length` as in `session.yaml`, and the `chord` |
+
+The chords of an input are in the order of their places and never overlap. Where a name wasn't sure, there
+is none.
+
+`archive` lists the file in `session.yaml` and in the report whenever it finds one with the
+session's `uid` in its first 4096 bytes. It hashes the file as it is in the archive, so an edit of it is no
+fault. A file that it can't read, or that belongs to another session, is only in the log, because the
+chords can be found again in the tracks.
+
 ### The report
 
 The report is one JSON object in the termination message and on standard

@@ -86,6 +86,7 @@ func (c *cluster) takeSnapshot(r *recording.Recording) (*recording.Snapshot, *wa
 	for _, group := range from.Spec.Groups {
 		taken.Groups = append(taken.Groups, recording.Group(group))
 	}
+	taken.Chords = chordInputsOf(&from, r.Spec.Chords, tracks)
 	return taken, nil
 }
 

@@ -44,6 +44,10 @@ const (
 	// Sequencers. Like PlayAlongCaptured, it changes nothing else.
 	conditionPodsCaptured = "PodsCaptured"
 
+	// conditionChordsSaved is only on a Recording with spec.chords. Like PlayAlongCaptured,
+	// it changes nothing else.
+	conditionChordsSaved = "ChordsSaved"
+
 	// conditionClockReady is only on a Recorder that can send a MidiClock.
 	conditionClockReady = "ClockReady"
 )
@@ -220,6 +224,16 @@ const (
 	reasonStatusLost        = "StatusLost"
 )
 
+// The reasons of ChordsSaved, beside InputNotRecorded, NothingRecorded, the ones of a Job in Archived, and the
+// ones of chords.yaml in a report (chordfile.go).
+const (
+	reasonChordsPending = "ChordsPending"
+	reasonNamingChords  = "NamingChords"
+	reasonChordsSaved   = "ChordsSaved"
+	// reasonSessionFileMissing is about the ConfigMap of the archive's Job.
+	reasonSessionFileMissing = "SessionFileMissing"
+)
+
 // The reasons of ClockReady, beside AccessMissing and the ones that it shares with
 // LayersReady.
 const (
@@ -273,4 +287,4 @@ var ordinary = map[string]bool{
 
 // unannounced has the reasons that a new Recording starts with. They say
 // that nothing has happened, so they post no Event.
-var unannounced = map[string]bool{reasonSessionActive: true, reasonNoAudioYet: true, reasonNotesPending: true, reasonSongPending: true}
+var unannounced = map[string]bool{reasonSessionActive: true, reasonNoAudioYet: true, reasonNotesPending: true, reasonSongPending: true, reasonChordsPending: true}

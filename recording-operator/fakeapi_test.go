@@ -482,8 +482,12 @@ func (a *fakeAPI) write(w http.ResponseWriter, r *http.Request, resource, namesp
 		_, _ = fmt.Fprint(w, `{"kind":"Status","reason":"Forbidden","details":{"causes":[{"reason":"NamespaceTerminating"}]}}`)
 		return
 	case r.Method == http.MethodPost && a.overQuota[resource]:
+		a.requests = append(a.requests, "refuse "+resource+" "+key)
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = fmt.Fprintf(w, `{"kind":"Status","reason":"Forbidden","message":"%s is forbidden: exceeded quota: studio, requested: count/%s=1"}`, meta(sent)["name"], resource)
+		return
+	case dryRun && a.objects[resource][keyOf(sent)] != nil:
+		w.WriteHeader(http.StatusConflict)
 		return
 	case dryRun:
 		held = sent
@@ -595,7 +599,8 @@ func merge(into, patch object) {
 	}
 }
 
-// count returns how many writes that succeeded start with a prefix.
+// count returns how many writes start with a prefix. A write that a quota refused is one that
+// starts with refuse.
 func (a *fakeAPI) count(prefix string) int {
 	a.mu.Lock()
 	defer a.mu.Unlock()

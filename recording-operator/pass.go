@@ -126,7 +126,7 @@ func (o *operator) pass(ctx context.Context) error {
 
 	existing := map[string]bool{}
 	for index := range recordings {
-		existing[recordings[index].Metadata.UID] = true
+		existing[recordings[index].Metadata.UID], existing[ofChords.key(&recordings[index])] = true, true
 		for _, second := range secondRecorders {
 			existing[secondUID(&recordings[index], second)] = true
 		}

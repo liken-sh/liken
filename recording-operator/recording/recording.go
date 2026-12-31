@@ -112,6 +112,10 @@ type Spec struct {
 
 	// Clock is nil for a session that has no clock to follow.
 	Clock *ClockOf `json:"clock,omitempty"`
+
+	// Chords says whose chords to save beside the tracks. NewRecording copies it from the
+	// Recorder. A Recording says it itself, so it needs no Recorder.
+	Chords *Chords `json:"chords,omitempty"`
 }
 
 // TimeLimit returns how long after its first sample the session ends by
@@ -199,6 +203,9 @@ type Status struct {
 	// Pods is empty for a session without a Sequencer.
 	Pods PodNotes `json:"pods,omitzero"`
 
+	// Chords is empty for a session without spec.chords.
+	Chords SavedChords `json:"chords,omitzero"`
+
 	Conditions []conditions.Condition `json:"conditions,omitempty"`
 }
 
@@ -239,6 +246,29 @@ type Snapshot struct {
 
 	// PlayAlong is nil for a session that doesn't save the song.
 	PlayAlong *BackingSource `json:"playAlong,omitempty"`
+
+	// Chords has the inputs of spec.chords, in their order.
+	Chords []ChordInput `json:"chords,omitempty"`
+}
+
+// ChordInput is a name of the Studio whose chords a session saves.
+type ChordInput struct {
+	Name string `json:"name"`
+
+	// Tracks has the tracks that carry its sound. It is empty when the session records none.
+	Tracks []string `json:"tracks,omitempty"`
+}
+
+// SavedChords is how it goes with the file of the chords.
+type SavedChords struct {
+	// File is its path in the archive claim. It is empty until the archive has it.
+	File string `json:"file,omitempty"`
+
+	// Model is the name of the net that named the chords.
+	Model string `json:"model,omitempty"`
+
+	// Job and Failure are the only fields of these that are set.
+	Archive
 }
 
 // Track is a channel that the session records.

@@ -267,6 +267,7 @@ fn the_directory_of_another_session_gets_no_files() {
         &audio,
         &Sums::new(),
         &NotesSums::new(),
+        None,
         Alignment::None,
     )
     .unwrap();
@@ -779,5 +780,63 @@ fn the_archive_keeps_the_overview_and_no_copy_of_it_can_fail_a_session() {
         assert!(!session.source().exists());
         let kept = fs::read(session.target().join(overview::FILE_NAME)).ok();
         assert_eq!(kept, (!blocked).then(|| example.to_vec()));
+    }
+}
+
+/// A file of the operator that names chords. It comes after the session is in the archive.
+fn chords_of(uid: &str) -> String {
+    let example = include_str!("../../testdata/chords.yaml");
+    let own = Session::parse(EXAMPLE).unwrap().uid;
+    assert!(example.contains(&format!("\nuid: {own}\n")), "{own}");
+    example.replace(&own, uid)
+}
+
+#[test]
+fn the_summary_lists_the_file_of_the_chords_once_the_archive_has_it() {
+    let session = Fixture::new();
+    assert!(session.run().complete);
+    let before = files(&session.target());
+    assert!(session.summary().get("chords").is_none());
+
+    // A person can correct a name in the file, so each run hashes what is there.
+    let first = chords_of(&session.session.uid);
+    for chords in [first.clone(), first.replace("C/G", "C")] {
+        fs::write(session.target().join("chords.yaml"), &chords).unwrap();
+        let report = session.run();
+        assert_eq!((report.complete, report.failed), (true, vec![]));
+        assert!(report.archived.contains(&"chords.yaml".to_owned()));
+        let listed = &session.summary()["chords"];
+        assert_eq!(listed["file"], "chords.yaml");
+        assert_eq!(listed["bytes"], chords.len());
+        let sha256 = copy::to_hex(&copy::hash_bytes(chords.as_bytes()));
+        assert_eq!(listed["sha256"], sha256.as_str());
+
+        let mut after = files(&session.target());
+        assert_eq!(after.remove("chords.yaml").unwrap(), chords.as_bytes());
+        after.remove("session.yaml");
+        assert!(after.iter().all(|(name, body)| before[name] == *body));
+    }
+}
+
+#[test]
+fn no_fault_of_the_chords_fails_a_session() {
+    for (blocked, body) in [
+        (false, chords_of("another")),
+        (false, "G D Em C\n".into()),
+        (true, String::new()),
+    ] {
+        let session = Fixture::new();
+        let path = session.target().join("chords.yaml");
+        fs::create_dir_all(session.target()).unwrap();
+        if blocked {
+            fs::create_dir(&path).unwrap();
+        } else {
+            fs::write(&path, &body).unwrap();
+        }
+        let report = session.run();
+        assert_eq!((report.complete, report.failed), (true, vec![]));
+        assert!(!report.archived.contains(&"chords.yaml".to_owned()));
+        assert!(session.summary().get("chords").is_none());
+        assert!(blocked || fs::read_to_string(&path).unwrap() == body);
     }
 }

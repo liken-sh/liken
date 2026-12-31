@@ -44,7 +44,7 @@ func (o *operator) capture(r *recording.Recording, c *cluster) error {
 		if wait != nil {
 			return o.waitToCapture(r, wait)
 		}
-		if err := o.update(r, func(s *recording.Status) { s.Snapshot = taken }, c.addBacking(r, taken)...); err != nil || r.Status.Snapshot == nil {
+		if err := o.update(r, func(s *recording.Status) { s.Snapshot = taken }, append(c.addBacking(r, taken), chordsWanted(r, taken)...)...); err != nil || r.Status.Snapshot == nil {
 			return err
 		}
 	}

@@ -398,6 +398,30 @@ not read the kind `Sequencer`.
 It shares all other reasons with [the session](#the-recorder-doesnt-run) and
 [its archive](#the-files-arent-archived).
 
+## The chords aren't saved
+
+`ChordsSaved` is about [`chords.yaml`](https://liken.sh/recording/docs/guides/record-a-session/#the-chords-of-a-session). Only
+a `Recording` with `spec.chords` has it. **When it is `False`, the tracks are not affected.** `Archived` is
+about them.
+
+| Reason | What to do |
+| --- | --- |
+| `ChordsSaved` | Nothing. The message has the path of the file and the name of the model. If it says that the `Job` can't use your model, check the files in the image of `spec.chords.model`. If it says that `session.yaml` doesn't list the file, use the same version of the recorder's image and the operator. |
+| `ChordsPending`, `NamingChords` | Wait. The chords come after the tracks, and take some minutes for each hour of playing. If the markers change in that time, the `Job` starts again after they are written. |
+| `InputNotRecorded` | The session has no track of a name in `spec.chords.inputs`. The message names it. The chords of the others are saved. Correct the name, or add the channel to `spec.channels`, for the next session. |
+| `NothingRecorded` | The session has no audio, so it has no chords. |
+| `NameConflict` | The archive has a `chords.yaml` that belongs to something else, or a track or `session.yaml` that isn't the session's any more. The message names the file. Move it away, or put the original back, and ask for [another `Job`](#the-files-arent-archived). |
+| `Missing` | A track or `session.yaml` isn't in the archive any more. Put it back, and ask for another `Job`. |
+| `SessionFileMissing` | Somebody deleted the archive's `Job` or its `ConfigMap` before the chords were done, and the session has takes of a `Song`. The operator doesn't write `session.yaml` from the `Song` by itself then, because it can have fewer takes now. If that is all right, add or change a marker in `spec.markers`. The operator then writes the takes that the `Song` has now, and names the chords. |
+| `CopyFailed` | The archive doesn't answer, or can't take the file. The `Job` repeats by itself. |
+| `JobFailed` | The `Job` ended without a report. The message has what Kubernetes says about it. It repeats by itself. |
+| `ContainerWaiting` | The kubelet can't start the pod. If you set `spec.chords.model.image`, check that the image exists. |
+| `CreateRefused` | The API server refused the `Job` or its pod. If the message says that the `Job` has no pod, `kubectl -n music describe job tuesday-practice-name-chords` shows why, such as a `ResourceQuota` that is used up, or a `PriorityClass` named `recorder-tuner` that is missing. For that one, apply the [base](https://liken.sh/recording/docs/guides/install/#1-apply-the-base) of the operator's version again. |
+
+It shares all other reasons with [the archive of the tracks](#the-files-arent-archived).
+
+A name that is wrong is no fault that a condition can show. Correct it in the file.
+
 ## A deleted `Recording` doesn't go away
 
 The operator holds it until its audio is archived, and the song's too. Fix what

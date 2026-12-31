@@ -109,11 +109,11 @@ func mayHaveAudio(r *recording.Recording) bool {
 func hasAudio(r *recording.Recording) bool { return r.Status.StartedAt != nil || r.Status.Gaps != nil }
 
 func nothingRecorded(r *recording.Recording) []conditions.Condition {
-	return []conditions.Condition{
+	return append(noChords(r), []conditions.Condition{
 		ended(r),
 		{Type: conditionContinuous, Status: conditions.Unknown, Reason: reasonNothingRecorded, Message: "Nothing was recorded"},
 		archived(conditions.True, waiting{reasonNothingRecorded, "Nothing was recorded, so there are no files to archive"}),
-	}
+	}...)
 }
 
 // archive moves the session to the archive, and writes its current
@@ -134,7 +134,7 @@ func (o *operator) archive(r *recording.Recording, c *cluster) error {
 	// a Job too.
 	now, _ := conditions.Find(r.Status.Conditions, conditionArchived)
 	if written && now.Status == conditions.True {
-		if done, err := o.archiveSeconds(r); err != nil || !done {
+		if done, err := o.archiveRest(r); err != nil || !done {
 			return err
 		}
 		if err := o.clearRetry(r); err != nil {
@@ -162,6 +162,9 @@ func (o *operator) archive(r *recording.Recording, c *cluster) error {
 		if err := o.update(r, nil, archived(conditions.False, waiting{reasonMarkersChanged, message})); err != nil {
 			return err
 		}
+	}
+	if stopped, err := o.stopChords(r); err != nil || !stopped {
+		return err
 	}
 	file := archiveSession(r)
 	file.Song = o.songAtTheEnd(r)

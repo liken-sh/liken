@@ -4,7 +4,8 @@
 // ends. With the argument control, it is the part of a Recorder's screen
 // that reads the keyboard, with the argument tuner, it finds the pitch of what
 // people play, and with the argument follow-clock, it tells the conductor of a
-// MidiClock what its Recorder says.
+// MidiClock what its Recorder says. With the argument name-chords, it writes the
+// chords of a session into the archive.
 package main
 
 import (
@@ -46,6 +47,8 @@ func main() {
 		command = runChords
 	case len(os.Args) == 2 && os.Args[1] == followClockCommand:
 		command = runFollowClock
+	case len(os.Args) > 1 && os.Args[1] == nameChordsCommand:
+		os.Exit(runNameChords(os.Args[2:], terminationLog, os.Stdout, os.Stderr))
 	}
 	if err := command(); err != nil {
 		fmt.Fprintf(os.Stderr, "recording-operator: %v\n", err)

@@ -24,6 +24,8 @@ type fileSet struct {
 	prefix string
 	// condition says whether the archive has the files.
 	condition string
+	// note ends each message about a failure, and can be empty.
+	note string
 
 	progress func(*recording.Status) *recording.Archive
 	// files returns the names of the files that the archive must have.
@@ -70,6 +72,9 @@ func (f fileSet) job(r *recording.Recording, command string) string {
 }
 
 func (f fileSet) failed(why waiting) conditions.Condition {
+	if f.note != "" {
+		why.message += ". " + f.note
+	}
 	return conditions.Condition{Type: f.condition, Status: conditions.False, Reason: why.reason, Message: why.message}
 }
 

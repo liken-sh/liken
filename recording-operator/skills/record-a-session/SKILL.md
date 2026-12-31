@@ -328,6 +328,58 @@ and the header. Only the hash shows such an edit.
 If another `Recording` of the namespace already has the directory, the
 operator adds the name of this one to the end.
 
+## The chords of a session
+
+The operator can also write down the chords that somebody played. List the inputs in `spec.chords`
+when you create the `Recording`, by the names of the `Studio`: a channel, a group, an instrument, or a backing
+track.
+
+```yaml
+spec:
+  chords:
+    inputs: [guitar, synth]
+```
+
+A session that a key on the screen starts has the `chords.inputs` that its `Recorder` had at that
+moment. You need no screen and no `Recorder` for this, and you can't add the field later.
+
+**The audio comes first.** One more `Job` starts after the archive has every track, reads them
+there, and writes `chords.yaml` beside `session.yaml`. It needs one core for about 2 minutes for each hour
+that somebody played on an input. A smaller machine needs more. Wait for it with its own condition:
+
+```sh
+kubectl -n music wait recording/tuesday-practice --for=condition=ChordsSaved --timeout=2h
+```
+
+The file has one line for each chord:
+
+```yaml
+inputs:
+- name: guitar
+  tracks:
+  - guitar
+  chords:
+  - {offset: 0:01:02.500, offsetFrames: 3000000, length: 0:00:02.000, lengthFrames: 96000, chord: Am}
+  - {offset: 0:01:04.500, offsetFrames: 3096000, length: 0:00:02.000, lengthFrames: 96000, chord: C/G}
+```
+
+- `offset` is the place in the tracks as hours, minutes, and seconds, and `offsetFrames` is the
+  same in samples. All tracks have it at the same place.
+- Between two chords there can be a gap. Nobody played there, or the program wasn't sure of the name. It
+  leaves such a name out.
+- `C/G` is a C with a G in the bass. `A5` is a chord on A whose third the program couldn't
+  hear, so it can be major or minor.
+- `chords: []` means that no chord was found, such as on a track with a voice alone.
+
+`session.yaml` lists the file with its size and its hash under `chords`.
+
+**The names are a start, and you can correct them.** The program can be wrong, above all about jazz chords, a loud
+band around an open microphone, and a guitar with much distortion. The operator never replaces the file, also when you change the
+markers later. It then writes the hash of your version to `session.yaml`.
+
+When a `Job` fails, the audio is in the archive all the same, and
+[The chords aren't saved](https://liken.sh/recording/docs/guides/troubleshoot/#the-chords-arent-saved) has the reasons.
+
 ## Change the markers afterward
 
 You can edit `spec.markers` at any time. After the session, the operator
@@ -345,7 +397,8 @@ If you delete a `Recording` that isn't archived yet, the operator ends
 the session, archives it, and only then lets the object go. So
 `kubectl delete` can take a while. To see what it waits for, read the
 `Archived` condition. It also waits for the song and for the notes of the
-sequencers, and `PlayAlongCaptured` and `PodsCaptured` are about those.
+sequencers, and `PlayAlongCaptured` and `PodsCaptured` are about those. It waits for the
+[chords](#the-chords-of-a-session) while their `Job` works, but not when it failed.
 
 To delete a session with its audio, set an annotation before you delete
 the object:

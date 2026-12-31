@@ -96,6 +96,8 @@ spec:
                   message: "song can't change: create a new Recording"
                 - rule: "has(self.clock) == has(oldSelf.clock) && (!has(self.clock) || self.clock == oldSelf.clock)"
                   message: "clock can't change: create a new Recording"
+                - rule: "has(self.chords) == has(oldSelf.chords) && (!has(self.chords) || self.chords == oldSelf.chords)"
+                  message: "chords can't change: create a new Recording"
                 - rule: "!has(self.song) || !has(self.playAlong)"
                   message: "a session for a song can't save playAlong too: leave one of them out"
               properties:
@@ -282,6 +284,60 @@ spec:
                       description: >-
                         The name of a [`Recorder`](/docs/reference/recorders/) in
                         the same namespace that has `spec.clock`.
+                chords:
+                  type: object
+                  required: [inputs]
+                  description: >-
+                    Saves the names of the chords that somebody played. After the
+                    archive has the session, one more `Job` finds them in the
+                    tracks and writes `chords.yaml` beside `session.yaml`, with
+                    the place of each chord in the files. The key that starts a
+                    session copies this field from `spec.chords` of the
+                    `Recorder`, and later edits there change nothing here. It
+                    works without a screen and without a `Recorder` too. The audio
+                    never waits for the chords, and the condition `ChordsSaved` says how it
+                    went. If you leave it out, the session has no chords. See
+                    [The chords of a session](/docs/guides/record-a-session/#the-chords-of-a-session).
+                  properties:
+                    inputs:
+                      type: array
+                      minItems: 1
+                      maxItems: 8
+                      x-kubernetes-list-type: atomic
+                      x-kubernetes-validations:
+                        - rule: "self.all(name, self.exists_one(other, other == name))"
+                          message: "a name can be in inputs only once"
+                      description: >-
+                        Whose chords to save, by the names of the `Studio`: a
+                        channel, a group, an instrument, or a backing track. A
+                        name that is several of these is the first of them in
+                        this order. The tracks of one name, such as the
+                        `returns` of an instrument, are one sound. The chords come
+                        from the sound in the tracks, also for an instrument whose
+                        notes the session saves. With a name that the session has
+                        no track of, the others are saved, and the condition
+                        `ChordsSaved` is `False` and names it.
+                      items:
+                        type: string
+                        minLength: 1
+                        maxLength: 63
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                    model:
+                      type: object
+                      description: >-
+                        Another model of how chords sound, a small neural net. If
+                        you leave it out, the `Job` uses the operator's own.
+                      properties:
+                        image:
+                          type: string
+                          minLength: 1
+                          maxLength: 1024
+                          description: >-
+                            An image that has only files: `model.json` and the
+                            weights of the net, such as
+                            `registry.example.com/chords:1`. The `Job` mounts it as
+                            a volume. With files that it can't use, it takes its
+                            own net, and the message of `ChordsSaved` says why.
             status:
               type: object
               description: "How the session is going. The operator writes it."
@@ -561,6 +617,26 @@ spec:
                             `song-left.wav` and `song-right.wav`.
                           items:
                             type: string
+                    chords:
+                      type: array
+                      description: >-
+                        The inputs of `spec.chords`, in their order. Absent when the
+                        session saves no chords.
+                      items:
+                        type: object
+                        required: [name]
+                        properties:
+                          name:
+                            type: string
+                            description: "The name in `spec.chords.inputs`."
+                          tracks:
+                            type: array
+                            description: >-
+                              The tracks that have its sound. Absent when the
+                              session records none of its channels, or when the
+                              `Studio` doesn't have the name.
+                            items:
+                              type: string
                 recorder:
                   type: string
                   enum: [Created, Started]
@@ -792,6 +868,51 @@ spec:
                                 When the next `Job` starts. Absent for a failure that
                                 you have to fix first. Set the annotation
                                 `recording.liken.sh/retry-archive` after that.
+                chords:
+                  type: object
+                  description: >-
+                    How it goes with the chords of the session. The condition
+                    `ChordsSaved` has the summary. Nothing here changes `phase`,
+                    `Capturing`, or `Archived`. Absent for a session without
+                    `spec.chords`, and until its `Job` ended.
+                  properties:
+                    file:
+                      type: string
+                      description: >-
+                        The file in the archive claim, such as
+                        `practice-room/2026-12-21-1915/chords.yaml`. Absent until
+                        the archive has it.
+                    model:
+                      type: string
+                      description: "The name of the model that found the chords."
+                    job:
+                      type: string
+                      description: "The UID of the last `Job` whose result is in this status."
+                    failure:
+                      type: object
+                      description: "The last failed `Job`. Absent after a `Job` succeeds."
+                      required: [command, reason, message, attempts]
+                      properties:
+                        command:
+                          type: string
+                          enum: [name-chords]
+                          description: "What the `Job` was doing."
+                        reason:
+                          type: string
+                          description: "The reason of the failure, which is also the reason of the `ChordsSaved` condition."
+                        message:
+                          type: string
+                          description: "What went wrong."
+                        attempts:
+                          type: integer
+                          description: "How many `Job`s failed in a row."
+                        retryAt:
+                          type: string
+                          format: date-time
+                          description: >-
+                            When the next `Job` starts. Absent for a failure that
+                            you have to fix first. Set the annotation
+                            `recording.liken.sh/retry-archive` after that.
                 conditions:
                   type: array
                   x-kubernetes-list-type: map
@@ -807,7 +928,9 @@ spec:
                     and the current markers. `PlayAlongCaptured` is only about
                     the song that you play along to: it is `True` while the song
                     is being saved, and after the archive has it. `PodsCaptured` is
-                    the same for the notes of the `Sequencer`s. The guide
+                    the same for the notes of the `Sequencer`s. `ChordsSaved` is
+                    `True` when the archive has the chords of every input in
+                    `spec.chords`, and absent without that field. The guide
                     [Troubleshoot a session](/docs/guides/troubleshoot/)
                     explains the reasons.
                   items:

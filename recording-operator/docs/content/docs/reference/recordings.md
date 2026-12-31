@@ -27,6 +27,7 @@ What to record and where to keep it. After you create the object, you can change
 | <span id="spec--playalong"></span>`playAlong` | [object](#specplayalong) | no | The song that you play along to. The session then saves it too, with each of its parts, in the directory `play-along` beside the tracks. The key that starts a session sets this field when the `Recorder` splits a song. If you leave it out, the session saves its own channels only. |
 | <span id="spec--song"></span>`song` | string | no | The name of a [`Song`](/docs/reference/songs/) in the same namespace that the session records takes for. The keys on the screen set it. A session like that goes on between the takes, and ends after 30 minutes in which nobody played and nobody pressed a key. It can't have `playAlong`. If you leave it out, only a person or `maxDuration` ends the session. Pattern: `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`. |
 | <span id="spec--clock"></span>`clock` | [object](#specclock) | no | The MIDI clock that you play to. `status.tempo` then says where in the files its bars begin. The key that starts a session sets this field when the `Recorder` has `spec.clock`, and a take of a song doesn't, because it follows the song's click. The session never waits for the clock, and never starts or stops it. If you leave it out, the session knows no tempo. |
+| <span id="spec--chords"></span>`chords` | [object](#specchords) | no | Saves the names of the chords that somebody played. After the archive has the session, one more `Job` finds them in the tracks and writes `chords.yaml` beside `session.yaml`, with the place of each chord in the files. The key that starts a session copies this field from `spec.chords` of the `Recorder`, and later edits there change nothing here. It works without a screen and without a `Recorder` too. The audio never waits for the chords, and the condition `ChordsSaved` says how it went. If you leave it out, the session has no chords. See [The chords of a session](/docs/guides/record-a-session/#the-chords-of-a-session). |
 
 ### spec.channels
 
@@ -78,6 +79,23 @@ The MIDI clock that you play to. `status.tempo` then says where in the files its
 | --- | --- | --- | --- |
 | <span id="specclock--recorder"></span>`recorder` | string | yes | The name of a [`Recorder`](/docs/reference/recorders/) in the same namespace that has `spec.clock`. Pattern: `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`. |
 
+### spec.chords
+
+Saves the names of the chords that somebody played. After the archive has the session, one more `Job` finds them in the tracks and writes `chords.yaml` beside `session.yaml`, with the place of each chord in the files. The key that starts a session copies this field from `spec.chords` of the `Recorder`, and later edits there change nothing here. It works without a screen and without a `Recorder` too. The audio never waits for the chords, and the condition `ChordsSaved` says how it went. If you leave it out, the session has no chords. See [The chords of a session](/docs/guides/record-a-session/#the-chords-of-a-session).
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specchords--inputs"></span>`inputs` | []string | yes | Whose chords to save, by the names of the `Studio`: a channel, a group, an instrument, or a backing track. A name that is several of these is the first of them in this order. The tracks of one name, such as the `returns` of an instrument, are one sound. The chords come from the sound in the tracks, also for an instrument whose notes the session saves. With a name that the session has no track of, the others are saved, and the condition `ChordsSaved` is `False` and names it. |
+| <span id="specchords--model"></span>`model` | [object](#specchordsmodel) | no | Another model of how chords sound, a small neural net. If you leave it out, the `Job` uses the operator's own. |
+
+#### spec.chords.model
+
+Another model of how chords sound, a small neural net. If you leave it out, the `Job` uses the operator's own.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specchordsmodel--image"></span>`image` | string | no | An image that has only files: `model.json` and the weights of the net, such as `registry.example.com/chords:1`. The `Job` mounts it as a volume. With files that it can't use, it takes its own net, and the message of `ChordsSaved` says why. |
+
 ## status
 
 How the session is going. The operator writes it.
@@ -99,7 +117,8 @@ How the session is going. The operator writes it.
 | <span id="status--archive"></span>`archive` | [object](#statusarchive) | no | The progress of the archive. |
 | <span id="status--playalong"></span>`playAlong` | [object](#statusplayalong) | no | How the recording of the song is going. The condition `PlayAlongCaptured` has the summary. Nothing here changes `phase`, `Capturing`, or `Archived`. |
 | <span id="status--pods"></span>`pods` | [object](#statuspods) | no | How the recording of the notes that `Sequencer`s play is going. The condition `PodsCaptured` has the summary. Nothing here changes `phase`, `Capturing`, or `Archived`. Absent for a session without a clock, and until a `Sequencer` follows it. |
-| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Capturing` is `True` while the interface's audio is being saved as it arrives. It is `False` when the session waits, when the audio stops, and when the `Source` is muted or not at 100%. It is `Unknown` when the operator can't reach the recorder. `Continuous` is `True` while the recording has no gaps up to its last sample, and `False` when the recorder lost audio that it had saved. `Archived` is `True` when the archive has every file and the current markers. `PlayAlongCaptured` is only about the song that you play along to: it is `True` while the song is being saved, and after the archive has it. `PodsCaptured` is the same for the notes of the `Sequencer`s. The guide [Troubleshoot a session](/docs/guides/troubleshoot/) explains the reasons. |
+| <span id="status--chords"></span>`chords` | [object](#statuschords) | no | How it goes with the chords of the session. The condition `ChordsSaved` has the summary. Nothing here changes `phase`, `Capturing`, or `Archived`. Absent for a session without `spec.chords`, and until its `Job` ended. |
+| <span id="status--conditions"></span>`conditions` | [\[\]object](#statusconditions) | no | `Capturing` is `True` while the interface's audio is being saved as it arrives. It is `False` when the session waits, when the audio stops, and when the `Source` is muted or not at 100%. It is `Unknown` when the operator can't reach the recorder. `Continuous` is `True` while the recording has no gaps up to its last sample, and `False` when the recorder lost audio that it had saved. `Archived` is `True` when the archive has every file and the current markers. `PlayAlongCaptured` is only about the song that you play along to: it is `True` while the song is being saved, and after the archive has it. `PodsCaptured` is the same for the notes of the `Sequencer`s. `ChordsSaved` is `True` when the archive has the chords of every input in `spec.chords`, and absent without that field. The guide [Troubleshoot a session](/docs/guides/troubleshoot/) explains the reasons. |
 
 ### status.tempo[]
 
@@ -132,6 +151,7 @@ The wiring of the `Studio` when the operator chose the session's audio interface
 | <span id="statussnapshot--groups"></span>`groups` | [\[\]object](#statussnapshotgroups) | no | The groups of the `Studio`. |
 | <span id="statussnapshot--instruments"></span>`instruments` | [\[\]object](#statussnapshotinstruments) | no | The instruments of the `Studio`, whose notes the session saves as MIDI files beside the audio. Absent when the `Studio` has none. |
 | <span id="statussnapshot--playalong"></span>`playAlong` | [object](#statussnapshotplayalong) | no | Where the song comes from. Absent when the session doesn't save one. |
+| <span id="statussnapshot--chords"></span>`chords` | [\[\]object](#statussnapshotchords) | no | The inputs of `spec.chords`, in their order. Absent when the session saves no chords. |
 
 #### status.snapshot.tracks[]
 
@@ -205,6 +225,15 @@ Where the song comes from. Absent when the session doesn't save one.
 | <span id="statussnapshotplayalong--node"></span>`node` | string | yes | The PipeWire node that carries the song and its parts. |
 | <span id="statussnapshotplayalong--resourceclaimname"></span>`resourceClaimName` | string | yes | The splitter's `ResourceClaim`. The pod that saves the song uses it too. |
 | <span id="statussnapshotplayalong--parts"></span>`parts` | []string | yes | The parts of the song, in the order of the node's channels. Each one becomes `<name>-left.wav` and `<name>-right.wav`. The whole song becomes `song-left.wav` and `song-right.wav`. |
+
+#### status.snapshot.chords[]
+
+The inputs of `spec.chords`, in their order. Absent when the session saves no chords.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statussnapshotchords--name"></span>`name` | string | yes | The name in `spec.chords.inputs`. |
+| <span id="statussnapshotchords--tracks"></span>`tracks` | []string | no | The tracks that have its sound. Absent when the session records none of its channels, or when the `Studio` doesn't have the name. |
 
 ### status.archive
 
@@ -307,9 +336,32 @@ The last failed `Job`. Absent after a `Job` succeeds.
 | <span id="statuspodsarchivefailure--attempts"></span>`attempts` | integer | yes | How many `Job`s failed in a row. |
 | <span id="statuspodsarchivefailure--retryat"></span>`retryAt` | string | no | When the next `Job` starts. Absent for a failure that you have to fix first. Set the annotation `recording.liken.sh/retry-archive` after that. |
 
+### status.chords
+
+How it goes with the chords of the session. The condition `ChordsSaved` has the summary. Nothing here changes `phase`, `Capturing`, or `Archived`. Absent for a session without `spec.chords`, and until its `Job` ended.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuschords--file"></span>`file` | string | no | The file in the archive claim, such as `practice-room/2026-12-21-1915/chords.yaml`. Absent until the archive has it. |
+| <span id="statuschords--model"></span>`model` | string | no | The name of the model that found the chords. |
+| <span id="statuschords--job"></span>`job` | string | no | The UID of the last `Job` whose result is in this status. |
+| <span id="statuschords--failure"></span>`failure` | [object](#statuschordsfailure) | no | The last failed `Job`. Absent after a `Job` succeeds. |
+
+#### status.chords.failure
+
+The last failed `Job`. Absent after a `Job` succeeds.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="statuschordsfailure--command"></span>`command` | string | yes | What the `Job` was doing. One of: `name-chords`. |
+| <span id="statuschordsfailure--reason"></span>`reason` | string | yes | The reason of the failure, which is also the reason of the `ChordsSaved` condition. |
+| <span id="statuschordsfailure--message"></span>`message` | string | yes | What went wrong. |
+| <span id="statuschordsfailure--attempts"></span>`attempts` | integer | yes | How many `Job`s failed in a row. |
+| <span id="statuschordsfailure--retryat"></span>`retryAt` | string | no | When the next `Job` starts. Absent for a failure that you have to fix first. Set the annotation `recording.liken.sh/retry-archive` after that. |
+
 ### status.conditions[]
 
-`Capturing` is `True` while the interface's audio is being saved as it arrives. It is `False` when the session waits, when the audio stops, and when the `Source` is muted or not at 100%. It is `Unknown` when the operator can't reach the recorder. `Continuous` is `True` while the recording has no gaps up to its last sample, and `False` when the recorder lost audio that it had saved. `Archived` is `True` when the archive has every file and the current markers. `PlayAlongCaptured` is only about the song that you play along to: it is `True` while the song is being saved, and after the archive has it. `PodsCaptured` is the same for the notes of the `Sequencer`s. The guide [Troubleshoot a session](/docs/guides/troubleshoot/) explains the reasons.
+`Capturing` is `True` while the interface's audio is being saved as it arrives. It is `False` when the session waits, when the audio stops, and when the `Source` is muted or not at 100%. It is `Unknown` when the operator can't reach the recorder. `Continuous` is `True` while the recording has no gaps up to its last sample, and `False` when the recorder lost audio that it had saved. `Archived` is `True` when the archive has every file and the current markers. `PlayAlongCaptured` is only about the song that you play along to: it is `True` while the song is being saved, and after the archive has it. `PodsCaptured` is the same for the notes of the `Sequencer`s. `ChordsSaved` is `True` when the archive has the chords of every input in `spec.chords`, and absent without that field. The guide [Troubleshoot a session](/docs/guides/troubleshoot/) explains the reasons.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

@@ -87,8 +87,8 @@ func newSessionJob(r *recording.Recording, image, session, command string) *job 
 				Action:          batchv1.PodFailurePolicyActionIgnore,
 				OnPodConditions: []batchv1.PodFailurePolicyOnPodConditionsPattern{{Type: corev1.DisruptionTarget, Status: corev1.ConditionTrue}},
 			},
-			onExit(batchv1.PodFailurePolicyActionFailJob, exitRefused, exitPerson),
-			onExit(batchv1.PodFailurePolicyActionCount, exitRetry),
+			onExit(recorderContainer, batchv1.PodFailurePolicyActionFailJob, exitRefused, exitPerson),
+			onExit(recorderContainer, batchv1.PodFailurePolicyActionCount, exitRetry),
 		}},
 		Template: corev1.PodTemplateSpec{
 			ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{labelManagedBy: componentName, labelComponent: componentArchive}},
@@ -98,8 +98,7 @@ func newSessionJob(r *recording.Recording, image, session, command string) *job 
 	return object
 }
 
-func onExit(action batchv1.PodFailurePolicyAction, statuses ...int32) batchv1.PodFailurePolicyRule {
-	container := recorderContainer
+func onExit(container string, action batchv1.PodFailurePolicyAction, statuses ...int32) batchv1.PodFailurePolicyRule {
 	return batchv1.PodFailurePolicyRule{Action: action, OnExitCodes: &batchv1.PodFailurePolicyOnExitCodesRequirement{
 		ContainerName: &container, Operator: batchv1.PodFailurePolicyOnExitCodesOpIn, Values: statuses,
 	}}
@@ -124,6 +123,9 @@ func (o *operator) removeJob(j *job) error {
 	}
 	if err := o.jobs.remove(j.ObjectMeta, metav1.DeletePropagationForeground); err != nil {
 		return fmt.Errorf("deleting the Job %s: %w", j.Name, err)
+	}
+	if o.archiveUses(j) {
+		return nil
 	}
 	if err := o.removeSession(j.Namespace, sessionFileOf(j)); err != nil {
 		return fmt.Errorf("deleting the ConfigMap of the Job %s: %w", j.Name, err)
@@ -162,7 +164,7 @@ func (o *operator) runJob(r *recording.Recording, of fileSet, command string, fi
 			result.job = held
 			return &result, nil
 		}
-		if len(file.Tempo) > 0 && refusesTempo(result.failure) {
+		if of.condition == conditionArchived && len(file.Tempo) > 0 && refusesTempo(result.failure) {
 			result.person, result.again = false, true
 			result.failure.message += ". The recorder's image is older than the operator, so the next Job leaves the tempo out"
 		}
@@ -198,11 +200,25 @@ func (o *operator) runJob(r *recording.Recording, of fileSet, command string, fi
 }
 
 func (o *operator) startJob(r *recording.Recording, of fileSet, command string, file sessionFile) error {
-	session, err := o.ensureSession(r, file)
+	session, err := "", error(nil)
+	if command == commandChords {
+		session, err = o.sessionOfTheArchive(r)
+	}
 	if err != nil {
-		return fmt.Errorf("creating the ConfigMap of the session: %w", err)
+		return err
+	}
+	if session == "" {
+		if command == commandChords && r.Spec.Song != "" {
+			return o.update(r, nil, ofChords.failed(noSessionFile(r)))
+		}
+		if session, err = o.ensureSession(r, file); err != nil {
+			return fmt.Errorf("creating the ConfigMap of the session: %w", err)
+		}
 	}
 	wanted := newSessionJob(r, o.images.recorder, session, command)
+	if command == commandChords {
+		wanted = newChordsJob(r, o.images, session)
+	}
 	wanted.Name = of.job(r, command)
 	wanted.Spec.Template.Spec.Affinity = o.besidePlayer(wanted)
 	created, err := o.jobs.create(wanted)
@@ -308,6 +324,11 @@ func (o *operator) reportRunning(r *recording.Recording, of fileSet, command str
 		why = *stuck
 	} else if failure := failureOf(r, of, command); failure != nil {
 		why = waiting{failure.Reason, fmt.Sprintf("%s. The Job %s is trying again", failure.Message, running.Name)}
+	} else if late := o.podlessChords(command, running); late != nil {
+		why = *late
+	} else if command == commandChords {
+		with, _ := chordNames(r.Status.Snapshot.Chords)
+		return o.update(r, nil, chordsSaved(conditions.Unknown, reasonNamingChords, fmt.Sprintf("The archive has the session, and the Job %s is naming the chords of %s", running.Name, strings.Join(with, " and "))))
 	}
 	return o.update(r, nil, of.failed(why))
 }
@@ -323,16 +344,21 @@ func (o *operator) podsOf(j *job) []pod {
 func (o *operator) stuckPodOf(r *recording.Recording, j *job) (*waiting, error) {
 	for _, each := range o.podsOf(j) {
 		if message := unscheduled(&each); message != "" {
-			if missing, err := o.outboxMissing(r); err != nil {
-				return nil, err
-			} else if missing {
-				return lostOutbox(r), nil
+			// The Job of the chords doesn't mount the outbox.
+			if j.Name != ofChords.job(r, commandChords) {
+				if missing, err := o.outboxMissing(r); err != nil {
+					return nil, err
+				} else if missing {
+					return lostOutbox(r), nil
+				}
 			}
 			return &waiting{reasonUnschedulable, fmt.Sprintf("The scheduler can't place a pod of the Job %s: %s", j.Name, message)}, nil
 		}
 		if each.Status.Phase == corev1.PodPending {
-			if stuck := o.cantStart(&each, recorderStatus(&each)); stuck != nil {
-				return stuck, nil
+			if status, due := slowStart(&each); due {
+				if stuck := o.cantStart(&each, status); stuck != nil {
+					return stuck, nil
+				}
 			}
 		}
 	}

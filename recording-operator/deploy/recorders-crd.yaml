@@ -349,9 +349,14 @@ spec:
                     saves none of the sound, which comes from
                     [`audio-api`](https://liken.sh/audio/docs/guides/listen/),
                     and each `Recorder` takes one of the taps of the machine
-                    for it. `chords` has no effect without `screen`. The pod gives its
-                    place on a full machine to a session. See [Show the
-                    chords](/docs/guides/show-the-chords/).
+                    for it. The pod gives its
+                    place on a full machine to a session. The chord finder has no
+                    effect without `screen`. See [Show the
+                    chords](/docs/guides/show-the-chords/). A session that a key
+                    starts copies this field into its `Recording`, and saves
+                    the chords of the same `inputs` beside its tracks. An edit
+                    here changes only the sessions after it. See [The chords
+                    of a session](/docs/guides/record-a-session/#the-chords-of-a-session).
                   properties:
                     inputs:
                       type: array

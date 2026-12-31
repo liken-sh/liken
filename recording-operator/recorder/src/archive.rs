@@ -25,7 +25,7 @@ use crate::outbox::{Outbox, POSITION_FILE_NAME};
 use crate::overview;
 use crate::report::{Failure, Reason, Report};
 use crate::session::Session;
-use crate::summary::{self, Alignment, Audio, Earlier, NotesSums, Sum, Sums};
+use crate::summary::{self, Alignment, Audio, CHORDS_FILE_NAME, Earlier, NotesSums, Sum, Sums};
 use crate::volume::{Disk, sync_directory};
 use crate::wav;
 
@@ -73,6 +73,23 @@ fn check_archived(target: &Path, audio: &Audio) -> io::Result<Result<(), String>
         )));
     }
     Ok(Ok(()))
+}
+
+/// Returns the sum of a file with chords, or `None` when it's the file of
+/// another session. A person may have changed it, so this looks only for the
+/// `uid`, which is among the first lines.
+fn chords_of(path: &Path, uid: &str) -> io::Result<Option<Sum>> {
+    let mut start = Vec::new();
+    let file = fs::File::open(path)?;
+    let bytes = file.metadata()?.len();
+    file.take(4096).read_to_end(&mut start)?;
+    let uid = format!("uid: {uid}");
+    if !String::from_utf8_lossy(&start).lines().any(|l| l == uid) {
+        eprintln!("recorder: {CHORDS_FILE_NAME} belongs to another session");
+        return Ok(None);
+    }
+    let sha256 = copy::to_hex(&copy::hash_file(path)?);
+    Ok(Some(Sum { bytes, sha256 }))
 }
 
 struct Archiver<'a> {
@@ -271,8 +288,12 @@ impl Archiver<'_> {
         }
         self.archive_notes(audio, &mut notes);
         self.archive_overview();
+        let chords = self.chords();
+        if chords.is_some() {
+            self.report.archived.push(CHORDS_FILE_NAME.to_owned());
+        }
         let name = summary::FILE_NAME.to_owned();
-        match self.write_summary(audio, &sums, &notes) {
+        match self.write_summary(audio, &sums, &notes, chords.as_ref()) {
             Ok(()) => self.report.archived.push(name),
             Err((reason, message)) => return self.fail(Some(name), reason, message),
         }
@@ -317,6 +338,20 @@ impl Archiver<'_> {
             eprintln!("recorder: {message}");
             let _ = copy::remove_if_exists(&partial);
         }
+    }
+
+    /// Returns the sum of the file with the session's chords, when the archive
+    /// has one. The operator's program writes it after the first run. It can be
+    /// made again from the audio, so no fault of it fails a session.
+    fn chords(&self) -> Option<Sum> {
+        let path = self.target.join(CHORDS_FILE_NAME);
+        let sum = chords_of(&path, &self.session.uid);
+        sum.unwrap_or_else(|error| {
+            if error.kind() != io::ErrorKind::NotFound {
+                eprintln!("recorder: reading {CHORDS_FILE_NAME}: {error}");
+            }
+            None
+        })
     }
 
     /// Returns the sum of the local file, or `None` when an earlier run
@@ -434,12 +469,14 @@ impl Archiver<'_> {
         audio: &Audio,
         sums: &Sums,
         notes: &NotesSums,
+        chords: Option<&Sum>,
     ) -> Result<(), (Reason, String)> {
         let name = summary::FILE_NAME;
         let writing = |error: io::Error| (Reason::CopyFailed, format!("writing {name}: {error}"));
         let partial = self.target.join(format!(".{name}.partial"));
         let alignment = self.alignment(audio);
-        let yaml = summary::write(self.session, audio, sums, notes, alignment).map_err(writing)?;
+        let yaml =
+            summary::write(self.session, audio, sums, notes, chords, alignment).map_err(writing)?;
         fs::write(&partial, &yaml).map_err(writing)?;
         fs::File::open(&partial)
             .and_then(|file| file.sync_all())

@@ -13,6 +13,9 @@ use crate::timeline::Timeline;
 /// The name of the summary in the archive directory.
 pub const FILE_NAME: &str = "session.yaml";
 
+/// The names of the chords, which another program writes beside the summary.
+pub const CHORDS_FILE_NAME: &str = "chords.yaml";
+
 /// What only the recorder knows about a session's audio.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Audio {
@@ -181,6 +184,13 @@ impl Alignment {
 }
 
 #[derive(Serialize)]
+struct ChordsEntry<'a> {
+    file: &'a str,
+    bytes: u64,
+    sha256: &'a str,
+}
+
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Summary<'a> {
     recording: &'a str,
@@ -196,6 +206,8 @@ struct Summary<'a> {
     tracks: Vec<TrackEntry<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     instruments: Vec<InstrumentEntry<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chords: Option<ChordsEntry<'a>>,
     groups: &'a [Group],
     markers: Vec<MarkerEntry<'a>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -432,6 +444,12 @@ const ALIGNED_EXPLANATION: &str = "\
 # milliseconds away from its place.
 ";
 
+/// What a summary of a session with chords says too.
+const CHORDS_EXPLANATION: &str = "\
+# The file of `chords` has the names of the chords that somebody played, with
+# their places in the files.
+";
+
 /// What a summary with a tempo says too.
 const TEMPO_EXPLANATION: &str = "\
 # Somebody played to a clock. An entry of `tempo` is a beat from which on it had
@@ -447,12 +465,14 @@ const SONG_EXPLANATION: &str = "\
 # `over` another one replaces a stretch of it.
 ";
 
-/// Writes the summary of a session.
+/// Writes the summary of a session. `chords` is the file that has their names,
+/// when the archive has it.
 pub fn write(
     session: &Session,
     audio: &Audio,
     sums: &Sums,
     notes: &NotesSums,
+    chords: Option<&Sum>,
     alignment: Alignment,
 ) -> io::Result<Vec<u8>> {
     let timeline = Timeline::new(audio);
@@ -523,6 +543,11 @@ pub fn write(
                 }
             })
             .collect(),
+        chords: chords.map(|sum| ChordsEntry {
+            file: CHORDS_FILE_NAME,
+            bytes: sum.bytes,
+            sha256: &sum.sha256,
+        }),
         groups: &session.groups,
         markers,
         tempo: session
@@ -588,6 +613,7 @@ pub fn write(
     } else {
         NOTES_EXPLANATION
     };
+    let chords = chords.map_or("", |_| CHORDS_EXPLANATION);
     let aligned = match alignment {
         Alignment::None => "",
         _ => ALIGNED_EXPLANATION,
@@ -598,7 +624,7 @@ pub fn write(
         TEMPO_EXPLANATION
     };
     let song = session.song.as_ref().map_or("", |_| SONG_EXPLANATION);
-    Ok(format!("{EXPLANATION}{more}{aligned}{tempo}{song}{yaml}").into_bytes())
+    Ok(format!("{EXPLANATION}{more}{chords}{aligned}{tempo}{song}{yaml}").into_bytes())
 }
 
 /// The form in which an audio editor shows a time, such as `1:02:03.456`.
@@ -675,12 +701,34 @@ mod tests {
                 &audio(),
                 &sums(),
                 &NotesSums::new(),
+                None,
                 Alignment::None,
             )
             .unwrap(),
         )
         .unwrap();
         assert_eq!(written, include_str!("../testdata/session.yaml"));
+    }
+
+    #[test]
+    fn a_summary_with_chords_lists_their_file_and_changes_nothing_else() {
+        let session = Session::parse(EXAMPLE).unwrap();
+        let file = include_bytes!("../testdata/chords.yaml");
+        let chords = Sum {
+            bytes: file.len() as u64,
+            sha256: copy::to_hex(&copy::hash_bytes(file)),
+        };
+        let (audio, sums, notes) = (audio(), sums(), NotesSums::new());
+        let write = |chords| write(&session, &audio, &sums, &notes, chords, Alignment::None);
+        let written = write(Some(&chords)).unwrap();
+        assert_eq!(
+            String::from_utf8(written.clone()).unwrap(),
+            include_str!("../testdata/session-chords.yaml")
+        );
+        assert_eq!(
+            parse(&written).unwrap(),
+            parse(&write(None).unwrap()).unwrap()
+        );
     }
 
     #[test]
@@ -691,6 +739,7 @@ mod tests {
             &audio(),
             &sums(),
             &NotesSums::new(),
+            None,
             Alignment::None,
         )
         .unwrap();
@@ -715,7 +764,7 @@ mod tests {
             },
         };
         let notes = NotesSums::from([("synth.mid".to_owned(), synth)]);
-        let written = write(&session, &audio(), &sums(), &notes, Alignment::None).unwrap();
+        let written = write(&session, &audio(), &sums(), &notes, None, Alignment::None).unwrap();
         assert_eq!(
             String::from_utf8(written.clone()).unwrap(),
             include_str!("../testdata/session-instruments.yaml")
@@ -728,6 +777,7 @@ mod tests {
             &audio(),
             &sums(),
             &NotesSums::new(),
+            None,
             Alignment::None,
         )
         .unwrap();
@@ -752,7 +802,15 @@ mod tests {
         };
         let sums = sums_of(&session);
         let alignment = Alignment::new(&backing.gaps, Some(&audio().gaps[..1]));
-        let written = write(&session, &backing, &sums, &NotesSums::new(), alignment).unwrap();
+        let written = write(
+            &session,
+            &backing,
+            &sums,
+            &NotesSums::new(),
+            None,
+            alignment,
+        )
+        .unwrap();
         assert_eq!(
             String::from_utf8(written).unwrap(),
             include_str!("../testdata/session-play-along.yaml")
@@ -768,6 +826,7 @@ mod tests {
             &audio(),
             &sums,
             &NotesSums::new(),
+            None,
             Alignment::None,
         )
         .unwrap();
@@ -784,7 +843,7 @@ mod tests {
         let written = |session: &Session| {
             let sums = sums_of(session);
             let notes = NotesSums::new();
-            let yaml = write(session, &audio(), &sums, &notes, Alignment::None).unwrap();
+            let yaml = write(session, &audio(), &sums, &notes, None, Alignment::None).unwrap();
             String::from_utf8(yaml).unwrap()
         };
         let example = include_str!("../testdata/session-tempo.yaml");
@@ -841,6 +900,7 @@ mod tests {
                 &audio,
                 &sums(),
                 &NotesSums::new(),
+                None,
                 Alignment::None,
             )
             .unwrap(),

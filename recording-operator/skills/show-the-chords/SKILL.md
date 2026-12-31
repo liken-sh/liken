@@ -20,6 +20,10 @@ A program, the *chord finder*, listens to the inputs that you name, and to no ot
 records and the screen is dark. It saves none of the sound, and only the names of the chords
 leave its memory. Tell the people who use the room.
 
+A session that a key starts also saves the
+[names of its chords](https://liken.sh/recording/docs/guides/record-a-session/#the-chords-of-a-session) beside the tracks, for the
+same inputs.
+
 ## 1. Choose the inputs
 
 If a `NetworkPolicy` in the namespace denies outgoing traffic, first
@@ -177,5 +181,5 @@ kubectl -n music logs deployment/practice-chords
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"chords":null}}'
 ```
 
-The operator removes the chord finder. If Flux or `kubectl apply` owns the manifest, take
+The operator removes the chord finder, and the sessions that you start after that save no chords. If Flux or `kubectl apply` owns the manifest, take
 `chords` out of it.

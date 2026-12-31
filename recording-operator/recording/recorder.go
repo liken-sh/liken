@@ -31,7 +31,7 @@ type Recorder struct {
 func (r *Recorder) GetObjectMeta() objectMeta { return &r.Metadata }
 
 // RecorderSpec is what a person asks for. A new Recording copies every
-// field but Screen, Live, Tuner, PlayAlong, Chords, Layers, Pads, and Clock, so an edit
+// field but Screen, Live, Tuner, PlayAlong, Layers, Pads, and Clock, so an edit
 // applies to the next session.
 type RecorderSpec struct {
 	Studio   string   `json:"studio"`
@@ -317,12 +317,16 @@ func (r *Recorder) NewRecording(name string) *Recording {
 	if r.Spec.SendsClock() != nil {
 		clock = &ClockOf{Recorder: r.Metadata.Name}
 	}
+	var chords *Chords
+	if r.Spec.Chords != nil && len(r.Spec.Chords.Inputs) > 0 {
+		chords = &Chords{Inputs: r.Spec.Chords.Inputs, Model: r.Spec.Chords.Model}
+	}
 	return &Recording{
 		APIVersion: APIVersion, Kind: Kind,
 		Metadata: Metadata{Name: name, Namespace: r.Metadata.Namespace},
 		Spec: Spec{
 			Studio: r.Spec.Studio, Armed: &armed, Channels: r.Spec.Channels, Outbox: r.Spec.Outbox, Archive: r.Spec.Archive,
-			TimeZone: r.Spec.TimeZone, MaxDuration: r.Spec.MaxDuration, Clock: clock,
+			TimeZone: r.Spec.TimeZone, MaxDuration: r.Spec.MaxDuration, Clock: clock, Chords: chords,
 		},
 	}
 }

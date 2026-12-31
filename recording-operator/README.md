@@ -47,7 +47,9 @@ A `Recording` is one session, namespaced. It names a `Studio`, the
 channels to record, and two volume claims. The condition `Capturing` says
 whether audio is being saved now, `Continuous` whether any was lost, and
 `Archived` whether the archive has every file. `NotesCaptured` is there only
-for a `Studio` with instruments.
+for a `Studio` with instruments. With `spec.chords`, a `Job` finds the chords that somebody
+played after the archive has the session, and writes them to `chords.yaml` beside the tracks.
+`ChordsSaved` says how that went, and a fault of it never costs audio.
 
 A `Recorder` has the settings that every session of a studio repeats, also
 namespaced. It can run a screen and a keyboard on any `liken` machine. The

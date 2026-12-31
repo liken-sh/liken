@@ -25,7 +25,7 @@ owns, so a new process continues at any point.
 
 An armed session has one `ResourceClaim` and one pod with a fixed name.
 The operator reads the pod's `GET /state` as a stream. A session that
-ended has a `Job` that archives it.
+ended has a `Job` that archives it, and with `spec.chords` one more after it that names its chords.
 
 A `Recorder` with a screen has a `Deployment` with one pod and two
 containers. `control` is the operator's own binary with the argument
@@ -199,6 +199,12 @@ A session can't be repeated, so check a change against these:
   splitter or the conductor keeps the `Sink` too, so the operator deletes the pod
   when that claim is being deleted. The song's recorder stops while the outbox has room for less than an
   hour of the session (`keepFree`).
+
+- **The chords of a session never cost it anything.** Their `Job` starts after `Archived` is `True` and has
+  no way to the outbox. A fault changes `ChordsSaved` and `status.chords`, and nothing else (`chordsjob.go`).
+  It is the second program that writes `session.yaml`, so the operator deletes it before it writes new
+  markers, and starts it again after them. It uses the `ConfigMap` of the archive's `Job`, because a new
+  one would leave out the takes that somebody has deleted from the `Song` since then.
 
 ## Rules for the screen and the key
 
@@ -426,6 +432,9 @@ People play or stop playing because of what the screen says:
   player hears at a time, and the package `chordear` has the arithmetic. `chordsmodel.go` loads a
   model and says which one, `chordear/second.go` hears the last seconds again with its answers,
   and [`chordnet`](chordnet/README.md) runs the net and has its weights, the scripts that made them, and the format.
+- `chordsjob.go` has the `Job` that names the chords of an archived session, and `chordfile.go` is its
+  program `name-chords`, which writes `chords.yaml`. `trackstretch.go` reads a stretch of the recorder's
+  files as one sound and names its chords.
 - `playalong.go` finds the backing track and writes `PlayAlongReady`,
   `splitter.go` is the splitter's pod, `splitterstate.go` follows its state, and
   `partsaccess.go` lets the keys patch their own `Recorder`. In `control`,

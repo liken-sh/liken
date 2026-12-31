@@ -24,6 +24,9 @@ type jobRun struct {
 	message  string
 	// lost deletes the pod before the operator can read its message.
 	lost bool
+	// chords is how the container that names the chords ends, before the other one. When it
+	// fails, the other one never starts.
+	chords *jobRun
 }
 
 type fakeCluster struct {
@@ -242,6 +245,9 @@ func (c *fakeCluster) startJob(key string) {
 	container := template["spec"].(object)["containers"].([]any)[0].(object)
 	namespace := meta(held)["namespace"].(string)
 	started := ranJob{command: container["args"].([]any)[0].(string), job: clone(held)}
+	if first, given := template["spec"].(object)["initContainers"].([]any); given {
+		started.command = first[0].(object)["args"].([]any)[0].(string)
+	}
 	name := template["spec"].(object)["volumes"].([]any)[0].(object)["configMap"].(object)["name"].(string)
 	if file := c.api.objects[configMapsKind][namespace+"/"+name]; file != nil {
 		started.session = file["data"].(object)[sessionKey].(string)
@@ -285,6 +291,15 @@ func (c *fakeCluster) endJob(key string, run jobRun) {
 	ended["status"] = object{"phase": "Succeeded", "containerStatuses": []any{object{
 		"name": recorderContainer, "state": object{"terminated": object{"exitCode": run.exitCode, "reason": "Completed", "message": run.message}},
 	}}}
+	if first := run.chords; first != nil {
+		status := ended["status"].(object)
+		status["initContainerStatuses"] = []any{object{
+			"name": chordsContainer, "state": object{"terminated": object{"exitCode": first.exitCode, "reason": "Completed", "message": first.message}},
+		}}
+		if run.exitCode = max(run.exitCode, first.exitCode); first.exitCode != 0 {
+			status["containerStatuses"] = []any{object{"name": recorderContainer, "state": object{"waiting": object{"reason": "PodInitializing"}}}}
+		}
+	}
 	if run.lost {
 		c.api.store(podsKind, podKey, ended, "DELETED")
 	} else {

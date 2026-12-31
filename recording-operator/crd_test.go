@@ -186,6 +186,11 @@ func TestTheSchemaOfANewRecording(t *testing.T) {
 		{"a limit in days", minimalSpec + ", maxDuration: 1d", "maxDuration"},
 		{"a marker without a label", minimalSpec + `, markers: [{time: "2026-12-21T19:42:10Z"}]`, "label"},
 		{"a marker without a time", minimalSpec + ", markers: [{time: later, label: intro}]", "time"},
+		{"chords", minimalSpec + ", chords: {inputs: [guitar, jv-2080], model: {image: 'registry.example.com/chords:1'}}", ""},
+		{"chords of nothing", minimalSpec + ", chords: {}", "inputs"},
+		{"chords of an empty list", minimalSpec + ", chords: {inputs: []}", "inputs"},
+		{"chords of one input twice", minimalSpec + ", chords: {inputs: [guitar, phone, guitar]}", "only once"},
+		{"chords of an input that is a path", minimalSpec + ", chords: {inputs: [../guitar]}", "inputs"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -220,6 +225,9 @@ func TestWhatCanChangeAfterTheCreation(t *testing.T) {
 		{"a song removed", minimalSpec + ", song: harbor-lights", minimalSpec, "song can't change"},
 		{"another song", minimalSpec + ", song: harbor-lights", minimalSpec + ", song: boathouse-lamp", "song can't change"},
 		{"a clock added", minimalSpec, minimalSpec + ", clock: {recorder: practice}", "clock can't change"},
+		{"chords added", minimalSpec, minimalSpec + ", chords: {inputs: [vocal]}", "chords can't change"},
+		{"chords removed", minimalSpec + ", chords: {inputs: [vocal]}", minimalSpec, "chords can't change"},
+		{"other chords", minimalSpec + ", chords: {inputs: [vocal]}", minimalSpec + ", chords: {inputs: [guitar]}", "chords can't change"},
 		{"a clock removed", minimalSpec + ", clock: {recorder: practice}", minimalSpec, "clock can't change"},
 	}
 	for _, c := range cases {
@@ -395,7 +403,7 @@ func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
 	}
 	delete(next["spec"].(object), "clock")
 	settings := clone(created)["spec"].(object)
-	for _, field := range []string{"screen", "live", "tuner", "playAlong", "chords", "layers", "pads", "clock"} {
+	for _, field := range []string{"screen", "live", "tuner", "playAlong", "layers", "pads", "clock"} {
 		delete(settings, field)
 		if held, copied := next["spec"].(object)[field]; copied {
 			t.Errorf("the Recording has %s, %v", field, held)
@@ -417,22 +425,21 @@ func TestTheSchemaKeepsTheStatusOfARecorder(t *testing.T) {
 	})
 }
 
-// Together, these two objects have every field that the operator writes.
+// Together, these objects have every field that the operator writes.
 func TestTheSchemaKeepsWhatTheOperatorWrites(t *testing.T) {
 	t.Parallel()
-	cases := []struct {
-		name string
-		run  func(*testing.T) jobRun
-	}{
-		{"an archived session", archives},
-		{"a failed archive", func(*testing.T) jobRun { return failsToCopy() }},
+	noChords := jobRun{chords: &jobRun{exitCode: exitRetry, message: "{}"}}
+	cases := map[string][]jobRun{
+		"an archived session": {archives(t), namesChords(t)},
+		"a failed archive":    {failsToCopy()},
+		"chords that failed":  {archives(t), noChords},
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
+	for name, runs := range cases {
+		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
-				w.record(t, func(r *recording.Recording) { r.Spec.Markers = secondChorus() })
-				w.cluster.runs = []jobRun{c.run(t)}
+				w.record(t, namingChords("vocal", "banjo"), func(r *recording.Recording) { r.Spec.Markers = secondChorus() })
+				w.nextJobs(runs...)
 				w.disarm()
 				expectNothingPruned(t, clone(w.recording(t)))
 			})

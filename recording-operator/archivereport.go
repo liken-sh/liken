@@ -68,6 +68,8 @@ type outcome struct {
 	// job is the Job of a success.
 	job    *job
 	report *archiveReport
+	// finder is the termination message of the container that named chords.
+	finder string
 	// unread is why a success has no report.
 	unread  string
 	failure *waiting
@@ -105,16 +107,16 @@ func (o *operator) outcomeOf(j *job) (outcome, error) {
 		return outcome{}, fmt.Errorf("listing the pods of the Job %s: %w", j.Name, err)
 	}
 	_, succeeded := j.ended()
-	last := lastRun(pods.Items, succeeded)
+	last, finder := lastRun(pods.Items, succeeded)
 	if succeeded {
 		if last == nil {
-			return outcome{unread: "no pod of the Job is left"}, nil
+			return outcome{finder: finder, unread: "no pod of the Job is left"}, nil
 		}
 		var report archiveReport
 		if err := json.Unmarshal([]byte(last.Message), &report); err != nil {
-			return outcome{unread: fmt.Sprintf("its termination message isn't a report: %v", err)}, nil
+			return outcome{finder: finder, unread: fmt.Sprintf("its termination message isn't a report: %v", err)}, nil
 		}
-		return outcome{report: &report}, nil
+		return outcome{report: &report, finder: finder}, nil
 	}
 	if last == nil {
 		return outcome{failure: &waiting{reasonJobFailed, fmt.Sprintf("The Job %s failed, and no pod of it says why: %s", j.Name, failedMessage(j))}}, nil
@@ -177,18 +179,25 @@ func unlisted(files []string, report *archiveReport) []string {
 // lastRun returns how the recorder's container ended in the newest pod
 // that ran to an exit status of its own, or nil. It passes over a pod that
 // the kubelet evicted. Of a Job that succeeded, it takes the pod that did.
-func lastRun(pods []corev1.Pod, succeeded bool) *corev1.ContainerStateTerminated {
+// When the container that names chords failed, the recorder's never started,
+// and the result is about that one. Otherwise finder is its message.
+func lastRun(pods []corev1.Pod, succeeded bool) (last *corev1.ContainerStateTerminated, finder string) {
 	slices.SortFunc(pods, func(a, b corev1.Pod) int { return b.CreationTimestamp.Compare(a.CreationTimestamp.Time) })
 	for index := range pods {
 		ended := recorderStatus(&pod{pods[index]}).State.Terminated
+		if first, _ := chordsStatus(&pod{pods[index]}); first.State.Terminated != nil {
+			if finder = first.State.Terminated.Message; first.State.Terminated.ExitCode != exitDone {
+				ended = first.State.Terminated
+			}
+		}
 		disrupted := slices.ContainsFunc(pods[index].Status.Conditions, func(c corev1.PodCondition) bool {
 			return c.Type == corev1.DisruptionTarget && c.Status == corev1.ConditionTrue
 		})
 		if ended != nil && !disrupted && (ended.ExitCode == exitDone) == succeeded {
-			return ended
+			return ended, finder
 		}
 	}
-	return nil
+	return nil, ""
 }
 
 func failedRun(j *job, ended *corev1.ContainerStateTerminated) outcome {
