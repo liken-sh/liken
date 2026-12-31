@@ -73,33 +73,25 @@ rules:
   # its own roles, so the operator can't bind any other.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterroles]
-    resourceNames: [recorder-control, recorder-live, recorder-tuner, recorder-layers, recorder-mute]
+    resourceNames: [recorder-control, recorder-live, recorder-layers, recorder-mute]
     verbs: [bind]
   # The operator writes the subjects of these bindings: the screens with a live
-  # view, the chord finders, and the screens whose keys mute an input.
+  # view, and the screens whose keys mute an input.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterrolebindings]
-    resourceNames: [recorder-live, recorder-tuner, recorder-mute]
+    resourceNames: [recorder-live, recorder-mute]
     verbs: [list, watch, update]
-  # The operator writes the Sources that the chord finders can hear into the first
-  # role, and the Mixers whose inputs the screens can mute into the second.
+  # The operator writes the Mixers whose inputs the screens can mute into this role.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterroles]
-    resourceNames: [recorder-tuner, recorder-mute]
+    resourceNames: [recorder-mute]
     verbs: [list, watch, update]
   # Kubernetes refuses to write a permission into a role when the writer
-  # doesn't have it, so the operator has this one itself. It never uses it.
-  # Someone with the operator's token can therefore hear every Source through
-  # audio-api. They could already hear one without it, because the operator
-  # can create a pod that claims any audio interface. The verb escalate would
-  # do too, and would let them write any permission into that role.
-  - apiGroups: [audio.liken.sh]
-    resources: [sources/audio]
-    verbs: [get]
-  # The same goes for these two, which the operator writes into recorder-mute
-  # and never uses itself. An admission policy of studio-operator lets a client
-  # with patch but not update change only the commands in a Mixer's status. That
-  # includes the operator.
+  # doesn't have it, so the operator has the ones of recorder-mute itself. It
+  # never uses them. The verb escalate would do too, and would let somebody with
+  # the operator's token write any permission into that role. An admission policy
+  # of studio-operator lets a client with patch but not update change only the
+  # commands in a Mixer's status. That includes the operator.
   - apiGroups: [studio.liken.sh]
     resources: [mixers]
     verbs: [get, list, watch]
@@ -233,32 +225,6 @@ roleRef:
   kind: ClusterRole
   name: recorder-live
 ---
-# What the chord finder of a Recorder can do: hear the Sources of the Studio at any time
-# through audio-api, which asks about the whole cluster. The role has the name of the tuner, which
-# used it too. A tuner of this release has no ServiceAccount, and hears PipeWire through its claim. The operator writes one
-# rule with the names of the Sources, and the subjects of the binding. They are
-# the ServiceAccounts of these pods, which no other pod uses.
-#
-# The role has no `rules` here, also not an empty list. A field that is in
-# this file belongs to whoever applies it, and each apply would then take the
-# operator's rule away. The same goes for the `subjects` of both bindings.
-#
-# All of them in the cluster share this role, so each one can hear the Sources
-# of the others.
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRole
-metadata:
-  name: recorder-tuner
----
-apiVersion: rbac.authorization.k8s.io/v1
-kind: ClusterRoleBinding
-metadata:
-  name: recorder-tuner
-roleRef:
-  apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
-  name: recorder-tuner
----
 # What `control` can also do in the namespace of its Recorder while that has
 # spec.layers: keep the songs that somebody records in layers. The operator
 # binds it there. The status is for the chords of a take. Someone who takes over
@@ -281,7 +247,11 @@ rules:
 # instrument that a layer already has. With a song that people play along to, the
 # mute of the phone chooses between the phone and the song without its parts. The
 # operator writes the rules, with the names of the Mixers, and the subjects of
-# the binding. Neither is in this file, as with recorder-tuner above.
+# the binding.
+#
+# The role has no `rules` here, also not an empty list. A field that is in
+# this file belongs to whoever applies it, and each apply would then take the
+# operator's rule away. The same goes for the `subjects` of both bindings.
 #
 # All such screens of the cluster share this role, so each one can mute the
 # inputs of the Mixers of the others. A mute never changes what a session saves.

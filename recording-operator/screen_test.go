@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"reflect"
 	"slices"
@@ -139,18 +138,13 @@ func TestTheScreensPodSplitsTheHardwareAndTheAccess(t *testing.T) {
 	}
 }
 
-// Whoever has the token of the tuner can hear the room, so the pod that reads
-// the keyboard doesn't have it. The pod also stays as it is when somebody turns
-// the tuner on, because another one would restart the screen.
+// Another pod would restart the screen.
 func TestATunerChangesNothingInTheScreensPod(t *testing.T) {
 	t.Parallel()
 	plain := newScreenDeployment(new(practice()), testImages)
 	tuned := newScreenDeployment(new(practice(tuning)), testImages)
 	if !reflect.DeepEqual(tuned, plain) {
 		t.Errorf("with a tuner the Deployment is %+v, want %+v", tuned, plain)
-	}
-	if body, _ := json.Marshal(tuned); strings.Contains(string(body), "audio-api") {
-		t.Errorf("the screen's pod has something of audio-api: %s", body)
 	}
 }
 

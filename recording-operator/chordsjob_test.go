@@ -17,6 +17,9 @@ import (
 
 const chordsJobKey = recordingKey + "-name-chords"
 
+// archivedAt is the directory of a session in the archive.
+const archivedAt = "practice-room/2026-12-21-1915"
+
 func namingChords(inputs ...string) func(*recording.Recording) {
 	return func(r *recording.Recording) { r.Spec.Chords = &recording.Chords{Inputs: inputs} }
 }
@@ -62,7 +65,7 @@ func TestTheChordsOfASessionAreNamedAfterTheArchiveHasIt(t *testing.T) {
 		job := stored[job](t, w.api, jobsKind, chordsJobKey)
 		finder := job.Spec.Template.Spec.InitContainers[0]
 		want := []string{"name-chords", "--directory", archivedAt, "--uid", recordingUID, "--input", "vocal=vocal", "--input", "drums=kick,overhead-left,overhead-right"}
-		if finder.Image != testImages.own || !slices.Equal(finder.Args, want) {
+		if finder.Image != testImages.recorder || !slices.Equal(finder.Args, want) {
 			t.Errorf("the container runs %s with %q, want %q", finder.Image, finder.Args, want)
 		}
 		w.cluster.finishJob(chordsJobKey, namesChords(t))
@@ -643,7 +646,7 @@ func TestTheJobOfTheChords(t *testing.T) {
 		}) {
 			t.Error("the pod mounts the outbox")
 		}
-		if !slices.Equal(paths, []string{archivePath, modelPath}) || finder.Image != "operator" || pod.Containers[0].Image != "recorder" || pod.Containers[0].Args[0] != commandArchive {
+		if !slices.Equal(paths, []string{archivePath, modelPath}) || finder.Image != "recorder" || pod.Containers[0].Image != "recorder" || pod.Containers[0].Args[0] != commandArchive {
 			t.Errorf("the containers are %+v and %+v", finder, pod.Containers[0])
 		}
 		if finder.Resources.Limits.Memory().IsZero() || pod.PriorityClassName != soundPriority || pod.RestartPolicy != corev1.RestartPolicyNever {

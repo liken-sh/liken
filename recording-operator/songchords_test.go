@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -83,15 +83,20 @@ func TestTheTakesWhoseChordsNobodyKnows(t *testing.T) {
 }
 
 // The finder gets the inputs that it is there for, and the beats in frames of the files.
+// The first question is the example that the finder's own test reads.
 func TestWhatTheFinderHearsAboutATake(t *testing.T) {
 	t.Parallel()
 	late := func(s *recording.Song) { s.Take("t2").At = 60000 }
 	const take = "frames=480000&from=960000&rate=48000&recording=" + recordingUID + "&track=guitar"
+	example, err := os.ReadFile("recorder/testdata/take-question.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, test := range map[string]struct {
 		change func(*recording.Song)
 		want   string
 	}{
-		"beat 1 at the start of the take": {func(*recording.Song) {}, "beat=960000&beatFrames=30000&beats=4&" + take},
+		"beat 1 at the start of the take": {func(*recording.Song) {}, strings.TrimSpace(string(example))},
 		"a take from the third beat on":   {late, "beat=900000&beatFrames=30000&beats=4&" + take},
 		"another tempo of the click now":  {func(s *recording.Song) { s.Spec.Click.BeatsPerMinute = 120 }, "beat=960000&beatFrames=30000&beats=4&" + take},
 		"no tempo":                        {func(s *recording.Song) { s.Spec.Grid = nil }, take},
@@ -103,10 +108,6 @@ func TestWhatTheFinderHearsAboutATake(t *testing.T) {
 			got := takesToHear([]recording.Song{takenSong(test.change)}, isChordTrack)[0].question.query().Encode()
 			if got != test.want {
 				t.Errorf("the question is\n%s\nwant\n%s", got, test.want)
-			}
-			query, _ := url.ParseQuery(got)
-			if read, err := readTakeQuestion(query); err != nil || read.query().Encode() != got {
-				t.Errorf("the finder reads %+v (%v)", read, err)
 			}
 		})
 	}

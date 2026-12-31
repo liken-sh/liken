@@ -1,6 +1,6 @@
 ---
 name: install
-description: "Install recording-operator and the Recording, Recorder, and Song resource definitions from its kustomize base, create the outbox on a filesystem that the kubelet does not use and the archive with permissions for uid 1000, allow the operator and the screen to reach the recorders and the splitter and the player of a song, and the chord finder to reach audio-api, through a NetworkPolicy, pin the images by version or digest, and upgrade or remove the operator. Use when a cluster needs Recording, Recorder, or Song objects, when kubectl reports no resource type recordings, recorders, or songs, or when Capturing is Unknown with RecorderUnreachable on every session."
+description: "Install recording-operator and the Recording, Recorder, and Song resource definitions from its kustomize base, create the outbox on a filesystem that the kubelet does not use and the archive with permissions for uid 1000, allow the operator and the screen to reach the recorders and the splitter and the player of a song, and the chord finder to reach the splitter, through a NetworkPolicy, pin the images by version or digest, and upgrade or remove the operator. Use when a cluster needs Recording, Recorder, or Song objects, when kubectl reports no resource type recordings, recorders, or songs, or when Capturing is Unknown with RecorderUnreachable on every session."
 ---
 
 This skill is the guide at https://liken.sh/recording/docs/guides/install/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -90,12 +90,10 @@ kustomization. The base puts these in the cluster:
   `patch` on `Recorder`s, which the operator gives to a screen and never uses
   itself. For a `Recorder` with [`spec.clock`](https://liken.sh/recording/docs/guides/play-with-a-midi-clock/), it
   creates a `Role` in its namespace that lets the pod of the clock read that one
-  `Recorder`. For the chord finder, it
-  allows `get` on `sources/audio`, the sound of every `Source`, because
-  Kubernetes lets the operator give them only what it has itself. The
-  operator never listens. It can also create pods that claim any audio
-  interface, so its token gives access to the sound in any case. For the mutes, it
-  allows reading every `Mixer` and `patch` on its status for the same reason. A
+  `Recorder`. The operator never listens. But it can create pods that claim any audio
+  interface, so its token gives access to the sound. For the mutes, it
+  allows reading every `Mixer` and `patch` on its status, because
+  Kubernetes lets the operator give a screen only what it has itself. A
   policy of `studio-operator` lets that `patch` change
   [only the commands](https://liken.sh/studio/docs/guides/mute-an-input/#let-a-program-mute-inputs).
   For the keys of [a click and drums](https://liken.sh/recording/docs/guides/play-with-drums/), it allows
@@ -116,23 +114,17 @@ kustomization. The base puts these in the cluster:
   name. It allows reading every `Mixer`, `Synthesizer`, and `MidiClock` of the cluster. The
   operator adds the `ServiceAccount` of each screen whose `Recorder` has
   `spec.live`, and nobody else;
-- the `ClusterRole` `recorder-tuner` and a `ClusterRoleBinding` of the same
-  name, which are both empty. When a `Recorder` has
-  [`spec.chords.inputs`](https://liken.sh/recording/docs/guides/show-the-chords/), the operator adds the `ServiceAccount`
-  of its chord finder, and `get` on `sources/audio` for the `Source` of those inputs. The
-  tuner, which gave the two their name, needs neither. Don't add `rules` or
-  `subjects` to these two in your kustomization, or each apply takes the
-  access away;
 - the `ClusterRole` `recorder-layers`. When a `Recorder` has
   [`spec.layers`](https://liken.sh/recording/docs/guides/record-a-song-in-layers/), the operator binds it to
   the `ServiceAccount` of its screen, in the namespace of the `Recorder`. It allows
   reading, creating, and changing the `Song`s there, and writing their status, which has the
   chords of the takes;
 - the `ClusterRole` `recorder-mute` and a `ClusterRoleBinding` of the same name,
-  which are both empty like `recorder-tuner`. When a `Recorder` has `spec.layers`
+  which are both empty. When a `Recorder` has `spec.layers`
   or `spec.playAlong`, the operator adds its screen, and the access to mute the inputs of the `Mixer`s
   of its `Studio`. All of these screens share the role, so each one can mute the
-  `Mixer`s of the others. Don't add `rules` or `subjects` to these two either;
+  `Mixer`s of the others. Don't add `rules` or `subjects` to these two in your
+  kustomization, or each apply takes the access away;
 - a `Role` in `liken-system` that lets the operator create, read, and
   renew the `Lease` named `recording-operator`.
 
@@ -531,16 +523,12 @@ network.
 The port has no password. Anyone who can reach it can see whether the clock runs, its
 tempo, and its bar, and can change nothing.
 
-### Let the chord finder reach audio-api and the splitter
+### Let the chord finder reach the splitter
 
-This matters only for a `Recorder` with [`spec.chords.inputs`](https://liken.sh/recording/docs/guides/show-the-chords/).
-The chord finder gets the sound of its inputs from `audio-api`,
-at `https://audio-api.liken-system.svc`. That `Service` has port 443, and the pod behind it
-listens on 8443, which is the port that a `NetworkPolicy` sees. The chord finder also needs DNS
-to find the name. With
-[`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/), it asks the splitter on TCP port
-8080 how much later people hear the song. If a policy denies outgoing traffic from the
-namespace of your studio, allow these and nothing else:
+This matters only for a `Recorder` with [`spec.chords.inputs`](https://liken.sh/recording/docs/guides/show-the-chords/) and
+[`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/).
+The chord finder asks the splitter on TCP port 8080 how much later people hear the song. If a
+policy denies outgoing traffic from the namespace of your studio, allow this and nothing else:
 
 ```yaml
 apiVersion: networking.k8s.io/v1
@@ -556,37 +544,16 @@ spec:
   policyTypes: [Egress]
   egress:
     - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: liken-system
-          podSelector:
-            matchLabels:
-              app: audio-api
-      ports:
-        - { protocol: TCP, port: 8443 }
-    - to:
         - podSelector:
             matchLabels:
               app.kubernetes.io/managed-by: recording-operator
               app.kubernetes.io/component: splitter
       ports:
         - { protocol: TCP, port: 8080 }
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: kube-system
-          podSelector:
-            matchLabels:
-              k8s-app: kube-dns
-      ports:
-        - { protocol: UDP, port: 53 }
-        - { protocol: TCP, port: 53 }
 ```
 
 The screen reads the chords on TCP port 8080 of the chord finder, and tells it the address of
 the splitter with that request. The finder accepts only an IP address with the port 8080 there.
-If a policy denies incoming traffic in `liken-system`, allow the chord finder's pod to reach
-`audio-api` there on the same port.
 If a policy denies incoming traffic in the namespace of your studio, the chord finder needs
 [a rule for the screen](#3-let-the-operator-reach-the-recorders) and, with
 `chords.model`, one for the operator. Also,
@@ -609,10 +576,6 @@ read the sound of the sessions that aren't in the archive yet. Anyone who can re
 knows the UID of a session can ask it for the chords in a stretch of these files. It answers with
 names of chords and their places, and never with sound. It has no access to the archive.
 
-If the access mode of the outbox is `ReadWriteOnce`, this pod runs on the machine with the audio
-interface, because no other one can have the outbox at the same time. With `ReadWriteMany`, it can
-run on any machine.
-
 Continue with [Record a session](https://liken.sh/recording/docs/guides/record-a-session/).
 
 ## Choose the images yourself
@@ -625,8 +588,7 @@ operator's tag, theirs change too. For example,
 `ghcr.io/liken-sh/recording-operator-screen:<tag>`,
 `ghcr.io/liken-sh/recording-operator-splitter:<tag>`, and
 `ghcr.io/liken-sh/recording-operator-control:<tag>`. The player of a song's
-layers and the tuner use the recorder's image, and the chord finder the
-operator's. The conductor's pod uses the recorder's image and the one of
+layers, the tuner, and the chord finder use the recorder's image. The conductor's pod uses the recorder's image and the one of
 `control`. The model that splits a song is in an image of its own, which
 `spec.playAlong.model.image` of a `Recorder` names.
 
@@ -708,21 +670,32 @@ From `2026.12.31-004` or older, a `Recorder` with a chord finder needs an edit:
 A `tuner` without `inputs` now hears every channel that the `Recorder` records.
 
 From `2026.12.31-005` or older, [the tuner](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch)
-hears the audio interface through PipeWire, and no longer through `audio-api`:
+and [the chord finder](https://liken.sh/recording/docs/guides/show-the-chords/) hear the audio interface through PipeWire,
+and no longer through `audio-api`:
 
 - **The `Studio` needs an entry in
   [`playback`](https://liken.sh/studio/docs/guides/describe-the-wiring/#name-the-channels-that-a-computer-plays-on),**
-  on the machine with the audio interface. Without one, the tuner stops, and `TunerReady` is
-  `False` with the reason `NoPlayback`.
-- **Two `Recorder`s with a tuner need an entry each, with another `Sink`,** because a `Sink`
-  belongs to one `Recorder` at a time.
-- **No other pod can have that `Sink`,** because the tuner keeps its claim all the time. A pod of
+  on the machine with the audio interface. Without one, both stop, and `TunerReady` and
+  `ChordsReady` are `False` with the reason `NoPlayback`.
+- **Two `Recorder`s with a tuner or a chord finder need an entry each, with another `Sink`,**
+  because a `Sink` belongs to one `Recorder` at a time.
+- **No other pod can have that `Sink`,** because the two keep its claim all the time. A pod of
   yours that claims the same `Sink`, such as a media player, stays `Pending` until you remove
-  `tuner`. Give it another `Sink`.
-- **Remove a `NetworkPolicy` that lets the tuner reach `audio-api`.** Nothing uses it.
+  `tuner` and `chords`. Give it another `Sink`.
+- **The chord finder runs on the machine with the audio interface,** and could run on any machine
+  before. Its request of 200m of CPU counts there now, beside the recorder's.
+- **Remove the rule for `audio-api` from your `NetworkPolicy`s.** Neither of them uses it. The
+  chord finder still needs [its rule for the splitter](#let-the-chord-finder-reach-the-splitter).
+- **Delete the `ClusterRole` and the `ClusterRoleBinding` named `recorder-tuner`,** unless Flux
+  prunes what the base no longer has. `kubectl apply` leaves them behind, and an old access to the
+  sound with them:
 
-The operator replaces the tuner's pod and removes its `ServiceAccount` by itself. The screen
-shows no pitch for a moment.
+  ```sh
+  kubectl delete clusterrolebinding,clusterrole recorder-tuner
+  ```
+
+The operator replaces both pods and removes their `ServiceAccount`s by itself. The screen
+shows no pitch and no chords for a moment.
 
 With `chords.inputs`, each session that a key starts has one more `Job` after the archive's, which
 [saves the names of the chords](https://liken.sh/recording/docs/guides/record-a-session/#the-chords-of-a-session).
@@ -765,12 +738,12 @@ When the older version runs, delete the `Deployment` and its `ResourceClaim`:
 kubectl -n music delete deployments,resourceclaims -l app.kubernetes.io/component=sequencer-listener
 ```
 
-A version of `2026.12.31-005` or before gives the tuner its `ServiceAccount` back and takes the
-claim for the `Sink` away, both by itself. While the mixer is off, the tuner's pod only waits
-until the mixer is on again. Such a version ignores `tuner.playback`. If a `NetworkPolicy` in
-the namespace denies outgoing traffic, that tuner needs
-[the rules of the chord finder](#let-the-chord-finder-reach-audio-api-and-the-splitter) with
-`app.kubernetes.io/component: tuner`.
+A version of `2026.12.31-005` or before gives the tuner and the chord finder their
+`ServiceAccount`s back and takes the claim for the `Sink` away, both by itself. While the mixer is
+off, their pods only wait until the mixer is on again. Such a version ignores `tuner.playback` and
+`chords.playback`. It needs its own base, which has the `ClusterRole` `recorder-tuner`. If a
+`NetworkPolicy` in the namespace denies outgoing traffic, both pods need DNS and a rule for the
+pods with `app: audio-api` in `liken-system`, on TCP port 8443.
 
 A song keeps its bars on the sound after a moment that the session lost with the `breaks` of
 its takes. A `control` of `2026.12.30-006` or before doesn't know them, and removes them when

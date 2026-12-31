@@ -4,7 +4,6 @@ package main
 // sure of a chord some time after it began.
 
 import (
-	"math"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -168,25 +167,7 @@ func TestAChordThatIsLateForTheLoop(t *testing.T) {
 	}
 }
 
-// strummedOn is a chord on some strings, with its root an octave lower.
-func strummedOn(name string) *tone {
-	var strings []*tone
-	for index, key := range append([]int{chordKeys[name][0] - 12}, chordKeys[name]...) {
-		if name == "C" && index == 0 { // No string of a guitar is that low.
-			key += 12
-		}
-		hertz := 440 * math.Pow(2, float64(key-69)/12)
-		strings = append(strings, sine(hertz, -28), sine(2*hertz, -34), sine(3*hertz, -40))
-	}
-	return &tone{at: func(seconds float64) (sum float64) {
-		for _, each := range strings {
-			sum += each.at(seconds)
-		}
-		return sum
-	}}
-}
-
-// The sound of an input comes all the way to the Recorder, through the real chord finder.
+// The sound of an input comes all the way to the Recorder, through the chord finder.
 func TestControlTeachesALoopByEar(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -206,7 +187,7 @@ func TestControlTeachesALoopByEar(t *testing.T) {
 		wait(2 * second)
 		for bar, name := range []string{"Am", "F", "C", "G"} {
 			r.clockSays(clockLineOf("running", run, bar+1))
-			r.audio.plays(vocal, strummedOn(name))
+			r.audio.plays(vocal, &tone{level: -20, chord: name})
 			wait(2 * second)
 		}
 		r.clockSays(clockLineOf("running", run, 5))

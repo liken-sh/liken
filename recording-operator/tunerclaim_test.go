@@ -51,10 +51,9 @@ type playingRoom struct {
 func newPlayingRoom(t *testing.T) *playingRoom {
 	w := newWorld(t)
 	w.applyMuteAccess(t)
-	w.applySoundAccess(t)
-	w.clockRoom(t, tuning, layering, playingAlong)
+	w.clockRoom(t, tuning, layering, playingAlong, findingChords("vocal"))
 	w.wait(2 * second)
-	keys := map[string]string{"tuner": tunerKeyInTest, "layers": playerKey, "playAlong": splitterKey, "clock": conductorKey}
+	keys := map[string]string{"tuner": tunerKeyInTest, "chords": chordsKeyInTest, "layers": playerKey, "playAlong": splitterKey, "clock": conductorKey}
 	return &playingRoom{world: w, keys: keys, saved: clone(w.recorder(t))["spec"].(object)}
 }
 
@@ -82,7 +81,7 @@ func (r *playingRoom) moveMixer(chance *rand.Rand) {
 }
 
 func (r *playingRoom) toggle(chance *rand.Rand) {
-	name := []string{"tuner", "layers", "playAlong", "clock"}[chance.IntN(4)]
+	name := []string{"tuner", "layers", "playAlong", "clock", "chords"}[chance.IntN(5)]
 	r.setRecorder(func(spec object) {
 		if _, on := spec[name]; on {
 			delete(spec, name)

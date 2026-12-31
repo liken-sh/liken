@@ -2,8 +2,8 @@ package main
 
 // The pods of the tuners and the chord finders in a test. The fake cluster runs a program with
 // the arguments in the Deployment, so what a test sees on the screen came over
-// the program's stream. The chord finder is the real one, and only its network and audio-api are
-// fakes. The tuner is another program, in recorder/, and fakepitches_test.go stands in for it.
+// the program's stream. Both programs are commands of the recorder's image, in recorder/.
+// fakepitches_test.go and fakechords_test.go stand in for them.
 
 import (
 	"context"
@@ -20,12 +20,8 @@ type fakeTuners struct {
 	api *fakeAPI
 	// room is what somebody plays, and nil in a test without any sound.
 	room func() *fakeAudio
-	// network is how a chord finder reaches the splitter.
-	network http.RoundTripper
 	// blocked is a NetworkPolicy that lets nobody in.
 	blocked atomic.Bool
-	// outbox is the directory that a chord finder has as its outbox.
-	outbox string
 
 	mu sync.Mutex
 	// running has each program by its address, and pods the key of the pod and
@@ -45,11 +41,9 @@ type fakeTuner struct {
 	end context.CancelFunc
 }
 
-// modelsInTest has the files of the images with a model.
-var modelsInTest = map[string]string{chordsModelImage: "chordnet/testdata", brokenModelImage: "splitter/testdata"}
-
 func imageOfModel(template object) string {
-	for _, each := range template["spec"].(object)["volumes"].([]any) {
+	volumes, _ := template["spec"].(object)["volumes"].([]any)
+	for _, each := range volumes {
 		if image, found := each.(object)["image"].(object); found {
 			return image["reference"].(string)
 		}
@@ -70,7 +64,9 @@ func (f *fakeTuners) has(address string) bool {
 // follow acts as the Deployment controller and the kubelet, with the lock of the
 // API server held.
 func (f *fakeTuners) follow(kind, key string, held object) {
-	if !strings.HasSuffix(key, "-"+componentTuner) && !strings.HasSuffix(key, "-"+componentChords) || held != nil && held["spec"].(object)["template"] == nil {
+	// The Deployment of somebody else has no template here.
+	spec, _ := held["spec"].(object)
+	if !strings.HasSuffix(key, "-"+componentTuner) && !strings.HasSuffix(key, "-"+componentChords) || held != nil && spec["template"] == nil {
 		return
 	}
 	f.mu.Lock()
@@ -79,7 +75,7 @@ func (f *fakeTuners) follow(kind, key string, held object) {
 		f.remove(key)
 		return
 	}
-	template := held["spec"].(object)["template"].(object)
+	template := spec["template"].(object)
 	container := template["spec"].(object)["containers"].([]any)[0].(object)
 	if last, found := f.pods[key]; found && last.template == fmt.Sprint(template) {
 		return
@@ -100,7 +96,7 @@ func (f *fakeTuners) start(key string, template, container object) {
 			arguments = append(arguments, each.(string))
 		}
 		ctx, end := context.WithCancel(f.t.Context())
-		program, err := f.program(ctx, arguments, template)
+		program, err := f.program(arguments, template)
 		if err != nil {
 			end()
 			f.t.Errorf("the program refuses its arguments: %v", err)
@@ -120,25 +116,17 @@ func (f *fakeTuners) start(key string, template, container object) {
 	})
 }
 
-func (f *fakeTuners) program(ctx context.Context, arguments []string, template object) (http.Handler, error) {
+func (f *fakeTuners) program(arguments []string, template object) (http.Handler, error) {
 	room := f.room()
+	if room == nil {
+		room = newFakeAudio()
+	}
 	if arguments[0] != chordsCommand {
 		wish, err := readTunerArguments(arguments)
-		if room == nil {
-			room = &fakeAudio{}
-		}
 		return &fakePitches{wish, room}, err
 	}
-	wish, err := readChordsArguments(arguments[1:])
-	wish.model = modelsInTest[imageOfModel(template)]
-	if wish.outbox != "" {
-		wish.outbox = f.outbox
-	}
-	var access audioAccess
-	if room != nil {
-		access = room.access()
-	}
-	return newChordsProgram(ctx, wish, access, f.network, func(string) {}), err
+	wish, err := readChordsArguments(arguments)
+	return &fakeChords{wish, room, modelsInTest[imageOfModel(template)]}, err
 }
 
 // remove ends the program and its pod.

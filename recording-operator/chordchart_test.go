@@ -2,8 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -81,57 +79,27 @@ func TestTheChordsOfASongAreAtItsTimeline(t *testing.T) {
 	}
 }
 
-// writeTracks saves what the recorder of a room will have in its outbox after the next take: silence
-// until now, and then 20 seconds of a sound. Its calculation is most of the time that the test needs.
-func (r *layeredRoom) writeTracks(t *testing.T, outbox string, sound func(float64) float64) {
-	t.Helper()
-	s := &archivedSession{root: t.TempDir(), rate: 48000, frames: r.frame() + 60*48000}
-	if err := os.MkdirAll(s.path(""), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	now := float64(r.frame()) / float64(s.rate)
-	s.track(t, "vocal", func(seconds float64) float64 {
-		if seconds < now || seconds > now+20 {
-			return 0
-		}
-		return sound(seconds)
-	})
-	if err := os.Rename(s.path(""), filepath.Join(outbox, r.uid)); err != nil {
-		t.Fatal(err)
-	}
-}
-
 // The whole way: a take ends, the finder of the operator's pod reads its files, control writes
 // the chords, and they are on the page.
 func TestATakeGetsItsChords(t *testing.T) {
-	if testing.Short() {
-		t.Skip("computes for a minute under the race detector")
-	}
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		outbox := t.TempDir()
 		r := newLayeredRoom(t, func(w *world) {
-			w.applySoundAccess(t)
-			w.cluster.tuners.outbox = outbox
 			w.api.put(recordersKind, practice(layering, findingChords("vocal")))
 		})
 		r.key("enter")
 		r.goOn(second)
 		r.takeOf(t, "space", 6*second, "kick")
 		r.goOn(5 * second)
-		r.writeTracks(t, outbox, unevenPiano)
 		r.takeOf(t, "space", 14*second, "vocal")
 		r.goOn(10 * second)
 		songs := r.songs(t)
-		if len(songs) != 1 || len(songs[0].Status.Chords) != 1 || len(songs[0].Status.Chords[0].Chords) < 3 {
+		if len(songs) != 1 || len(songs[0].Status.Chords) != 1 || len(songs[0].Status.Chords[0].Chords) != 3 {
 			t.Fatalf("the Songs are %+v, want the chords of the vocal in one", songs)
 		}
 		page := r.picture(t).Page
 		if got := chordsOnThePage(page); !strings.HasPrefix(got, "vocal: ") || len(page.Chart.Chords) != len(songs[0].Status.Chords[0].Chords) {
 			t.Errorf("the page has %q, want the chords of the vocal", got)
-		}
-		if got := len(page.Chart.Chords); got > 6 {
-			t.Errorf("there are %d chords in 14 seconds", got)
 		}
 	})
 }

@@ -172,8 +172,7 @@ const (
 	reasonInputNotRecorded = "InputNotRecorded"
 )
 
-// The reasons of ChordsReady, beside AccessMissing and the ones that it shares
-// with TunerReady.
+// The reasons of ChordsReady, beside the ones that it shares with TunerReady.
 const (
 	reasonChordsReady       = "ChordsReady"
 	reasonChordsStarting    = "ChordsStarting"

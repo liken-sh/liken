@@ -1,8 +1,8 @@
 package main
 
-// How the chord finder reads the sound of a take (takechords.go). Its pod has the outbox,
-// read-only, while the Recorder has spec.layers. It never has the archive, because an archive
-// that is away must not keep the chords of the live view away.
+// How the chord finder reads the sound of a take. Its pod has the outbox, read-only, while the
+// Recorder has spec.layers. It never has the archive, because an archive that is away must not
+// keep the chords of the live view away.
 
 import (
 	"fmt"
@@ -14,47 +14,60 @@ import (
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
-// outboxMount is the claim of the outbox, and the only node whose pods can have it.
-type outboxMount struct {
-	claim string
-	// node is empty when any node can have it.
-	node string
-}
-
 // outboxAnswer is what the operator found out about the outbox of a Recorder. It's a cache, as
 // volumeAnswer is.
 type outboxAnswer struct {
-	claim          string
+	claim string
+	// onNode says that only the pods of one node can have it at a time.
 	usable, onNode bool
 	// until is only in an answer that isn't usable.
 	until time.Time
 }
 
-// outboxFor finds the outbox for the chord finder, which has none without spec.layers. certain is
-// false while nobody knows the node that a session runs on.
+// outboxFor returns the name of the claim of the outbox for the chord finder, which has none
+// without spec.layers. source is what the finder hears, and its pod is on the node of that.
 //
-// A claim that only one node can have goes to the node with the audio interface. Anywhere else,
-// the finder would keep it from the next session. So the finder can wait when that node is full.
-func (o *operator) outboxFor(r *recording.Recorder, c *cluster) (mount outboxMount, certain bool, err error) {
+// A claim that only one node can have is for the node of the sessions. On another one, which has
+// another interface, the finder would keep it from the next session. While the Studio can't
+// say where one of the two interfaces is, the finder keeps what it has.
+func (o *operator) outboxFor(r *recording.Recorder, c *cluster, source string) (string, error) {
 	if r.Spec.PlaysLayers() == nil {
-		return outboxMount{}, true, nil
+		return "", nil
 	}
 	answer, err := o.outboxOf(r)
 	if err != nil || !answer.usable {
-		return outboxMount{}, err == nil, err
+		return "", err
 	}
 	if !answer.onNode {
-		return outboxMount{claim: answer.claim}, true, nil
+		return answer.claim, nil
 	}
 	from, tracks, unknown := c.selectTracks(r.Metadata.Namespace, r.Spec.Studio, r.Spec.Channels)
 	if unknown != nil {
-		return outboxMount{}, false, nil
+		return o.outboxKept(r)
 	}
-	source, _ := from.Status.SourceFor(tracks[0].Source)
-	if source.Node == "" {
-		return outboxMount{}, false, nil
+	records, _ := from.Status.SourceFor(tracks[0].Source)
+	hears := machineOf(&from, source)
+	if records.Node == "" || hears == "" {
+		return o.outboxKept(r)
 	}
-	return outboxMount{answer.claim, source.Node}, true, nil
+	if hears != records.Node {
+		return "", nil
+	}
+	return answer.claim, nil
+}
+
+// outboxKept returns the claim of the outbox that the pod of the chord finder has now.
+func (o *operator) outboxKept(r *recording.Recorder) (string, error) {
+	held, err := o.deployments.get(r.Metadata.Namespace, soundPodName(r, componentChords))
+	if held == nil || err != nil {
+		return "", err
+	}
+	for _, each := range held.Spec.Template.Spec.Volumes {
+		if each.Name == outboxVolume && each.PersistentVolumeClaim != nil {
+			return each.PersistentVolumeClaim.ClaimName, nil
+		}
+	}
+	return "", nil
 }
 
 func (o *operator) outboxOf(r *recording.Recorder) (outboxAnswer, error) {
@@ -82,36 +95,4 @@ func (o *operator) outboxOf(r *recording.Recorder) (outboxAnswer, error) {
 	}
 	o.outboxes[r.Metadata.UID] = answer
 	return answer, nil
-}
-
-// add gives the outbox to a pod.
-func (m outboxMount) add(spec *corev1.PodSpec) {
-	if m.claim == "" {
-		return
-	}
-	spec.Volumes = append(spec.Volumes, claimedVolume(outboxVolume, recording.Volume{ClaimName: m.claim}))
-	spec.Containers[0].VolumeMounts = append(spec.Containers[0].VolumeMounts, corev1.VolumeMount{Name: outboxVolume, MountPath: outboxPath, ReadOnly: true})
-	if m.node != "" {
-		spec.Affinity.NodeAffinity = &corev1.NodeAffinity{RequiredDuringSchedulingIgnoredDuringExecution: &corev1.NodeSelector{NodeSelectorTerms: []corev1.NodeSelectorTerm{{
-			MatchFields: []corev1.NodeSelectorRequirement{{Key: "metadata.name", Operator: corev1.NodeSelectorOpIn, Values: []string{m.node}}},
-		}}}}
-	}
-}
-
-// mountIn returns the outbox that a pod has.
-func mountIn(spec corev1.PodSpec) (mount outboxMount) {
-	for _, each := range spec.Volumes {
-		if each.Name == outboxVolume && each.PersistentVolumeClaim != nil {
-			mount.claim = each.PersistentVolumeClaim.ClaimName
-		}
-	}
-	if spec.Affinity == nil || spec.Affinity.NodeAffinity == nil || spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution == nil {
-		return mount
-	}
-	for _, term := range spec.Affinity.NodeAffinity.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms {
-		for _, field := range term.MatchFields {
-			mount.node = field.Values[0]
-		}
-	}
-	return mount
 }

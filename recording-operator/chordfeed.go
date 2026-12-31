@@ -29,8 +29,11 @@ const (
 	longestMeter = 64
 )
 
-// chordLine is one line of GET /state. The times are nanoseconds on the clock of the
-// program's machine.
+// chordLine is one line of GET /state of the chord finder, whose contract is recorder/CHORDS.md. A
+// line comes at each change, and at least once a second. The inputs are always all there, in the
+// order of spec.chords.inputs. The times are nanoseconds on the clock of the program's machine, and
+// the moments at which somebody hears the sound. time is when the line was sent, so that control
+// can translate the others.
 type chordLine struct {
 	Time   int64            `json:"time"`
 	Inputs []chordLineInput `json:"inputs"`

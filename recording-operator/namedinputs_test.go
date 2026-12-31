@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -55,4 +56,12 @@ func TestInputsOfTwoInterfaces(t *testing.T) {
 	if found, _, err := inputsNamed(&room, []string{"guitar"}); err != nil || len(found) != 1 {
 		t.Errorf("the inputs of the second interface are %v and the error %v, want guitar", found, err)
 	}
+}
+
+func numbersOf(channels []studio.WiredChannel) string {
+	var numbers []string
+	for _, each := range channels {
+		numbers = append(numbers, strconv.Itoa(each.Number))
+	}
+	return strings.Join(numbers, ",")
 }

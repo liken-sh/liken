@@ -1,12 +1,12 @@
 # 25, The chord finder in Rust
 
-Proposed on 2026-12-31. The programs are built: the crate `chord-ear/`, `recorder chords`, and
-`recorder name-chords`. The operator doesn't run them yet, and its own Go programs still find the
-chords. [The operator](#the-operator) is what is left.
+Built on 2026-12-31. These drills haven't run: a mixer and a splitter on a real cluster, the time
+from a strum to its name before and after, an update from the Go programs, and a mixer that goes off
+and on.
 
-This is the second program of [root plan 111](../../plans/111-the-studio-in-rust.md), which has the
-reasons, after [the tuner](completed/24-the-tuner-hears-pipewire.md).
-[`recorder/CHORDS.md`](../recorder/CHORDS.md) is the contract. Nobody at the screen should notice
+This is the second program of [root plan 111](../../../plans/111-the-studio-in-rust.md), which has the
+reasons, after [the tuner](24-the-tuner-hears-pipewire.md).
+[`recorder/CHORDS.md`](../../recorder/CHORDS.md) is the contract. Nobody at the screen should notice
 the change.
 
 ## The programs
@@ -54,8 +54,9 @@ the change.
 - **The last access to `audio-api` goes away:** the `ClusterRole` `recorder-tuner` with its binding,
   the operator's right to write them, and the code that asks for the sound over HTTP.
 
-The Go packages `chordear` and `chordnet` and the Go programs go away in the same change. The tests of
-`control` that ran the real chord finder get a small fake of it, as the ones with the tuner have.
+The Go packages `chordear` and `chordnet` and the Go programs are gone. The tests of `control` that
+ran the real chord finder have a small fake of it, as the ones with the tuner have. One of them reads
+lines that the Rust program wrote about strings that somebody strums.
 
 ## What this costs
 

@@ -50,16 +50,14 @@ type tunerInput struct {
 // Source. A tuner has the channels, and a chord finder the inputs.
 type tunerWish struct {
 	source string
-	// sourceNode is the PipeWire node of the Source, which only a tuner needs.
+	// sourceNode is the PipeWire node of the Source.
 	sourceNode string
 	channels   []tunerInput
 	inputs     []chordsInput
 	// model is the directory with a net for the chord finder. A tuner has none.
 	model string
-	// outbox is where a chord finder has the outbox, and mount is what the operator mounts there.
-	// Both are empty without spec.layers.
+	// outbox is the claim of the outbox that a chord finder has. It's empty without spec.layers.
 	outbox string
-	mount  outboxMount
 }
 
 // chordsInput is what a chord finder hears as one sound.
@@ -71,17 +69,6 @@ type chordsInput struct {
 }
 
 func (w tunerWish) empty() bool { return len(w.channels) == 0 && len(w.inputs) == 0 }
-
-// heard returns every channel, with the name that a message about it has.
-func (w tunerWish) heard() []tunerInput {
-	heard := slices.Clone(w.channels)
-	for _, input := range w.inputs {
-		for _, number := range input.numbers {
-			heard = append(heard, tunerInput{number, input.name})
-		}
-	}
-	return heard
-}
 
 func (w tunerWish) equal(other tunerWish) bool {
 	return w.source == other.source && slices.Equal(w.channels, other.channels)

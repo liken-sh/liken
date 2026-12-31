@@ -2,9 +2,7 @@
 // Recording, it runs one recorder on the machine that has the audio
 // interface, and moves the finished files to the archive when the session
 // ends. With the argument control, it is the part of a Recorder's screen
-// that reads the keyboard, with the argument chords, it finds the chords of what
-// people play, and with the argument name-chords, it writes the chords of a session
-// into the archive.
+// that reads the keyboard.
 package main
 
 import (
@@ -16,6 +14,7 @@ import (
 	"os/signal"
 	"syscall"
 	"time"
+
 	// The image has no time zone files, so the program carries them for
 	// spec.timeZone.
 	_ "time/tzdata"
@@ -40,10 +39,6 @@ func main() {
 	switch {
 	case len(os.Args) == 2 && os.Args[1] == controlCommand:
 		command = runControl
-	case len(os.Args) > 1 && os.Args[1] == chordsCommand:
-		command = runChords
-	case len(os.Args) > 1 && os.Args[1] == nameChordsCommand:
-		os.Exit(runNameChords(os.Args[2:], terminationLog, os.Stdout, os.Stderr))
 	}
 	if err := command(); err != nil {
 		fmt.Fprintf(os.Stderr, "recording-operator: %v\n", err)
@@ -122,24 +117,6 @@ func runControl() error {
 	}()
 	c.run(ctx, watcher)
 	return nil
-}
-
-// runChords runs the chord finder (chordsprogram.go) in a pod of its own.
-func runChords() error {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-	defer stop()
-
-	wish, err := readChordsArguments(os.Args[2:])
-	if err != nil {
-		return err
-	}
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", statePort))
-	if err != nil {
-		return fmt.Errorf("listening for the screen: %w", err)
-	}
-	return newChordsProgram(ctx, wish, clusterAudio(), recorderTransport(), func(line string) {
-		fmt.Fprintf(os.Stderr, "recording-operator chords: %s\n", line)
-	}).serve(listener)
 }
 
 // recorderTransport connects to the recorders' pods. The deadlines bound

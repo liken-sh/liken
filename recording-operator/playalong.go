@@ -21,9 +21,9 @@ import (
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
-// settlePlayback takes the splitter, the player, the conductor, and the tuner of a
-// Recorder one step further. After that, it removes the claims for a Sink that none
-// of them needs.
+// settlePlayback takes the splitter, the player, the conductor, the tuner, and the
+// chord finder of a Recorder one step further. After that, it removes the claims for a
+// Sink that none of them needs.
 func (o *operator) settlePlayback(r *recording.Recorder, c *cluster, mutes muteAccess) error {
 	if r.Metadata.DeletionTimestamp != nil {
 		return nil
@@ -31,12 +31,13 @@ func (o *operator) settlePlayback(r *recording.Recorder, c *cluster, mutes muteA
 	ofSplitter, splitting := o.settlePlayAlong(r, c, mutes)
 	ofPlayer, playing := o.settleLayers(r, c, mutes)
 	ofConductor, conducting := o.settleClock(r, c)
-	ofTuner, tuning := o.settleTuner(r, c)
-	if err := errors.Join(splitting, playing, conducting, tuning); err != nil {
+	ofTuner, tuning := tunerPod.settle(o, r, c)
+	ofChords, naming := chordsPod.settle(o, r, c)
+	if err := errors.Join(splitting, playing, conducting, tuning, naming); err != nil {
 		// What the programs need isn't known now.
 		return err
 	}
-	return o.removeClaims(r, componentSplitter, slices.Concat(ofSplitter, ofPlayer, ofConductor, ofTuner)...)
+	return o.removeClaims(r, componentSplitter, slices.Concat(ofSplitter, ofPlayer, ofConductor, ofTuner, ofChords)...)
 }
 
 // settlePlayAlong takes the splitter of a Recorder one step further, and

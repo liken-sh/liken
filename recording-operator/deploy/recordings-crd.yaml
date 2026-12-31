@@ -292,7 +292,7 @@ spec:
                     archive has the session, one more `Job` finds them in the
                     tracks and writes `chords.yaml` beside `session.yaml`, with
                     the place of each chord in the files. The key that starts a
-                    session copies this field from `spec.chords` of the
+                    session copies `inputs` and `model` from `spec.chords` of the
                     `Recorder`, and later edits there change nothing here. It
                     works without a screen and without a `Recorder` too. The audio
                     never waits for the chords, and the condition `ChordsSaved` says how it

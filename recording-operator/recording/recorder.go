@@ -126,6 +126,10 @@ type Chords struct {
 	// sound, the first one in the list is on the line of the live view.
 	Inputs []string `json:"inputs,omitempty"`
 
+	// Playback is an entry of the Studio's spec.playback. The chord finder reaches the audio
+	// interface through the machine that has it. Without a name, it's the first one.
+	Playback string `json:"playback,omitempty"`
+
 	// Model is a net in place of the chord finder's own.
 	Model ChordsModel `json:"model,omitzero"`
 }

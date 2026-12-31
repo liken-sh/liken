@@ -1,11 +1,10 @@
 # 111, The studio's programs in Rust
 
-Proposed on 2026-12-31. The crate for chords and the tuner of step 1, step 2, and step 3 are
-built. The tuner is `recording-operator`
-[plan 24](../recording-operator/plans/completed/24-the-tuner-hears-pipewire.md), and step 2 is
-`midi-operator` [plan 06](../midi-operator/plans/completed/06-the-sequencers-in-rust.md). The
-programs of the chord finder are built too, and the operator doesn't run them yet, as
-[plan 25](../recording-operator/plans/25-the-chord-finder-in-rust.md) says.
+Proposed on 2026-12-31. The crate for chords, the tuner, and the chord finder of step 1, step 2, and
+step 3 are built. The tuner is `recording-operator`
+[plan 24](../recording-operator/plans/completed/24-the-tuner-hears-pipewire.md), the chord finder
+[plan 25](../recording-operator/plans/completed/25-the-chord-finder-in-rust.md), and step 2 is
+`midi-operator` [plan 06](../midi-operator/plans/completed/06-the-sequencers-in-rust.md).
 
 The operators are in Go, and so are some programs that hear sound, play MIDI, or decide what
 the screen shows. The recorder, the splitter, the conductor, and the screen's drawing are in

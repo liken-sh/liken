@@ -24,14 +24,14 @@ and hears the `Source` through PipeWire. The page of the screen doesn't change.
   `Source`. `spec.tuner.playback` names the entry of the `Studio`'s `playback`, and the first one is
   the usual one.
 - **It has no account and no token.** `audio-api`, a tap, and the `ClusterRole` `recorder-tuner` are
-  for the chord finder alone now. The names stay, because an operator of before looks for them.
+  for the chord finder alone now, until [plan 25](25-the-chord-finder-in-rust.md) removed them.
 - **The operator names the `Source` and its PipeWire node** in the arguments. `PIPEWIRE_NODE` comes
   from the claim and names the `Sink`, so the program ignores it.
 - **It hears only while somebody reads its state,** as before. Its node is asynchronous in PipeWire's
   graph, which doesn't wait for it. So a tuner that is late or stopped loses its own sound and
   holds up nobody. PipeWire's scheduling.dox describes this under "Async scheduling".
-- **`hearing/` is the crate that hears a `Source`,** for the recorder and the tuner. The chord finder
-  is next.
+- **`hearing/` is the crate that hears a `Source`,** for the recorder and the tuner, and now also
+  for the chord finder.
 - **The playback has to be on the node of the `Source`.** PipeWire is one for each machine.
   Another mixer on the same machine is good enough. `TunerReady` has the reason
   `PlaybackOnAnotherNode` otherwise.

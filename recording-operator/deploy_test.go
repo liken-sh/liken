@@ -91,7 +91,6 @@ func TestTheClusterRoleAllowsTheOperatorsRequests(t *testing.T) {
 		{"rbac.authorization.k8s.io", "clusterroles", "update"},
 		{recording.APIGroup, "songs", "get"}, {recording.APIGroup, "songs/status", "update"},
 		{studio.APIGroup, "mixers", "get"}, {studio.APIGroup, "mixers/status", "get"}, {studio.APIGroup, "mixers/status", "patch"},
-		{"audio.liken.sh", "sources/audio", "get"},
 		// The operator gives these to the pod of a screen, so it has to have them.
 		{sequencersGroup, "sequencers", "patch"}, {"rbac.authorization.k8s.io", "roles", "update"},
 	}
@@ -137,20 +136,16 @@ func TestTheLiveBindingComesWithoutSubjects(t *testing.T) {
 	}
 }
 
-// The operator writes the rules and the subjects of these.
-func TestTheRolesThatTheOperatorWritesComeEmpty(t *testing.T) {
+// The operator writes the rules and the subjects.
+func TestTheRoleThatTheOperatorWritesComesEmpty(t *testing.T) {
 	t.Parallel()
-	for _, name := range []string{tunerRole, muteRole} {
-		t.Run(name, func(t *testing.T) {
-			role := readManifest[rbacv1.ClusterRole](t, "deploy/rbac.yaml", "kind: ClusterRole\nmetadata:\n  name: "+name)
-			if role.Rules != nil || role.AggregationRule != nil {
-				t.Errorf("the role has the rules %+v, want none", role.Rules)
-			}
-			binding := readManifest[rbacv1.ClusterRoleBinding](t, "deploy/rbac.yaml", "kind: ClusterRoleBinding\nmetadata:\n  name: "+name)
-			if binding.RoleRef.Kind != "ClusterRole" || binding.RoleRef.Name != name || binding.Subjects != nil {
-				t.Errorf("the binding is for %s with the subjects %v, want %s and none", binding.RoleRef.Name, binding.Subjects, name)
-			}
-		})
+	role := readManifest[rbacv1.ClusterRole](t, "deploy/rbac.yaml", "kind: ClusterRole\nmetadata:\n  name: "+muteRole)
+	if role.Rules != nil || role.AggregationRule != nil {
+		t.Errorf("the role has the rules %+v, want none", role.Rules)
+	}
+	binding := readManifest[rbacv1.ClusterRoleBinding](t, "deploy/rbac.yaml", "kind: ClusterRoleBinding\nmetadata:\n  name: "+muteRole)
+	if binding.RoleRef.Kind != "ClusterRole" || binding.RoleRef.Name != muteRole || binding.Subjects != nil {
+		t.Errorf("the binding is for %s with the subjects %v, want %s and none", binding.RoleRef.Name, binding.Subjects, muteRole)
 	}
 }
 
@@ -167,7 +162,7 @@ func TestTheOtherPodsOfARecorderGoBehindASession(t *testing.T) {
 
 // Flux applies the manifests every few minutes. With a field that the
 // operator writes in them, even an empty one, each apply would take the
-// access of every tuner away.
+// mutes of every screen away.
 func TestApplyingTheManifestsAgainKeepsTheAccess(t *testing.T) {
 	t.Parallel()
 	raw, err := os.ReadFile("deploy/rbac.yaml")
@@ -176,7 +171,7 @@ func TestApplyingTheManifestsAgainKeepsTheAccess(t *testing.T) {
 	}
 	documents := strings.Split(string(raw), "\n---\n")
 	manifest := func(kind string) []byte {
-		index := slices.IndexFunc(documents, func(d string) bool { return strings.Contains(d, "kind: "+kind+"\nmetadata:\n  name: "+tunerRole) })
+		index := slices.IndexFunc(documents, func(d string) bool { return strings.Contains(d, "kind: "+kind+"\nmetadata:\n  name: "+muteRole) })
 		body, err := yaml.YAMLToJSON([]byte(documents[index]))
 		if err != nil {
 			t.Fatalf("converting the %s: %v", kind, err)
@@ -187,28 +182,28 @@ func TestApplyingTheManifestsAgainKeepsTheAccess(t *testing.T) {
 	flux, operator := metav1.PatchOptions{FieldManager: "kustomize-controller", Force: &always}, metav1.UpdateOptions{FieldManager: componentName}
 	client := fake.NewClientset().RbacV1()
 
-	role, err := client.ClusterRoles().Patch(t.Context(), tunerRole, types.ApplyPatchType, manifest("ClusterRole"), flux)
+	role, err := client.ClusterRoles().Patch(t.Context(), muteRole, types.ApplyPatchType, manifest("ClusterRole"), flux)
 	if err != nil {
 		t.Fatalf("applying the role: %v", err)
 	}
-	role.Rules = soundRules([]string{sourceName})
+	role.Rules = muteRules([]string{"rack"})
 	if _, err := client.ClusterRoles().Update(t.Context(), role, operator); err != nil {
 		t.Fatalf("writing the rules: %v", err)
 	}
-	role, err = client.ClusterRoles().Patch(t.Context(), tunerRole, types.ApplyPatchType, manifest("ClusterRole"), flux)
-	if err != nil || len(role.Rules) != 1 {
+	role, err = client.ClusterRoles().Patch(t.Context(), muteRole, types.ApplyPatchType, manifest("ClusterRole"), flux)
+	if err != nil || len(role.Rules) != 2 {
 		t.Errorf("after the second apply, the role has the rules %+v, %v, want the operator's", role.Rules, err)
 	}
 
-	binding, err := client.ClusterRoleBindings().Patch(t.Context(), tunerRole, types.ApplyPatchType, manifest("ClusterRoleBinding"), flux)
+	binding, err := client.ClusterRoleBindings().Patch(t.Context(), muteRole, types.ApplyPatchType, manifest("ClusterRoleBinding"), flux)
 	if err != nil {
 		t.Fatalf("applying the binding: %v", err)
 	}
-	binding.Subjects = []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: "practice-chords", Namespace: namespace}}
+	binding.Subjects = []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: "practice-screen", Namespace: namespace}}
 	if _, err := client.ClusterRoleBindings().Update(t.Context(), binding, operator); err != nil {
 		t.Fatalf("writing the subjects: %v", err)
 	}
-	binding, err = client.ClusterRoleBindings().Patch(t.Context(), tunerRole, types.ApplyPatchType, manifest("ClusterRoleBinding"), flux)
+	binding, err = client.ClusterRoleBindings().Patch(t.Context(), muteRole, types.ApplyPatchType, manifest("ClusterRoleBinding"), flux)
 	if err != nil || len(binding.Subjects) != 1 {
 		t.Errorf("after the second apply, the binding has the subjects %+v, %v, want the operator's", binding.Subjects, err)
 	}
@@ -226,11 +221,11 @@ func TestTheOperatorCanGrantOnlyItsOwnRoles(t *testing.T) {
 		case slices.Contains(rule.Verbs, "escalate") || slices.Contains(rule.Verbs, "*"):
 			t.Errorf("the rule %+v lets the operator grant what it doesn't have", rule)
 		case slices.Contains(rule.Verbs, "bind"):
-			want = []string{controlRole, liveRole, tunerRole, layersRole, muteRole}
+			want = []string{controlRole, liveRole, layersRole, muteRole}
 		case slices.Contains(rule.Resources, "clusterroles"):
-			want = []string{tunerRole, muteRole}
+			want = []string{muteRole}
 		case slices.Contains(rule.Resources, "clusterrolebindings"):
-			want = []string{liveRole, tunerRole, muteRole}
+			want = []string{liveRole, muteRole}
 		}
 		if want != nil && !slices.Equal(rule.ResourceNames, want) {
 			t.Errorf("the operator can %q the %q named %q, want only %q", rule.Verbs, rule.Resources, rule.ResourceNames, want)

@@ -1,7 +1,8 @@
 package main
 
-// The arguments of a chord finder. The operator writes them into its Deployment, and the program
-// reads them.
+// The arguments of a chord finder. The operator writes them into its Deployment, and reads them
+// again while the Studio can't say what to hear. recorder/testdata/chords-arguments.json has an
+// example, which the tests of both sides read.
 
 import (
 	"errors"
@@ -13,10 +14,12 @@ import (
 	"strings"
 )
 
-// chordsArguments are the arguments for a sound, and readChordsArguments reads the ones after the
-// command.
+const chordsCommand = "chords"
+
+// chordsArguments are the arguments for a sound, and readChordsArguments reads them. The outbox has
+// a place of its own in the pod, so the wish has the name of its claim.
 func chordsArguments(wish tunerWish) []string {
-	arguments := []string{chordsCommand, "--source", wish.source}
+	arguments := []string{chordsCommand, "--source", wish.source, "--source-node", wish.sourceNode}
 	for _, each := range wish.inputs {
 		var numbers []string
 		for _, number := range each.numbers {
@@ -32,7 +35,7 @@ func chordsArguments(wish tunerWish) []string {
 	if wish.model != "" {
 		arguments = append(arguments, "--model", wish.model)
 	}
-	if wish.mount.claim != "" {
+	if wish.outbox != "" {
 		arguments = append(arguments, "--outbox", outboxPath)
 	}
 	return arguments
@@ -43,12 +46,16 @@ func readChordsArguments(arguments []string) (tunerWish, error) {
 	flags := flag.NewFlagSet(chordsCommand, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&wish.source, "source", "", "the name of the Source")
+	flags.StringVar(&wish.sourceNode, "source-node", "", "its PipeWire node")
 	wish.chordsFlags(flags)
-	if err := flags.Parse(arguments); err != nil {
+	if len(arguments) == 0 || arguments[0] != chordsCommand {
+		return tunerWish{}, fmt.Errorf("the arguments %q aren't the ones of a chord finder", arguments)
+	}
+	if err := flags.Parse(arguments[1:]); err != nil {
 		return tunerWish{}, fmt.Errorf("reading the arguments of %s: %w", chordsCommand, err)
 	}
-	if wish.source == "" || wish.empty() || flags.NArg() > 0 {
-		return tunerWish{}, fmt.Errorf("the arguments of %s are %q, want --source once and --input for each input", chordsCommand, arguments)
+	if wish.source == "" || wish.sourceNode == "" || wish.empty() || flags.NArg() > 0 {
+		return tunerWish{}, fmt.Errorf("the arguments of %s are %q, want --source and --source-node once, and --input for each input", chordsCommand, arguments)
 	}
 	return wish, nil
 }

@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"math"
-	"math/rand/v2"
 	"reflect"
 	"slices"
 	"strings"
@@ -374,7 +373,7 @@ func TestWhatTheTunerDoesToADarkScreen(t *testing.T) {
 			r.audio.change(func(f *fakeAudio) { f.tuner.fails = "PipeWire doesn't answer" })
 		}, false},
 		{"a held note", func(r *tunedRoom) { r.audio.plays(vocal, sine(466.16, -20)) }, true},
-		{"noise", func(r *tunedRoom) { r.audio.plays(vocal, noise(-20, rand.New(rand.NewPCG(5, 26)))) }, false},
+		{"noise", func(r *tunedRoom) { r.audio.plays(vocal, noise(-20)) }, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -407,7 +406,7 @@ func TestASongOfThePhoneAndADarkScreen(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				r := newTunedRoom(t, func(a *fakeAudio) { a.width = 18 }, func(w *world) {
+				r := newTunedRoom(t, nil, func(w *world) {
 					w.addPhone()
 					w.api.edit(recordersKind, practiceKey, func(o object) {
 						delete(o["spec"].(object), "channels")

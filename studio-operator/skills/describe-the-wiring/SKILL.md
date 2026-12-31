@@ -212,9 +212,9 @@ For example,
 [`recording-operator`](https://liken.sh/recording/docs/guides/record-a-song-in-layers/)
 plays the earlier layers of a song there while somebody records the next
 one. `playback` names the USB channels for that. The
-[tuner](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch) of a
-`Recorder` plays nothing, and needs an entry too, on the machine with the interface that it
-listens to:
+[tuner](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch) and
+the [chord finder](https://liken.sh/recording/docs/guides/show-the-chords/) of a `Recorder` play
+nothing, and need an entry too, on the machine with the interface that they listen to:
 
 ```yaml
 apiVersion: studio.liken.sh/v1alpha1

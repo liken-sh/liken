@@ -12,8 +12,9 @@ keyboard, and those of a song from a phone.
 A program, the *chord finder*, listens to the inputs that you name, and to no others. You need:
 
 - a [`Recorder` with a screen](/docs/guides/start-and-stop-with-a-keyboard/);
-- [`audio-operator` with `audio-api`](https://liken.sh/audio/docs/guides/install/), which its
-  base installs.
+- an entry in
+  [`playback`](https://liken.sh/studio/docs/guides/describe-the-wiring/#name-the-channels-that-a-computer-plays-on)
+  of the `Studio`, for the audio interface of your inputs. The chord finder plays nothing there.
 
 **While this is on, the chord finder listens to its inputs all the time,** also when nobody
 records and the screen is dark. It saves none of the sound, and only the names of the chords
@@ -25,8 +26,8 @@ same inputs.
 
 ## 1. Choose the inputs
 
-If a `NetworkPolicy` in the namespace denies outgoing traffic, first
-[let the chord finder reach `audio-api`](/docs/guides/install/#let-the-chord-finder-reach-audio-api-and-the-splitter).
+If a `NetworkPolicy` in the namespace denies outgoing traffic and you use `playAlong`, first
+[let the chord finder reach the splitter](/docs/guides/install/#let-the-chord-finder-reach-the-splitter).
 Then list the inputs by their names in the `Studio`:
 
 ```sh
@@ -138,10 +139,18 @@ people can hear it some seconds after it arrives:
 | The split song | The program heard it some seconds before you do, so it can say what comes and when. |
 | The phone itself, or any other input | The program hears it when you do. It can only expect what was played before, so there is often no next chord. |
 
-The pod has a lower priority than a session, so on a full machine it makes room for one, and
+The pod runs on the machine with the audio interface, and waits for it while the interface is off.
+It has a lower priority than a session, so on a full machine it makes room for one, and
 no chords are found until it has a place again. Neither a session nor a song waits for it.
-It takes one of the
-[taps](/docs/guides/start-and-stop-with-a-keyboard/#who-listens) of the machine.
+
+It reaches the sound with a claim for a `Sink`, as
+[the tuner](/docs/guides/start-and-stop-with-a-keyboard/#who-listens) does, and the two share the
+claim. Without `chords.playback`, that is the `Sink` of the first entry in the `playback` of the
+`Studio`. When the first one is on another machine than your inputs, name another:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"chords":{"playback":"computer"}}}'
+```
 
 To see what it finds, read its state. The first command stays open:
 
@@ -161,7 +170,7 @@ finder with a split song. Ours learned only from songs that a script makes. It n
 seconds of what comes after a chord, so it rests for every other input, and while you hear the
 phone itself. It's a part of
 the program, and you don't have to set anything. If you have a better net, put it into an image, as
-[`chordnet`](https://github.com/liken-sh/liken/tree/main/recording-operator/chordnet) says, and
+[its README](https://github.com/liken-sh/liken/tree/main/recording-operator/chord-ear/net) says, and
 set the name of the image:
 
 ```sh

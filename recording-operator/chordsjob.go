@@ -1,9 +1,9 @@
 package main
 
 // The chords of a session, which a Job names after the archive has the session. The first
-// container of its pod runs this program with the argument name-chords (chordfile.go), and
-// writes chords.yaml. The second one is the recorder's archive command, which writes
-// session.yaml again and lists the file there.
+// container of its pod is the recorder's name-chords command (chordfile.go), which writes
+// chords.yaml. The second one is its archive command, which writes session.yaml again and lists
+// the file there.
 //
 // The audio never waits for any of this. The Job starts after Archived is True, and a fault
 // changes ChordsSaved and status.chords and nothing else. Only one program writes session.yaml
@@ -272,7 +272,7 @@ func newChordsJob(r *recording.Recording, from images, session string) *job {
 		return !slices.ContainsFunc(archiver.VolumeMounts, func(m corev1.VolumeMount) bool { return m.Name == v.Name })
 	})
 	finder := corev1.Container{
-		Name: chordsContainer, Image: from.own, ImagePullPolicy: archiver.ImagePullPolicy, SecurityContext: archiver.SecurityContext,
+		Name: chordsContainer, Image: archiver.Image, ImagePullPolicy: archiver.ImagePullPolicy, SecurityContext: archiver.SecurityContext,
 		Resources: corev1.ResourceRequirements{
 			Requests: corev1.ResourceList{corev1.ResourceCPU: resource.MustParse(nameChordsCPU), corev1.ResourceMemory: resource.MustParse(nameChordsMemory)},
 			Limits:   corev1.ResourceList{corev1.ResourceMemory: resource.MustParse(nameChordsMemoryLimit)},

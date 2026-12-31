@@ -87,7 +87,7 @@ func TestTheObjectsOfARecorder(t *testing.T) {
 	t.Parallel()
 	screen := []string{"deployments " + screenKey, "rolebindings " + screenKey, "serviceaccounts " + screenKey}
 	splitter := []string{"deployments " + splitterKey, "rolebindings " + partsKey, "roles " + partsKey}
-	finder := []string{"deployments " + chordsKeyInTest, "serviceaccounts " + chordsKeyInTest}
+	finder := []string{"deployments " + chordsKeyInTest}
 	tuner := []string{"deployments " + tunerKeyInTest}
 	player := []string{"deployments " + playerKey, "rolebindings " + layersRoleKey}
 	claim := []string{"resourceclaims " + namespace + "/" + newSinkClaim(new(practice()), sinkWish{studio.DefaultSinkClass, sinkSelector}).Name}
@@ -101,7 +101,7 @@ func TestTheObjectsOfARecorder(t *testing.T) {
 	}{
 		{"only a screen", nil, [][]string{screen}},
 		{"a splitter", []func(*recording.Recorder){playingAlong}, [][]string{screen, splitter, claim}},
-		{"a chord finder", []func(*recording.Recorder){findingChords("vocal")}, [][]string{screen, finder}},
+		{"a chord finder", []func(*recording.Recorder){findingChords("vocal")}, [][]string{screen, finder, claim}},
 		{"a splitter and a chord finder", []func(*recording.Recorder){playingAlong, findingChords("phone")}, [][]string{screen, splitter, finder, claim}},
 		{"a player", []func(*recording.Recorder){layering}, [][]string{screen, player, claim}},
 		{"a tuner", []func(*recording.Recorder){tuning}, [][]string{screen, tuner, claim}},

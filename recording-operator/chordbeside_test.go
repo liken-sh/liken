@@ -121,15 +121,9 @@ func (r *room) placeOf(t *testing.T, track string) string {
 }
 
 // strum is C major on four strings, whose common pitch is far below them.
-var strum = &tone{hertz: 65.4, level: -20, several: true, at: func(seconds float64) float64 {
-	sum := 0.0
-	for _, note := range []float64{130.8, 164.8, 196, 261.6} {
-		sum += sine(note, -26).at(seconds) + sine(2*note, -32).at(seconds)
-	}
-	return sum
-}}
+var strum = &tone{hertz: 65.4, level: -20, several: true, chord: "C"}
 
-// A keyboard on one channel and no song to play along to: the tuner and the real chord
+// A keyboard on one channel and no song to play along to: the tuner and the chord
 // finder hear it.
 func TestTheChordsOfAChannelWithoutPlayAlong(t *testing.T) {
 	t.Parallel()
@@ -149,7 +143,7 @@ func TestTheChordsOfAChannelWithoutPlayAlong(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
-				r := newTunedRoom(t, func(a *fakeAudio) { a.played[synthLeft] = strum }, wired, func(w *world) {
+				r := newTunedRoom(t, func(a *fakeAudio) { a.plays(synthLeft, strum) }, wired, func(w *world) {
 					w.api.put(recordersKind, practice(tuning, findingChords("synth-left"), func(r *recording.Recorder) {
 						r.Spec.Tuner.Inputs, r.Spec.Channels = c.tuner, recording.Channels{}
 					}))
@@ -178,7 +172,7 @@ func TestTheChordsOfAChannelWithoutPlayAlong(t *testing.T) {
 func TestTheTunersPlaceWithoutAFinder(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		r := newTunedRoom(t, func(a *fakeAudio) { a.played[vocal] = strum }, func(w *world) {
+		r := newTunedRoom(t, func(a *fakeAudio) { a.plays(vocal, strum) }, func(w *world) {
 			w.api.put(recordersKind, practice(tuning, findingChords("vocal")))
 		})
 		wait(5 * second)

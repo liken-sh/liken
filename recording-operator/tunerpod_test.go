@@ -10,7 +10,6 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
-	rbacv1 "k8s.io/api/rbac/v1"
 
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/recording-operator/recording"
@@ -52,7 +51,7 @@ const practiceTuner = "tuner --source " + sourceName + " --source-node " + backi
 func TestThePodOfATuner(t *testing.T) {
 	t.Parallel()
 	r := practice(tuning)
-	pod := newTunerDeployment(&r, testImages.recorder, vocalWish(), "the-sink").Spec.Template.Spec
+	pod := tunerPod.deployment(&r, testImages.recorder, vocalWish(), "the-sink").Spec.Template.Spec
 	if *pod.AutomountServiceAccountToken || pod.ServiceAccountName != "" || len(pod.Volumes) != 0 || pod.PriorityClassName != "recorder-tuner" {
 		t.Errorf("the pod is %+v, want no account, no volume, and the priority recorder-tuner", pod)
 	}
@@ -139,6 +138,16 @@ func TestATunerWithoutAScreenGetsNothing(t *testing.T) {
 			t.Error("a Recorder without a screen has a tuner")
 		}
 	})
+}
+
+// hears changes the Sources in the status of a Studio.
+func hears(names ...string) func(*studio.Studio) {
+	return func(s *studio.Studio) {
+		s.Status.Sources = nil
+		for _, name := range names {
+			s.Status.Sources = append(s.Status.Sources, studio.SourceStatus{Name: "entry", SelectedSource: studio.SelectedSource{Source: name}})
+		}
+	}
 }
 
 func TestWhatATunerMisses(t *testing.T) {
@@ -542,19 +551,16 @@ func (w *world) lastTuner(t *testing.T) {
 	t.Helper()
 	r := w.recorder(t)
 	wish := vocalWish()
-	held := newTunerDeployment(&r, testOwnImage, wish, "")
+	held := tunerPod.deployment(&r, testOwnImage, wish, "")
 	pod := &held.Spec.Template.Spec
 	pod.ResourceClaims, pod.Containers[0].Resources.Claims, pod.ServiceAccountName = nil, nil, held.Name
 	pod.Containers[0].Args = []string{"tuner", "--source", sourceName, "--channel", "1=kick", "--channel", "11=vocal"}
 	held.Annotations[annotationTemplate] = "of-the-last-release"
 	account := &serviceAccount{}
-	account.ObjectMeta = tunerMeta(&r)
+	account.ObjectMeta = tunerPod.meta(&r)
 	w.cluster.tuners.away = true
 	w.api.put(accountsKind, account)
 	w.api.put(deploymentsKind, held)
-	w.api.edit(liveAccessKind, tunerRole, func(b object) {
-		b["subjects"] = []any{clone(rbacv1.Subject{Kind: "ServiceAccount", Name: held.Name, Namespace: namespace})}
-	})
 }
 
 func TestAnUpdateGivesTheTunerAClaimInPlaceOfItsAccount(t *testing.T) {
@@ -574,7 +580,6 @@ func TestAnUpdateGivesTheTunerAClaimInPlaceOfItsAccount(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
-				w.applySoundAccess(t)
 				w.offerScreen(t)
 				w.stop()
 				w.lastTuner(t)
@@ -583,8 +588,8 @@ func TestAnUpdateGivesTheTunerAClaimInPlaceOfItsAccount(t *testing.T) {
 				w.cluster.tuners.away = false
 				w.run(t)
 				w.wait(second)
-				if got := w.soundSubjects(t); len(got) != 0 || w.api.exists(accountsKind, tunerKeyInTest) {
-					t.Errorf("the binding has the subjects %+v, want none, and no account of the tuner", got)
+				if w.api.exists(accountsKind, tunerKeyInTest) {
+					t.Error("the tuner still has its account")
 				}
 				if got := w.api.exists(deploymentsKind, tunerKeyInTest); got != c.runs {
 					t.Fatalf("there is a tuner: %v, want %v", got, c.runs)
@@ -605,7 +610,7 @@ func TestAnUpdateGivesTheTunerAClaimInPlaceOfItsAccount(t *testing.T) {
 func TestTheNameOfATunerFits(t *testing.T) {
 	t.Parallel()
 	r := practice(func(r *recording.Recorder) { r.Metadata.Name = strings.Repeat("long-", 40) })
-	if got := tunerName(&r); len(got) > maxChildName || !strings.HasSuffix(got, "-tuner") {
+	if got := tunerPod.name(&r); len(got) > maxChildName || !strings.HasSuffix(got, "-tuner") {
 		t.Errorf("the name is %q with %d characters, want at most %d", got, len(got), maxChildName)
 	}
 }

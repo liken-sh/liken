@@ -160,6 +160,10 @@ pub struct Chords {
     /// the first one in the list is on the line of the live view.
     #[serde(skip_serializing_if = "is_zero")]
     pub inputs: Vec<String>,
+    /// The entry of the Studio's playback whose Sink the chord finder claims. Without it, that is
+    /// the first one.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub playback: String,
     #[serde(skip_serializing_if = "is_zero")]
     pub model: ChordsModel,
     #[serde(flatten)]

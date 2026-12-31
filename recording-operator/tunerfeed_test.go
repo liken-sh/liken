@@ -298,7 +298,7 @@ func TestTheNameOfANewLayerFromTheTunersPitches(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				audio := newFakeAudio(t)
+				audio := newFakeAudio()
 				r := newLayeredRoom(t, func(w *world) {
 					w.api.put(recordersKind, practice(layering, tuning))
 					w.audio = audio

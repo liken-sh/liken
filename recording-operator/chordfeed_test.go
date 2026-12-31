@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"os"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -36,6 +38,52 @@ func (f *fakeRecorders) serveChords(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 		}
 	}
+}
+
+// The Rust program writes these lines in its own test.
+func TestTheLinesOfTheChordFinder(t *testing.T) {
+	body, err := os.ReadFile("recorder/testdata/chords-state.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const at = 1798671600000000000
+	want := []string{
+		"phone: Am true from -1.8, F true at 0.2, G true from -3.8 to -1.8, beat 0.5; guitar: beat 0",
+		"phone: F false from 0.2, beat 0; guitar: C false at 3, beat 0",
+		"phone: beat 0; guitar: beat 0",
+	}
+	var got []string
+	for text := range strings.Lines(string(body)) {
+		line, err := readChordLine([]byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, spelled(line, at))
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("control reads\n%q, want\n%q", got, want)
+	}
+}
+
+// spelled says everything of a line, with the times in seconds after at.
+func spelled(line chordLine, at int64) string {
+	seconds := func(time int64) float64 { return float64(time-at) / 1e9 }
+	inputs := make([]string, len(line.Inputs))
+	for n, input := range line.Inputs {
+		var parts []string
+		if now := input.Now; now != nil {
+			parts = append(parts, fmt.Sprintf("%s %t from %g", now.Name, now.Sure, seconds(now.From)))
+		}
+		if next := input.Next; next != nil {
+			parts = append(parts, fmt.Sprintf("%s %t at %g", next.Name, next.Sure, seconds(next.At)))
+		}
+		for _, heard := range input.Heard {
+			parts = append(parts, fmt.Sprintf("%s %t from %g to %g", heard.Name, heard.Sure, seconds(heard.From), seconds(heard.To)))
+		}
+		parts = append(parts, fmt.Sprintf("beat %g", float64(input.Beat)/1e9))
+		inputs[n] = input.Name + ": " + strings.Join(parts, ", ")
+	}
+	return strings.Join(inputs, "; ")
 }
 
 // hears has the program say these lines from now on. ahead is how much its clock is ahead
@@ -179,6 +227,7 @@ func TestTheChordFinderFails(t *testing.T) {
 
 // The program needs the address of the splitter to know when the player hears a song. It has
 // what it heard also for the next connection, so nobody sees that there is another one.
+// The finder's own test reads the two questions of the example.
 func TestAnotherConnectionToTheChordFinder(t *testing.T) {
 	t.Parallel()
 	splitter := func(address string) func(r *room) {
@@ -186,12 +235,18 @@ func TestAnotherConnectionToTheChordFinder(t *testing.T) {
 			r.api.edit(recordersKind, practiceKey, func(o object) { o["status"].(object)["splitterAddress"] = address })
 		}
 	}
+	example, err := os.ReadFile("recorder/testdata/chords-questions.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	questions := strings.Fields(string(example))
 	for name, c := range map[string]struct {
 		do   func(r *room)
 		asks string
 	}{
 		"nothing happens":        {func(*room) {}, "/state"},
-		"a splitter comes":       {splitter("10.42.0.31:8080"), "/state?splitter=10.42.0.31%3A8080"},
+		"a splitter comes":       {splitter("10.42.0.31:8080"), questions[0]},
+		"a splitter with IPv6":   {splitter("[2001:db8::7]:8080"), questions[1]},
 		"a splitter has no port": {splitter("fd00::1&x"), "/state?splitter=fd00%3A%3A1%26x"},
 		"the connection breaks": {func(r *room) {
 			says := r.recorders.chords

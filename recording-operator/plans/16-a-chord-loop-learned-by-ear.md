@@ -119,6 +119,10 @@ hit, and `J` on the computer keyboard is a letter until then.
 
 ## The chord finder
 
+The program was in Go first, with the sound from `audio-api`.
+[Plan 25](completed/25-the-chord-finder-in-rust.md) moved it to Rust and to PipeWire, and this section
+is from before.
+
 A pod of its own, `<recorder>-chords`: the operator's binary with the argument `chords`. It has
 no way to the API server. It reads the notes from the listener, the bars from the conductor, and
 with step 3 the sound from `audio-api`, and serves `GET /state` as the tuner does. A line has
@@ -147,7 +151,7 @@ guitar played in a half, the first of the two in `spec.chords.inputs` counts.
 
 ### How it hears a chord
 
-The package `chordear` has only arithmetic: no model of its own, no network, and no clock. It
+The crate `chord-ear` has only arithmetic: no model of its own, no network, and no clock. It
 learned from no recording. Ten times a second it does this:
 
 1. **A spectrum in thirds of a semitone,** from the last 0.17 s, and from 0.34 s for the bass.
@@ -202,7 +206,7 @@ down. The marks are the share of the time, 6.5 s of the splitter's delay, and no
 ### One instrument alone
 
 The filter needs some frames until it believes in a change, because it doesn't know when one came.
-For somebody who strums, that is too late. So `chordear` also does this, for what is heard live:
+For somebody who strums, that is too late. So `chord-ear` also does this, for what is heard live:
 
 - **It finds strikes,** where much of the spectrum grows at once, whatever the level is.
 - **It names the chord from the sound since the strike alone,** first after 0.18 s. When two looks
@@ -257,8 +261,8 @@ instrument plays alone.
 
 ### A net that helps it
 
-A small neural net helps to name the chords of the split song. The package
-[`chordnet`](../chordnet/README.md) runs it in plain Go: ten small convolutions, and one LSTM that
+A small neural net helps to name the chords of the split song. The same crate has
+[the net](../chord-ear/net/README.md) and runs it: ten small convolutions, and one LSTM that
 reads the sound in both directions.
 
 - **It works only with the splitter's delay,** because it needs seconds of what comes after a
@@ -266,7 +270,7 @@ reads the sound in both directions.
 - **No delay is built in.** Once a second, the net answers again for the last 9 s, and the filter
   goes over the last 10 s with those answers. A player hears each place with the newest answer
   that there is, whether the splitter is 6 s late or 8.
-- **It's our own, and in the operator's binary.** It learned only from music that a script makes,
+- **It's our own, and in the recorder's binary.** It learned only from music that a script makes,
   because most recordings with published chords have no license for that. The file has 146,000
   numbers in 0.3 MB. An image of its own would be one more pull and one more field to fill in.
 - **`spec.chords.model.image` puts another one in its place,** as with the splitter's model. A net

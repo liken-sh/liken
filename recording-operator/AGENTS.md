@@ -5,8 +5,8 @@ Rust program that its pods and `Job`s run. `screen/` is the Rust program
 that draws a studio's state on a monitor, and `splitter/` the one that takes
 parts out of a song. `playback/` is the Rust crate that plays on a mixer, for the
 splitter and for the player in `recorder/`. `hearing/` is the one that hears a `Source`, for
-the recorder and for the tuner in `recorder/`. `chord-ear/` is the one that finds chords in sound.
-`control/` is the Rust program that talks to
+the recorder, the tuner, and the chord finder in `recorder/`. `chord-ear/` is the one that finds
+chords in sound. `control/` is the Rust program that talks to
 the Kubernetes API for a studio, for now with the argument `follow-clock`.
 `screen-contract/` is the crate with the line that `control` writes and the screen reads.
 `README.md` says what they are for.
@@ -31,7 +31,8 @@ owns, so a new process continues at any point.
 
 An armed session has one `ResourceClaim` and one pod with a fixed name.
 The operator reads the pod's `GET /state` as a stream. A session that
-ended has a `Job` that archives it, and with `spec.chords` one more after it that names its chords.
+ended has a `Job` that archives it, and with `spec.chords` one more after it that names its chords
+with `recorder name-chords`.
 
 A `Recorder` with a screen has a `Deployment` with one pod and two
 containers. `control` is the operator's own binary with the argument
@@ -54,7 +55,7 @@ finds the pitch of the loudest channels. It is the recorder's program with the a
 That claim gives it the PipeWire of the machine, which also has the `Source`. A claim for the
 `Source` would keep every session waiting. It
 keeps the last quarter of a second in memory and nothing else. While the mixer is off,
-an update still replaces the pod, with the arguments and the claim of before (`tunerpod.go`).
+an update still replaces the pod, with the arguments and the claim of before (`soundpod.go`).
 
 `control` reads the tuner's `GET /state`, all the time, and names the notes. The
 contract is [`recorder/TUNER.md`](recorder/TUNER.md), and `tunerstate.go` is this side of it. The tuner listens only while somebody reads that, so
@@ -69,9 +70,10 @@ because a session needs the claim for the `Source`. The operator reads its
 keyboard patches it, and so can `kubectl`. The screen shows a part as out when the
 splitter says so, because a player can hear it until then.
 
-With `spec.chords.inputs`, one more pod, the chord finder, streams those inputs from `audio-api`, and
+With `spec.chords.inputs`, one more pod, the chord finder, hears those inputs through PipeWire, and
 says for each one which chord sounds and which is next.
-It is the operator's binary with the argument `chords`. Its times are the moments at which a
+It is the recorder's program with the argument `chords`, and has the same claim as the tuner and no
+token either. The contract is [`recorder/CHORDS.md`](recorder/CHORDS.md). Its times are the moments at which a
 person hears the sound. For the channels of the backing track of `spec.playAlong`, that is after
 the splitter, so it follows the splitter's `GET /state` for the delay. It has no way to
 the API server. So `control` says where the splitter is, in `GET /state?splitter=`, and the finder
@@ -260,13 +262,12 @@ People play or stop playing because of what the screen says:
   (`drawLive` in `livescreen.go`).
 - **Without `spec.live`, `spec.tuner`, `spec.chords.inputs`, and `spec.playAlong`, nothing listens
   between sessions.** With `spec.live`, no sound is captured either, only levels and
-  notes, and the manual says so. The tuner's pod does receive the sound, and may
-  not write it anywhere or keep more than the detector needs. The same goes for the
-  chord finder, which alone gets the access to `audio-api`. It has a `ServiceAccount` of its own for
-  that, because whoever has its token can hear the room.
-- **The outbox never moves the chord finder away from a session.** A claim that one node can have
-  goes to the node that records, as a required node affinity. A finder elsewhere would keep the claim
-  from the next recorder.
+  notes, and the manual says so. The pods of the tuner and the chord finder do receive the sound, and
+  may not write it anywhere or keep more than they need.
+- **The chord finder never keeps the outbox from a session.** It goes without a claim
+  that only one pod can have. It has a claim that only one node can have while the interface that it
+  hears is on the node that records, which another interface of the `Studio` need not be
+  (`outboxmount.go`).
 - **The tuner never gets in the way of a session.** The loop takes the last
   result of `tunerfeed.go` and never waits for it. A tuner that is gone, is
   silent, or sends too much changes `tuner` in the line and nothing else: no
@@ -424,7 +425,7 @@ People play or stop playing because of what the screen says:
 - `midiclaim.go` has the MIDI ports of a recorder's pod, `instruments.go`
   says which ports exist, and `notescondition.go` writes `NotesCaptured`.
 - `clusteraccess.go` writes the subjects of the bindings that every screen
-  shares, and `tuneraccess.go` which `Source`s the chord finders may hear.
+  shares.
 - `live.go` and `listener.go` create what `spec.live` and `spec.pads` need, and write
   `LiveReady` and `PadsReady`. `sequencerlistener.go` is the listener of the sequencers and
   says when it leaves the cables to somebody else, and `sequencernotes.go` adds their
@@ -433,24 +434,21 @@ People play or stop playing because of what the screen says:
   what of a `Studio` the screen can show, `livescreen.go` adds it to a line,
   `notebook.go` keeps the notes until a line had them, `remoteclock.go`
   translates the listener's times, and `overview.go` is `GET /overview`.
-- `soundpod.go` has the pod that hears the sound of `audio-api`, and writes `ChordsReady`.
-  `chordspod.go` and `chordsarguments.go` have what it needs. `tunerpod.go` has the tuner's pod, and
-  writes `TunerReady`. In `control`, `tuner.go` chooses the sound that the tuner has to hear and adds
-  the pitches to a line, and `tunerfeed.go` follows the tuner. The tests of `control` have a small
-  fake of the tuner (`fakepitches_test.go`), which knows the pitch of each tone that a test plays.
-- `audiostream.go` keeps the stream of `audio-api` open, `audioaccess.go` is the request, and
-  `wave.go` reads the header.
-- `chordsprogram.go` is the chord finder itself, and `chordsstate.go` has its lines.
-  `chordsound.go` finds the songs in the stream, `heardlater.go` knows which part of the song a
-  player hears at a time, and the package `chordear` has the arithmetic. `chordsmodel.go` loads a
-  model and says which one, `chordear/second.go` hears the last seconds again with its answers,
-  and [`chordnet`](chordnet/README.md) runs the net and has its weights, the scripts that made them, and the format.
-- `takechords.go` is `GET /chords` of the chord finder. In `control`, `songchords.go` asks about the takes
+- `soundpod.go` has the pod that hears an audio interface, for the tuner and the chord finder, and
+  writes `TunerReady` and `ChordsReady`. `tunerpod.go`, and `chordspod.go` with `chordsarguments.go`,
+  have what each of them needs. In `control`, `tuner.go` chooses the sound that the tuner has to hear
+  and adds the pitches to a line, and `tunerfeed.go` follows the tuner. The tests of `control` have a
+  small fake of each program. The one of the tuner (`fakepitches_test.go`) knows the pitch of each
+  tone that a test plays, and the one of the chord finder (`fakechords_test.go`) the chord.
+- `chordfeed.go` reads the lines of the chord finder, and `chordsmodel.go` its answer to `GET /model`.
+  The arithmetic and the net are in `chord-ear/`, whose [`net/README.md`](chord-ear/net/README.md) has
+  the scripts that made the weights, and the format. `chordsstrummed_test.go` reads what the real
+  program says about strings that somebody strums, from `recorder/testdata/`.
+- `takechords.go` asks `GET /chords` of the chord finder. In `control`, `songchords.go` asks it about the takes
   that have no chords yet, one at a time, and writes them. `recording/chords.go` puts the
   chords of the takes at their places in the song and chooses the layer that they come from.
-- `chordsjob.go` has the `Job` that names the chords of an archived session, and `chordfile.go` is its
-  program `name-chords`, which writes `chords.yaml`. `trackstretch.go` reads a stretch of the recorder's
-  files as one sound and names its chords.
+- `chordsjob.go` has the `Job` that names the chords of an archived session, and `chordfile.go` the
+  arguments and the report of `recorder name-chords`, which writes `chords.yaml`.
 - `playalong.go` finds the backing track and writes `PlayAlongReady`,
   `splitter.go` is the splitter's pod, `splitterstate.go` follows its state, and
   `partsaccess.go` lets the keys patch their own `Recorder`. In `control`,
@@ -459,7 +457,7 @@ People play or stop playing because of what the screen says:
 - For `spec.clock`, `conductor.go` writes `ClockReady` and `status.clock`, `conductorpod.go`
   is the pod with its access, and `midiclock.go` has the fields of the `MidiClock` that this
   program reads. `conductorstate.go` has the lines that `follow-clock` serves and the operator
-  reads, and `statelines.go` serves the ones of the tuner and the chord finder.
+  reads. `statelines_test.go` serves such lines for the fakes.
 - `sessiontempo.go` makes `status.tempo` from what the conductor and the recorder say,
   `missedclocks.go` replays what the recorder said while the operator was away, and
   `jamsong.go` has the click and the bars of a session that opens as a song.
@@ -489,7 +487,8 @@ People play or stop playing because of what the screen says:
 - `fakecluster_test.go` acts as the scheduler, the kubelet, and the `Job`
   controller, `fakerecorder_test.go` as the recorders, `fakesplitter_test.go`
   as the splitter, `fakeplayer_test.go` as the player, `fakeconductor_test.go` as the
-  conductor, `fakefollowclock_test.go` as `follow-clock`, and `fakeaudio_test.go` as `audio-api`. The tests of the key write the kernel's records to a pipe.
+  conductor, `fakefollowclock_test.go` as `follow-clock`, and `fakechords_test.go` as the chord finder.
+  `fakeaudio_test.go` is what somebody plays in the room. The tests of the key write the kernel's records to a pipe.
 - `layeredroom_test.go` is a room in which people record a song in layers. It checks
   that a take has everything that somebody played.
 - `whoplayssession_test.go` runs the rule of `whoplays.go` on the files of a real

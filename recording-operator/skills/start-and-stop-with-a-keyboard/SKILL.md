@@ -514,41 +514,23 @@ helps with that.
 
 #### Who listens
 
-The tuner listens to its inputs whenever its pod runs and the screen reads it. To find every
-tuner of the cluster, list their pods:
+The tuner listens to its inputs whenever its pod runs and the screen reads it. The
+[chord finder](https://liken.sh/recording/docs/guides/show-the-chords/) listens to the ones in `spec.chords.inputs` in the
+same way. To find every one of the cluster, list their pods:
 
 ```sh
-kubectl get pods -A -l app.kubernetes.io/component=tuner
+kubectl get pods -A -l 'app.kubernetes.io/component in (tuner,chords)'
 ```
 
-The claim gives the tuner's pod the PipeWire of the machine, as it does for
+The claim gives each pod the PipeWire of the machine, as it does for
 [the splitter](https://liken.sh/recording/docs/guides/play-along/) and
 [the player](https://liken.sh/recording/docs/guides/record-a-song-in-layers/). Somebody who takes over such a pod can hear
-every audio interface of that machine, and play on it. The tuner has no token, so it can reach
-no other machine and nothing in the API server.
+every audio interface of that machine, and play on it. The two have no token, so they can reach
+nothing in the API server.
 
-**The tuner shares the claim with the splitter, the player, and the conductor of its
-`Recorder`.** No other pod can have the `Sink` meanwhile, also not the tuner of a second
+**The tuner shares the claim with the splitter, the player, the conductor, and the chord finder of
+its `Recorder`.** No other pod can have the `Sink` meanwhile, also not the tuner of a second
 `Recorder`. Give that one another entry of `playback`, with another `Sink`.
-
-The [chord finder](https://liken.sh/recording/docs/guides/show-the-chords/) of a `Recorder` with
-`spec.chords.inputs` gets its sound from `audio-api`, and takes one tap of the machine that has
-the audio interface, all the time. A tap is one program that listens. `audio-operator`
-allows 4 for each machine, and everybody who listens through `audio-api`
-shares them. If you need more, set `CAPTURE_TAPS` of the `DaemonSet` `audio-capture`.
-
-`audio-api` posts an `Event` with the reason `Captured` on the `Source` each
-time the chord finder connects. It names the `ServiceAccount` of the chord finder, such as
-`system:serviceaccount:music:practice-chords`. Kubernetes deletes an `Event`
-after an hour, so a chord finder that has listened for longer has none. To find every
-one that may listen, read the binding:
-
-```sh
-kubectl get clusterrolebinding recorder-tuner -o yaml
-```
-
-All chord finders share one `ClusterRole`, so somebody who takes over the pod of
-one can hear the `Source`s of the others too.
 
 The tuner and the chord finder also keep the audio of their machine in use. `audio-operator` changes
 the [layout or the headroom of a `Sink`](https://liken.sh/audio/docs/guides/rest/)

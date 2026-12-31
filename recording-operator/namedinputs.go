@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/liken-sh/liken/recording-operator/recording"
@@ -108,14 +107,6 @@ func faultOf(err error) (why waiting, ofNames bool) {
 func unknownInputs(field string, from *studio.Studio, names []string) *waiting {
 	return &waiting{reasonInputNotFound, fmt.Sprintf("%s names %s, and the Studio %s has no channel, group, instrument, or backing track with that name. Correct %s in the Recorder, or add the name to the Studio",
 		field, strings.Join(names, " and "), from.Metadata.Name, field)}
-}
-
-func numbersOf(channels []studio.WiredChannel) string {
-	var numbers []string
-	for _, each := range channels {
-		numbers = append(numbers, strconv.Itoa(each.Number))
-	}
-	return strings.Join(numbers, ",")
 }
 
 // tunedChannels returns the channels that a tuner hears, and what is wrong with a name in its

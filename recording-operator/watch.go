@@ -53,10 +53,10 @@ type watched struct {
 	recordings, studios, sources, pods, jobs, claims      *informer.Collection
 	recorders, deployments, serviceAccounts, roleBindings *informer.Collection
 
-	// A pass doesn't need these. They matter only for the live screen, the
-	// chord finder, and the names of a synthesizer's sounds, and an operator without
-	// the permission to read them still has to record.
-	synthesizers, liveAccess, tunerRole, tunerBinding *informer.Collection
+	// A pass doesn't need these. They matter only for the live screen and the
+	// names of a synthesizer's sounds, and an operator without the permission to
+	// read them still has to record.
+	synthesizers, liveAccess *informer.Collection
 
 	// roles are only for the keys of the parts of a song, and refusedRoles is
 	// true once the API server refused to list them.
@@ -79,10 +79,6 @@ type watched struct {
 	sequencers      *informer.Collection
 	sequencerAccess *lateAccess
 
-	// refusedTuner is true once the API server refused to list the role or
-	// the binding of tuneraccess.go.
-	refusedTuner *atomic.Bool
-
 	// askedSynthesizers is true from the first answer about the
 	// Synthesizers on, also when it was a refusal, and after
 	// soundNamesPatience in any case.
@@ -95,7 +91,7 @@ func (w watched) needed() []*informer.Collection {
 }
 
 func (w watched) all() []*informer.Collection {
-	return append(w.needed(), w.synthesizers, w.liveAccess, w.tunerRole, w.tunerBinding, w.roles, w.songs, w.muteRole, w.muteBinding, w.midiClocks, w.sequencers)
+	return append(w.needed(), w.synthesizers, w.liveAccess, w.roles, w.songs, w.muteRole, w.muteBinding, w.midiClocks, w.sequencers)
 }
 
 // accessAgain is the wait until the next look at a kind that is missing or that the pod
@@ -169,12 +165,6 @@ func (w watched) synced() bool {
 	return !slices.ContainsFunc(w.needed(), func(c *informer.Collection) bool { return !c.Synced() })
 }
 
-// answeredTuner reports whether the API server has said if the role and the
-// binding of tuneraccess.go exist. A refusal is an answer too.
-func (w watched) answeredTuner() bool {
-	return w.refusedTuner.Load() || w.tunerRole.Synced() && w.tunerBinding.Synced()
-}
-
 // wakeups returns a channel and a function that puts one value in it.
 // Several calls before the next receive count as one.
 func wakeups() (<-chan struct{}, func()) {
@@ -232,7 +222,7 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		})
 	}
 	sequencerAccess := &lateAccess{}
-	refusedTuner, refusedRoles, refusedSongs, refusedMutes := &atomic.Bool{}, &atomic.Bool{}, &atomic.Bool{}, &atomic.Bool{}
+	refusedRoles, refusedSongs, refusedMutes := &atomic.Bool{}, &atomic.Bool{}, &atomic.Bool{}
 	refusedClocks := &atomic.Bool{}
 	o.watched = watched{
 		recordings: follow(all(recordingsResource), markHandler(signal, recordingMark), nil),
@@ -261,10 +251,6 @@ func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 		sequencerAccess: sequencerAccess,
 
 		liveAccess: follow(named(liveAccessResource, liveRole), anyChange(signal), nil),
-
-		tunerRole:    optional(named(clusterRolesResource, tunerRole), anyChange(signal), refusedTuner, nil),
-		tunerBinding: optional(named(liveAccessResource, tunerRole), anyChange(signal), refusedTuner, nil),
-		refusedTuner: refusedTuner,
 
 		roles:        optional(own(rolesResource), anyChange(signal), refusedRoles, nil),
 		refusedRoles: refusedRoles,

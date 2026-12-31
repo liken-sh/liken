@@ -627,18 +627,18 @@ If the note seems to be the wrong one, compare it at
 
 The [chord finder](https://liken.sh/recording/docs/guides/show-the-chords/) listens to the inputs in
 `spec.chords.inputs`, and doesn't run without that field. The condition `ChordsReady` says whether
-it runs and may listen:
+it runs:
 
 | Reason | What to do |
 | --- | --- |
-| `ChordsReady` | The chord finder runs, and has access to the `Source` in the message. If the message says that none of the inputs has sound, none runs, and the chords come from [the notes](https://liken.sh/recording/docs/guides/show-the-chords/#the-notes-of-a-midi-keyboard). The operator can't see whether `audio-api` answers, so read the log below. With [`chords.model`](https://liken.sh/recording/docs/guides/show-the-chords/#give-the-chord-finder-another-model), the message also says whether the chord finder uses that model, and what is wrong with the files if it can't. |
+| `ChordsReady` | The chord finder runs, on the machine with the `Source` in the message. If the message says that none of the inputs has sound, none runs, and the chords come from [the notes](https://liken.sh/recording/docs/guides/show-the-chords/#the-notes-of-a-midi-keyboard). The operator can't see whether sound arrives, so read the log below. With [`chords.model`](https://liken.sh/recording/docs/guides/show-the-chords/#give-the-chord-finder-another-model), the message also says whether the chord finder uses that model, and what is wrong with the files if it can't. |
+| `NoPlayback`, `PlaybackNotFound`, `PlaybackNotReady`, `SourceNotReady`, `PlaybackOnAnotherNode` | As for [the tuner](#the-tuner-shows-no-pitch), above, with the name in `chords.playback`. |
 | `InputNotFound` | `spec.chords.inputs` has a name that the `Studio` doesn't have. The message names it. Correct it in the `Recorder`, or add it to the `Studio`. The chord finder hears the other inputs meanwhile. |
 | `SeveralSources` | The inputs are on more than one audio interface. Leave the inputs of one in `spec.chords.inputs`. |
-| `NoSource`, `StudioNotReady` | As for [the tuner](#the-tuner-shows-no-pitch), above. |
+| `NoSource`, `StudioNotReady` | As for the tuner. |
 | `ChordsStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting` or `Unschedulable`. |
-| `ChordsUnreachable` | The machine of the pod doesn't answer. Kubernetes starts another pod within a minute, if another machine has room. |
-| `AccessMissing` | The `ClusterRole` or the `ClusterRoleBinding` named `recorder-tuner` is missing, or the operator may not read or change them. Apply the [base](https://liken.sh/recording/docs/guides/install/#1-apply-the-base) of the operator's version again. An image that is newer than the manifests is the usual cause. |
-| `ContainerWaiting`, `Unschedulable`, `CreateRefused`, `NameTaken` | As for the tuner, above. The two share the `PriorityClass`. A `chords.model.image` that can't be pulled keeps the pod from starting too. |
+| `ChordsUnreachable` | The machine of the pod doesn't answer. It has the audio interface, so no other machine can run the chord finder. Turn the machine on, and check its network. |
+| `ContainerWaiting`, `Unschedulable`, `CreateRefused`, `NameTaken` | As for the tuner. The two share the `PriorityClass`. A `chords.model.image` that can't be pulled keeps the pod from starting too. |
 
 If it is `True`, look at the log. It says why the chord finder can't hear the inputs:
 
@@ -648,25 +648,15 @@ kubectl -n music logs deployment/practice-chords
 
 | In the log | What to do |
 | --- | --- |
-| `ca.crt`, and that there is no such file | The pod has no certificate authority for `audio-api`. [Install `audio-operator`](https://liken.sh/audio/docs/guides/install/) with its whole base. The kubelet adds the authority to the running pod after a minute or two. The second command below has to show one. |
-| A certificate that is signed by an unknown authority | Compare the authorities that the second command below shows with the ones of `audio-api`. After a change of the authority, wait a minute or two. |
-| `401 Unauthorized` | The kubelet renews the token by itself. If this stays, delete the pod of the chord finder, and read the log of `audio-api`. |
-| `403 Forbidden` | The operator hasn't given it access to the sound yet. `ChordsReady` says what is missing. |
-| `409 Conflict` | The audio interface is away. Turn it on and check its USB cable. |
-| `this node already runs its limit of 4 taps` | All taps of the machine are taken. Each `Recorder` with `spec.chords.inputs` has one, and 4 is the default. Stop a program, or raise `CAPTURE_TAPS` of the `DaemonSet` `audio-capture`. |
-| `sent nothing for too long` | The connection is open, and nothing came for 5 seconds. Is the mixer on? Look at the log of the `audio-capture` pod on its machine. |
-| Another refusal of `audio-api` | The [guide of `audio-operator`](https://liken.sh/audio/docs/guides/listen/) lists the causes. |
-| No answer, or a timeout | Check that `audio-api` runs, with the first command below, and that a `NetworkPolicy` lets the chord finder's pod [reach it](https://liken.sh/recording/docs/guides/install/#let-the-chord-finder-reach-audio-api-and-the-splitter). |
-
-```sh
-kubectl -n liken-system rollout status deployment/audio-api
-kubectl get clustertrustbundles -l audio.liken.sh/api-ca=true
-```
+| `PipeWire isn't available` | Look at the pod of `audio-operator` that runs PipeWire on the machine with the audio interface. |
+| `PipeWire has no node named`, and a name | The audio interface is away. Turn it on and check its USB cable. |
+| `has 2 channels, and the Studio names channel 5` | Correct the channel numbers in the `Studio`. |
+| `the source is linked`, as the last line about it | The chord finder is connected. Is the mixer on? |
 
 If it says that the splitter doesn't answer, nobody knows when you hear the song, so the state
 has neither `now` nor `next`. `PlayAlongReady` says how the splitter is. If that is `True`, a
 `NetworkPolicy` that
-[doesn't let the chord finder reach it](https://liken.sh/recording/docs/guides/install/#let-the-chord-finder-reach-audio-api-and-the-splitter)
+[doesn't let the chord finder reach it](https://liken.sh/recording/docs/guides/install/#let-the-chord-finder-reach-the-splitter)
 is the usual cause.
 
 If the log says nothing:
@@ -690,8 +680,8 @@ seconds after a take. If they don't:
 - **Does an earlier layer have chords?** The page shows those of the first layer from the top.
 - **Is the session in the archive?** Only the takes of a session in the outbox get chords.
 - **Can the pod use the outbox?** With the access mode `ReadWriteOncePod`, only one pod can have the
-  claim, so the chord finder goes without it. With `ReadWriteOnce`, it has to run on the machine with
-  the audio interface, and `ChordsReady` is `Unschedulable` when that one is full.
+  claim, so the chord finder goes without it. With `ReadWriteOnce`, only the machine that records can
+  have it. So the inputs in `spec.chords.inputs` must be on an interface of that machine.
 - **What does the log of the screen say?** It has a line for each take whose chords
   weren't found, with the reason:
 

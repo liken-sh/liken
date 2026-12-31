@@ -1,7 +1,7 @@
 package main
 
-// What the operator does for a Recorder with spec.chords.inputs, whose chord finder
-// (chordsprogram.go) listens to them. soundpod.go has the pod.
+// What the operator does for a Recorder with spec.chords.inputs, whose chord finder listens to
+// them. soundpod.go has the pod. The program is a command of the recorder's image, in recorder/.
 
 import (
 	"fmt"
@@ -21,21 +21,45 @@ const (
 	chordsCPU         = "200m"
 	chordsMemory      = "32Mi"
 	chordsMemoryLimit = "128Mi"
+
+	healthPath = "/healthz"
 )
 
 var chordsPod = soundPod{
-	component: componentChords, program: "chord finder",
+	component: componentChords, program: "chord finder", field: "spec.chords",
 	condition: conditionChordsReady, ready: reasonChordsReady, starting: reasonChordsStarting, unreachable: reasonChordsUnreachable,
 	resources: func() corev1.ResourceRequirements {
 		return screenResources(chordsCPU, chordsMemory, chordsMemoryLimit)
 	},
-	probe:  chordsProbe,
-	wanted: recording.RecorderSpec.FindsChords,
-	wish:   (*cluster).chordsWish, sources: (*cluster).chordsSources, idle: (*cluster).silentInputs,
+	wanted:    recording.RecorderSpec.FindsChords,
+	playback:  func(s recording.RecorderSpec) string { return s.Chords.Playback },
+	sound:     (*cluster).chordsSound,
+	arguments: chordsArguments, read: readChordsArguments,
+	files: (*operator).chordsFiles, mount: mountChordsFiles,
+	idle: silentInputs, says: (*operator).chordsModelNote,
 	address: func(s *recording.RecorderStatus) *string { return &s.ChordsAddress },
-	model:   recording.RecorderSpec.ChordsModelImage,
-	outbox:  (*operator).outboxFor,
-	says:    (*operator).chordsModelNote,
+}
+
+// chordsFiles finds the net and the outbox of a chord finder.
+func (o *operator) chordsFiles(r *recording.Recorder, c *cluster, wish *tunerWish) (err error) {
+	if wish.model = ""; r.Spec.ChordsModelImage() != "" {
+		wish.model = modelPath
+	}
+	wish.outbox, err = o.outboxFor(r, c, wish.source)
+	return err
+}
+
+func mountChordsFiles(spec *corev1.PodSpec, r *recording.Recorder, wish tunerWish) {
+	finder := &spec.Containers[0]
+	finder.LivenessProbe = chordsProbe()
+	if wish.model != "" {
+		finder.VolumeMounts = append(finder.VolumeMounts, corev1.VolumeMount{Name: modelVolume, MountPath: wish.model, ReadOnly: true})
+		spec.Volumes = append(spec.Volumes, modelFiles(r.Spec.ChordsModelImage()))
+	}
+	if wish.outbox != "" {
+		finder.VolumeMounts = append(finder.VolumeMounts, corev1.VolumeMount{Name: outboxVolume, MountPath: outboxPath, ReadOnly: true})
+		spec.Volumes = append(spec.Volumes, claimedVolume(outboxVolume, recording.Volume{ClaimName: wish.outbox}))
+	}
 }
 
 // chordsProbe restarts a finder that is stuck for half a minute. A busy machine makes it slow,
@@ -47,8 +71,8 @@ func chordsProbe() *corev1.Probe {
 	}
 }
 
-// chordsWish finds the inputs in the Studio.
-func (c *cluster) chordsWish(r *recording.Recorder) (tunerWish, *missing) {
+// chordsSound finds the inputs of a chord finder in the Studio.
+func (c *cluster) chordsSound(r *recording.Recorder) (tunerWish, *missing) {
 	from, unknown := c.studioNamed(r.Metadata.Namespace, r.Spec.Studio)
 	if unknown != nil {
 		return tunerWish{}, &missing{*unknown, true}
@@ -91,15 +115,7 @@ func splitChannels(from *studio.Studio, r *recording.Recorder) []string {
 	return nil
 }
 
-// chordsSources returns the name of the Source with the inputs, or none.
-func (c *cluster) chordsSources(r *recording.Recorder) []string {
-	if wish, _ := c.chordsWish(r); wish.source != "" {
-		return []string{wish.source}
-	}
-	return nil
-}
-
 // silentInputs is what the condition says when no input has a sound, only notes.
-func (c *cluster) silentInputs(r *recording.Recorder) string {
+func silentInputs(r *recording.Recorder) string {
 	return fmt.Sprintf("None of the inputs has sound, so no chord finder runs. The chords of %s come from its notes", strings.Join(r.Spec.ChordInputs(), " and "))
 }

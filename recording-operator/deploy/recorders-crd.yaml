@@ -287,8 +287,8 @@ spec:
                         it is the first entry. The tuner plays nothing there.
                         It claims the entry's `Sink`, because a pod can hear an
                         interface only with a claim for a part of it, and shares
-                        the claim with the splitter, the player, and the
-                        conductor of the same `Recorder`. No pod of anybody else
+                        the claim with the splitter, the player, the conductor,
+                        and the chord finder of the same `Recorder`. No pod of anybody else
                         can have the `Sink` meanwhile, also not the tuner of
                         another `Recorder`. Without any `playback` in the `Studio`,
                         no tuner runs, and `TunerReady` says what to add.
@@ -366,10 +366,10 @@ spec:
                     The chord finder, one more pod that listens to `inputs` and
                     finds which chord sounds now, and which one is next when it
                     can know that. Without `inputs`, there is none. It
-                    saves none of the sound, which comes from
-                    [`audio-api`](https://liken.sh/audio/docs/guides/listen/),
-                    and each `Recorder` takes one of the taps of the machine
-                    for it. The pod gives its
+                    saves none of the sound. It runs on the machine with the
+                    audio interface, and has a claim for the `Sink` of
+                    `playback`, through which it reaches the sound. While the
+                    interface is off, the pod waits for it. The pod gives its
                     place on a full machine to a session. The chord finder has no
                     effect without `screen`. See [Show the
                     chords](/docs/guides/show-the-chords/). With `layers`, it
@@ -377,7 +377,7 @@ spec:
                     for the chords of the whole song in `status.chords` of the
                     [`Song`](/docs/reference/songs/). For that, its pod mounts
                     the outbox, read-only. A session that a key
-                    starts copies this field into its `Recording`, and saves
+                    starts copies `inputs` and `model` into its `Recording`, and saves
                     the chords of the same `inputs` beside its tracks. An edit
                     here changes only the sessions after it. See [The chords
                     of a session](/docs/guides/record-a-session/#the-chords-of-a-session).
@@ -419,6 +419,23 @@ spec:
                         minLength: 1
                         maxLength: 63
                         pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                    playback:
+                      type: string
+                      minLength: 1
+                      maxLength: 63
+                      pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                      description: >-
+                        The name of one of the
+                        [`playback`](https://liken.sh/studio/docs/reference/studios/#spec--playback)
+                        entries of the `Studio`, on the machine with the audio
+                        interface that the chord finder listens to. If you leave
+                        it out, it is the first entry. The chord finder plays
+                        nothing there. It claims the entry's `Sink` for the same
+                        reason as `tuner.playback`, and shares the claim with the
+                        other pods of the same `Recorder` that have the same
+                        `playback`. No pod of anybody else can have the `Sink`
+                        meanwhile. Without any `playback` in the `Studio`, no
+                        chord finder runs, and `ChordsReady` says what to add.
                     model:
                       type: object
                       description: >-
@@ -958,8 +975,10 @@ spec:
                     `NoPlayback` when the `Studio` has no `playback`. `PlayAlongReady` is
                     `True` while the splitter can split a song, and absent
                     while playing along is off. `ChordsReady` is `True` while
-                    the chord finder may listen to all of its `inputs`, and absent
-                    without them. `TunerReady` and `ChordsReady` are `False`
+                    the chord finder can hear all of its `inputs`, or none of
+                    them has sound, and absent without them.
+                    Like `TunerReady`, it is `False` with `NoPlayback` when the
+                    `Studio` has no `playback`. `TunerReady` and `ChordsReady` are `False`
                     when a name in `inputs` isn't in the `Studio`, and the
                     message has the name. `LayersReady` is `True` while
                     the player can play the layers of a song, and absent without

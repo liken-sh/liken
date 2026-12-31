@@ -141,7 +141,7 @@ func (o *operator) pass(ctx context.Context) error {
 	recorders, outdated := o.listRecorders()
 	c.recorders = map[string]*recording.Recorder{}
 	for index, each := range recorders {
-		existing[each.Metadata.UID], existing[layersKey(&each)], existing[tunerKey(&each)] = true, true, true
+		existing[each.Metadata.UID], existing[layersKey(&each)] = true, true
 		for _, kind := range soundPods {
 			existing[kind.key(&each)] = true
 		}
@@ -175,10 +175,6 @@ func (o *operator) pass(ctx context.Context) error {
 	if err := o.settleLiveAccess(recorders); err != nil {
 		problems = append(problems, err)
 	}
-	sound, err := o.settleTunerAccess(recorders, c)
-	if err != nil {
-		problems = append(problems, err)
-	}
 	mutes, err := o.settleMuteAccess(recorders, c)
 	if err != nil {
 		problems = append(problems, err)
@@ -190,7 +186,7 @@ func (o *operator) pass(ctx context.Context) error {
 		each := &recorders[index]
 		// The conductor comes before the listeners, because the one for the Sequencers needs
 		// to know whether it runs.
-		if err := errors.Join(o.settleScreen(each), o.settlePlayback(each, c, mutes), o.settleLive(each, c), chordsPod.settle(o, each, c, sound), o.settleClockAccess(each)); err != nil {
+		if err := errors.Join(o.settleScreen(each), o.settlePlayback(each, c, mutes), o.settleLive(each, c), o.settleClockAccess(each)); err != nil {
 			problems = append(problems, fmt.Errorf("the Recorder %s/%s: %w", each.Metadata.Namespace, each.Metadata.Name, err))
 		}
 	}

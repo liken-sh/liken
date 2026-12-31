@@ -3,16 +3,17 @@ package main
 // What the keys of a screen may do for a song in layers, and at the mixer.
 //
 // The Songs are in the namespace of the Recorder, so a RoleBinding there gives
-// the access to them. A Mixer belongs to the cluster. As for the chord
-// finders (tuneraccess.go), one ClusterRole has the names of the Mixers that the screens
-// may mute, and the operator writes the names and the accounts. So a screen can
-// also mute the Mixers of another such Recorder, and no others.
+// the access to them. A Mixer belongs to the cluster, so one ClusterRole has the names of
+// the Mixers that the screens may mute, and the operator writes the names and the accounts.
+// So a screen can also mute the Mixers of another such Recorder, and no others.
 
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	rbacv1 "k8s.io/api/rbac/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/recording-operator/recording"
@@ -87,7 +88,8 @@ type muteAccess struct{ missing *waiting }
 // settleMuteAccess lets the screens whose keys mute inputs mute the Mixers of their
 // Studios, and takes away every other access.
 func (o *operator) settleMuteAccess(recorders []recording.Recorder, c *cluster) (muteAccess, error) {
-	// As for the chord finders, ask before the stores are read.
+	// Ask before the stores are read. The answer can arrive between the two,
+	// and an object that is there would then look like a missing one.
 	answered := o.watched.refusedMutes.Load() || o.watched.muteRole.Synced() && o.watched.muteBinding.Synced()
 	role, binding := heldAlone[clusterRole](o.watched.muteRole), heldAlone[clusterRoleBinding](o.watched.muteBinding)
 	screens := o.screensThat(recorders, recording.RecorderSpec.MutesInputs)
@@ -99,7 +101,8 @@ func (o *operator) settleMuteAccess(recorders []recording.Recorder, c *cluster) 
 			}
 		}
 	}
-	err := errors.Join(o.setRules(role, muteRules(sortedNames(mixers))), o.bindScreens(binding, screens))
+	slices.Sort(mixers)
+	err := errors.Join(o.setRules(role, muteRules(slices.Compact(mixers))), o.bindScreens(binding, screens))
 	var refused *refusedWrite
 	switch {
 	case errors.As(err, &refused):
@@ -110,4 +113,13 @@ func (o *operator) settleMuteAccess(recorders []recording.Recorder, c *cluster) 
 		return muteAccess{}, err
 	}
 	return muteAccess{&waiting{reasonAccessMissing, fmt.Sprintf("the operator finds no ClusterRole and ClusterRoleBinding named %s. Apply the operator's manifests of this release", muteRole)}}, nil
+}
+
+// setRules does nothing without a role.
+func (o *operator) setRules(held *clusterRole, rules []rbacv1.PolicyRule) error {
+	if held == nil || equality.Semantic.DeepEqual(held.Rules, rules) {
+		return nil
+	}
+	held.APIVersion, held.Kind, held.Rules = rbacv1.SchemeGroupVersion.String(), "ClusterRole", rules
+	return o.replaceShared(rbacPath+"clusterroles/"+held.Name, "ClusterRole "+held.Name, held)
 }

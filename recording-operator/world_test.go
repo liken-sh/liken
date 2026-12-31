@@ -70,7 +70,7 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	w := &world{images: testImages, api: startFakeAPI(t), recorders: startFakeRecorders(t)}
 	w.cluster = newFakeCluster(w.api)
-	w.cluster.tuners = &fakeTuners{t: t, api: w.api, room: func() *fakeAudio { return w.audio }, network: w.recorders, running: map[string]*fakeTuner{}, pods: map[string]fakeTunerPod{}}
+	w.cluster.tuners = &fakeTuners{t: t, api: w.api, room: func() *fakeAudio { return w.audio }, running: map[string]*fakeTuner{}, pods: map[string]fakeTunerPod{}}
 	w.recorders.tuners = w.cluster.tuners
 	w.cluster.ports[sinkSelector] = true
 	w.api.put(sourcesKind, readySource(onPipeWire))

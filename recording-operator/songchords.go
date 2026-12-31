@@ -80,7 +80,7 @@ func questionAbout(song *recording.Song, take *recording.Take, isChordTrack func
 	if files == nil || files.SampleRate <= 0 || files.Archive != nil || !ended || end <= take.From || len(tracks) == 0 {
 		return takeQuestion{}, false
 	}
-	q := takeQuestion{uid: take.Recording.UID, trackStretch: trackStretch{tracks: tracks, sampleRate: int(files.SampleRate), from: take.From, frames: end - take.From}}
+	q := takeQuestion{uid: take.Recording.UID, tracks: tracks, sampleRate: int(files.SampleRate), from: take.From, frames: end - take.From}
 	// After a break, the beats would be at other places. Only a session that became a song has one.
 	if grid, click := song.Spec.PlayedTo(), song.Spec.Click; grid != nil && click != nil && len(take.Breaks) == 0 && grid.BeatsPerMinute > 0 {
 		rate := float64(files.SampleRate)
