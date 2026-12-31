@@ -127,6 +127,14 @@ and the port is made from the declared object and never from the cable.
   for its container `patterns`, which `readsWithAnotherImage` checks. Don't
   compare with the image in the pod, because an admission webhook can
   rewrite it.
+- **The files of `spec.files` reach the status through a container that ends.** The
+  program writes `/list/sequencer.yaml`, and `list` ends once for each new list, with
+  the list as its termination message (`files.go`). Nothing in the pod has a token, and
+  the program never restarts for a file. A pod without `files` keeps the version
+  and the containers that it had.
+- **The bar of the clock says which bar of a file plays.** Two `Sequencer`s with one
+  file, for the drums and the rest, are then always at the same place. A song that began
+  where somebody chose it would drift apart from its own drums.
 - **A clock can say the chords of a loop,** in a SysEx message of our own. `clock/loop.go`
   reads it, and says which bar of a pattern plays, so that every part ends its pattern with
   the loop. The conductor of `recording-operator` writes it, and its tests have a copy of
@@ -143,10 +151,12 @@ and the port is made from the declared object and never from the cable.
 
 - `sequencer/` speaks to the kernel's ALSA sequencer and has no
   Kubernetes code. `silence.go` sends the note-off messages.
-- `click/`, `drums/`, and `bass/` are programs of their own, each with an
+- `click/`, `drums/`, `bass/`, and `file-player/` are programs of their own, each with an
   image. They use only the standard library, and share no code with the
-  operator. The manual builds the click step by step, so it stays one file.
-  The READMEs of the other two say how to add a pattern.
+  operator but `changes/`. The manual builds the click step by step, so it stays one file.
+  The READMEs of the drums and the bass say how to add a pattern.
+- `midifile/` reads any MIDI file, for the drums and the file player. `changes/` says when the
+  files in a directory change.
 - `clock/` follows a MIDI clock and `grid/` reads the text of a pattern, for
   the drums and the bass. `chord/` finds the chord in the keys that are down, and reads the
   names of chords, also for `recording-operator`.

@@ -28,12 +28,14 @@ type sequencerObject struct {
 func (s *sequencerObject) GetObjectMeta() objectMeta { return &s.Metadata }
 
 type sequencerSpec struct {
-	Image   string  `json:"image"`
-	Clock   string  `json:"clock"`
-	Plays   plays   `json:"plays"`
-	Hears   []hears `json:"hears,omitempty"`
-	Pattern string  `json:"pattern,omitempty"`
-	Muted   bool    `json:"muted,omitempty"`
+	Image string  `json:"image"`
+	Clock string  `json:"clock"`
+	Plays plays   `json:"plays"`
+	Hears []hears `json:"hears,omitempty"`
+	// Files are for a program that plays files. Without them, it's nil.
+	Files   *sequencerFiles `json:"files,omitempty"`
+	Pattern string          `json:"pattern,omitempty"`
+	Muted   bool            `json:"muted,omitempty"`
 }
 
 // plays has a Synthesizer or a selector, and the CRD refuses both.
@@ -56,6 +58,8 @@ type sequencerStatus struct {
 
 	Restarts int       `json:"restarts"`
 	Patterns []pattern `json:"patterns,omitempty"`
+	// Pattern is what a program with files plays while the spec has no pattern.
+	Pattern string `json:"pattern,omitempty"`
 
 	Conditions []conditions.Condition `json:"conditions,omitempty"`
 }

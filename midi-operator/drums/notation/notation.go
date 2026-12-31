@@ -12,8 +12,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/liken-sh/liken/midi-operator/drums/midifile"
 	"github.com/liken-sh/liken/midi-operator/grid"
+	"github.com/liken-sh/liken/midi-operator/midifile"
 )
 
 const (

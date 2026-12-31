@@ -19,12 +19,13 @@ virtual cable
 The cluster needs Kubernetes 1.36 or newer, because the operator mounts
 the image to read its list of patterns.
 
-## Three that we publish
+## Four that we publish
 
 | Image | What it plays |
 |---|---|
 | `ghcr.io/liken-sh/midi-operator-drums` | drum patterns in eight styles, such as rock, blues, and jazz. The notes follow the General MIDI drum map, which most drum kits use |
 | `ghcr.io/liken-sh/midi-operator-bass` | a bass line under the chords that you [play on a keyboard](#a-bass-that-follows-your-chords), or under a [chord loop](#a-bass-on-a-chord-loop) of the clock |
+| `ghcr.io/liken-sh/midi-operator-file-player` | [any MIDI file](https://liken.sh/midi/docs/guides/play-a-midi-file/) that you give it, or two old tunes |
 | `ghcr.io/liken-sh/midi-operator-click` | a wood block on each beat, with a higher one on beat 1 |
 
 The click's pattern `count-in` is its default, and plays only in a
@@ -256,7 +257,7 @@ expression, and record the notes.
 | Change | What happens |
 |---|---|
 | `pattern` or `muted` | The program runs on, and the change comes with the next bar. |
-| `image` | A new pod replaces the old one, and joins at the next bar. |
+| `image` or `files` | A new pod replaces the old one, and joins at the next bar. |
 | `clock`, `plays`, or `hears` | A new pod and a new claim replace the old ones. |
 | An upgrade or a restart of the operator | Nothing. The program plays on. After an upgrade, a pod that hasn't started its program yet is replaced once. |
 
@@ -276,7 +277,7 @@ every pod that has none. On a full machine, a recording takes its place.
 | `NoFreeCable` | Fewer cables are free for programs than this one needs: one, and one more for each entry of `hears`. | Delete a program, or [add a card](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables). |
 | `Starting` | The pod is starting, or the one before it is ending. | Wait. If it stays, look at the pod, which has the name of the `Sequencer`. |
 | `ImagePullFailed` | The kubelet can't pull the image. | Check the image's name and the registry. |
-| `ContainerRestarting` | The program ended, and the kubelet starts it again. The message says when it's the operator's own container `patterns`, which reads the list. | Read `kubectl logs --previous`. |
+| `ContainerRestarting` | The program ended, and the kubelet starts it again. The message says when it's the operator's own container `patterns` or `list`, which reads the list. | Read `kubectl logs --previous`. |
 | `PodRefused` | The API server, the scheduler, or the kubelet refused the pod. | The message has their answer. |
 | `NameTaken` | Somebody else's `Pod` or `ResourceClaim` has this name. The operator never touches it. | Give the `Sequencer` another name. |
 | `ConnectFailed` | The kernel refused the connection to the instrument, or from a port in `hears`. | The message has its error. |
@@ -284,6 +285,7 @@ every pod that has none. On a full machine, a recording takes its place.
 | `PatternsRefused` | The operator can't read the image's `/sequencer.yaml`, which can have at most 64 KiB. The program plays its default. | The message has the reason. [Correct the file](https://liken.sh/midi/docs/guides/write-a-sequencer/#list-its-patterns). |
 | `PatternNotFound` | The image has no pattern with this name. | Choose one from the message. |
 | `MeterNotPlayed` | The pattern is in another meter than the clock. | Choose one that fits, or change the clock. |
+| `NothingToPlay` | The program found no file in `files` that it can play. | [Play a MIDI file](https://liken.sh/midi/docs/guides/play-a-midi-file/#when-a-file-doesnt-play) says what to check. |
 
 If `Ready` is `True` and you hear nothing, check that the clock runs
 (`kubectl get midiclocks`), that `muted` isn't set, and that the
@@ -305,7 +307,8 @@ A bass is also silent until it has a chord. Its log says what it waits for:
 ## Who may run one
 
 **Whoever may create a `Sequencer` in a namespace may run any image
-there, and play any synthesizer of the cluster.** Give that right as you
+there, play any synthesizer of the cluster, and read each `ConfigMap` and
+volume claim of the namespace through `files`.** Give that right as you
 would give the right to create pods. A `Sequencer` doesn't need the
 right to create pods itself, because the operator creates its pod. The
 rules of the namespace still count, such as a quota.

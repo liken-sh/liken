@@ -90,6 +90,14 @@ func (s *sequencerObject) port(machine string) string {
 // programChange returns the message that selects the pattern of the spec,
 // or nil when the image doesn't have it.
 func (s *sequencerObject) programChange() []byte {
+	if s.Spec.Files != nil {
+		// The next pod can give its files other numbers. Until its list is known,
+		// status.patterns is the one of the last pod.
+		ready, _ := conditions.Find(s.Status.Conditions, conditionReady)
+		if ready.Reason == reasonStarting || ready.Reason == reasonContainerRestarting {
+			return nil
+		}
+	}
 	selected, found := s.patternNamed()
 	if !found || selected.Program < 1 || selected.Program > 128 {
 		return nil

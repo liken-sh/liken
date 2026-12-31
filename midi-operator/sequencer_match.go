@@ -117,13 +117,14 @@ func firstOf(reasons ...string) string {
 }
 
 func (m *matcher) settleSequencer(ctx context.Context, item *sequencerObject, here *studio) error {
-	next := sequencerStatus{Patterns: item.Status.Patterns}
+	next := sequencerStatus{Patterns: item.Status.Patterns, Pattern: item.Status.Pattern}
 	meta := item.Metadata
 	owner := ownerOf(sequencerKind, meta)
 	found, trouble := here.cast(ctx, item)
 	var running *pod
 	var failure error
 	var refusedList string
+	var files fileList
 	if trouble != nil {
 		// Nothing that somebody unplugs ends the program. It plays on when
 		// the instrument is back.
@@ -144,13 +145,23 @@ func (m *matcher) settleSequencer(ctx context.Context, item *sequencerObject, he
 	}
 	if running != nil {
 		next.Restarts = restartsOf(running)
-		if patterns, refused, known := patternsOf(running); known {
+		patterns, refused, known := patternsOf(running)
+		if item.Spec.Files != nil {
+			files = listOf(running)
+			patterns, refused, known = files.patterns, files.refused, files.known
+		}
+		if known {
 			next.Patterns, refusedList = patterns, refused
 		}
 	}
+	if item.Spec.Files == nil || item.Spec.Pattern != "" {
+		next.Pattern = ""
+	} else if files.known && found.node != "" { // Without a node, nobody knows the clock's meter.
+		next.Pattern = firstThatFits(files.patterns, found.clock.Status.meter)
+	}
 	if trouble == nil {
-		trouble = here.performance(item, &next, found)
-		if refusedList != "" && (trouble == nil || trouble.reason == reasonPatternNotFound) {
+		trouble = item.filesTrouble(here.performance(item, &next, found), files, found.clock.Status.meter)
+		if refusedList != "" && (trouble == nil || trouble.reason == reasonPatternNotFound || trouble.reason == reasonNothingToPlay) {
 			trouble = &problem{reasonPatternsRefused, fmt.Sprintf(
 				"The program plays its own default, because the operator can't read the list /sequencer.yaml of the image %s: %s", item.Spec.Image, refusedList)}
 		}
@@ -169,6 +180,11 @@ func (m *matcher) settleSequencer(ctx context.Context, item *sequencerObject, he
 		ready.Message += ". It's muted until the next bar"
 	case item.Spec.Muted:
 		ready.Message += ". It's muted from the next bar on"
+	}
+	for _, words := range []string{files.unplayable, files.failing} {
+		if words != "" {
+			ready.Message += ". " + words
+		}
 	}
 	if trouble != nil {
 		ready.Status, ready.Reason, ready.Message = conditions.False, trouble.reason, truncate(trouble.message, maxMessage)
@@ -229,13 +245,17 @@ func (m *matcher) runProgram(item *sequencerObject, found part) (*pod, *problem,
 	program := programPod(corev1.Container{
 		Image: item.Spec.Image, Env: append([]corev1.EnvVar{{Name: "MIDI_CHANNEL_OUT", Value: channel}}, item.heardChannels()...),
 	}, meta.Name, requests)
-	program.InitContainers = []corev1.Container{patternsReader(image)}
-	program.Volumes = []corev1.Volume{{Name: "image", VolumeSource: corev1.VolumeSource{Image: &corev1.ImageVolumeSource{Reference: item.Spec.Image}}}}
+	if item.Spec.Files != nil {
+		item.Spec.Files.addTo(&program, image)
+	} else {
+		program.InitContainers = []corev1.Container{patternsReader(image)}
+		program.Volumes = []corev1.Volume{{Name: "image", VolumeSource: corev1.VolumeSource{Image: &corev1.ImageVolumeSource{Reference: item.Spec.Image}}}}
+	}
 	running, trouble, err := m.ensure(workload{
 		owner: ownerOf(sequencerKind, meta), namespace: meta.Namespace, name: meta.Name,
 		wish:         item.wish(),
 		claimVersion: digestOf(item.withHeard([]any{found.node, item.Spec.Clock, found.to.Metadata.Name, item.Spec.Plays.Channel}, item.heardPorts(found.hears))),
-		podVersion:   digestOf(item.Spec.Image),
+		podVersion:   item.podVersion(),
 		claim:        resourceapi.ResourceClaimSpec{Devices: resourceapi.DeviceClaim{Requests: requests}},
 		annotations:  map[string]string{channelAnnotation: channel}, pod: program,
 	})
@@ -327,6 +347,10 @@ func patternTrouble(item *sequencerObject, patterns []pattern, in meter) *proble
 	withPatterns := sequencerObject{Spec: item.Spec, Status: sequencerStatus{Patterns: patterns}}
 	selected, has := withPatterns.patternNamed()
 	var fitting []string
+	owner := "The image"
+	if item.Spec.Files != nil {
+		owner = "The program"
+	}
 	for _, each := range patterns {
 		if each.fits(in) {
 			fitting = append(fitting, each.Name)
@@ -336,14 +360,14 @@ func patternTrouble(item *sequencerObject, patterns []pattern, in meter) *proble
 	case len(patterns) == 0:
 		return &problem{reasonPatternNotFound, fmt.Sprintf("spec.pattern is %q, and the image %s has no list of patterns in /sequencer.yaml", item.Spec.Pattern, item.Spec.Image)}
 	case !has && len(fitting) == 0:
-		return &problem{reasonPatternNotFound, fmt.Sprintf("The image has no pattern %q, and none that fits %d/%d", item.Spec.Pattern, in.Beats, in.Unit)}
+		return &problem{reasonPatternNotFound, fmt.Sprintf("%s has no pattern %q, and none that fits %d/%d", owner, item.Spec.Pattern, in.Beats, in.Unit)}
 	case !has:
-		return &problem{reasonPatternNotFound, fmt.Sprintf("The image has no pattern %q. It has %s", item.Spec.Pattern, list(fitting))}
+		return &problem{reasonPatternNotFound, fmt.Sprintf("%s has no pattern %q. It has %s", owner, item.Spec.Pattern, list(fitting))}
 	case selected.fits(in):
 		return nil
 	case len(fitting) == 0:
-		return &problem{reasonMeterNotPlayed, fmt.Sprintf("The pattern %q is in %d/%d and the clock in %d/%d, and the image has no pattern that fits",
-			selected.Name, selected.Beats, selected.Unit, in.Beats, in.Unit)}
+		return &problem{reasonMeterNotPlayed, fmt.Sprintf("The pattern %q is in %d/%d and the clock in %d/%d. %s has no pattern that fits",
+			selected.Name, selected.Beats, selected.Unit, in.Beats, in.Unit, owner)}
 	}
 	return &problem{reasonMeterNotPlayed, fmt.Sprintf("The pattern %q is in %d/%d and the clock in %d/%d. These fit: %s",
 		selected.Name, selected.Beats, selected.Unit, in.Beats, in.Unit, list(fitting))}

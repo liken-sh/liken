@@ -1,12 +1,13 @@
 package main
 
 import (
+	"bytes"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
-	"github.com/liken-sh/liken/midi-operator/drums/midifile"
+	"github.com/liken-sh/liken/midi-operator/midifile"
 )
 
 // aFile is a file that the drums can play. A case changes one thing in it.
@@ -105,5 +106,15 @@ func TestNoFiles(t *testing.T) {
 		if _, err := loadPatterns(directory); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("the error is %v, want %s", err, want)
 		}
+	}
+}
+
+// A file from anywhere can have a byte over 127 where a note should be.
+func TestAKeyThatIsNoKeyIsRefused(t *testing.T) {
+	directory, file := t.TempDir(), aFile()
+	data := bytes.Replace(file.Bytes(), []byte{0x99, 36, 100}, []byte{0x99, 200, 100}, 1)
+	writeFile(t, filepath.Join(directory, "rock/101-groove.mid"), data)
+	if _, err := loadPatterns(directory); err == nil || !strings.Contains(err.Error(), "has a byte over 127") {
+		t.Errorf("the error is %v, want one about the byte", err)
 	}
 }

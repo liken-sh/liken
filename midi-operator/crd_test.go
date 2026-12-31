@@ -178,7 +178,9 @@ func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
 		s.runPod(t, "drums", pattern{Name: "rock", Style: "rock", Program: 1, meter: meter{4, 4}, QuarterNotesPerMinute: 104})
 		s.startEngine(t).play(2)
 		s.respec(t, func(spec *sequencerSpec) { spec.Pattern, spec.Muted = "rock", true })
-		written[sequencersCRD] = clone(s.sequencer(t))
+		drums := s.sequencer(t)
+		drums.Status.Pattern = "rock"
+		written[sequencersCRD] = clone(drums)
 		clock := stored[midiClock](t, s.api, clocksPath, "band")
 		clock.Spec.Internal = &internalClock{QuarterNotesPerMinute: 96.5, meter: meter{6, 8}, Running: true}
 		written[clocksCRD] = clone(clock)
@@ -286,6 +288,10 @@ func TestTheMidiClockAndSequencerSchemas(t *testing.T) {
 		{sequencersCRD, "no clock", "drums", "{image: drums, " + clock + "}", "clock"},
 		{sequencersCRD, "a long name", long, "{" + image + clock + "}", "63"},
 		{sequencersCRD, "what it hears", "bass", "{" + image + clock + ", hears: [{name: chords, selector: 'true', channel: 1}, {name: kick, selector: 'true'}]}", ""},
+		{sequencersCRD, "files in a ConfigMap", "songs", "{" + image + clock + ", files: {configMap: {name: songs}}}", ""},
+		{sequencersCRD, "files on a claim", "songs", "{" + image + clock + ", files: {persistentVolumeClaim: {claimName: songs}}}", ""},
+		{sequencersCRD, "files in two places", "songs", "{" + image + clock + ", files: {configMap: {name: songs}, persistentVolumeClaim: {claimName: songs}}}", "one place"},
+		{sequencersCRD, "files nowhere", "songs", "{" + image + clock + ", files: {}}", "one place"},
 		{sequencersCRD, "an entry named clock", "bass", "{" + image + clock + ", hears: [{name: clock, selector: 'true'}]}", "clock"},
 		{sequencersCRD, "an entry named out", "bass", "{" + image + clock + ", hears: [{name: out, selector: 'true'}]}", "out"},
 		{sequencersCRD, "a name with a digit", "bass", "{" + image + clock + ", hears: [{name: chords1, selector: 'true'}]}", "name"},

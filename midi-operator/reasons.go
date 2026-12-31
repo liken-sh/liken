@@ -50,6 +50,7 @@ const (
 	reasonPatternsRefused    = "PatternsRefused"
 	reasonPatternNotFound    = "PatternNotFound"
 	reasonMeterNotPlayed     = "MeterNotPlayed"
+	reasonNothingToPlay      = "NothingToPlay"
 
 	reasonCablesConnected = "CablesConnected"
 )

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks the image of a sequencer (the click, the drums, or the bass) before it
-# ships.
+# Checks the image of a sequencer (the click, the drums, the bass, or the file
+# player) before it ships.
 #
 # Usage: sequencer.sh <image>
 #
@@ -14,9 +14,13 @@ set -euo pipefail
 export LC_ALL=C
 
 image=$1
-# The bass is silent in the count-in, and plays few notes.
-least=4
-case "$image" in *midi-operator-bass*) least=1 ;; esac
+# The bass and the file player are silent in the count-in, and play few notes. The
+# tunes of the file player have no drums, so it plays on channel 1.
+least=4 channel=10
+case "$image" in
+*midi-operator-bass*) least=1 ;;
+*midi-operator-file-player*) least=2 channel=1 ;;
+esac
 
 # notices/check.sh checks that the image has the license notices of its
 # third-party software.
@@ -42,7 +46,7 @@ exec 3<>"$work/chords"
 printf '\x90\x3C\x64\x90\x40\x64\x90\x43\x64' >&3
 container=$(docker run --detach --network none --read-only --cap-drop ALL \
 	--volume "$work:/midi" \
-	--env MIDI_DEVICE_CLOCK=/midi/clock --env MIDI_DEVICE_OUT=/midi/out --env MIDI_CHANNEL_OUT=10 \
+	--env MIDI_DEVICE_CLOCK=/midi/clock --env MIDI_DEVICE_OUT=/midi/out --env MIDI_CHANNEL_OUT=$channel \
 	--env MIDI_DEVICE_CHORDS=/midi/chords \
 	"$image")
 # A shell that opens a pipe waits for the other side, so a container that
@@ -74,8 +78,9 @@ status=$(docker inspect --format '{{.State.ExitCode}}' "$container")
 [ "$status" = 0 ] || { echo "$image ended with the status $status:"; docker logs "$container"; exit 1; }
 
 # Three bytes make a note: 99 begins one on channel 10, and 89 ends one.
-starts=$(od -An -v -tx1 -w3 "$work/notes" | grep -c '^ 99 ' || true)
-ends=$(od -An -v -tx1 -w3 "$work/notes" | grep -c '^ 89 ' || true)
+number=$(printf %x $((channel - 1)))
+starts=$(od -An -v -tx1 -w3 "$work/notes" | grep -c "^ 9$number " || true)
+ends=$(od -An -v -tx1 -w3 "$work/notes" | grep -c "^ 8$number " || true)
 [ "$starts" -ge "$least" ] || { echo "$image played $starts notes, want $least or more"; exit 1; }
 [ "$starts" = "$ends" ] || { echo "$image began $starts notes and ended $ends"; exit 1; }
 echo "$image played $starts notes and ended each of them"

@@ -69,3 +69,10 @@ description = "The bass of midi-operator, a sequencer that follows the chords of
 file = "bass/Dockerfile"
 contexts = { notices = "notices" }
 smoke = "midi-operator/smoke/sequencer.sh"
+
+[[outputs.images]]
+name = "midi-operator-file-player"
+description = "The file player of midi-operator, a sequencer that plays any MIDI file on a MIDI clock."
+file = "file-player/Dockerfile"
+contexts = { notices = "notices" }
+smoke = "midi-operator/smoke/sequencer.sh"

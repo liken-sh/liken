@@ -69,10 +69,53 @@ func TestAFileOfAnotherProgram(t *testing.T) {
 	}
 }
 
+func TestASongKeepsItsChangesAndItsPedal(t *testing.T) {
+	file := chunks(96,
+		"\x00\xFF\x51\x03\x07\xA1\x20\x00\xFF\x58\x04\x01\x02\x18\x08\x60\xFF\x58\x04\x04\x02\x18\x08\x60\xFF\x51\x03\x0F\x42\x40\x00\xFF\x2F\x00",
+		// The pedal goes down, and half up, which counts as up.
+		"\x00\xB0\x40\x7F\x00\x90\x3C\x50\x30\x80\x3C\x00\x30\xB0\x40\x20\x00\x90\x40\x50\x10\xFF\x2F\x00",
+	)
+	file = append(file, 0x1A, 0, 0) // Some programs leave a few bytes behind the last track.
+	got, err := ReadSong(file)
+	want := Song{
+		TicksPerQuarterNote: 96, Length: 192,
+		Notes:  []Note{{Start: 0, Length: 48, Key: 60, Velocity: 80}, {Start: 96, Length: 16, Key: 64, Velocity: 80, Open: true}},
+		Tempos: []Tempo{{0, 120}, {192, 60}},
+		Meters: []Meter{{0, 1, 4}, {96, 4, 4}},
+		Pedals: []Pedal{{At: 0, Down: true}, {At: 96}},
+	}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("read\n%+v, %v\nwant\n%+v", got, err, want)
+	}
+}
+
+// Anybody can put a file into the directory of a player.
+func FuzzReadSong(f *testing.F) {
+	f.Add(File{TicksPerQuarterNote: 480, QuarterNotesPerMinute: 96, Beats: 6, Unit: 8, Length: 5760, Notes: []Note{{Length: 100, Channel: 9, Key: 36, Velocity: 112}}}.Bytes())
+	f.Add(chunks(96, "\x00\xB0\x40\x7F\x00\x90\x3C\x50\x30\x3C\x00\x30\xB0\x40\x00", "\x00\xF0\x02\x41\xF7\x00\xFF\x58\x04\x03\x02\x18\x08\x00\xFF\x2F\x00"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		s, err := ReadSong(data)
+		if err != nil {
+			return
+		}
+		// Each event of the file has at least two bytes.
+		if events := len(s.Notes) + len(s.Tempos) + len(s.Meters) + len(s.Pedals); events > len(data)/2 {
+			t.Errorf("%d bytes became %d events", len(data), events)
+		}
+		for _, note := range s.Notes {
+			if note.Key > 127 || note.Velocity == 0 || note.Velocity > 127 || note.Start < 0 || note.Length < 0 || note.Start+note.Length > s.Length {
+				t.Errorf("the note %+v isn't one, in a file of %d ticks", note, s.Length)
+			}
+		}
+	})
+}
+
 func TestAFileThatCannotBeRead(t *testing.T) {
 	good := chunks(96, "\x00\x99\x24\x64\x0C\x99\x24\x00\x00\xFF\x2F\x00")
 	sequences := append([]byte(nil), good...)
 	sequences[9] = 2
+	more := append(append([]byte(nil), good...), "MTr"...)
+	more[11] = 2 // The header says that there is one more track.
 	cases := []struct {
 		name string
 		file []byte
@@ -83,7 +126,7 @@ func TestAFileThatCannotBeRead(t *testing.T) {
 		{"format 2", sequences, "the file has format 2, want 0 or 1"},
 		{"seconds", chunks(0xE728, ""), "the file counts its time in seconds, want ticks in a quarter note"},
 		{"half a track", good[:len(good)-3], "the file is cut off in the middle, export or copy it again"},
-		{"half a chunk", append(good[:len(good):len(good)], "MTr"...), "the file is cut off in the middle, export or copy it again"},
+		{"half a chunk", more, "the file is cut off in the middle, export or copy it again"},
 		{"half a note", chunks(96, "\x00\x99\x24"), "the file is cut off in the middle, export or copy it again"},
 		{"a wait and no event", chunks(96, "\x00"), "the file is cut off in the middle, export or copy it again"},
 		{"half a wait", chunks(96, "\x81"), "the file is cut off in the middle, export or copy it again"},
@@ -92,6 +135,7 @@ func TestAFileThatCannotBeRead(t *testing.T) {
 		{"half a tempo", chunks(96, "\x00\xFF\x51\x03\x07"), "the file is cut off in the middle, export or copy it again"},
 		{"half a private message", chunks(96, "\x00\xF0"), "the file is cut off in the middle, export or copy it again"},
 		{"a long number", chunks(96, "\x81\x81\x81\x81\x01"), "the file has a number of more than 4 bytes"},
+		{"a key over 127", chunks(96, "\x00\x99\xC8\x64\x00\xFF\x2F\x00"), "the file has a byte over 127 in a note or a controller"},
 		{"no status", chunks(96, "\x00\x24\x64"), "the file has something else where an event should begin"},
 		{"two meters", chunks(96, "\x00\xFF\x58\x04\x03\x02\x18\x08\x00\xFF\x58\x04\x04\x02\x18\x08\x00\xFF\x2F\x00"), "the file changes its meter, want one meter"},
 		{"a strange unit", chunks(96, "\x00\xFF\x58\x04\x03\x09\x18\x08"), "the file has a meter with the unit 2^9, want 64 or less"},

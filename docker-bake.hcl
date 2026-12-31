@@ -173,6 +173,7 @@ group "default" {
     "midi-operator-click",
     "midi-operator-drums",
     "midi-operator-bass",
+    "midi-operator-file-player",
     "people-operator",
     "per-node-csi-driver",
     "studio-operator",
@@ -1522,6 +1523,23 @@ target "midi-operator-bass" {
   tags       = ["ghcr.io/liken-sh/midi-operator-bass:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/midi-operator-bass:buildcache"]
   cache-to   = CACHE_WRITE == "midi-operator-bass" ? ["type=registry,ref=ghcr.io/liken-sh/midi-operator-bass:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "midi-operator-file-player" {
+  description = "The file player of midi-operator, a sequencer that plays any MIDI file on a MIDI clock."
+  context    = "midi-operator"
+  dockerfile = "file-player/Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
+    "notices" = "notices"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/midi-operator-file-player:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/midi-operator-file-player:buildcache"]
+  cache-to   = CACHE_WRITE == "midi-operator-file-player" ? ["type=registry,ref=ghcr.io/liken-sh/midi-operator-file-player:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "people-operator" {

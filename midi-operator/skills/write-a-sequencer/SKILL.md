@@ -186,6 +186,31 @@ larger file, or one that isn't YAML, with the reason `PatternsRefused`.
 Your program still runs. Without a file, `spec.pattern` has nothing to
 select.
 
+## Play files of a person
+
+A `Sequencer` with `files` gives your program somebody's own files, such as
+[songs](https://liken.sh/midi/docs/guides/play-a-midi-file/). The operator mounts two directories:
+
+- `/files` has the files, and your program can only read them.
+- `/list` is empty. Write what you can play to `/list/sequencer.yaml`, in the
+  form above. The operator ignores the list of the image then.
+
+Write the list again when the files change. Write it under another name
+first, and then rename it, so that nobody reads half of it. A file keeps its
+`program` while it exists, because the operator says that number again in each
+bar. For a file that can't play, add an entry with the reason, which `Ready`
+shows:
+
+```yaml
+refused:
+  - { file: song.mid, why: the file is cut off in the middle }
+```
+
+While `spec.pattern` is empty, play the first entry that is in the clock's meter. `status.pattern`
+names that one.
+
+Don't end your program because of a bad file. The others can still play.
+
 ## Build the image
 
 ```dockerfile
@@ -212,7 +237,8 @@ A clock can also say the chords of a song that goes around.
 program reads them, leads to the next chord, and begins its pattern with
 the loop.
 
-To play drums, you don't need a program of your own. Add your MIDI files
+To play [MIDI files](https://liken.sh/midi/docs/guides/play-a-midi-file/) or drums, you don't need a
+program of your own. For drums, add your MIDI files
 to our drums, as
 [their README](https://github.com/liken-sh/liken/blob/main/midi-operator/drums/README.md)
 shows. For a bass line, write a few lines of text, as

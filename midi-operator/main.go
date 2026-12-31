@@ -9,9 +9,10 @@
 // connections (node.go). It's also the DRA driver that gives a port to a
 // pod (driver.go).
 //
-// The matcher runs the same image in two other pods. send-clock sends the
+// The matcher runs the same image in other pods. send-clock sends the
 // beat of a MidiClock (send.go), and read-patterns reads what the image of
-// a Sequencer can play (patterns.go).
+// a Sequencer can play (patterns.go). watch-list is a container beside a
+// program that plays somebody's files (files.go).
 package main
 
 import (
@@ -60,8 +61,10 @@ func main() {
 		err = runSender(ctx, arguments[1:], os.Getenv(clockVariable))
 	case arguments[0] == patternsCommand && len(arguments) == 1:
 		err = readPatterns(patternsFile, corev1.TerminationMessagePathDefault, report)
+	case arguments[0] == listCommand && len(arguments) == 1:
+		err = watchList(ctx, listPath, corev1.TerminationMessagePathDefault, report)
 	default:
-		err = fmt.Errorf("the arguments are %q, and the first is none, %q, %q, or %q", arguments, nodeCommand, sendCommand, patternsCommand)
+		err = fmt.Errorf("the arguments are %q, and the first is none, %q, %q, %q, or %q", arguments, nodeCommand, sendCommand, patternsCommand, listCommand)
 	}
 	if err != nil {
 		report(err.Error())

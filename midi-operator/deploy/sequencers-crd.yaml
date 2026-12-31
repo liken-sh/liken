@@ -83,7 +83,7 @@ spec:
               type: object
               description: >-
                 The program, the clock that it follows, and what it plays. A
-                change of `image` replaces the pod, and a change of `clock`,
+                change of `image` or `files` replaces the pod, and a change of `clock`,
                 `plays`, or `hears` replaces the pod and its claim. A change of `pattern` or
                 `muted` replaces nothing.
               required: [image, clock, plays]
@@ -191,6 +191,52 @@ spec:
                           to obey this one, which is in `MIDI_CHANNEL_CHORDS` for
                           the entry `chords`. When you omit it, the program
                           decides.
+                files:
+                  type: object
+                  description: >-
+                    Files that the program plays, such as MIDI files for
+                    `midi-operator-file-player`. The program finds them in
+                    `/files` and can only read them. It lists the ones that it
+                    can play in `status.patterns`, also ones that you add while
+                    it runs. When you omit it, the program has the files of its
+                    image. The guide [Play a MIDI
+                    file](/docs/guides/play-a-midi-file/) shows both places. A
+                    program has to know about files, so leave it out for drums, a
+                    bass, or a click.
+                  x-kubernetes-validations:
+                    - rule: "has(self.configMap) != has(self.persistentVolumeClaim)"
+                      message: "files are in one place, either a configMap or a persistentVolumeClaim"
+                  properties:
+                    configMap:
+                      type: object
+                      description: >-
+                        A `ConfigMap` in the namespace of the `Sequencer`. Each
+                        key is the name of a file. It holds up to 1 MiB, which
+                        is enough for dozens of songs.
+                      required: [name]
+                      properties:
+                        name:
+                          type: string
+                          minLength: 1
+                          maxLength: 253
+                          description: >-
+                            The name of the `ConfigMap`. It can come later than
+                            the `Sequencer`.
+                    persistentVolumeClaim:
+                      type: object
+                      description: >-
+                        A claim in the namespace of the `Sequencer`, such as a
+                        share on a NAS or a git repository through
+                        [`git-csi-driver`](https://liken.sh/git/). The machine of
+                        the clock has to reach its volume.
+                      required: [claimName]
+                      properties:
+                        claimName:
+                          type: string
+                          minLength: 1
+                          maxLength: 253
+                          description: >-
+                            The name of the `PersistentVolumeClaim`.
                 pattern:
                   type: string
                   maxLength: 63
@@ -257,11 +303,18 @@ spec:
                   description: >-
                     How many times the program has ended in its current pod. The
                     operator ends the notes on the channel each time.
+                pattern:
+                  type: string
+                  description: >-
+                    The name of the file that plays while `spec.pattern` is
+                    empty. That's the first one in `status.patterns` that is
+                    in the clock's meter. Only a `Sequencer` with `spec.files`
+                    has it, because each other program has a default of its own.
                 patterns:
                   type: array
                   description: >-
-                    What the image can play, from its file `/sequencer.yaml`. The
-                    list is empty when the image has no such file, and a list
+                    What the program can play, from the file `/sequencer.yaml` of
+                    its image, or from `spec.files`. The list is empty when the image has no such file, and a list
                     that is too long for the pod's status loses its last
                     entries. A file over 64 KiB is refused.
                   maxItems: 128
@@ -340,7 +393,10 @@ spec:
                     read, and the program plays its default.
                     `PatternNotFound`: the image has no pattern with the name.
                     `MeterNotPlayed`: the pattern is in another meter than the
-                    clock.
+                    clock. `NothingToPlay`: the program found no file in
+                    `spec.files` that it can play. When it can't play some of
+                    them, the message names those and says why, also while the
+                    others play.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:

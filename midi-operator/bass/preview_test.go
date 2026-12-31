@@ -10,8 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/liken-sh/liken/midi-operator/drums/midifile"
 	"github.com/liken-sh/liken/midi-operator/drums/notation"
+	"github.com/liken-sh/liken/midi-operator/midifile"
 )
 
 // preview writes MIDI files of the bass with the drums, so that a person can

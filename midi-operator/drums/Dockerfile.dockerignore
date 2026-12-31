@@ -6,6 +6,7 @@
 !chord/
 !clock/
 !grid/
+!midifile/
 !drums/
 **/*_test.go
 drums/README.md

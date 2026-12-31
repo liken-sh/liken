@@ -63,7 +63,7 @@ func patternsReader(image string) corev1.Container {
 // why it can't be read. An image that has no list, or a broken one, still
 // plays.
 func readPatterns(from, to string, report func(string)) error {
-	file, err := os.Open(from)
+	body, err := readLimited(from)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -73,14 +73,6 @@ func readPatterns(from, to string, report func(string)) error {
 	}
 	if err != nil {
 		return refuse(err)
-	}
-	defer file.Close()
-	body, err := io.ReadAll(io.LimitReader(file, largestList+1))
-	if err != nil {
-		return refuse(err)
-	}
-	if len(body) > largestList {
-		return refuse(fmt.Errorf("the file has more than %d bytes", largestList))
 	}
 	patterns, skipped, err := parsePatterns(body)
 	if err != nil {
@@ -94,6 +86,20 @@ func readPatterns(from, to string, report func(string)) error {
 		report(fmt.Sprintf("leaving out the last %d patterns of /sequencer.yaml, because the list is too long for the pod's status", len(patterns)-left))
 	}
 	return os.WriteFile(to, []byte(message), 0o644)
+}
+
+// readLimited reads a list, and no more of it than a list can have.
+func readLimited(from string) ([]byte, error) {
+	file, err := os.Open(from)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+	body, err := io.ReadAll(io.LimitReader(file, largestList+1))
+	if err == nil && len(body) > largestList {
+		err = fmt.Errorf("the file has more than %d bytes", largestList)
+	}
+	return body, err
 }
 
 // parsePatterns returns the patterns that the CRD accepts, and why it left
@@ -131,13 +137,17 @@ func parsePatterns(body []byte) (patterns []pattern, skipped []string, err error
 // packPatterns returns the list as text that fits a termination message,
 // and how many patterns it has.
 func packPatterns(patterns []pattern) (message string, count int) {
+	return packInto(patterns, longestTermination)
+}
+
+func packInto(patterns []pattern, longest int) (message string, count int) {
 	for count = len(patterns); count > 0; count-- {
 		var packed bytes.Buffer
 		body, _ := json.Marshal(patterns[:count])
 		writer := gzip.NewWriter(&packed)
 		_, _ = writer.Write(body)
 		_ = writer.Close()
-		if message = base64.StdEncoding.EncodeToString(packed.Bytes()); len(message) <= longestTermination {
+		if message = base64.StdEncoding.EncodeToString(packed.Bytes()); len(message) <= longest {
 			return message, count
 		}
 	}

@@ -1,0 +1,12 @@
+bar 2 beat 1.000 on 36 at 112
+bar 2 beat 1.000 on 42 at 64
+bar 2 beat 2.000 on 38 at 112
+bar 2 beat 3.000 off 36
+bar 2 beat 3.000 on 36 at 112
+bar 2 beat 4.000 off 38
+bar 2 beat 4.000 on 38 at 112
+bar 3 beat 1.000 off 36
+bar 3 beat 1.000 on 36 at 112
+bar 3 beat 1.000 off 38
+bar 3 beat 1.000 off 42
+bar 4 beat 1.000 off 36

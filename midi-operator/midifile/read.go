@@ -8,48 +8,72 @@ import (
 	"slices"
 )
 
-// Read reads a file of format 0 or 1, and joins its tracks.
+// Read reads a file that is one pattern. Its tempo is the one at the start, and it
+// has one meter.
 func Read(data []byte) (File, error) {
-	f := File{QuarterNotesPerMinute: 120, Beats: 4, Unit: 4}
-	kind, header, rest, err := chunk(data)
-	if err != nil || kind != headerChunk || len(header) < 6 {
-		return File{}, errors.New("this isn't a Standard MIDI File")
+	song, err := ReadSong(data)
+	if err != nil {
+		return File{}, err
 	}
-	if format := binary.BigEndian.Uint16(header); format > 1 {
-		return File{}, fmt.Errorf("the file has format %d, want 0 or 1", format)
+	f := File{TicksPerQuarterNote: song.TicksPerQuarterNote, QuarterNotesPerMinute: 120, Beats: 4, Unit: 4, Length: song.Length, Notes: song.Notes}
+	for index := range f.Notes {
+		f.Notes[index].Open = false
 	}
-	division := binary.BigEndian.Uint16(header[4:])
-	if division == 0 || division >= 0x8000 {
-		return File{}, errors.New("the file counts its time in seconds, want ticks in a quarter note")
-	}
-	f.TicksPerQuarterNote = int(division)
-
-	meters := map[[2]int]bool{}
-	for len(rest) > 0 {
-		var body []byte
-		if kind, body, rest, err = chunk(rest); err != nil {
-			return File{}, err
-		}
-		if kind != trackChunk { // The standard says to skip a chunk that we don't know.
-			continue
-		}
-		t := track{file: &f, data: body, meters: meters}
-		if err := t.read(); err != nil {
-			return File{}, err
+	for _, tempo := range song.Tempos {
+		if tempo.At == 0 {
+			f.QuarterNotesPerMinute = tempo.QuarterNotesPerMinute
 		}
 	}
-	if len(meters) > 1 {
-		return File{}, errors.New("the file changes its meter, want one meter")
-	}
-	for meter := range meters {
-		f.Beats, f.Unit = meter[0], meter[1]
+	for index, meter := range song.Meters {
+		if first := song.Meters[0]; index > 0 && (meter.Beats != first.Beats || meter.Unit != first.Unit) {
+			return File{}, errors.New("the file changes its meter, want one meter")
+		}
+		f.Beats, f.Unit = meter.Beats, meter.Unit
 	}
 	// A bar that isn't a whole number of ticks can't be counted.
 	if f.Beats == 0 || f.TicksPerQuarterNote*4*f.Beats%f.Unit != 0 || f.BarLength() == 0 {
 		return File{}, fmt.Errorf("the file has the meter %d/%d, which its %d ticks in a quarter note can't count", f.Beats, f.Unit, f.TicksPerQuarterNote)
 	}
-	slices.SortStableFunc(f.Notes, func(a, b Note) int { return cmp.Compare(a.Start, b.Start) })
 	return f, nil
+}
+
+// ReadSong reads a file of format 0 or 1, and joins its tracks. The file can be
+// anybody's: reading takes time and memory in proportion to its size.
+func ReadSong(data []byte) (Song, error) {
+	kind, header, rest, err := chunk(data)
+	if err != nil || kind != headerChunk || len(header) < 6 {
+		return Song{}, errors.New("this isn't a Standard MIDI File")
+	}
+	if format := binary.BigEndian.Uint16(header); format > 1 {
+		return Song{}, fmt.Errorf("the file has format %d, want 0 or 1", format)
+	}
+	division := binary.BigEndian.Uint16(header[4:])
+	if division == 0 || division >= 0x8000 {
+		return Song{}, errors.New("the file counts its time in seconds, want ticks in a quarter note")
+	}
+	s := Song{TicksPerQuarterNote: int(division)}
+	for missing := int(binary.BigEndian.Uint16(header[2:])); len(rest) > 0; {
+		var body []byte
+		if kind, body, rest, err = chunk(rest); err != nil {
+			if missing <= 0 {
+				break // Some programs leave a few bytes behind the last track.
+			}
+			return Song{}, err
+		}
+		if kind != trackChunk { // The standard says to skip a chunk that we don't know.
+			continue
+		}
+		missing--
+		t := track{song: &s, data: body}
+		if err := t.read(); err != nil {
+			return Song{}, err
+		}
+	}
+	slices.SortStableFunc(s.Notes, func(a, b Note) int { return cmp.Compare(a.Start, b.Start) })
+	slices.SortStableFunc(s.Tempos, func(a, b Tempo) int { return cmp.Compare(a.At, b.At) })
+	slices.SortStableFunc(s.Meters, func(a, b Meter) int { return cmp.Compare(a.At, b.At) })
+	slices.SortStableFunc(s.Pedals, func(a, b Pedal) int { return cmp.Compare(a.At, b.At) })
+	return s, nil
 }
 
 var errShort = errors.New("the file is cut off in the middle, export or copy it again")
@@ -66,8 +90,7 @@ func chunk(data []byte) (kind string, body, rest []byte, err error) {
 }
 
 type track struct {
-	file   *File
-	meters map[[2]int]bool
+	song   *Song
 	data   []byte
 	at     int
 	status byte
@@ -91,9 +114,10 @@ func (t *track) read() error {
 			break
 		}
 	}
-	t.file.Length = max(t.file.Length, t.at)
-	for _, index := range t.sounding { // notes that the file never ends
+	t.song.Length = max(t.song.Length, t.at)
+	for _, index := range t.sounding {
 		t.end(index)
+		t.song.Notes[index].Open = true
 	}
 	return nil
 }
@@ -141,15 +165,15 @@ func (t *track) meta() (ended bool, err error) {
 	switch {
 	case kind[0] == metaEndOfTrack:
 		return true, nil
-	case kind[0] == metaTempo && length == 3 && t.at == 0:
+	case kind[0] == metaTempo && length == 3:
 		if tempo := int(body[0])<<16 | int(body[1])<<8 | int(body[2]); tempo > 0 {
-			t.file.QuarterNotesPerMinute = float64(microsecondsPerMinute) / float64(tempo)
+			t.song.Tempos = append(t.song.Tempos, Tempo{t.at, float64(microsecondsPerMinute) / float64(tempo)})
 		}
 	case kind[0] == metaTimeSignature && length >= 2:
 		if body[1] > 6 {
 			return false, fmt.Errorf("the file has a meter with the unit 2^%d, want 64 or less", body[1])
 		}
-		t.meters[[2]int{int(body[0]), 1 << body[1]}] = true
+		t.song.Meters = append(t.song.Meters, Meter{t.at, int(body[0]), 1 << body[1]})
 	}
 	return false, nil
 }
@@ -163,7 +187,15 @@ func (t *track) channelMessage() error {
 	if err != nil {
 		return err
 	}
+	for _, b := range body {
+		if b >= 0x80 {
+			return errors.New("the file has a byte over 127 in a note or a controller, export or copy it again")
+		}
+	}
 	kind, channel := t.status&0xF0, t.status&0x0F
+	if kind == 0xB0 && body[0] == sustainPedal {
+		t.song.Pedals = append(t.song.Pedals, Pedal{t.at, channel, body[1] >= 64})
+	}
 	if kind != 0x80 && kind != 0x90 {
 		return nil
 	}
@@ -173,14 +205,14 @@ func (t *track) channelMessage() error {
 		delete(t.sounding, name)
 	}
 	if kind == 0x90 && body[1] > 0 { // A start with velocity 0 is an end.
-		t.sounding[name] = len(t.file.Notes)
-		t.file.Notes = append(t.file.Notes, Note{Start: t.at, Channel: channel, Key: body[0], Velocity: body[1]})
+		t.sounding[name] = len(t.song.Notes)
+		t.song.Notes = append(t.song.Notes, Note{Start: t.at, Channel: channel, Key: body[0], Velocity: body[1]})
 	}
 	return nil
 }
 
 func (t *track) end(index int) {
-	note := &t.file.Notes[index]
+	note := &t.song.Notes[index]
 	note.Length = t.at - note.Start
 }
 

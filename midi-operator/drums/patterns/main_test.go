@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/liken-sh/liken/midi-operator/drums/midifile"
+	"github.com/liken-sh/liken/midi-operator/midifile"
 )
 
 func TestConvertWritesAFileForEachPattern(t *testing.T) {

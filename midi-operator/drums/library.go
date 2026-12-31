@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/liken-sh/liken/midi-operator/clock"
-	"github.com/liken-sh/liken/midi-operator/drums/midifile"
+	"github.com/liken-sh/liken/midi-operator/midifile"
 )
 
 // A pattern is one MIDI file of the image, cut into bars.

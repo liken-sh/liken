@@ -12,8 +12,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/liken-sh/liken/midi-operator/drums/midifile"
 	"github.com/liken-sh/liken/midi-operator/drums/notation"
+	"github.com/liken-sh/liken/midi-operator/midifile"
 )
 
 // ourFiles makes the MIDI files of the image, by their name.
