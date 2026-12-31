@@ -1,14 +1,9 @@
 package main
 
-// follow-clock, the container in the conductor's pod that reads the Recorder. It
-// tells the conductor when to start and how fast, and the operator what the clock
-// does.
-//
-// A startAt starts the clock once: when it is new and close to the present. The
-// time says whether it is new to a pod that has just started, so a clock never
-// starts because a machine did. What the conductor says about its last start
-// counts too, because it goes on when this container starts again. After both are
-// gone, status.lastStart has the start that the pod before this one took.
+// follow-clock for the tests of the operator and of the screen, so that they run
+// together with a conductor. The program is in Rust (control/src/follow_clock), and this
+// is the one in Go that it replaced. Both have to give the same answers, which
+// TestTheFakeFollowClockAnswersAsTheProgram checks.
 
 import (
 	"bufio"
@@ -18,18 +13,18 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"k8s.io/client-go/dynamic"
 
 	"github.com/liken-sh/liken/kubernetes/informer"
+	"github.com/liken-sh/liken/midi-operator/chord"
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
 const (
-	followClockCommand = "follow-clock"
-
 	// startWindow is how far a startAt can be from the present, in both
 	// directions. A start needs a second or two to get here. The rest is for
 	// clocks that differ, because a phone or a laptop can write the time.
@@ -51,6 +46,11 @@ const (
 	maxConductorLine = 1 << 20
 )
 
+// mostChangesTold is how many changes follow-clock tells the operator, which reads
+// each one as it comes. A line there has at most maxLine bytes, and the 1,000 of the
+// conductor don't fit.
+const mostChangesTold = 200
+
 // conductorCommand is a line for the conductor.
 type conductorCommand struct {
 	Do  string `json:"do"`
@@ -62,10 +62,6 @@ type conductorCommand struct {
 	Bars   []loopChords `json:"bars,omitempty"`
 	Begins *loopRun     `json:"begins,omitempty"`
 	Learn  *loopLearn   `json:"learn,omitempty"`
-}
-
-func dialConductor(ctx context.Context) (net.Conn, error) {
-	return new(net.Dialer).DialContext(ctx, "unix", conductorSocket)
 }
 
 type clockFollower struct {
@@ -409,4 +405,68 @@ func (f *clockFollower) line() ([]byte, <-chan struct{}) {
 	}
 	line, _ := json.Marshal(state)
 	return append(line, '\n'), f.changed
+}
+
+type loopRun struct {
+	Run string `json:"run"`
+	Bar int    `json:"bar"`
+}
+
+type loopLearn struct {
+	loopRun
+	Length int          `json:"length"`
+	Heard  []loopChords `json:"heard,omitempty"`
+}
+
+// loopChords are the chords of one bar. Each has its root, its bass, its third, its
+// fifth, and its seventh, as the message to the Sequencers does. Words would make the
+// longest loop longer than a line can be.
+type loopChords [][5]int
+
+// loopCommand returns what the conductor has to know about a loop. Without bars and
+// without learn, there is none. The API server
+// refuses a name that this can't read, so an error is about an object from an older
+// or a newer schema.
+func loopCommand(clock *recording.Clock) (conductorCommand, error) {
+	none := conductorCommand{Do: "loop"}
+	if clock == nil || clock.Loop == nil {
+		return none, nil
+	}
+	loop := clock.Loop
+	bars, err := chordsOf("bars", loop.Bars)
+	if err != nil {
+		return none, err
+	}
+	if loop.Off {
+		// Somebody can teach a new loop while the old one is off.
+		bars = nil
+	}
+	command := conductorCommand{Do: "loop", Bars: bars}
+	if loop.Begins != nil && len(bars) > 0 {
+		command.Begins = &loopRun{loop.Begins.StartAt, loop.Begins.Bar}
+	}
+	if loop.Learn != nil {
+		heard, err := chordsOf("learn.heard", loop.Learn.Heard)
+		if err != nil {
+			return none, err
+		}
+		command.Learn = &loopLearn{loopRun{loop.Learn.StartAt, loop.Learn.Bar}, loop.Learn.Length, heard}
+	}
+	return command, nil
+}
+
+func chordsOf(field string, bars []string) ([]loopChords, error) {
+	var all []loopChords
+	for i, bar := range bars {
+		chords := loopChords{} // An empty bar is [] for the conductor, and not null.
+		for _, name := range strings.Fields(bar) {
+			c, err := chord.Read(name)
+			if err != nil {
+				return nil, fmt.Errorf("reading spec.clock.loop.%s[%d]: %w", field, i, err)
+			}
+			chords = append(chords, [5]int{c.Root, c.Bass, c.Third, c.Fifth, c.Seventh})
+		}
+		all = append(all, chords)
+	}
+	return all, nil
 }

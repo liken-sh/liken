@@ -55,11 +55,6 @@ type conductorChange struct {
 	recording.Tempo
 }
 
-// mostChangesTold is how many changes follow-clock tells the operator, which reads
-// each one as it comes. A line there has at most maxLine bytes, and the 1,000 of the
-// conductor don't fit.
-const mostChangesTold = 200
-
 // conductorBar is the bar that plays, or the last one. 0 is the count-in.
 type conductorBar struct {
 	Number int `json:"number"`

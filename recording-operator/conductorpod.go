@@ -3,7 +3,7 @@ package main
 // The pod of a conductor, which sends a MidiClock at the speed of the Sink.
 //
 // It has two containers. The conductor is a command of the recorder's image, and
-// has the Sink and the clock's MIDI port. follow-clock (followclock.go) has the
+// has the Sink and the clock's MIDI port. follow-clock (control/src/follow_clock) has the
 // token for the API server, because the other one runs PipeWire's library. They
 // talk through a socket in a volume that both have, as recorder/CONDUCTOR.md
 // says.
@@ -31,6 +31,7 @@ import (
 const (
 	conductorContainer   = "conductor"
 	followClockContainer = "follow-clock"
+	followClockCommand   = "follow-clock"
 	conductCommand       = "conduct"
 
 	// conductorGrace is more than the conductor needs to send Stop.
@@ -144,7 +145,7 @@ func conductorPod(r *recording.Recorder, use images, sink, clock string) corev1.
 			SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
 		},
 		ResourceClaims: []corev1.PodResourceClaim{{Name: sinkRequest, ResourceClaimName: &sink}, {Name: clockRequest, ResourceClaimName: &clock}},
-		Containers:     []corev1.Container{followClockFor(r, use.own), conductorFor(use.recorder)},
+		Containers:     []corev1.Container{followClockFor(r, use.control), conductorFor(use.recorder)},
 		Volumes: []corev1.Volume{
 			{Name: conductorVolume, VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}},
 			{Name: tokenVolume, VolumeSource: corev1.VolumeSource{Projected: apiAccess()}},

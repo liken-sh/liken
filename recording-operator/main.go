@@ -3,9 +3,8 @@
 // interface, and moves the finished files to the archive when the session
 // ends. With the argument control, it is the part of a Recorder's screen
 // that reads the keyboard, with the argument tuner, it finds the pitch of what
-// people play, and with the argument follow-clock, it tells the conductor of a
-// MidiClock what its Recorder says. With the argument name-chords, it writes the
-// chords of a session into the archive.
+// people play, and with the argument name-chords, it writes the chords of a session
+// into the archive.
 package main
 
 import (
@@ -45,8 +44,6 @@ func main() {
 		command = runTuner
 	case len(os.Args) > 1 && os.Args[1] == chordsCommand:
 		command = runChords
-	case len(os.Args) == 2 && os.Args[1] == followClockCommand:
-		command = runFollowClock
 	case len(os.Args) > 1 && os.Args[1] == nameChordsCommand:
 		os.Exit(runNameChords(os.Args[2:], terminationLog, os.Stdout, os.Stderr))
 	}
@@ -163,28 +160,6 @@ func runChords() error {
 	return newChordsProgram(ctx, wish, clusterAudio(), recorderTransport(), func(line string) {
 		fmt.Fprintf(os.Stderr, "recording-operator chords: %s\n", line)
 	}).serve(listener)
-}
-
-// runFollowClock runs follow-clock (followclock.go) in the pod of a conductor.
-func runFollowClock() error {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-	defer stop()
-
-	recorder, namespace := os.Getenv(recorderNameVariable), os.Getenv(podNamespaceVariable)
-	if recorder == "" || namespace == "" {
-		return fmt.Errorf("%s and %s must be set", recorderNameVariable, podNamespaceVariable)
-	}
-	watcher, err := informer.InCluster()
-	if err != nil {
-		return fmt.Errorf("building the watch client: %w", err)
-	}
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", statePort))
-	if err != nil {
-		return fmt.Errorf("listening for the operator: %w", err)
-	}
-	return newClockFollower(dialConductor, func(line string) {
-		fmt.Fprintf(os.Stderr, "recording-operator follow-clock: %s\n", line)
-	}).run(ctx, watcher, namespace, recorder, listener)
 }
 
 // recorderTransport connects to the recorders' pods. The deadlines bound

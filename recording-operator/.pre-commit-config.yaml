@@ -68,6 +68,18 @@ repos:
         language: system
         files: ^screen/.*\.rs$|^screen/rust-toolchain\.toml$
         pass_filenames: false
+      - id: cargo-fmt-recording
+        name: cargo fmt (recording)
+        entry: bash -c 'cd recording && cargo fmt --check'
+        language: system
+        files: ^recording/.*\.rs$|^recording/rust-toolchain\.toml$
+        pass_filenames: false
+      - id: cargo-fmt-control
+        name: cargo fmt (control)
+        entry: bash -c 'cd control && cargo fmt --check'
+        language: system
+        files: ^control/.*\.rs$|^control/rust-toolchain\.toml$
+        pass_filenames: false
       - id: cargo-fmt-screen-contract
         name: cargo fmt (screen-contract)
         entry: bash -c 'cd screen-contract && cargo fmt --check'

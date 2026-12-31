@@ -668,16 +668,18 @@ Continue with [Record a session](/docs/guides/record-a-session/).
 
 ## Choose the images yourself
 
-The operator runs the images of the recorder, the screen, and the splitter
-from its own registry, at its own tag. So if you change the operator's tag,
-theirs change too. For example, `ghcr.io/liken-sh/recording-operator:<tag>`
-runs `ghcr.io/liken-sh/recording-operator-recorder:<tag>`,
-`ghcr.io/liken-sh/recording-operator-screen:<tag>`, and
-`ghcr.io/liken-sh/recording-operator-splitter:<tag>`. The player of a song's
-layers uses the recorder's image, and the tuner and the chord finder the operator's. The conductor's pod uses
-both. The model that splits a
-song is in an image of its own, which `spec.playAlong.model.image` of a
-`Recorder` names.
+The operator runs the images of the recorder, the screen, the splitter, and
+`control` from its own registry, at its own tag. So if you change the
+operator's tag, theirs change too. For example,
+`ghcr.io/liken-sh/recording-operator:<tag>` runs
+`ghcr.io/liken-sh/recording-operator-recorder:<tag>`,
+`ghcr.io/liken-sh/recording-operator-screen:<tag>`,
+`ghcr.io/liken-sh/recording-operator-splitter:<tag>`, and
+`ghcr.io/liken-sh/recording-operator-control:<tag>`. The player of a song's
+layers uses the recorder's image, and the tuner and the chord finder the
+operator's. The conductor's pod uses the recorder's image and the one of
+`control`. The model that splits a song is in an image of its own, which
+`spec.playAlong.model.image` of a `Recorder` names.
 
 If you set the operator's image by digest, it has no tag to copy. Set
 the variable `RECORDER_IMAGE` too, or the operator exits with an error
@@ -686,7 +688,8 @@ recorder [can refuse a session](#go-back-to-an-older-version). Set `SCREEN_IMAGE
 it, sessions still work, and `ScreenReady` is `False` with the reason
 `ScreenImageUnknown`. If a `Recorder` has `playAlong`, set `SPLITTER_IMAGE` in
 the same way, or `PlayAlongReady` is `False` with the reason
-`SplitterImageUnknown`:
+`SplitterImageUnknown`. If a `Recorder` has `clock`, set `CONTROL_IMAGE`, or
+`ClockReady` is `False` with the reason `ControlImageUnknown`:
 
 ```yaml
 images:
@@ -712,10 +715,15 @@ patches:
         value:
           name: SPLITTER_IMAGE
           value: ghcr.io/liken-sh/recording-operator-splitter@sha256:<digest>
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: CONTROL_IMAGE
+          value: ghcr.io/liken-sh/recording-operator-control@sha256:<digest>
 ```
 
 Every push to `main` that changes the operator publishes a development
-build of all four images. It has no git tag, so pin the manifests to the full
+build of all five images. It has no git tag, so pin the manifests to the full
 sha of the commit, and the image to the build's version. The summary of
 the CI run for that commit shows the version:
 

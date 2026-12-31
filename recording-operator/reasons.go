@@ -243,6 +243,7 @@ const (
 	reasonMidiClockNotReady    = "MidiClockNotReady"
 	reasonClockOnAnotherNode   = "ClockOnAnotherNode"
 	reasonClockSentElsewhere   = "ClockSentElsewhere"
+	reasonControlImageUnknown  = "ControlImageUnknown"
 	reasonConductorStarting    = "ConductorStarting"
 	reasonConductorUnreachable = "ConductorUnreachable"
 )

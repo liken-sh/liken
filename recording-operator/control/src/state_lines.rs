@@ -1,0 +1,256 @@
+//! `GET /state` of the programs that run in a pod for the operator and the screen: one line
+//! of JSON now, after each change, and in every heartbeat.
+
+use bytes::Bytes;
+use futures::stream;
+use http::{Method, Request, Response, StatusCode, header};
+use http_body_util::combinators::UnsyncBoxBody;
+use http_body_util::{BodyExt, Full, StreamBody};
+use hyper::body::Frame;
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use hyper_util::rt::{TokioIo, TokioTimer};
+use std::convert::Infallible;
+use std::io;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll, ready};
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
+use tokio::net::TcpListener;
+use tokio::sync::watch;
+use tokio::task::JoinSet;
+use tokio::time::{Sleep, sleep, timeout};
+
+/// How often a reader gets a line when nothing changes, so that it notices a connection that
+/// is dead.
+const HEARTBEAT: Duration = Duration::from_secs(1);
+
+/// How long a reader can take nothing before its connection ends.
+const STUCK_READER: Duration = Duration::from_secs(5);
+
+/// How long a failed accept waits, because the reason can be too many open files.
+const ACCEPT_AGAIN: Duration = Duration::from_millis(100);
+
+/// What a program says about itself.
+pub trait Source: Send + Sync + 'static {
+    /// The state now, without a line break.
+    fn line(&self) -> String;
+
+    /// Changes whenever the state does.
+    fn changes(&self) -> watch::Receiver<()>;
+}
+
+type Body = UnsyncBoxBody<Bytes, Infallible>;
+
+/// Answers the requests of a listener until the future is dropped.
+pub async fn serve(listener: TcpListener, source: Arc<impl Source>) {
+    let mut readers = JoinSet::new();
+    loop {
+        tokio::select! {
+            connection = listener.accept() => match connection {
+                Ok((stream, _)) => {
+                    readers.spawn(attend(stream, Arc::clone(&source)));
+                }
+                Err(_) => sleep(ACCEPT_AGAIN).await,
+            },
+            Some(_) = readers.join_next() => {}
+        }
+    }
+}
+
+/// Answers the requests of one connection.
+async fn attend(
+    stream: impl AsyncRead + AsyncWrite + Unpin + Send + 'static,
+    source: Arc<impl Source>,
+) {
+    let answer = service_fn(move |request| {
+        let answer = answer(&request, &source);
+        async move { Ok::<_, Infallible>(answer) }
+    });
+    // An error is about a reader that left.
+    let _ = http1::Builder::new()
+        .timer(TokioTimer::new())
+        .header_read_timeout(STUCK_READER)
+        .serve_connection(TokioIo::new(Patient::new(stream)), answer)
+        .await;
+}
+
+fn answer<B>(request: &Request<B>, source: &Arc<impl Source>) -> Response<Body> {
+    let short = |status, text: &'static str| {
+        let mut answer = Response::new(Full::from(text).boxed_unsync());
+        *answer.status_mut() = status;
+        answer
+    };
+    if request.uri().path() != "/state" {
+        return short(StatusCode::NOT_FOUND, "404 page not found\n");
+    }
+    if request.method() != Method::GET {
+        let mut answer = short(StatusCode::METHOD_NOT_ALLOWED, "");
+        let allowed = header::HeaderValue::from_static("GET");
+        answer.headers_mut().insert(header::ALLOW, allowed);
+        return answer;
+    }
+    let first = (Arc::clone(source), source.changes(), true);
+    let lines = stream::unfold(first, |(source, mut changes, is_first)| async move {
+        if !is_first {
+            // The result is the same when the time is over, and the program ends when its
+            // state can't change any more.
+            let _ = timeout(HEARTBEAT, changes.changed()).await;
+        }
+        changes.mark_unchanged();
+        let line = Bytes::from(source.line() + "\n");
+        Some((Ok(Frame::data(line)), (source, changes, false)))
+    });
+    let mut answer = Response::new(StreamBody::new(lines).boxed_unsync());
+    let kind = header::HeaderValue::from_static("application/x-ndjson");
+    answer.headers_mut().insert(header::CONTENT_TYPE, kind);
+    answer
+}
+
+/// A connection that fails when its reader takes nothing for `STUCK_READER`. Without that, a
+/// reader whose network is gone would keep it until the kernel gives up.
+struct Patient<S> {
+    stream: S,
+    stuck: Option<Pin<Box<Sleep>>>,
+}
+
+impl<S> Patient<S> {
+    fn new(stream: S) -> Self {
+        Self {
+            stream,
+            stuck: None,
+        }
+    }
+
+    fn judge<T>(
+        &mut self,
+        result: Poll<io::Result<T>>,
+        context: &mut Context<'_>,
+    ) -> Poll<io::Result<T>> {
+        if result.is_ready() {
+            self.stuck = None;
+            return result;
+        }
+        let stuck = self
+            .stuck
+            .get_or_insert_with(|| Box::pin(sleep(STUCK_READER)));
+        ready!(stuck.as_mut().poll(context));
+        Poll::Ready(Err(io::ErrorKind::TimedOut.into()))
+    }
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Patient<S> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        buffer: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_read(context, buffer)
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Patient<S> {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        context: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        let result = Pin::new(&mut self.stream).poll_write(context, bytes);
+        self.judge(result, context)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        let result = Pin::new(&mut self.stream).poll_flush(context);
+        self.judge(result, context)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(context)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
+    use tokio::time::Instant;
+
+    struct Counter(watch::Sender<()>, std::sync::atomic::AtomicUsize);
+
+    impl Source for Counter {
+        fn line(&self) -> String {
+            let count = self.1.load(std::sync::atomic::Ordering::Relaxed);
+            format!("{{\"count\":{count}}}")
+        }
+        fn changes(&self) -> watch::Receiver<()> {
+            self.0.subscribe()
+        }
+    }
+
+    /// Sends a request, and returns the connection with the source of the state.
+    async fn ask(request: &str, room: usize) -> (DuplexStream, Arc<Counter>) {
+        let source = Arc::new(Counter(watch::Sender::new(()), 0.into()));
+        let (mut here, there) = duplex(room);
+        tokio::spawn(attend(there, Arc::clone(&source)));
+        let request = format!("{request} HTTP/1.1\r\nHost: x\r\n\r\n");
+        here.write_all(request.as_bytes()).await.unwrap();
+        (here, source)
+    }
+
+    async fn read(stream: &mut DuplexStream) -> String {
+        let mut bytes = vec![0; 1024];
+        let length = stream.read(&mut bytes).await.unwrap();
+        String::from_utf8(bytes[..length].to_vec()).unwrap()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_state_is_only_read() {
+        for (request, status) in [
+            ("POST /state", "405 Method Not Allowed\r\nallow: GET"),
+            ("GET /", "404 Not Found"),
+        ] {
+            let (mut stream, _source) = ask(request, 4096).await;
+            let answer = read(&mut stream).await;
+            assert!(
+                answer.starts_with(&format!("HTTP/1.1 {status}")),
+                "{answer}"
+            );
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_line_comes_now_after_each_change_and_each_second() {
+        let (mut stream, source) = ask("GET /state", 4096).await;
+        let began = Instant::now();
+        let first = read(&mut stream).await;
+        assert!(
+            first.contains("content-type: application/x-ndjson"),
+            "{first}"
+        );
+        assert!(first.contains("{\"count\":0}\n"), "{first}");
+        source.1.store(1, std::sync::atomic::Ordering::Relaxed);
+        source.0.send_replace(());
+        assert!(read(&mut stream).await.contains("{\"count\":1}\n"));
+        assert_eq!(began.elapsed(), Duration::ZERO);
+        assert!(read(&mut stream).await.contains("{\"count\":1}\n"));
+        assert_eq!(began.elapsed(), HEARTBEAT);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reader_that_takes_nothing_loses_its_connection() {
+        let (stream, source) = ask("GET /state", 512).await;
+        sleep(Duration::from_secs(60)).await;
+        assert_eq!(Arc::strong_count(&source), 1, "nobody serves it any more");
+        drop(stream);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_client_that_says_nothing_loses_its_connection() {
+        let source = Arc::new(Counter(watch::Sender::new(()), 0.into()));
+        let (_here, there) = duplex(512);
+        let began = Instant::now();
+        attend(there, source).await;
+        assert_eq!(began.elapsed(), STUCK_READER);
+    }
+}

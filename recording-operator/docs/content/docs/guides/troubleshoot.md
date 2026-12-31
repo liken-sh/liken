@@ -828,6 +828,7 @@ has an effect on the space bar or a session.
 | `ClockSentElsewhere` | Another program sends this `MidiClock`, and only one can. The message says which one, as far as the operator knows. It is often `midi-operator` itself, when the `MidiClock` has `spec.internal.running`. |
 | `PlaybackNotFound`, `PlaybackNotReady` | As for [the parts of a song](#the-parts-of-a-song-dont-work), with the name in `clock.playback`. Often the mixer is off. |
 | `StudioNotFound`, `StudioKindMissing`, `StudioNotReady` | As for [a session that waits](#the-session-waits-to-start). |
+| `ControlImageUnknown` | The operator's image is set by digest, so [set `CONTROL_IMAGE` too](/docs/guides/install/#choose-the-images-yourself). |
 | `ConductorStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting` or `Unschedulable`. |
 | `ContainerWaiting` | The kubelet can't start a container of the pod, and the message has its reason. If it has none, the machine may have only one `snd_virmidi` card. A clock takes its cable from the second card on. Add cards with [the module parameter `snd_virmidi.enable`](https://liken.sh/midi/docs/guides/install/#load-the-midi-modules), and restart the machine. |
 | `Unschedulable` | The scheduler can't place the pod, and the message is the scheduler's. The conductor has a lower priority than a session, so on a full machine it waits. |

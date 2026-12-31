@@ -189,6 +189,7 @@ func TestWhyTheClockIsntReady(t *testing.T) {
 		{"midi-operator isn't there", func(w *world) { w.api.change(func(a *fakeAPI) { a.missing[midiClocksKind] = true }) }, reasonMidiClockKindMissing, "Install midi-operator"},
 		{"manifests of an earlier release", func(w *world) { w.api.change(func(a *fakeAPI) { a.forbidden[midiClocksKind] = true }) }, reasonAccessMissing, "MidiClocks"},
 		{"no answer about the Roles", func(w *world) { w.api.change(func(a *fakeAPI) { a.forbidden[rolesKind] = true }) }, reasonAccessMissing, "Roles"},
+		{"an image that nobody named", func(w *world) { w.images.control, w.images.controlProblem = "", errNoAccess }, reasonControlImageUnknown, ""},
 		{"no such clock", func(w *world) { w.api.remove(midiClocksKind, clockName) }, reasonMidiClockNotFound, clockName},
 		{"a clock that isn't ready", put(midiClockNamed(clockName, clockNotReady)), reasonMidiClockNotReady, "The node node-1 isn't ready"},
 		{"a clock on another machine", put(midiClockNamed(clockName, onNode("node-2"))), reasonClockOnAnotherNode, "node-2"},
@@ -421,8 +422,8 @@ func TestThePodOfAConductor(t *testing.T) {
 		return names
 	}
 	follow, conduct := pod.Containers[0], pod.Containers[1]
-	if follow.Image != testOwnImage || !slices.Equal(follow.Args, []string{"follow-clock"}) || !slices.Equal(mounts(follow), []string{conductorVolume, tokenVolume}) || follow.Resources.Claims != nil {
-		t.Errorf("follow-clock is %+v, want the operator's image, the token, and no device", follow)
+	if follow.Image != testControlImage || !slices.Equal(follow.Args, []string{"follow-clock"}) || !slices.Equal(mounts(follow), []string{conductorVolume, tokenVolume}) || follow.Resources.Claims != nil {
+		t.Errorf("follow-clock is %+v, want the image of control, the token, and no device", follow)
 	}
 	if conduct.Image != testImage || !slices.Equal(conduct.Args, []string{"conduct", "--socket", "/run/conductor/clock.sock"}) || !slices.Equal(mounts(conduct), []string{conductorVolume}) || len(conduct.Resources.Claims) != 2 {
 		t.Errorf("the conductor is %+v, want the recorder's image, both devices, and no token", conduct)

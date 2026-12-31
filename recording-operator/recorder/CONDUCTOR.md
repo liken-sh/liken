@@ -7,7 +7,7 @@ When it has a chord loop, it also says the chords of each bar ahead of time.
 
 `recording-operator` runs it in a pod of its own, with the claims for the mixer's
 `Sink` and for the `Destination` of a `MidiClock`. A second container of the pod,
-`follow-clock`, watches the `Recorder` and says when to start and how fast. This program
+`follow-clock` (in [`control/`](../control/)), watches the `Recorder` and says when to start and how fast. This program
 has no token for the API server. The files `testdata/conduct-*` are examples of
 everything that passes between the two, and the tests of both sides use the same ones.
 

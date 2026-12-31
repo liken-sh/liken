@@ -55,6 +55,9 @@ func TestTheScreensImage(t *testing.T) {
 				if got.splitter != strings.Replace(c.own, "operator:", "operator-splitter:", 1) && got.splitterProblem == nil {
 					t.Errorf("got the splitter %q and no problem, want the operator's tag or why there is none", got.splitter)
 				}
+				if got.control != strings.Replace(c.own, "operator:", "operator-control:", 1) && !strings.Contains(fmt.Sprint(got.controlProblem), controlImageVariable) {
+					t.Errorf("got the image %q of control and the problem %v, want the operator's tag or a problem that names %s", got.control, got.controlProblem, controlImageVariable)
+				}
 				if got.screen != c.want || got.own != c.own {
 					t.Errorf("got the screen %q and the operator's image %q, want %q and %q", got.screen, got.own, c.want, c.own)
 				}

@@ -2,8 +2,8 @@ package main
 
 // What the operator does for a Recorder with spec.clock. It finds the playback in
 // the Studio and the MidiClock, runs the conductor (conductorpod.go), and writes
-// status.clock and ClockReady. follow-clock (followclock.go) starts and stops the
-// clock, without the operator.
+// status.clock and ClockReady. follow-clock (control/src/follow_clock) starts and
+// stops the clock, without the operator.
 //
 // No session waits for any of it.
 
@@ -75,6 +75,9 @@ func (o *operator) settleClock(r *recording.Recorder, c *cluster) ([]string, err
 		})
 	}
 	wish, why := o.conductorWish(r, c, wanted)
+	if why == nil && o.images.controlProblem != nil {
+		why = &missing{waiting: waiting{reasonControlImageUnknown, sentence(o.images.controlProblem.Error())}}
+	}
 	used := o.claimsUsedBy(r, conductorName(r))
 	if why != nil && (!why.passing || len(used) == 0) {
 		if err := errors.Join(o.removeConductor(r), o.removeClaims(r, componentConductor)); err != nil {

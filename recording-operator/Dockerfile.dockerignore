@@ -1,0 +1,7 @@
+# What cargo built, and the crates in the directories of Go packages. The
+# operator's image has none of them.
+**/target
+recording/Cargo.*
+recording/src
+recording/testdata
+recording/tests

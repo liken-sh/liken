@@ -181,6 +181,7 @@ group "default" {
     "recording-operator-recorder",
     "recording-operator-splitter",
     "recording-operator-screen",
+    "recording-operator-control",
     "star-catalog-small",
     "star-catalog-standard",
     "star-catalog-full",
@@ -1686,6 +1687,26 @@ target "recording-operator-screen" {
   tags       = ["ghcr.io/liken-sh/recording-operator-screen:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/recording-operator-screen:buildcache"]
   cache-to   = CACHE_WRITE == "recording-operator-screen" ? ["type=registry,ref=ghcr.io/liken-sh/recording-operator-screen:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "recording-operator-control" {
+  description = "studio-control, which starts and stops the MIDI clock of a studio when its Recorder says so."
+  context    = "recording-operator/control"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "chord" = "midi-operator/chord"
+    "notices" = "notices"
+    "recording" = "recording-operator/recording"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
+    "toolchains" = "toolchains"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/recording-operator-control:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/recording-operator-control:buildcache"]
+  cache-to   = CACHE_WRITE == "recording-operator-control" ? ["type=registry,ref=ghcr.io/liken-sh/recording-operator-control:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "star-catalog-small" {

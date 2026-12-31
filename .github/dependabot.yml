@@ -103,8 +103,10 @@ updates:
       - /media-operator
       - /media-screen
       - /midi-operator/chord
+      - /recording-operator/control
       - /recording-operator/playback
       - /recording-operator/recorder
+      - /recording-operator/recording
       - /recording-operator/screen
       - /recording-operator/screen-contract
       - /recording-operator/splitter
