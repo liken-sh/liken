@@ -131,6 +131,14 @@ screen come out (`pages.go`). `pagescreen.go` collects the facts, and carries ou
 effects in their order. So the tests of the pages need no network, and
 `layeredevening_test.go` has the same with everything that `control` talks to.
 
+## Every input is the same until a field says otherwise
+
+A channel of the `Studio` is a channel, whether a microphone, a guitar, a synthesizer, or a phone
+is on it. Which ones the tuner, the chord finder, or another program listens to is a field of the
+`Recorder` with names of the `Studio` in it. The code never leaves one out because of what it is.
+Two parts don't keep to this yet: the tuner leaves out the returns of an instrument and a backing
+track, and the chord finder hears only the backing track of `spec.playAlong`.
+
 ## Rules that protect the audio
 
 A session can't be repeated, so check a change against these:

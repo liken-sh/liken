@@ -13,6 +13,25 @@ agents.
 `plugins`, `log`, and `liken-dev-cluster` are separate repositories.
 Root plan 69 in `plans/completed/` explains why.
 
+## Principles
+
+These settle a choice when nobody is there to ask. The sections below have the details.
+
+- **Linux and Kubernetes first.** Use what they provide as far as it goes, and add our own code
+  only on top of that.
+- **Events, not polling.**
+- **Organize by domain,** not by the kind or type of a file.
+- **Explicit, not implicit.** Put a choice into the API, not into the code.
+- **Open source, not proprietary,** for what we build on, what we ship, and the formats that we
+  write.
+- **Calm displays.** Give the ink to the data, and leave out what says nothing.
+- **Tests first.** Reproduce a bug with a test before you fix it, keep coverage high, and accept
+  no flaky test.
+- **The domain's own words.** Coining a term is the last resort, and the maintainer decides it.
+
+When two of them conflict, or a design leaves out something that the maintainer asked for, say so
+in the report on the work. A note in a plan isn't enough.
+
 ## Use what Linux and Kubernetes already provide
 
 We want `liken` to be as native to Linux and Kubernetes as possible.
@@ -36,6 +55,18 @@ Use their vocabulary, and meet their standards for scale and
 reliability. A beginner should get good results from the defaults,
 and learn how professionals work along the way. A home setup is a
 good first test, but it's never the reason to leave something out.
+
+## Put choices in the API
+
+When a behavior applies to some inputs, devices, or modes and not to others, a field of the
+custom resource says which. The CRD's schema describes the field, so `kubectl explain` answers
+why something does or doesn't happen. Code that quietly skips one kind of input is a choice that
+nobody can see or change.
+
+Treat everything that the API doesn't tell apart in the same way. Before you write a branch for
+one kind of source, look for the field that should make the choice, and add it if it's missing. A
+default is fine when the schema states it. A limit that comes from the hardware, a protocol, or a
+model isn't a choice. Say it in the manual, and in a condition when somebody runs into it.
 
 ## Hardware operators stand on their own
 
@@ -106,11 +137,22 @@ takes an action that changes no condition, such as recreating a pod.
 Skip individual readings, key presses, and retries. Log the details
 of each attempt. Root plan 78 explains these choices.
 
+## Screens are calm
+
+People read our screens from across a room while they do something else. Show the data as large
+as it needs to be, and take away borders, labels, colors, and motion that carry none. Nothing
+moves or changes its place unless the data did. When a program isn't sure, it shows less, not a
+guess. Look at each visible change on a real screen before you call it done.
+
 ## Tests run on the Go toolchain alone
 
 CI runs component tests on every push. Keep them fast and reproducible.
 Use the fake clock in a `synctest` bubble. Don't start containers or
 clusters or connect to anything outside the test process.
+
+Write the failing test before the fix, and see it fail for the reason that you expect. It stays
+in the tree as the regression test. A test that fails now and then is a bug, in the test or in the
+code. Find the cause and fix it. Never run it again until it passes, and never skip it.
 
 Test operators against `kubernetes/apiservertest`. It uses in-memory
 connections because a real socket would stop the bubble's clock.
@@ -139,6 +181,9 @@ it to `completed/`. See the `plans` skill for how to document a design
 or an open problem.
 
 ## Code layout
+
+Group files by what they are about, not by what they are made of. The manifests, the types, and
+the code of one domain belong together, and a directory for everything of one kind doesn't.
 
 Give each operator and CSI driver its own directory and Go module.
 Put the program's files directly in that directory in `package main`.

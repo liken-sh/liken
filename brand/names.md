@@ -3,6 +3,10 @@
 Use the word that someone who knows the subject would search for, and use
 the same word in the API, flags, logs, and docs.
 
+Most things already have a name in their field. Use it instead of a metaphor, an image of an old
+device, or a word of our own. When you find no name, propose one to the maintainer before it goes
+into the API, the code, or a screen.
+
 Kinds, fields, condition types, reasons, labels, flags, metrics,
 environment variables, skill names, and URLs are public API. Propose a
 rename separately from other work.
