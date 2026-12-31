@@ -211,7 +211,10 @@ If your interface is a mixer with USB, a program can also play into it.
 For example,
 [`recording-operator`](https://liken.sh/recording/docs/guides/record-a-song-in-layers/)
 plays the earlier layers of a song there while somebody records the next
-one. `playback` names the USB channels for that:
+one. `playback` names the USB channels for that. The
+[tuner](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch) of a
+`Recorder` plays nothing, and needs an entry too, on the machine with the interface that it
+listens to:
 
 ```yaml
 apiVersion: studio.liken.sh/v1alpha1

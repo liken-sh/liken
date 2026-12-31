@@ -1,7 +1,8 @@
 package main
 
-// The audio-api of a test. It streams an endless WAVE file of what a test
-// plays into the channels of the one interface, in real time.
+// What somebody plays into the channels of the one interface of a test, and the audio-api that
+// streams it to a chord finder, as an endless WAVE file in real time. The tuner of the test hears
+// the same room (fakepitches_test.go).
 
 import (
 	"encoding/binary"
@@ -24,8 +25,13 @@ type fakeAudio struct {
 	directory string
 
 	mu sync.Mutex
-	// played has the sound of a channel, by its number.
-	played map[int]tone
+	// played has the sound of a channel, by its number, and since when it began.
+	played map[int]*tone
+	since  map[int]time.Time
+	// tuner is what is wrong with the tuner. readers is how many read its state now, and
+	// joined how many ever did.
+	tuner           tunerTrouble
+	readers, joined int
 	// width is how many channels the interface has.
 	width  int
 	refuse int
@@ -45,7 +51,7 @@ type fakeAudio struct {
 
 func newFakeAudio(t *testing.T) *fakeAudio {
 	t.Helper()
-	f := &fakeAudio{directory: t.TempDir(), played: map[int]tone{}, width: 12}
+	f := &fakeAudio{directory: t.TempDir(), played: map[int]*tone{}, since: map[int]time.Time{}, width: 12}
 	f.write(t, audioTokenFile, "first\n")
 	f.write(t, audioAuthorityFile, string(podcertificatestest.NewCA(t, podcertificates.ECDSAP384).Trust()))
 	f.server = apiservertest.Start(t, f)
@@ -77,27 +83,35 @@ func (f *fakeAudio) change(act func(*fakeAudio)) {
 }
 
 // plays gives a channel a sound, or takes it away.
-func (f *fakeAudio) plays(channel int, sound tone) {
+func (f *fakeAudio) plays(channel int, sound *tone) {
 	f.change(func(f *fakeAudio) {
+		f.since[channel] = time.Now()
 		if f.played[channel] = sound; sound == nil {
 			delete(f.played, channel)
 		}
 	})
 }
 
-// plays also lets the tuner hear the sound. The detector takes most of the
-// time of these tests, so a sound starts only when a test needs it.
-func (r *tunedRoom) plays(channel int, sound tone) {
+// plays also lets the tuner hear the sound.
+func (r *tunedRoom) plays(channel int, sound *tone) {
 	r.audio.plays(channel, sound)
 	wait(second / 2)
 }
 
-// streams returns how many streams are open, and how many requests there
-// were.
+// streams returns how many streams of audio-api are open, and how many requests
+// there were.
 func (f *fakeAudio) streams() (open, asked int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.open, len(f.asked)
+}
+
+// tunerReaders returns how many readers the tuner has, and how many it ever had. It
+// listens to the room only for a reader.
+func (f *fakeAudio) tunerReaders() (open, asked int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.readers, f.joined
 }
 
 func (f *fakeAudio) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -132,6 +146,9 @@ func (f *fakeAudio) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		silent, floods, cut := f.silent, f.floods, f.cut
 		block := make([]byte, waveFormat{testRate, f.width}.bytesOf(testRate/blocksPerSecond))
 		for channel, sound := range f.played {
+			if channel > f.width {
+				continue
+			}
 			for frame, sample := range render(testRate/blocksPerSecond, time.Since(began).Seconds(), sound) {
 				binary.LittleEndian.PutUint16(block[2*(frame*f.width+channel-1):], uint16(sample))
 			}
@@ -170,7 +187,7 @@ func tunes(reference int) func(*world) {
 	}
 }
 
-// tunedRoom is a room whose screen has a tuner. Its audio-api is as sound
+// tunedRoom is a room whose screen has a tuner. What somebody plays there is as sound
 // leaves it before control starts.
 type tunedRoom struct {
 	*room
@@ -181,6 +198,6 @@ func newTunedRoom(t *testing.T, sound func(*fakeAudio), changes ...func(*world))
 	t.Helper()
 	audio := newFakeAudio(t)
 	orNothing(sound)(audio)
-	r := newRoom(t, append(append([]func(*world){tunes(440)}, changes...), func(w *world) { w.audio = audio.access() })...)
+	r := newRoom(t, append(append([]func(*world){tunes(440)}, changes...), func(w *world) { w.audio = audio })...)
 	return &tunedRoom{r, audio}
 }

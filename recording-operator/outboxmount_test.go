@@ -75,7 +75,7 @@ func TestHowTheChordFinderHasTheOutbox(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
 				w.applyMuteAccess(t)
-				w.applyTunerAccess(t)
+				w.applySoundAccess(t)
 				w.addPhone()
 				test.prepare(w)
 				w.offerScreen(t, playingAlong, findingChords("phone"), test.change)
@@ -95,7 +95,7 @@ func TestTheChordFinderKeepsTheOutbox(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.applyMuteAccess(t)
-		w.applyTunerAccess(t)
+		w.applySoundAccess(t)
 		w.addPhone()
 		w.allow(outboxClaim, corev1.ReadWriteOnce)
 		w.offerScreen(t, playingAlong, findingChords("phone"), layering)
@@ -131,7 +131,7 @@ func TestTheOutboxOfTheChordFinderComesLater(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.applyMuteAccess(t)
-		w.applyTunerAccess(t)
+		w.applySoundAccess(t)
 		w.addPhone()
 		w.api.remove(volumesKind, outboxKey)
 		w.offerScreen(t, playingAlong, findingChords("phone"), layering)

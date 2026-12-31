@@ -3,8 +3,8 @@
 `recorder` records the tracks of a session from PipeWire, with the notes of
 its instruments, and archives them. `recording-operator` runs it in the pod that
 records, in the `Job` that moves or deletes the finished files, and in the pod
-that serves notes between sessions. Two more pods play the layers of a song and
-send a MIDI clock. The files in `testdata/`
+that serves notes between sessions. Three more pods play the layers of a song,
+send a MIDI clock, and find the pitch of what people play. The files in `testdata/`
 are complete examples of everything that passes between the operator and
 this program. The tests here check that the program reads and writes
 exactly those files, and the operator's tests can use the same ones.
@@ -20,15 +20,17 @@ exactly those files, and the operator's tests can use the same ones.
 | `recorder play` | Plays the layers of a song until `SIGTERM`. [`PLAYER.md`](PLAYER.md) has its contract |
 | `recorder measure` | Finds how long a sound takes through the mixer. It is in the same file |
 | `recorder conduct` | Sends a MIDI clock until `SIGTERM`. [`CONDUCTOR.md`](CONDUCTOR.md) has its contract |
+| `recorder tuner` | Serves the pitch of channels of a `Source` until `SIGTERM`. [`TUNER.md`](TUNER.md) has its contract and its flags |
 
 | Flag | Command | Default |
 | --- | --- | --- |
 | `--session PATH` | `record`, `archive`, `discard` | `/etc/recorder/session.json` |
-| `--outbox PATH` | all but `listen`, `measure`, and `conduct` | `/outbox` |
+| `--outbox PATH` | all but `listen`, `measure`, `conduct`, and `tuner` | `/outbox` |
 | `--archive PATH` | `archive`, `play` | `/archive` |
-| `--port NUMBER` | `record`, `listen`, `play` | `8080` |
-| `--report PATH` | all but `play` and `conduct` | `/dev/termination-log` |
-| `--source-node NAME`, `--return CHANNELS` | `play`, `measure` | Required |
+| `--port NUMBER` | `record`, `listen`, `play`, `tuner` | `8080` |
+| `--report PATH` | all but `play`, `conduct`, and `tuner` | `/dev/termination-log` |
+| `--source-node NAME` | `play`, `measure`, `tuner` | Required |
+| `--return CHANNELS` | `play`, `measure` | Required |
 | `--in CHANNEL` | `measure` | Required |
 | `--socket PATH` | `conduct` | `/run/conductor/clock.sock` |
 
@@ -875,8 +877,9 @@ only with `OutboxLocked` or `OutboxFailed`, and exits with status 1.
 ## Working on it
 
 `make test` runs the checks that CI runs. It needs PipeWire's headers and
-libclang, but no daemon. `src/capture.rs` is the only module of the recorder that
-calls PipeWire, and no test covers it, so run `smoke/run.sh` after changing it.
+libclang, but no daemon. The recorder and the tuner call PipeWire through the crate
+`../hearing`, whose `src/capture.rs` no test covers. So run `smoke/run.sh` after a change
+to it.
 The player calls PipeWire through the crate `../playback`, which the splitter uses
 too. Run `smoke/play.sh` after a change to that crate or to `src/player/`.
 The script records a known signal through a real PipeWire in containers,
@@ -911,4 +914,4 @@ memory and CPU of a song with 8 layers. The virtual mixer has a cable of exactly
 
 `smoke/notes.sh` runs a recorder without tracks beside a session, and kills it once. It
 prints how far each note in the MIDI file is from the time at which it was played. Run it
-after a change to `src/capture.rs`.
+after a change to `../hearing/src/capture.rs`.

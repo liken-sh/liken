@@ -9,7 +9,7 @@
 #   <smoke image>           built from the target smoke, which has the mixer
 #   <audio-operator image>  the PipeWire and WirePlumber daemons, and pw-cli
 #
-# Run this by hand after a change to src/capture.rs. It needs docker, curl, jq, and
+# Run this by hand after a change to ../hearing/src/capture.rs. It needs docker, curl, jq, and
 # python3.
 #
 # Nothing here can reach a sound card or a MIDI device. Docker gives the containers no

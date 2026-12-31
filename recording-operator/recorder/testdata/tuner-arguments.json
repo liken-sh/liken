@@ -1,0 +1,1 @@
+["tuner", "--source", "node-1-usb-mixer", "--source-node", "alsa_input.usb-mixer.pro-input-0", "--channel", "4=trumpet", "--channel", "11=a=b"]

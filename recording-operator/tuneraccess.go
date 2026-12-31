@@ -1,13 +1,13 @@
 package main
 
-// The access of the tuners and the chord finders to the sound of audio-api.
+// The access of the chord finders to the sound of audio-api.
 //
-// audio-api asks the API server whether the account of a tuner may get
+// audio-api asks the API server whether the account of a chord finder may get
 // sources/audio, which is a question about the whole cluster. The operator
-// writes the names of the Sources into the one ClusterRole of the tuners,
-// and the accounts into its binding. So a tuner can also hear the Sources
-// of another Recorder that has one, and no others. A chord finder shares the role, and can
-// hear the same ones. No screen can hear any.
+// writes the names of the Sources into one ClusterRole, and the accounts into its
+// binding. So a chord finder can also hear the Sources of another Recorder that has
+// one, and no others. No screen can hear any. The role has the name of the tuners,
+// which had it too until they came to hear PipeWire themselves.
 
 import (
 	"errors"
@@ -46,26 +46,14 @@ func soundRules(sources []string) []rbacv1.PolicyRule {
 	return []rbacv1.PolicyRule{{APIGroups: []string{audioDriver}, Resources: []string{"sources/audio"}, ResourceNames: sources, Verbs: []string{"get"}}}
 }
 
-// tunedSources returns the names of the Sources that a Recorder's Studio has
-// now, sorted.
-func (c *cluster) tunedSources(r *recording.Recorder) []string {
-	var names []string
-	for _, each := range c.studios[r.Metadata.Namespace+"/"+r.Spec.Studio].Status.Sources {
-		if each.Source != "" {
-			names = append(names, each.Source)
-		}
-	}
-	return sortedNames(names)
-}
-
 func sortedNames(names []string) []string {
 	slices.Sort(names)
 	return slices.Compact(names)
 }
 
-// settleTunerAccess gives the tuners and the chord finders the access to their Sources,
-// and takes away every other one. After an update from a release in which the
-// screens had it, that includes the screens.
+// settleTunerAccess gives the chord finders the access to their Sources, and takes
+// away every other one. After an update from a release in which the tuners or the
+// screens had it, that includes theirs.
 func (o *operator) settleTunerAccess(recorders []recording.Recorder, c *cluster) (tunerAccess, error) {
 	// Ask before the stores are read. The answer can arrive between the two,
 	// and an object that is there would then look like a missing one.
@@ -92,7 +80,7 @@ func (o *operator) settleTunerAccess(recorders []recording.Recorder, c *cluster)
 	case !answered:
 		return tunerAccess{unknown: true}, nil
 	}
-	return tunerAccess{missing: &waiting{reasonAccessMissing, fmt.Sprintf("The operator finds no ClusterRole and ClusterRoleBinding named %s, so the tuner and the chord finder can't hear anything. Apply the operator's manifests of this release", tunerRole)}}, nil
+	return tunerAccess{missing: &waiting{reasonAccessMissing, fmt.Sprintf("The operator finds no ClusterRole and ClusterRoleBinding named %s, so the chord finder can't hear anything. Apply the operator's manifests of this release", tunerRole)}}, nil
 }
 
 // setRules does nothing without a role.

@@ -120,16 +120,16 @@ func (r *room) placeOf(t *testing.T, track string) string {
 	return ""
 }
 
-// strum is C major on four strings.
-func strum(seconds float64) float64 {
+// strum is C major on four strings, whose common pitch is far below them.
+var strum = &tone{hertz: 65.4, level: -20, several: true, at: func(seconds float64) float64 {
 	sum := 0.0
 	for _, note := range []float64{130.8, 164.8, 196, 261.6} {
-		sum += sine(note, -26)(seconds) + sine(2*note, -32)(seconds)
+		sum += sine(note, -26).at(seconds) + sine(2*note, -32).at(seconds)
 	}
 	return sum
-}
+}}
 
-// A keyboard on one channel and no song to play along to: the real tuner and the real chord
+// A keyboard on one channel and no song to play along to: the tuner and the real chord
 // finder hear it.
 func TestTheChordsOfAChannelWithoutPlayAlong(t *testing.T) {
 	t.Parallel()

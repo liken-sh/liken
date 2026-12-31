@@ -11,7 +11,7 @@ use jiff::Timestamp;
 
 use recorder::align::Reference;
 use recorder::beside::Beside;
-use recorder::capture::{Capture, Does, Link, Status, Target};
+use recorder::capture::{Capture, Does, Link, Scheduling, Status, Target};
 use recorder::clocks::Clocks;
 use recorder::conductor::command::{self as conductor, Flags as ConductorFlags};
 use recorder::gaps;
@@ -30,14 +30,16 @@ use recorder::ring::{self, Consumer};
 use recorder::session::Session;
 use recorder::state::{Board, Reason, State};
 use recorder::time::monotonic;
+use recorder::tuner::command::{self as tuner, Flags as TunerFlags};
 use recorder::volume::Disk;
 use recorder::writer::{Now, Writer};
-use recorder::{archive, discard, overview};
+use recorder::{archive, capture, discard, overview};
 
 const USAGE: &str = "\
 Records the tracks of a session from PipeWire, and archives or discards them.
 Also serves the notes of MIDI ports without a session, plays the layers of a
-song on a mixer, and sends a MIDI clock at the speed of that mixer.
+song on a mixer, sends a MIDI clock at the speed of that mixer, and finds the
+pitch of what people play.
 
 Usage:
   recorder record [flags]   Record until SIGTERM. The source is the node that
@@ -56,6 +58,8 @@ Usage:
                             until SIGTERM, at the speed of the Sink that
                             PIPEWIRE_NODE names. A client of the socket starts
                             and stops it.
+  recorder tuner [flags]    Find the pitch of channels of the Source until
+                            SIGTERM, while somebody reads GET /state.
 
 Flags:
   --session PATH  The session file (default /etc/recorder/session.json)
@@ -64,10 +68,15 @@ Flags:
   --archive PATH  archive, play: the root of the archive (default /archive)
   --port NUMBER   record: the port of GET /state, GET /levels, and
                   GET /overview. listen: the port of GET /notes
-                  play: the port of its requests (default 8080)
+                  play: the port of its requests
+                  tuner: the port of GET /state (default 8080)
   --source-node NAME
-                  play, measure: the PipeWire node of the Source that is
-                  recorded. Required
+                  play, measure, tuner: the PipeWire node of the Source that
+                  is recorded. Required
+  --source NAME   tuner: the name of the Source, for its state. Required
+  --channel NUMBER=NAME
+                  tuner: a channel of the Source, such as 4=trumpet. Required,
+                  and can come again for more channels
   --return CHANNELS
                   play, measure: the Sink's one or two channels to play on, such
                   as 15,16. Required
@@ -81,7 +90,7 @@ Flags:
 
 Exit status:
   0  The recording was stopped and saved, everything is archived, the
-     session is deleted, the player or the clock was stopped, or
+     session is deleted, the player, the clock, or the tuner was stopped, or
      the time is measured
   1  A failure that another run can fix
   2  The command line, the environment, or the session file is wrong
@@ -99,6 +108,13 @@ const LAST_NOTES_LIMIT: Duration = Duration::from_secs(2);
 
 /// How long the end waits for the readers of the state to get it.
 const LAST_STATE_LIMIT: Duration = Duration::from_secs(1);
+
+/// The recorder in PipeWire's graph and in its messages.
+const PROGRAM: capture::Program = capture::Program {
+    name: "recorder",
+    description: "recording-operator's recorder",
+    takes: "the session records",
+};
 
 struct Flags {
     session: PathBuf,
@@ -159,9 +175,12 @@ fn main() -> ExitCode {
     if command == "play" || command == "measure" {
         return play_or_measure(&command, &rest);
     }
+    if command == "tuner" {
+        return tune(&rest);
+    }
     if !["record", "archive", "discard", "listen"].contains(&command.as_str()) {
         eprintln!(
-            "recorder: got command {command:?}, want record, archive, discard, listen, play, measure, or conduct\n\n{USAGE}"
+            "recorder: got command {command:?}, want record, archive, discard, listen, play, measure, conduct, or tuner\n\n{USAGE}"
         );
         return ExitCode::from(2);
     }
@@ -213,6 +232,30 @@ fn conduct(arguments: &[String]) -> ExitCode {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("recorder: starting the conductor: {error}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// Finds the pitch of what people play until the process is told to stop.
+fn tune(arguments: &[String]) -> ExitCode {
+    // The claim is for a Sink of the same machine, and libpipewire would send every stream to
+    // its node.
+    // SAFETY: no other thread runs yet that could read the environment.
+    unsafe { env::remove_var("PIPEWIRE_NODE") };
+    let flags = match TunerFlags::parse(arguments) {
+        Ok(flags) => flags,
+        Err(message) => {
+            eprintln!("recorder: {message}\n\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    // Every thread inherits this, so it comes before the first of them.
+    let signals = block_signals();
+    match tuner::tune(flags, || wait_for_signal(&signals)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("recorder: starting the tuner: {error}");
             ExitCode::from(1)
         }
     }
@@ -374,8 +417,11 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
         board.clone(),
         Devices::CLAIMED,
     );
-    let status = Status::new(consumer.waker());
+    let status = Status::new(PROGRAM.name, consumer.waker());
     let target = Target {
+        program: PROGRAM,
+        // A session needs each cycle, so the graph waits for the recorder.
+        scheduling: Scheduling::Synchronous,
         node: node.clone(),
         channels: session.tracks.iter().map(|t| t.channel - 1).collect(),
         sample_rate: writer.sample_rate(),

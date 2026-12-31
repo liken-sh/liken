@@ -3,7 +3,7 @@ package main
 // The chord finder, a program that says which chord sounds now on each input of
 // spec.chords.inputs, and which one is next when it can know that. Each input has an ear of its
 // own, and all of them hear all the time. The program runs in a pod of its own (chordspod.go),
-// as the tuner does, and nothing else waits for it.
+// and nothing else waits for it.
 //
 // It listens while somebody reads its state, which control does all the time, and for a while
 // after that, so that a control that restarts finds the song as it was.
@@ -217,9 +217,9 @@ func (p *chordsProgram) leave() {
 	})
 }
 
-// listen connects to audio-api again whenever the stream ends, as the tuner does.
+// listen connects to audio-api again whenever the stream ends.
 func (p *chordsProgram) listen(ctx context.Context) {
-	delay, logged := firstTunerWait, ""
+	delay, logged := firstListenWait, ""
 	for {
 		began := time.Now()
 		err := listenTo(ctx, p.access, p.wish, func(format waveFormat, _ []int) (func([]byte), error) {
@@ -243,15 +243,15 @@ func (p *chordsProgram) listen(ctx context.Context) {
 			p.log("listening: " + text)
 			logged = text
 		}
-		if time.Since(began) >= lastTunerWait {
-			delay = firstTunerWait
+		if time.Since(began) >= lastListenWait {
+			delay = firstListenWait
 		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(delay):
 		}
-		delay = min(2*delay, lastTunerWait)
+		delay = min(2*delay, lastListenWait)
 	}
 }
 

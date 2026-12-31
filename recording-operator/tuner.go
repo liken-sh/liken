@@ -1,7 +1,7 @@
 package main
 
 // The part of control's loop that is about the tuner. It knows which sound the
-// tuner has to hear, follows the program that hears it (tunerprogram.go), and
+// tuner has to hear, follows the program that hears it (tunerfeed.go), and
 // adds the pitch of each channel to a picture. A tuner that fails or is gone has
 // no other effect on a picture than its own message.
 
@@ -31,6 +31,11 @@ const (
 	// moment after somebody turned the mixer on.
 	tunerPatience = 10 * time.Second
 
+	// tunerStartPatience is the same when the mixer comes back. The tuner's pod ends
+	// with the mixer, because it has a claim for its Sink. So a new one has to find
+	// its node and start.
+	tunerStartPatience = time.Minute
+
 	messageNoTuner    = "Its pod doesn't answer"
 	messageCantListen = "The tuner isn't working. "
 )
@@ -55,6 +60,7 @@ type picturedPitch struct {
 // sound only while it is open.
 func (c *control) lookTuner(ctx context.Context) {
 	wish, from, why, keep := c.wishedSound()
+	returns := why == "" && !c.unheardSince.IsZero()
 	if why == "" {
 		c.unheardSince = time.Time{}
 	} else if c.unheardSince.IsZero() {
@@ -70,7 +76,7 @@ func (c *control) lookTuner(ctx context.Context) {
 	if len(wish.channels) > 0 && wish.source != "" {
 		address = c.seen.recorder.Status.TunerAddress
 		if c.tunerSince.IsZero() {
-			c.tunerSince = time.Now()
+			c.tunerSince, c.tunerStarts = time.Now(), returns
 		}
 	} else {
 		c.tunerSince = time.Time{}
@@ -129,6 +135,19 @@ func (c *control) tunerless() string {
 	return messageNoTuner
 }
 
+// patience is how long a tuner that doesn't answer is one that starts. A fault that only a
+// person can end shows as early as ever.
+func (c *control) patience() time.Duration {
+	ready, found := conditions.Find(c.seen.recorder.Status.Conditions, conditionTunerReady)
+	passes := !found || ready.Status == conditions.True || slices.Contains([]string{
+		reasonTunerStarting, reasonUnschedulable, reasonStudioNotReady, reasonPlaybackNotReady, reasonSourceNotReady,
+	}, ready.Reason)
+	if c.tunerStarts && passes {
+		return tunerStartPatience
+	}
+	return tunerPatience
+}
+
 // drawTuner adds the state of the tuner and the pitches to a picture. Nobody
 // knows what an unknown picture is about, so it has neither.
 func (c *control) drawTuner(p *picture, now time.Time) {
@@ -139,10 +158,10 @@ func (c *control) drawTuner(p *picture, now time.Time) {
 	p.Tuner = &picturedTuner{State: tunerStarting, Reference: reference}
 	if c.tuner != nil {
 		if at := c.tuner.take().answeredAt; at.After(c.tunerSince) {
-			c.tunerSince = at
+			c.tunerSince, c.tunerStarts = at, false
 		}
 	}
-	if !c.tunerSince.IsZero() && now.Sub(c.tunerSince) >= tunerPatience {
+	if !c.tunerSince.IsZero() && now.Sub(c.tunerSince) >= c.patience() {
 		p.Tuner.State, p.Tuner.Message = tunerFailed, messageCantListen+c.tunerless()
 		return
 	}

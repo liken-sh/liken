@@ -72,6 +72,16 @@ run = "make test"
 apt = ["libpipewire-0.3-dev", "libclang-dev", "pkg-config"]
 coverage = ["coverage-playback.xml"]
 
+# cargo fmt, clippy, and the tests of the crate that the recorder and its tuner
+# hear a Source with, with their coverage floor.
+[[jobs]]
+name = "rust-hearing"
+toolchain = "rust"
+dir = "hearing"
+run = "make test"
+apt = ["libpipewire-0.3-dev", "libclang-dev", "pkg-config"]
+coverage = ["coverage-hearing.xml"]
+
 # cargo fmt, clippy, and the tests of the line that control writes and the
 # screen reads, with their coverage floor.
 [[jobs]]
@@ -116,8 +126,8 @@ coverage = ["coverage-control.xml"]
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-# The go job and the seven rust jobs already run these checks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-playback", "cargo-fmt-splitter", "cargo-fmt-screen", "cargo-fmt-screen-contract", "cargo-fmt-recording", "cargo-fmt-control"]
+# The go job and the eight rust jobs already run these checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-hearing", "cargo-fmt-playback", "cargo-fmt-splitter", "cargo-fmt-screen", "cargo-fmt-screen-contract", "cargo-fmt-recording", "cargo-fmt-control"]
 
 [outputs]
 deploy = "deploy"
@@ -132,17 +142,17 @@ description = "recording-operator, which records the sessions of a studio and ar
 file = "Dockerfile"
 contexts = { kubernetes = "kubernetes", midi-operator = "midi-operator", notices = "notices", studio-operator = "studio-operator" }
 
-# The recorder's pod and the archive Job run this image. The stage
+# The recorder's pod, the archive Job, and the tuner's pod run this image. The stage
 # recorder isn't the last one, because the smoke check has a stage after
 # it. CI runs no smoke check, because recorder/smoke/run.sh also needs the
 # image of audio-operator and of the smoke stage.
 [[outputs.images]]
 name = "recording-operator-recorder"
-description = "recorder, which saves each channel of an audio interface to its own file and moves the files to an archive."
+description = "recorder, which saves each channel of an audio interface to its own file, moves the files to an archive, and finds the pitch of what people play."
 context = "recorder"
 file = "recorder/Dockerfile"
 target = "recorder"
-contexts = { builder = "vulkan", notices = "notices", playback = "recording-operator/playback", toolchains = "toolchains" }
+contexts = { builder = "vulkan", hearing = "recording-operator/hearing", notices = "notices", playback = "recording-operator/playback", toolchains = "toolchains" }
 versions = { SNAPSHOT = "vulkan" }
 
 # The splitter's pod runs this image. The model isn't in it: the pod mounts

@@ -3,3 +3,6 @@
 
 # The coverage data that `make test` writes.
 /coverage.html
+
+# What a program with coverage counters writes when nobody names its file.
+*.profraw

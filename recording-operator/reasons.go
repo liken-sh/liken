@@ -155,13 +155,15 @@ const (
 	reasonPortAmbiguous = "PortAmbiguous"
 )
 
-// The reasons of TunerReady, beside AccessMissing, StudioNotReady, and the ones
-// that it shares with ScreenReady.
+// The reasons of TunerReady, beside StudioNotReady, NoPlayback, PlaybackNotFound,
+// PlaybackNotReady, SourceNotReady, and the ones that it shares with ScreenReady.
 const (
 	reasonTunerReady       = "TunerReady"
 	reasonTunerStarting    = "TunerStarting"
 	reasonTunerUnreachable = "TunerUnreachable"
 	reasonNoSource         = "NoSource"
+	// reasonPlaybackOnAnotherNode is about a playback on another machine than the audio interface.
+	reasonPlaybackOnAnotherNode = "PlaybackOnAnotherNode"
 )
 
 // The reasons of TunerReady and ChordsReady for a name in their inputs.
@@ -170,7 +172,8 @@ const (
 	reasonInputNotRecorded = "InputNotRecorded"
 )
 
-// The reasons of ChordsReady, beside the ones that it shares with TunerReady.
+// The reasons of ChordsReady, beside AccessMissing and the ones that it shares
+// with TunerReady.
 const (
 	reasonChordsReady       = "ChordsReady"
 	reasonChordsStarting    = "ChordsStarting"

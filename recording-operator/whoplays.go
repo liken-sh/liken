@@ -57,6 +57,10 @@ const (
 	echoNotes = 10
 	echoShare = 0.7
 
+	// sameNote is how many cents the same note can differ between two
+	// microphones.
+	sameNote = 60.0
+
 	// quietSeconds is how many seconds of each kind the ears remember.
 	quietSeconds = 60
 )

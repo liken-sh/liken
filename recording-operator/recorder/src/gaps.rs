@@ -11,6 +11,7 @@ use jiff::Timestamp;
 use rustix::io::Errno;
 use serde::{Deserialize, Serialize};
 
+use crate::clock;
 use crate::volume::StoredFile;
 
 /// The name of the gap log in the session's outbox directory.
@@ -56,6 +57,19 @@ pub enum Cause {
     RecorderStopped,
 }
 
+impl From<clock::Cause> for Cause {
+    fn from(cause: clock::Cause) -> Self {
+        match cause {
+            clock::Cause::ClockJumped => Self::ClockJumped,
+            clock::Cause::Overrun => Self::Overrun,
+            clock::Cause::Behind => Self::RecorderBehind,
+            clock::Cause::SignalLost => Self::SignalLost,
+            clock::Cause::ConnectionLost => Self::ConnectionLost,
+            clock::Cause::ClockChanged => Self::ClockChanged,
+        }
+    }
+}
+
 /// A stretch of silence that stands for missing audio.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -79,7 +93,7 @@ impl Gap {
     /// are a number of frames that the sound card played.
     ///
     /// For these causes, the detector measures how long no audio came
-    /// (`Losses::add_lead` in clock.rs), and the writer measures how long no
+    /// (`Losses::add_lead` in clock.rs of the crate `hearing`), and the writer measures how long no
     /// recorder ran. Such a length is never exact. The detector also uses
     /// `ClockJumped` for one cycle that may be missing, and while PipeWire
     /// resamples, and `ClockChanged` stands for blocks of another rate too.

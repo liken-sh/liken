@@ -1,6 +1,6 @@
 package main
 
-// The access of the screens, the tuners, and the chord finders to objects of the cluster. A
+// The access of the screens and the chord finders to objects of the cluster. A
 // RoleBinding in the Recorder's namespace can't give it. An object for each Recorder would stay
 // behind when somebody deletes the Recorder, because an object of a
 // namespace can't own one of the cluster. So deploy/rbac.yaml has one

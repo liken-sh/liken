@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use super::*;
 use crate::archive;
-use crate::clock::Reading;
+use crate::clock::{self, Reading};
 use crate::levels::Levels;
 use crate::midi::ports::Wake;
 use crate::overview::lock;
@@ -120,7 +120,7 @@ impl Studio {
             connection: self.connection,
             stream: 1,
             cookie: 9,
-            reopened: Cause::SignalLost,
+            reopened: clock::Cause::SignalLost,
             reading: Reading {
                 clock_id: 7,
                 discontinuity: false,
@@ -448,7 +448,7 @@ fn a_moment_in_which_many_tracks_fail_costs_no_more_than_one_track() {
                 connection: 1,
                 stream: 1,
                 cookie: 9,
-                reopened: Cause::SignalLost,
+                reopened: clock::Cause::SignalLost,
                 reading: Reading {
                     clock_id: 7,
                     discontinuity: false,
@@ -531,7 +531,7 @@ fn audio_at_another_rate_is_refused_and_leaves_a_gap_of_its_length() {
         connection: 1,
         stream: 1,
         cookie: 9,
-        reopened: Cause::SignalLost,
+        reopened: clock::Cause::SignalLost,
         reading: Reading {
             clock_id: 7,
             discontinuity: false,
@@ -974,7 +974,7 @@ impl PlayAlongState {
             connection: 1,
             stream: 1,
             cookie: self.cookie,
-            reopened: Cause::SignalLost,
+            reopened: clock::Cause::SignalLost,
             reading: Reading {
                 clock_id: 7,
                 discontinuity: false,
@@ -1044,7 +1044,7 @@ fn a_session_without_tracks_counts_the_frames_of_the_other_one() {
             connection,
             stream: 1,
             cookie: 9,
-            reopened: Cause::SignalLost,
+            reopened: clock::Cause::SignalLost,
             reading: Reading {
                 clock_id: 7,
                 discontinuity: false,

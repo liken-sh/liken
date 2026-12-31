@@ -104,6 +104,7 @@ updates:
       - /media-screen
       - /midi-operator/chord
       - /recording-operator/control
+      - /recording-operator/hearing
       - /recording-operator/playback
       - /recording-operator/recorder
       - /recording-operator/recording

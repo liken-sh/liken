@@ -1,7 +1,7 @@
 package main
 
-// The connection of control to the tuner. The tests in tuner_test.go hear the
-// real program. The tuners here are broken, or gone.
+// The connection of control to the tuner. The tests in tuner_test.go have a
+// tuner that works. The tuners here are broken, or gone.
 
 import (
 	"fmt"
@@ -80,7 +80,7 @@ func TestAClockThatIsBehindStillLightsTheScreen(t *testing.T) {
 func TestATunerThatHangsLeavesNoPitch(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		r := newTunedRoom(t, nil, darkAfter("4s"), func(w *world) { w.applyTunerAccess(t) })
+		r := newTunedRoom(t, nil, darkAfter("4s"))
 		r.tuner().says(saysOnce(vocalAt(220)))
 		wait(second / 10)
 		r.expectPitches(t, "vocal")
@@ -100,12 +100,37 @@ func TestATunerThatHangsLeavesNoPitch(t *testing.T) {
 	})
 }
 
+// The tuner's pod ends with the mixer. A new one takes a while, and that isn't a fault.
+func TestAMixerThatComesBackWaitsForANewPod(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newTunedRoom(t, nil)
+		r.api.put(studiosKind, practiceRoom(mixerOff))
+		r.tuner().kill()
+		wait(time.Minute)
+		r.expectTuner(t, tunerFailed, "The tuner isn't working. ", "Turn the mixer on")
+		r.api.put(studiosKind, practiceRoom())
+		for range 50 {
+			wait(second)
+			r.expectTuner(t, tunerStarting)
+		}
+		wait(15 * second)
+		r.expectTuner(t, tunerFailed, "The scheduler can't place the pod")
+		r.tuner().revive()
+		wait(2 * second)
+		r.expectTuner(t, tunerListening)
+		r.tuner().kill()
+		wait(11 * second)
+		r.expectTuner(t, tunerFailed, "The scheduler can't place the pod")
+	})
+}
+
 // A machine that loses its power takes the tuner with it, in the middle of a
 // note. Nothing else on the page changes, and the space bar works at once.
 func TestATunerThatGoesInTheMiddle(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		r := newTunedRoom(t, nil, func(w *world) { w.applyTunerAccess(t) })
+		r := newTunedRoom(t, nil)
 		r.plays(vocal, sine(220, -20))
 		r.expectPitches(t, "vocal")
 		r.tuner().kill()
@@ -133,7 +158,7 @@ func TestATunerThatGoesInTheMiddle(t *testing.T) {
 func TestAPodThatIsReplacedWhileTheStudioIsntReady(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		r := newTunedRoom(t, nil, func(w *world) { w.applyTunerAccess(t) })
+		r := newTunedRoom(t, nil)
 		r.plays(vocal, sine(220, -20))
 		r.api.put(studiosKind, practiceRoom(mixerOff))
 		wait(20 * second)
@@ -151,7 +176,7 @@ func TestAPodThatIsReplacedWhileTheStudioIsntReady(t *testing.T) {
 func TestAMixerThatGoesOffAndOnKeepsTheTuner(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		r := newTunedRoom(t, nil, func(w *world) { w.applyTunerAccess(t) })
+		r := newTunedRoom(t, nil)
 		r.plays(vocal, sine(220, -20))
 		before := r.recorder(t).Status.TunerAddress
 		for range 3 {
@@ -171,7 +196,7 @@ func TestAMixerThatGoesOffAndOnKeepsTheTuner(t *testing.T) {
 func TestNotesWriteNothingToTheAPIServer(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		r := newTunedRoom(t, nil, func(w *world) { w.applyTunerAccess(t) })
+		r := newTunedRoom(t, nil)
 		wait(5 * second)
 		before := r.api.count("")
 		for note := range 12 {
@@ -276,7 +301,7 @@ func TestTheNameOfANewLayerFromTheTunersPitches(t *testing.T) {
 				audio := newFakeAudio(t)
 				r := newLayeredRoom(t, func(w *world) {
 					w.api.put(recordersKind, practice(layering, tuning))
-					w.audio = audio.access()
+					w.audio = audio
 				})
 				r.key("enter")
 				audio.plays(1, sine(220, -20))

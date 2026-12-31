@@ -4,6 +4,9 @@ Built on 2026-12-29. The tests hear the real tuner as a stream, with a fake `aud
 and a fake cluster. The numbers of the detector are the same as before, and so are the
 pitches on the page and their times in a simulated room.
 
+[Plan 24](24-the-tuner-hears-pipewire.md) moved the tuner to Rust and to PipeWire later. It has no
+`ServiceAccount` any more, and runs on the machine with the audio interface.
+
 What is different from the design below:
 
 - **The reference pitch isn't an argument.** `control` names the note from the pitch in

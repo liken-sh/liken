@@ -169,8 +169,8 @@ func TestAChordThatIsLateForTheLoop(t *testing.T) {
 }
 
 // strummedOn is a chord on some strings, with its root an octave lower.
-func strummedOn(name string) tone {
-	var strings []tone
+func strummedOn(name string) *tone {
+	var strings []*tone
 	for index, key := range append([]int{chordKeys[name][0] - 12}, chordKeys[name]...) {
 		if name == "C" && index == 0 { // No string of a guitar is that low.
 			key += 12
@@ -178,12 +178,12 @@ func strummedOn(name string) tone {
 		hertz := 440 * math.Pow(2, float64(key-69)/12)
 		strings = append(strings, sine(hertz, -28), sine(2*hertz, -34), sine(3*hertz, -40))
 	}
-	return func(seconds float64) (sum float64) {
+	return &tone{at: func(seconds float64) (sum float64) {
 		for _, each := range strings {
-			sum += each(seconds)
+			sum += each.at(seconds)
 		}
 		return sum
-	}
+	}}
 }
 
 // The sound of an input comes all the way to the Recorder, through the real chord finder.

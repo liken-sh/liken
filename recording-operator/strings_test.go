@@ -1,12 +1,15 @@
 package main
 
-// Strings that somebody plucks and strums, through the real tuner and the real chord finder.
+// Strings that somebody plucks and strums, through the real chord finder and what the tuner said
+// about them.
 
 import (
 	"encoding/binary"
 	"encoding/json"
 	"math"
 	"math/rand/v2"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -36,6 +39,37 @@ func plucked(to []float64, note, rate float64, chance *rand.Rand) {
 	}
 }
 
+// tunedStrings is what the tuner heard in a sound of inThePlace, 20 times a second. hertz is 0
+// without a pitch, and several has the places in hertz whose pitch is the one of a chord.
+//
+// testdata/tuner-strings.jsonl has the answers of the detector that the tuner had in Go. No test of
+// recorder/ makes these sounds, because they come from Go's random numbers. Its tests compare the
+// detector there with the one in Go on the sounds of recorder/testdata/tuner-sounds.jsonl.
+type tunedStrings struct {
+	Sound   string    `json:"sound"`
+	Hertz   []float64 `json:"hertz"`
+	Several []int     `json:"several"`
+}
+
+func tunedStringsOf(t *testing.T, sound string) tunedStrings {
+	t.Helper()
+	body, err := os.ReadFile("testdata/tuner-strings.jsonl")
+	if err != nil {
+		t.Fatalf("reading what the tuner heard: %v", err)
+	}
+	for line := range strings.Lines(string(body)) {
+		var each tunedStrings
+		if err := json.Unmarshal([]byte(line), &each); err != nil {
+			t.Fatalf("decoding what the tuner heard: %v", err)
+		}
+		if each.Sound == sound {
+			return each
+		}
+	}
+	t.Fatalf("nobody recorded what the tuner heard of %s", sound)
+	return tunedStrings{}
+}
+
 // placeAfter is what the tuner's place had from a time after the strike on.
 type placeAfter struct {
 	entry int
@@ -43,8 +77,9 @@ type placeAfter struct {
 	what  string
 }
 
-// inThePlace plays 2 seconds for each entry, and says what the tuner's place had.
-func inThePlace(t *testing.T, played ...[]float64) (had []placeAfter) {
+// inThePlace plays 2 seconds for each entry, and says what the tuner's place had. The tuner heard
+// the same sound under its name.
+func inThePlace(t *testing.T, name string, played ...[]float64) (had []placeAfter) {
 	t.Helper()
 	const rate, lasts, block = 48000, 2 * 48000, 48000 / blocksPerSecond
 	chance, sound := rand.New(rand.NewPCG(1, 2)), make([]float64, lasts*len(played))
@@ -60,8 +95,11 @@ func inThePlace(t *testing.T, played ...[]float64) (had []placeAfter) {
 	program.atOnce.take(0, now)
 	hears := &program.inputs[0].sound
 	hears.open(format, []int{1}, now)
-	ear, feed, place, note, last := newTunerEar(format, []int{1}), &chordFeed{}, tunersPlace{}, 0, ""
-	for ; len(sound) >= block; sound = sound[block:] {
+	tuner, feed, place, note, last := tunedStringsOf(t, name), &chordFeed{}, tunersPlace{}, 0, ""
+	if blocks := len(sound) / block; len(tuner.Hertz) != blocks {
+		t.Fatalf("the tuner heard %d blocks of %s, want %d", len(tuner.Hertz), name, blocks)
+	}
+	for index := 0; len(sound) >= block; sound, index = sound[block:], index+1 {
 		now = now.Add(time.Second / blocksPerSecond)
 		var samples []byte
 		for _, value := range sound[:block] {
@@ -70,7 +108,6 @@ func inThePlace(t *testing.T, played ...[]float64) (had []placeAfter) {
 		if err := hears.hear(samples, now); err != nil {
 			t.Fatal(err)
 		}
-		pitches, _ := ear.hear(samples)
 		body, err := json.Marshal(program.state(now))
 		if err != nil {
 			t.Fatal(err)
@@ -81,11 +118,11 @@ func inThePlace(t *testing.T, played ...[]float64) (had []placeAfter) {
 		}
 		feed.hear(line, now)
 		is := 0
-		if pitches[0] > 0 {
-			note = pitchOf(pitches[0], 440, note).Note
+		if hertz := tuner.Hertz[index]; hertz > 0 {
+			note = pitchOf(hertz, 440, note).Note
 			is = note
 		}
-		what, _, isNote := place.look(now, feed.take().of("guitar"), is, ear.several()[0])
+		what, _, isNote := place.look(now, feed.take().of("guitar"), is, slices.Contains(tuner.Several, index))
 		if isNote {
 			what = strconv.Itoa(is)
 		}
@@ -117,7 +154,7 @@ func TestStringsInTheTunersPlace(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var names []string
-			for _, had := range inThePlace(t, each.played...) {
+			for _, had := range inThePlace(t, name, each.played...) {
 				names = append(names, had.what)
 			}
 			if got := strings.Join(names, " "); got != each.want {
@@ -135,7 +172,7 @@ func TestAChordIsInTheTunersPlaceSoonAfterTheStrum(t *testing.T) {
 		t.Skip("this only computes, for some seconds")
 	}
 	am, f, c, g := []float64{45, 52, 57, 60, 64}, []float64{41, 48, 53, 57, 60, 65}, []float64{48, 52, 55, 60, 64}, []float64{43, 47, 50, 55, 59, 67}
-	had := inThePlace(t, am, f, c, g)
+	had := inThePlace(t, "four chords", am, f, c, g)
 	if len(had) != 4 {
 		t.Fatalf("the place had %v, want one name for each chord", had)
 	}

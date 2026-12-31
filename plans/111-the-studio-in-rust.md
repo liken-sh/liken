@@ -1,6 +1,7 @@
 # 111, The studio's programs in Rust
 
-Proposed on 2026-12-31. The crate for chords of step 1, and step 3, are built.
+Proposed on 2026-12-31. The crate for chords and the tuner of step 1, and step 3, are built. The
+tuner is `recording-operator` [plan 24](../recording-operator/plans/completed/24-the-tuner-hears-pipewire.md).
 
 The operators are in Go, and so are some programs that hear sound, play MIDI, or decide what
 the screen shows. The recorder, the splitter, the conductor, and the screen's drawing are in

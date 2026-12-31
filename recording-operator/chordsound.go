@@ -14,6 +14,9 @@ import (
 )
 
 const (
+	// fullScale is one more than the largest sample.
+	fullScale = 32768
+
 	// soundLatency is how long a sound takes from the mixer's input through audio-api. Plan 5
 	// measured 61 to 106 ms.
 	soundLatency = 80 * time.Millisecond

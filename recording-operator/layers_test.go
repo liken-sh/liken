@@ -88,6 +88,7 @@ func TestTheObjectsOfARecorder(t *testing.T) {
 	screen := []string{"deployments " + screenKey, "rolebindings " + screenKey, "serviceaccounts " + screenKey}
 	splitter := []string{"deployments " + splitterKey, "rolebindings " + partsKey, "roles " + partsKey}
 	finder := []string{"deployments " + chordsKeyInTest, "serviceaccounts " + chordsKeyInTest}
+	tuner := []string{"deployments " + tunerKeyInTest}
 	player := []string{"deployments " + playerKey, "rolebindings " + layersRoleKey}
 	claim := []string{"resourceclaims " + namespace + "/" + newSinkClaim(new(practice()), sinkWish{studio.DefaultSinkClass, sinkSelector}).Name}
 	conductor := []string{"deployments " + conductorKey, "rolebindings " + conductorKey, "roles " + conductorKey, "serviceaccounts " + conductorKey}
@@ -103,6 +104,8 @@ func TestTheObjectsOfARecorder(t *testing.T) {
 		{"a chord finder", []func(*recording.Recorder){findingChords("vocal")}, [][]string{screen, finder}},
 		{"a splitter and a chord finder", []func(*recording.Recorder){playingAlong, findingChords("phone")}, [][]string{screen, splitter, finder, claim}},
 		{"a player", []func(*recording.Recorder){layering}, [][]string{screen, player, claim}},
+		{"a tuner", []func(*recording.Recorder){tuning}, [][]string{screen, tuner, claim}},
+		{"a tuner and a player, with one claim", []func(*recording.Recorder){tuning, layering}, [][]string{screen, tuner, player, claim}},
 		{"both, with one claim", []func(*recording.Recorder){playingAlong, layering}, [][]string{screen, splitter, player, claim}},
 		{"a conductor", []func(*recording.Recorder){clocking}, [][]string{screen, conductor, keys, claim, clock}},
 		{"all three, with one claim for the Sink", []func(*recording.Recorder){playingAlong, layering, clocking}, [][]string{screen, splitter, player, conductor, keys, claim, clock}},
@@ -236,7 +239,9 @@ func TestWhatThePlayerMisses(t *testing.T) {
 		reason string
 		words  string
 	}{
-		{"no entry with that name", func(*world) {}, reasonPlaybackNotFound, "no playback named computer"},
+		{"no entry with that name", func(w *world) {
+			w.api.put(studiosKind, practiceRoom(func(s *studio.Studio) { s.Spec.Playback, s.Status.Playback = nil, nil }))
+		}, reasonPlaybackNotFound, "no playback named computer"},
 		{"no Sink", phone(playsNothing("NoSink", "The Mixer has no Sink", noSink)), reasonPlaybackNotReady, "The Mixer has no Sink"},
 		{"a playback on another Mixer", phone(secondMixer), reasonClocksDiffer, "has a clock of its own"},
 		{"a Sink on another node", phone(func(s *studio.Studio) { s.Status.Playback[0].Node = "node-2" }), reasonClocksDiffer, "aren't one card"},

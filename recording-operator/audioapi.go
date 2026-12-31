@@ -1,8 +1,8 @@
 package main
 
-// How the tuner reaches audio-api, which streams the sound of a Source to an
-// authorized program. The operator mounts the files into the tuner's pod and
-// into no other (tunerpod.go).
+// How the chord finder reaches audio-api, which streams the sound of a Source to an
+// authorized program. The operator mounts the files into the chord finder's pod and
+// into no other (soundpod.go).
 
 const (
 	audioAPIAddress = "https://audio-api.liken-system.svc"

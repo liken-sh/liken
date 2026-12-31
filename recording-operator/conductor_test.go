@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -189,7 +190,9 @@ func TestWhyTheClockIsntReady(t *testing.T) {
 		{"midi-operator isn't there", func(w *world) { w.api.change(func(a *fakeAPI) { a.missing[midiClocksKind] = true }) }, reasonMidiClockKindMissing, "Install midi-operator"},
 		{"manifests of an earlier release", func(w *world) { w.api.change(func(a *fakeAPI) { a.forbidden[midiClocksKind] = true }) }, reasonAccessMissing, "MidiClocks"},
 		{"no answer about the Roles", func(w *world) { w.api.change(func(a *fakeAPI) { a.forbidden[rolesKind] = true }) }, reasonAccessMissing, "Roles"},
-		{"an image that nobody named", func(w *world) { w.images.control, w.images.controlProblem = "", errNoAccess }, reasonControlImageUnknown, ""},
+		{"an image that nobody named", func(w *world) {
+			w.images.control, w.images.controlProblem = "", errors.New("the operator's image has no tag")
+		}, reasonControlImageUnknown, ""},
 		{"no such clock", func(w *world) { w.api.remove(midiClocksKind, clockName) }, reasonMidiClockNotFound, clockName},
 		{"a clock that isn't ready", put(midiClockNamed(clockName, clockNotReady)), reasonMidiClockNotReady, "The node node-1 isn't ready"},
 		{"a clock on another machine", put(midiClockNamed(clockName, onNode("node-2"))), reasonClockOnAnotherNode, "node-2"},

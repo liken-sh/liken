@@ -1,0 +1,5 @@
+{"source":"node-1-usb-mixer","state":"starting","channels":[{"number":4,"name":"trumpet"},{"number":11,"name":"a=b"}]}
+{"source":"node-1-usb-mixer","state":"listening","channels":[{"number":4,"name":"trumpet"},{"number":11,"name":"a=b"}]}
+{"source":"node-1-usb-mixer","state":"listening","channels":[{"number":4,"name":"trumpet","hertz":462.84},{"number":11,"name":"a=b"}],"plays":true}
+{"source":"node-1-usb-mixer","state":"listening","channels":[{"number":4,"name":"trumpet"},{"number":11,"name":"a=b","hertz":65.41,"several":true}]}
+{"source":"node-1-usb-mixer","state":"failed","message":"it is away. Turn it on and check its USB cable","channels":[{"number":4,"name":"trumpet"},{"number":11,"name":"a=b"}]}

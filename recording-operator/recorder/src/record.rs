@@ -217,7 +217,7 @@ impl<V: Volume, C: Fn() -> Now> Recording<V, C> {
     /// Why no audio is being saved, or `None` while it is.
     fn waiting(&self, link: &Link, level: Level) -> Option<(Reason, String)> {
         match link {
-            Link::Waiting(reason, message) => Some((*reason, message.clone())),
+            Link::Waiting(wait, message) => Some(((*wait).into(), message.clone())),
             Link::SourceMissing(message) => Some((Reason::SignalLost, message.clone())),
             Link::Linked if self.is_silent() => Some((
                 Reason::SignalLost,
@@ -318,7 +318,8 @@ fn is_news(state: &State, published: &State) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clock::{Arrival, Reading};
+    use crate::capture::Wait;
+    use crate::clock::{self, Arrival, Reading};
     use crate::gaps::Cause;
     use crate::gaps::uncovered;
     use crate::levels::Levels;
@@ -406,7 +407,7 @@ mod tests {
                 connection: 1,
                 stream: 1,
                 cookie: 9,
-                reopened: Cause::SignalLost,
+                reopened: clock::Cause::SignalLost,
                 reading: Reading {
                     clock_id: 1,
                     discontinuity: false,
@@ -499,7 +500,10 @@ mod tests {
         let mut rig = rig(Disk);
         rig.block();
         rig.turn();
-        let waiting = Link::Waiting(Reason::ChannelMissing, "mixer has 2 channels".into());
+        let waiting = Link::Waiting(
+            Wait::ChannelMissing { has: 2 },
+            "mixer has 2 channels".into(),
+        );
         rig.recording.turn(&waiting);
         let state = rig.board.current();
         assert_eq!(state.reason, Some(Reason::ChannelMissing));

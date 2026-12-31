@@ -1,7 +1,7 @@
 package main
 
 // GET /state of the programs that the operator's own binary runs in a pod: the
-// tuner and the chord finder. linestream.go is the other end.
+// chord finder. linestream.go is the other end.
 
 import (
 	"net/http"

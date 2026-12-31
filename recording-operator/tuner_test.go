@@ -1,11 +1,9 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"math"
 	"math/rand/v2"
-	"net/http"
 	"reflect"
 	"slices"
 	"strings"
@@ -78,7 +76,7 @@ func trumpetRoom(w *world) {
 }
 
 // Each example is what a room shows. The ones of the tuner are apart from the
-// others, because they need its sound.
+// others, because they need somebody who plays.
 func TestTheExamplesOfTheTuner(t *testing.T) {
 	t.Parallel()
 	levels := []float64{-61.2, -48, -47.5, -14.2}
@@ -88,8 +86,8 @@ func TestTheExamplesOfTheTuner(t *testing.T) {
 		change func(*world)
 		act    func(*testing.T, *tunedRoom)
 	}{
-		{"ready-tuner-starting", func(f *fakeAudio) { f.silent = true }, nil, func(*testing.T, *tunedRoom) {}},
-		{"ready-tuner-failed", func(f *fakeAudio) { f.server.SetDown(true) }, nil, func(*testing.T, *tunedRoom) {}},
+		{"ready-tuner-starting", func(f *fakeAudio) { f.tuner.starts = true }, nil, func(*testing.T, *tunedRoom) {}},
+		{"ready-tuner-failed", func(f *fakeAudio) { f.tuner.fails = "PipeWire doesn't answer" }, nil, func(*testing.T, *tunedRoom) {}},
 		{"ready-tuner-pitch", nil, func(w *world) {
 			w.api.edit(recordersKind, practiceKey, func(r object) { r["spec"].(object)["live"] = clone(recording.Live{Levels: true}) })
 		}, func(t *testing.T, r *tunedRoom) {
@@ -187,8 +185,8 @@ func TestATunerWithoutAChannelSaysSo(t *testing.T) {
 				})
 				r.expectTuner(t, tunerFailed, c.words...)
 				r.expectPicture(t, stateReady)
-				if _, asked := r.audio.streams(); asked != 0 {
-					t.Errorf("the tuner asked %d times for sound that it doesn't need", asked)
+				if _, asked := r.audio.tunerReaders(); asked != 0 {
+					t.Errorf("control asked a tuner %d times that has nothing to hear", asked)
 				}
 			})
 		})
@@ -209,21 +207,7 @@ func TestATunerWithAChannelThatIsntThere(t *testing.T) {
 	})
 }
 
-// audio-api itself waits up to 10 seconds for the machine of the interface.
-func TestTheTunerWaitsForASlowAnswer(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		r := newTunedRoom(t, func(f *fakeAudio) { f.late = 9 * time.Second })
-		wait(8 * second)
-		r.expectTuner(t, tunerListening)
-		if _, asked := r.audio.streams(); asked != 1 {
-			t.Errorf("the tuner asked %d times, want once", asked)
-		}
-	})
-}
-
-// Without spec.tuner the pod has no access, and nobody expects that it
-// listens.
+// Without spec.tuner nobody listens to the room.
 func TestWithoutATunerNothingAsksForSound(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -232,19 +216,19 @@ func TestWithoutATunerNothingAsksForSound(t *testing.T) {
 		r.expectPitches(t, "vocal")
 		r.api.edit(recordersKind, practiceKey, func(o object) { delete(o["spec"].(object), "tuner") })
 		wait(second / 4)
-		if open, _ := r.audio.streams(); open != 0 || strings.Contains(r.line(t), `"tuner"`) || len(r.pitches(t)) != 0 {
-			t.Errorf("%d streams are open, and the line is %s, want nothing about a tuner", open, r.line(t))
+		if open, _ := r.audio.tunerReaders(); open != 0 || strings.Contains(r.line(t), `"tuner"`) || len(r.pitches(t)) != 0 {
+			t.Errorf("the tuner has %d readers, and the line is %s, want nothing about a tuner", open, r.line(t))
 		}
-		_, before := r.audio.streams()
+		_, before := r.audio.tunerReaders()
 		wait(time.Minute)
-		if _, asked := r.audio.streams(); asked != before {
-			t.Errorf("control asked %d times for sound", asked-before)
+		if _, asked := r.audio.tunerReaders(); asked != before {
+			t.Errorf("control asked the tuner %d times", asked-before)
 		}
 	})
 }
 
-// One stream lasts through sessions and through the time when the screen is
-// dark. Each one leaves an Event on the Source.
+// The tuner listens only while somebody reads its state. So control reads the same
+// stream through sessions and through the time when the screen is dark.
 func TestTheStreamStaysOpen(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -281,41 +265,8 @@ func TestTheStreamStaysOpen(t *testing.T) {
 		if p := r.picture(t); p.State != stateUnknown || p.Tuner != nil {
 			t.Errorf("the line is %s, want unknown without a tuner", r.line(t))
 		}
-		if open, asked := r.audio.streams(); open != 1 || asked != 1 {
-			t.Errorf("%d streams are open after %d requests, want the first one", open, asked)
-		}
-	})
-}
-
-func TestTheTunerConnectsAgainWithPatience(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		r := newTunedRoom(t, nil)
-		r.plays(vocal, sine(220, -20))
-		r.audio.server.SetDown(true)
-		synctest.Wait()
-		r.expectTuner(t, tunerStarting)
-		r.expectPitches(t)
-		r.audio.server.SetDown(false)
-		wait(2 * second)
-		r.expectTuner(t, tunerListening)
-		r.audio.plays(vocal, nil)
-		r.audio.change(func(f *fakeAudio) { f.refuse, f.cut = http.StatusForbidden, true })
-		wait(20 * time.Minute)
-		r.expectTuner(t, tunerFailed, "recording-operator hasn't given it access")
-		r.expectPicture(t, stateReady)
-		if _, asked := r.audio.streams(); asked < 20 || asked > 30 {
-			t.Errorf("%d requests in 20 minutes, want about one each minute", asked)
-		}
-		r.audio.write(t, audioTokenFile, "second")
-		r.audio.change(func(f *fakeAudio) { f.refuse, f.cut = 0, false })
-		wait(lastTunerWait + second)
-		r.expectTuner(t, tunerListening)
-		if got := r.audio.tokens; got[0] != "Bearer first" || got[len(got)-1] != "Bearer second" {
-			t.Errorf("the tokens were %q, want the current one each time", got)
-		}
-		if want := "/v1/audio/sources/" + sourceName + "/audio.wav"; r.audio.paths[0] != want {
-			t.Errorf("the request was for %s, want %s", r.audio.paths[0], want)
+		if open, asked := r.audio.tunerReaders(); open != 1 || asked != 1 {
+			t.Errorf("the tuner has %d readers after %d requests, want the first one", open, asked)
 		}
 	})
 }
@@ -324,15 +275,16 @@ func TestTheTunerConnectsAgainWithPatience(t *testing.T) {
 func TestANewSourceIsHeardAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		r := newTunedRoom(t, func(f *fakeAudio) { f.refuse, f.told = http.StatusNotFound, problem{Detail: "no Source"} })
+		r := newTunedRoom(t, func(f *fakeAudio) { f.tuner.fails = "it is away. Turn it on and check its USB cable" })
+		r.api.put(sourcesKind, readySource(onPipeWire, func(s *audioSource) { s.Metadata.Name = "node-1-usb-other" }))
 		wait(10 * time.Minute)
 		r.expectTuner(t, tunerFailed, "can't hear the mixer", "Turn it on")
-		r.audio.change(func(f *fakeAudio) { f.refuse = 0 })
+		r.audio.change(func(f *fakeAudio) { f.tuner.fails = "" })
 		r.api.put(studiosKind, practiceRoom(func(s *studio.Studio) { s.Status.Sources[0].Source = "node-1-usb-other" }))
 		wait(second / 2)
 		r.expectTuner(t, tunerListening)
-		if got := r.audio.paths[len(r.audio.paths)-1]; !strings.Contains(got, "node-1-usb-other") {
-			t.Errorf("the last request was for %s, want the new Source", got)
+		if got := r.tunerArguments(t); !strings.Contains(got, "--source node-1-usb-other ") {
+			t.Errorf("the tuner has the arguments %q, want the new Source", got)
 		}
 	})
 }
@@ -346,15 +298,15 @@ func TestATunerWhileTheStudioIsntReady(t *testing.T) {
 		r.api.put(studiosKind, practiceRoom(mixerOff))
 		wait(second)
 		r.expectTuner(t, tunerListening)
-		r.audio.server.SetDown(true)
+		r.audio.change(func(f *fakeAudio) { f.tuner.starts = true })
 		wait(5 * second)
 		r.expectTuner(t, tunerStarting)
 		wait(10 * time.Minute)
 		r.expectTuner(t, tunerFailed, "The tuner isn't working. ", "Turn the mixer on")
-		if _, asked := r.audio.streams(); asked != 1 {
-			t.Errorf("the tuner asked %d times for a mixer that is off, want only the first time", asked)
+		if _, asked := r.audio.tunerReaders(); asked != 1 {
+			t.Errorf("control asked the tuner %d times about a mixer that is off, want only the first time", asked)
 		}
-		r.audio.server.SetDown(false)
+		r.audio.change(func(f *fakeAudio) { f.tuner.starts = false })
 		r.api.put(studiosKind, practiceRoom())
 		wait(second / 2)
 		r.expectTuner(t, tunerListening)
@@ -391,50 +343,6 @@ func TestATunerThatStartsWithoutAReadyStudio(t *testing.T) {
 	}
 }
 
-// The operator writes the role when the Source appears, and control can be
-// faster.
-func TestARefusalRightAfterTheMixerCameOn(t *testing.T) {
-	t.Parallel()
-	refused := func(f *fakeAudio) { f.refuse = http.StatusForbidden }
-	mixerComesOn := func(t *testing.T) *tunedRoom {
-		r := newTunedRoom(t, refused, func(w *world) { w.api.put(studiosKind, practiceRoom(mixerOff)) })
-		r.api.put(studiosKind, practiceRoom())
-		return r
-	}
-	t.Run("and then access", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			r := mixerComesOn(t)
-			for range 13 {
-				wait(second / 2)
-				r.expectTuner(t, tunerStarting)
-			}
-			r.audio.change(func(f *fakeAudio) { f.refuse = 0 })
-			wait(second)
-			r.expectTuner(t, tunerListening)
-			var waits []time.Duration
-			for index, at := range r.audio.asked[1:] {
-				waits = append(waits, at.Sub(r.audio.asked[index]))
-			}
-			if want := []time.Duration{second, 2 * second, 4 * second}; !slices.Equal(waits, want) {
-				t.Errorf("the waits were %s, want %s", waits, want)
-			}
-		})
-	})
-	t.Run("and no access", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			r := mixerComesOn(t)
-			wait(16 * second)
-			r.expectTuner(t, tunerFailed, "recording-operator hasn't given it access")
-		})
-	})
-	t.Run("another failure shows at once", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			r := newTunedRoom(t, func(f *fakeAudio) { f.refuse = http.StatusUnauthorized })
-			r.expectTuner(t, tunerFailed, "doesn't accept the token")
-		})
-	})
-}
-
 func TestAnotherReferenceAppliesAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -448,8 +356,8 @@ func TestAnotherReferenceAppliesAtOnce(t *testing.T) {
 		if got := r.pitches(t)["vocal"]; got != (picturedPitch{70, 1.3, 440}) || r.picture(t).Tuner.Reference != 415 {
 			t.Errorf("the line is %s, want B flat for a reference of 415 Hz", r.line(t))
 		}
-		if _, asked := r.audio.streams(); asked != 1 {
-			t.Errorf("the tuner asked %d times for the sound, want once", asked)
+		if _, asked := r.audio.tunerReaders(); asked != 1 {
+			t.Errorf("control asked the tuner %d times, want once", asked)
 		}
 	})
 }
@@ -463,9 +371,9 @@ func TestWhatTheTunerDoesToADarkScreen(t *testing.T) {
 	}{
 		{"nothing", func(*tunedRoom) {}, false},
 		{"a failure", func(r *tunedRoom) {
-			r.audio.change(func(f *fakeAudio) { f.cut, f.refuse = true, http.StatusForbidden })
+			r.audio.change(func(f *fakeAudio) { f.tuner.fails = "PipeWire doesn't answer" })
 		}, false},
-		{"a held note", func(r *tunedRoom) { r.audio.plays(vocal, wind(466.16, -20, steady)) }, true},
+		{"a held note", func(r *tunedRoom) { r.audio.plays(vocal, sine(466.16, -20)) }, true},
 		{"noise", func(r *tunedRoom) { r.audio.plays(vocal, noise(-20, rand.New(rand.NewPCG(5, 26)))) }, false},
 	}
 	for _, c := range cases {
@@ -544,14 +452,9 @@ func TestABrokenTunerHasNoEffectOnASession(t *testing.T) {
 		name  string
 		sound func(*fakeAudio)
 	}{
-		{"a stream that floods", func(f *fakeAudio) {
-			f.floods = true
-		}},
-		{"a stream that is silent", func(f *fakeAudio) { f.silent = true }},
-		{"a stream that ends", func(f *fakeAudio) { f.cut = true }},
-		{"something else than sound", func(f *fakeAudio) { f.garbled = true }},
-		{"a refusal", func(f *fakeAudio) { f.refuse = http.StatusForbidden }},
-		{"no answer", func(f *fakeAudio) { f.server.SetDown(true) }},
+		{"a tuner that floods", func(f *fakeAudio) { f.tuner.floods = true }},
+		{"a tuner that never hears anything", func(f *fakeAudio) { f.tuner.starts = true }},
+		{"a tuner that can't hear", func(f *fakeAudio) { f.tuner.fails = "no sound arrives from it" }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -578,7 +481,7 @@ func TestABrokenTunerHasNoEffectOnASession(t *testing.T) {
 						r.recorders.levels, r.recorders.current = testLevels, stateLine(map[string]any{"capturing": true})
 					})
 				}, stateRecording)
-				// That is longer than the tuner waits for a silent stream.
+				// That is longer than control waits for a tuner that doesn't answer.
 				for seconds := range 12 {
 					r.saves(float64(seconds) / 2)
 				}
@@ -601,8 +504,8 @@ func TestThePitchKeepsTheGapOfLines(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newTunedRoom(t, nil)
-		r.audio.change(func(f *fakeAudio) { f.floods = true })
-		r.plays(vocal, wind(466.16, -20, vibrato(40)))
+		r.audio.change(func(f *fakeAudio) { f.tuner.floods = true })
+		r.plays(vocal, vibrato(466.16, -20, 40))
 		count := func() int {
 			r.mu.Lock()
 			defer r.mu.Unlock()
@@ -616,45 +519,28 @@ func TestThePitchKeepsTheGapOfLines(t *testing.T) {
 	})
 }
 
+// The recorder's examples have what a tuner says, and the page puts the cause into a sentence.
 func TestWhatAFailedTunerSays(t *testing.T) {
 	t.Parallel()
-	const start = "The tuner can't hear the mixer, because "
-	cases := []struct {
-		name  string
-		sound func(*testing.T, *fakeAudio)
-		want  string
-	}{
-		{"no authority", func(t *testing.T, f *fakeAudio) { f.remove(t, audioAuthorityFile) }, "audio-api isn't there. Install audio-operator, or update it"},
-		{"no token", func(t *testing.T, f *fakeAudio) { f.remove(t, audioTokenFile) }, "this pod has no token for audio-api"},
-		{"a token that isn't accepted", refusesSound(http.StatusUnauthorized, "about:blank", ""), "audio-api doesn't accept the token of this pod"},
-		{"no access yet", refusesSound(http.StatusForbidden, "about:blank", ""), "recording-operator hasn't given it access to the sound yet"},
-		{"an interface that is away", refusesSound(http.StatusConflict, "https://liken.sh/problems/away", ""), "it is away. Turn it on and check its USB cable"},
-		{"four other taps", refusesSound(http.StatusServiceUnavailable, "https://liken.sh/problems/capture-busy", ""), "too many programs listen on its machine already. Stop one, or raise CAPTURE_TAPS of audio-operator"},
-		{"another refusal", refusesSound(http.StatusServiceUnavailable, "about:blank", "the node has no Ready capture pod"), "audio-api refused: the node has no Ready capture pod"},
-		{"a refusal without a word", refusesSound(http.StatusBadGateway, "", ""), "audio-api refused: 502 Bad Gateway"},
-		{"something else than sound", func(_ *testing.T, f *fakeAudio) { f.garbled = true }, "audio-api sent something that isn't its sound"},
-		{"too few channels", func(_ *testing.T, f *fakeAudio) { f.width = 4 }, "it has 4 channels, and the Studio names the channel 11"},
-		{"silence", func(_ *testing.T, f *fakeAudio) { f.silent = true }, "no sound arrives from it"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				r := newTunedRoom(t, func(f *fakeAudio) { c.sound(t, f) })
-				// A refusal shows only when it stays.
-				wait(16 * second)
-				if got := r.picture(t).Tuner; got.State != tunerFailed || got.Message != start+c.want {
-					t.Errorf("the tuner is %+v, want the message %q", got, start+c.want)
-				}
-			})
-		})
-	}
-	if got := reasonOf(errors.New("dial tcp: connection refused")); got != "audio-api doesn't answer" {
-		t.Errorf("any other failure is %q", got)
-	}
-}
-
-func refusesSound(status int, kind, detail string) func(*testing.T, *fakeAudio) {
-	return func(_ *testing.T, f *fakeAudio) { f.refuse, f.told = status, problem{Type: kind, Detail: detail} }
+	const because = "it is away. Turn it on and check its USB cable"
+	synctest.Test(t, func(t *testing.T) {
+		r := newTunedRoom(t, nil)
+		r.plays(vocal, sine(220, -20))
+		r.audio.change(func(f *fakeAudio) { f.tuner.fails = because })
+		wait(second / 4)
+		if got := r.picture(t).Tuner; got.State != tunerFailed || got.Message != "The tuner can't hear the mixer, because "+because {
+			t.Errorf("the tuner is %+v, want the message %q", got, because)
+		}
+		r.expectPitches(t)
+		r.expectPicture(t, stateReady)
+		r.audio.change(func(f *fakeAudio) { f.tuner.fails = "" })
+		wait(second / 4)
+		r.expectTuner(t, tunerListening)
+		r.expectPitches(t, "vocal")
+		if _, asked := r.audio.tunerReaders(); asked != 1 {
+			t.Errorf("control asked the tuner %d times, want once", asked)
+		}
+	})
 }
 
 func TestTheNameOfAPitch(t *testing.T) {

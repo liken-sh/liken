@@ -174,7 +174,7 @@ func TestALowAndQuietSongHasAChordAllTheTime(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newChordRoom(t)
 		r.program.loadModel("")
-		r.audio.played[phoneLeft], r.audio.played[phoneRight] = lowPiano, lowPiano
+		r.audio.played[phoneLeft], r.audio.played[phoneRight] = &tone{at: lowPiano}, &tone{at: lowPiano}
 		r.splitter.says(backingLinePlaying)
 		reader := r.read(splitterAddress)
 		names := map[string]int{}

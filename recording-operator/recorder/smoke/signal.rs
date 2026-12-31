@@ -5,6 +5,9 @@
 //! reads the archived tracks, and compares each sample with the one that
 //! was played. `signal levels` compares the lines of `GET /levels`
 //! with the levels that the channels had.
+//!
+//! `signal tones` is another source, for a tuner. Channel 1 plays 110 Hz, channel 2 220 Hz,
+//! and so on.
 
 use std::cell::Cell;
 use std::error::Error;
@@ -71,11 +74,14 @@ fn main() -> ExitCode {
     let arguments: Vec<String> = env::args().skip(1).collect();
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let result = match words[..] {
-        ["play", node] => play(node),
+        ["play", node] => {
+            play(node, |channel, frame| signal(channel, frame) as f32 / (1 << 23) as f32)
+        }
+        ["tones", node] => play(node, tone),
         ["check", session, archive, causes] => check(session.as_ref(), archive.as_ref(), causes),
         ["levels", lines] => check_levels(lines.as_ref()),
         _ => Err(
-            "usage: signal play <node> | signal check <session.json> <archive> <gap causes> | signal levels <lines>"
+            "usage: signal play <node> | signal tones <node> | signal check <session.json> <archive> <gap causes> | signal levels <lines>"
                 .into(),
         ),
     };
@@ -88,8 +94,17 @@ fn main() -> ExitCode {
     }
 }
 
-/// Plays the signal until the process is killed.
-fn play(node: &str) -> Result<(), Box<dyn Error>> {
+/// The sample of a tone at -23 dBFS.
+fn tone(channel: u64, frame: u64) -> f32 {
+    // Every tone repeats after a second.
+    let second = u64::from(SAMPLE_RATE);
+    let turns = (110 * (channel + 1) * frame % second) as f64 / second as f64;
+    (0.1 * (std::f64::consts::TAU * turns).sin()) as f32
+}
+
+/// Plays a sound until the process is killed. `sample` returns the sample of a channel, from
+/// 0, in a frame.
+fn play(node: &str, sample: fn(u64, u64) -> f32) -> Result<(), Box<dyn Error>> {
     pw::init();
     let main_loop = MainLoopRc::new(None)?;
     let context = ContextRc::new(&main_loop, None)?;
@@ -104,7 +119,7 @@ fn play(node: &str) -> Result<(), Box<dyn Error>> {
     )?;
     let _listener = stream
         .add_local_listener_with_user_data(Cell::new(0))
-        .process(|stream, frame| fill(stream, frame))
+        .process(move |stream, frame| fill(stream, frame, sample))
         .register()?;
 
     // An audio interface without a declared layout has no positions
@@ -132,7 +147,7 @@ fn play(node: &str) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn fill(stream: &Stream, next: &Cell<u64>) {
+fn fill(stream: &Stream, next: &Cell<u64>, sound: fn(u64, u64) -> f32) {
     // SAFETY: a dequeued buffer belongs to this function until it is
     // queued again. MAP_BUFFERS makes each data pointer valid for maxsize
     // bytes. The crate's safe buffer doesn't have `requested`.
@@ -149,7 +164,7 @@ fn fill(stream: &Stream, next: &Cell<u64>) {
             let frames = wanted.min(u64::from(data.maxsize) / 4);
             let samples = std::slice::from_raw_parts_mut(data.data.cast::<f32>(), frames as usize);
             for (sample, frame) in samples.iter_mut().zip(next.get()..) {
-                *sample = signal(u64::from(channel), frame) as f32 / (1 << 23) as f32;
+                *sample = sound(u64::from(channel), frame);
             }
             let chunk = &mut *data.chunk;
             (chunk.offset, chunk.stride, chunk.size) = (0, 4, frames as u32 * 4);

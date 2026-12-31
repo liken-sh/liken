@@ -50,6 +50,12 @@ repos:
         language: system
         files: ^recorder/.*\.rs$|^recorder/rust-toolchain\.toml$
         pass_filenames: false
+      - id: cargo-fmt-hearing
+        name: cargo fmt (hearing)
+        entry: bash -c 'cd hearing && cargo fmt --check'
+        language: system
+        files: ^hearing/.*\.rs$|^hearing/rust-toolchain\.toml$
+        pass_filenames: false
       - id: cargo-fmt-playback
         name: cargo fmt (playback)
         entry: bash -c 'cd playback && cargo fmt --check'

@@ -361,7 +361,7 @@ cause, and start another one.
 | `SavingSong` | Nothing. The song and its parts are being saved. |
 | `FilesVerified` | Nothing. They are in the archive, and the message has the directory. |
 | `SongPending` | Wait. The session has no audio yet, or the second pod is starting, or the song waits for the archive of the tracks. |
-| `SplitterNotReady` | The message says which of two things happened. The splitter wasn't ready when the session started, or there is no such `Recorder`: this session has no song. Or the splitter's `ResourceClaim` is gone, because somebody turned `playAlong` off or sent the song back on other channels: the song goes on when the splitter has the same claim again, and otherwise with the next session. Look at the condition `PlayAlongReady` of the `Recorder`, as in [The parts of a song don't work](#the-parts-of-a-song-dont-work). |
+| `SplitterNotReady` | The message says which of two things happened. The splitter wasn't ready when the session started, or there is no such `Recorder`: this session has no song. Or the splitter's `ResourceClaim` is gone, because somebody turned `playAlong` off or sent the song back on other channels: the song goes on when the splitter has the same claim again, and otherwise with the next session. The claim stays while another program of the `Recorder` uses it, such as the tuner, and then this reason doesn't come. Look at the condition `PlayAlongReady` of the `Recorder`, as in [The parts of a song don't work](#the-parts-of-a-song-dont-work). |
 | `SignalLost`, `Connecting`, `ChannelMissing` | The splitter sends no audio. Usually it is restarting, and the song goes on by itself, with silence for the time that is missing. If not, look at `PlayAlongReady` of the `Recorder`. |
 | `OutboxReserved` | The outbox has room for less than an hour of the session's own tracks, so the song stopped to leave it to them. It goes on when there is more. See [The outbox is nearly full](#the-outbox-is-nearly-full). |
 | `OutboxNotShared` | The outbox claim has the access mode `ReadWriteOncePod`, so a second pod can't use it. Create a claim with `ReadWriteOnce` for the next session. |
@@ -385,7 +385,7 @@ not read the kind `Sequencer`.
 | `SavingSequencers`, `FilesVerified` | Nothing. The notes are being saved, or they are in the archive. |
 | `SequencersPending` | Wait. The second pod is starting, the live view gives its virtual cables back for it, or the notes wait for the archive of the tracks. |
 | `PortsNotReady` | The second pod waits for the ports. Often no virtual cable is free, and each `Sequencer` needs one more while a session saves its notes. With `live.notes`, that is the cable that the live view had. [Add a card](https://liken.sh/midi/docs/guides/claim-a-port/#the-number-of-cables). The pod starts as soon as it gets them. |
-| `ConductorNotReady` | The conductor's `ResourceClaim` for the `Sink` is gone, because somebody took `clock` out of the `Recorder` or changed the playback. The notes go on when the claim is there again. |
+| `ConductorNotReady` | The conductor's `ResourceClaim` for the `Sink` is gone, because somebody took `clock` out of the `Recorder` or changed the playback. The notes go on when the claim is there again. The claim stays while another program of the `Recorder` uses it, such as the tuner, and then this reason doesn't come. |
 | `PortMissing`, `PortFailed`, `NotesLost` | A `Sequencer` went away, or its messages came faster than the recorder read them. The message names it. The other sequencers go on. |
 | `Connecting`, `SignalLost` | The recorder needs the playback of the mixer for its clock. Check that the mixer is on. |
 | `OutboxNotShared` | The outbox claim has the access mode `ReadWriteOncePod`, so a second pod can't use it. Create a claim with `ReadWriteOnce` for the next session. |
@@ -556,22 +556,24 @@ says how to separate them.
 
 The screen shows a pitch only if the `Recorder` has
 [`spec.tuner`](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch).
-Then the condition `TunerReady` says whether the tuner runs and may listen:
+Then the condition `TunerReady` says whether the tuner runs and can reach the sound:
 
 | Reason | What to do |
 | --- | --- |
-| `TunerReady` | The tuner runs, and has access to the `Source`s in the message. The operator can't see whether `audio-api` answers, so read the grey sentence on the screen. |
+| `TunerReady` | The tuner runs, and can reach the `Source` in the message. The operator can't see whether sound arrives, so read the grey sentence on the screen. |
+| `NoPlayback` | The `Studio` has no `playback`, and the tuner reaches the sound only with [a claim for the `Sink` of one](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch). [Add an entry](https://liken.sh/studio/docs/guides/describe-the-wiring/#name-the-channels-that-a-computer-plays-on). |
+| `PlaybackNotFound`, `PlaybackNotReady`, `SourceNotReady` | As for [the parts of a song](#the-parts-of-a-song-dont-work), with the name in `tuner.playback`. Often the mixer is off. |
+| `PlaybackOnAnotherNode` | The entry of `playback` is on another machine than the audio interface, so its PipeWire doesn't have the sound. Name an entry on the machine of the interface in `spec.tuner.playback`. |
 | `NoSource` | The `Studio` has no `Source` now, or doesn't exist. Turn the mixer on and check its USB cable. If that isn't it, read the `Ready` condition of the `Studio`. |
 | `InputNotFound` | `spec.tuner.inputs` has a name that the `Studio` doesn't have, or an instrument without `returns`. The message names it. Correct it in the `Recorder` or in the `Studio`. The tuner hears the other inputs meanwhile. |
 | `InputNotRecorded` | `spec.tuner.inputs` has a channel that `spec.channels` leaves out, so the screen has no row for it. Record the channel, or take it out of the tuner's inputs. |
 | `SeveralSources` | The inputs are on more than one audio interface, and one tuner hears one of them. The message names two channels. Leave the inputs of one interface in `spec.tuner.inputs`. The tuner hears nothing until then. |
 | `TunerStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting` or `Unschedulable`. |
 | `ContainerWaiting` | The kubelet can't start the container, and the message has its reason. |
-| `Unschedulable` | The scheduler can't place the pod, and the message is the scheduler's. The tuner has a lower priority than a session, so on a full machine it waits. |
-| `StudioNotReady` | The tuner has no pod yet, because the `Studio` isn't ready. The message says what is missing. A tuner that runs already stays. |
-| `TunerUnreachable` | The machine of the tuner's pod doesn't answer. Kubernetes starts another pod within a minute, if another machine has room. |
+| `Unschedulable` | The scheduler can't place the pod, and the message is the scheduler's. The tuner has a lower priority than a session, so on a full machine it waits. If the message is about a claim, another pod has the `Sink`, such as the tuner of a second `Recorder`: give that one [another entry of `playback`](/docs/guides/start-and-stop-with-a-keyboard/#who-listens). |
+| `StudioNotReady` | The tuner has no pod, or its pod waits, because the `Studio` isn't ready. The message says what is missing, such as that the mixer is off. A tuner that can still hear its inputs goes on. |
+| `TunerUnreachable` | The machine of the tuner's pod doesn't answer. It has the audio interface, so no other machine can run the tuner. Turn the machine on, and check its network. |
 | `CreateRefused`, `NameTaken` | As for the screen, above. If the message says that there is no `PriorityClass` named `recorder-tuner`, apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. |
-| `AccessMissing` | The `ClusterRole` or the `ClusterRoleBinding` named `recorder-tuner` is missing, or the operator may not read or change them. Apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. An image that is newer than the manifests is the usual cause. |
 
 If the tuner can't listen, a grey sentence on the screen says "The
 tuner can't hear the mixer, because", and then the cause. For an interface that
@@ -581,22 +583,11 @@ depend on it.
 
 | The cause on the screen | What to do |
 | --- | --- |
-| audio-api doesn't answer | Check that it runs, with the command below, and that a `NetworkPolicy` lets the tuner's pod [reach it](/docs/guides/install/#let-the-tuner-reach-audio-api). |
-| audio-api isn't there. Install audio-operator, or update it | The pod has no certificate authority for `audio-api`. [Install `audio-operator`](https://liken.sh/audio/docs/guides/install/) with its whole base. The kubelet adds the authority to the running pod after a minute or two. The second command below has to show one. |
-| audio-api has a certificate that this pod doesn't trust | Compare the authorities that the second command below shows with the ones of `audio-api`. After a change of the authority, wait a minute or two. |
-| recording-operator hasn't given it access to the sound yet | The access has been missing for 10 seconds or longer. `TunerReady` says what is missing. |
-| audio-api doesn't accept the token of this pod, or this pod has no token | The kubelet renews the token by itself. If this stays, delete the pod of the tuner, and read the log of `audio-api`. |
+| its PipeWire client can't start, with an error | The machine has no threads or files left for the tuner. Look at what else runs there. |
+| PipeWire doesn't answer | Look at the pod of `audio-operator` that runs PipeWire on the machine with the audio interface. |
 | it is away. Turn it on and check its USB cable | Do that. If it doesn't help, read the `Ready` condition of the `Studio`. |
-| too many programs listen on its machine already. Stop one, or raise CAPTURE_TAPS of audio-operator | All taps of the machine are taken. Each `Recorder` with a tuner has one all the time, one with `spec.chords.inputs` has another for the chords, and 4 is the default. `CAPTURE_TAPS` is a variable of the `DaemonSet` `audio-capture`. |
-| no sound arrives from it | The connection is open, and nothing came for 5 seconds. Is the mixer on? Look at the log of the `audio-capture` pod on its machine. |
+| no sound arrives from it | The tuner is connected, and nothing came for 5 seconds. Is the mixer on? |
 | it has 2 channels, and the Studio names the channel 5 | Correct the channel numbers in the `Studio`. |
-| audio-api refused, with its answer | The [guide of `audio-operator`](https://liken.sh/audio/docs/guides/listen/) lists the causes. |
-| audio-api sent something that isn't its sound | Update `audio-operator` and `recording-operator`. If it stays, please report it. |
-
-```sh
-kubectl -n liken-system rollout status deployment/audio-api
-kubectl get clustertrustbundles -l audio.liken.sh/api-ca=true
-```
 
 If the `Studio` isn't ready for 10 seconds, the line says "The tuner
 isn't working" and why, such as that the mixer is off. The tuner starts by itself when
@@ -605,7 +596,7 @@ the `Studio` is ready.
 It says the same with the message of `TunerReady` when the tuner's pod has been gone for
 10 seconds. "Its pod doesn't answer" means that the pod runs and the screen can't read
 it. A `NetworkPolicy` that
-[doesn't let it](/docs/guides/install/#let-the-tuner-reach-audio-api) is the usual cause.
+[doesn't let it](/docs/guides/install/#3-let-the-operator-reach-the-recorders) is the usual cause.
 
 The log of the tuner can say more:
 
@@ -645,13 +636,30 @@ it runs and may listen:
 | `NoSource`, `StudioNotReady` | As for [the tuner](#the-tuner-shows-no-pitch), above. |
 | `ChordsStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting` or `Unschedulable`. |
 | `ChordsUnreachable` | The machine of the pod doesn't answer. Kubernetes starts another pod within a minute, if another machine has room. |
-| `ContainerWaiting`, `Unschedulable`, `CreateRefused`, `NameTaken`, `AccessMissing` | As for the tuner, above. The two share the `PriorityClass` and the `ClusterRole`. A `chords.model.image` that can't be pulled keeps the pod from starting too. |
+| `AccessMissing` | The `ClusterRole` or the `ClusterRoleBinding` named `recorder-tuner` is missing, or the operator may not read or change them. Apply the [base](/docs/guides/install/#1-apply-the-base) of the operator's version again. An image that is newer than the manifests is the usual cause. |
+| `ContainerWaiting`, `Unschedulable`, `CreateRefused`, `NameTaken` | As for the tuner, above. The two share the `PriorityClass`. A `chords.model.image` that can't be pulled keeps the pod from starting too. |
 
-If it is `True`, look at the log. It says why the chord finder can't hear the inputs, with the
-same causes as [the tuner](#the-tuner-shows-no-pitch) has:
+If it is `True`, look at the log. It says why the chord finder can't hear the inputs:
 
 ```sh
 kubectl -n music logs deployment/practice-chords
+```
+
+| In the log | What to do |
+| --- | --- |
+| `ca.crt`, and that there is no such file | The pod has no certificate authority for `audio-api`. [Install `audio-operator`](https://liken.sh/audio/docs/guides/install/) with its whole base. The kubelet adds the authority to the running pod after a minute or two. The second command below has to show one. |
+| A certificate that is signed by an unknown authority | Compare the authorities that the second command below shows with the ones of `audio-api`. After a change of the authority, wait a minute or two. |
+| `401 Unauthorized` | The kubelet renews the token by itself. If this stays, delete the pod of the chord finder, and read the log of `audio-api`. |
+| `403 Forbidden` | The operator hasn't given it access to the sound yet. `ChordsReady` says what is missing. |
+| `409 Conflict` | The audio interface is away. Turn it on and check its USB cable. |
+| `this node already runs its limit of 4 taps` | All taps of the machine are taken. Each `Recorder` with `spec.chords.inputs` has one, and 4 is the default. Stop a program, or raise `CAPTURE_TAPS` of the `DaemonSet` `audio-capture`. |
+| `sent nothing for too long` | The connection is open, and nothing came for 5 seconds. Is the mixer on? Look at the log of the `audio-capture` pod on its machine. |
+| Another refusal of `audio-api` | The [guide of `audio-operator`](https://liken.sh/audio/docs/guides/listen/) lists the causes. |
+| No answer, or a timeout | Check that `audio-api` runs, with the first command below, and that a `NetworkPolicy` lets the chord finder's pod [reach it](/docs/guides/install/#let-the-chord-finder-reach-audio-api-and-the-splitter). |
+
+```sh
+kubectl -n liken-system rollout status deployment/audio-api
+kubectl get clustertrustbundles -l audio.liken.sh/api-ca=true
 ```
 
 If it says that the splitter doesn't answer, nobody knows when you hear the song, so the state

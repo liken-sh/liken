@@ -1,8 +1,9 @@
 package main
 
-// The pods of the tuners and the chord finders in a test. The fake cluster runs the real program with
+// The pods of the tuners and the chord finders in a test. The fake cluster runs a program with
 // the arguments in the Deployment, so what a test sees on the screen came over
-// the program's stream. Only the network and audio-api are fakes.
+// the program's stream. The chord finder is the real one, and only its network and audio-api are
+// fakes. The tuner is another program, in recorder/, and fakepitches_test.go stands in for it.
 
 import (
 	"context"
@@ -17,8 +18,8 @@ import (
 type fakeTuners struct {
 	t   *testing.T
 	api *fakeAPI
-	// audio is where a new tuner gets its sound.
-	audio func() audioAccess
+	// room is what somebody plays, and nil in a test without any sound.
+	room func() *fakeAudio
 	// network is how a chord finder reaches the splitter.
 	network http.RoundTripper
 	// blocked is a NetworkPolicy that lets nobody in.
@@ -98,28 +99,46 @@ func (f *fakeTuners) start(key string, template, container object) {
 		for _, each := range container["args"].([]any) {
 			arguments = append(arguments, each.(string))
 		}
-		wish, err := readSoundArguments(arguments[0], arguments[1:])
+		ctx, end := context.WithCancel(f.t.Context())
+		program, err := f.program(ctx, arguments, template)
 		if err != nil {
+			end()
 			f.t.Errorf("the program refuses its arguments: %v", err)
 			return
-		}
-		wish.model = modelsInTest[imageOfModel(template)]
-		if wish.outbox != "" {
-			wish.outbox = f.outbox
-		}
-		ctx, end := context.WithCancel(f.t.Context())
-		program := http.Handler(newTunerProgram(ctx, wish, f.audio(), func(string) {}))
-		if arguments[0] == chordsCommand {
-			program = newChordsProgram(ctx, wish, f.audio(), f.network, func(string) {})
 		}
 		f.running[addressOf(next.key)+":8080"] = &fakeTuner{program, ctx, end}
 		status = running(addressOf(next.key))
 		status["containerStatuses"].([]any)[0].(object)["name"] = arguments[0]
 	}
+	spec := clone(template["spec"].(object))
+	if !f.away {
+		spec["nodeName"] = "node-1"
+	}
 	f.api.add(podsKind, object{
 		"metadata": object{"name": fmt.Sprintf("%s-%d", name, f.born), "namespace": namespace, "labels": meta(template)["labels"]},
-		"spec":     clone(template["spec"]), "status": status,
+		"spec":     spec, "status": status,
 	})
+}
+
+func (f *fakeTuners) program(ctx context.Context, arguments []string, template object) (http.Handler, error) {
+	room := f.room()
+	if arguments[0] != chordsCommand {
+		wish, err := readTunerArguments(arguments)
+		if room == nil {
+			room = &fakeAudio{}
+		}
+		return &fakePitches{wish, room}, err
+	}
+	wish, err := readChordsArguments(arguments[1:])
+	wish.model = modelsInTest[imageOfModel(template)]
+	if wish.outbox != "" {
+		wish.outbox = f.outbox
+	}
+	var access audioAccess
+	if room != nil {
+		access = room.access()
+	}
+	return newChordsProgram(ctx, wish, access, f.network, func(string) {}), err
 }
 
 // remove ends the program and its pod.

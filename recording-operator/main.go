@@ -2,7 +2,7 @@
 // Recording, it runs one recorder on the machine that has the audio
 // interface, and moves the finished files to the archive when the session
 // ends. With the argument control, it is the part of a Recorder's screen
-// that reads the keyboard, with the argument tuner, it finds the pitch of what
+// that reads the keyboard, with the argument chords, it finds the chords of what
 // people play, and with the argument name-chords, it writes the chords of a session
 // into the archive.
 package main
@@ -40,8 +40,6 @@ func main() {
 	switch {
 	case len(os.Args) == 2 && os.Args[1] == controlCommand:
 		command = runControl
-	case len(os.Args) > 1 && os.Args[1] == tunerCommand:
-		command = runTuner
 	case len(os.Args) > 1 && os.Args[1] == chordsCommand:
 		command = runChords
 	case len(os.Args) > 1 && os.Args[1] == nameChordsCommand:
@@ -126,30 +124,12 @@ func runControl() error {
 	return nil
 }
 
-// runTuner runs the tuner (tunerprogram.go) in a pod of its own.
-func runTuner() error {
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-	defer stop()
-
-	wish, err := readSoundArguments(tunerCommand, os.Args[2:])
-	if err != nil {
-		return err
-	}
-	listener, err := net.Listen("tcp", fmt.Sprintf(":%d", statePort))
-	if err != nil {
-		return fmt.Errorf("listening for the screen: %w", err)
-	}
-	return newTunerProgram(ctx, wish, clusterAudio(), func(line string) {
-		fmt.Fprintf(os.Stderr, "recording-operator tuner: %s\n", line)
-	}).serve(listener)
-}
-
 // runChords runs the chord finder (chordsprogram.go) in a pod of its own.
 func runChords() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
-	wish, err := readSoundArguments(chordsCommand, os.Args[2:])
+	wish, err := readChordsArguments(os.Args[2:])
 	if err != nil {
 		return err
 	}

@@ -123,8 +123,8 @@ type songPart struct {
 func newChordRoom(t *testing.T) *chordRoom {
 	t.Helper()
 	r := &chordRoom{t: t, audio: newFakeAudio(t), splitter: newFakeSplitter(t)}
-	of := func(played *[]songPart) func(float64) float64 {
-		return func(float64) float64 {
+	of := func(played *[]songPart) *tone {
+		return &tone{at: func(float64) float64 {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			root := noChord
@@ -134,7 +134,7 @@ func newChordRoom(t *testing.T) *chordRoom {
 				}
 			}
 			return chordOf(root)
-		}
+		}}
 	}
 	r.audio.played[phoneLeft], r.audio.played[phoneRight], r.audio.played[guitarChannel] = of(&r.song), of(&r.song), of(&r.guitar)
 	r.program = newChordsProgram(t.Context(), tunerWish{source: sourceName, inputs: []chordsInput{{"phone", []int{phoneLeft, phoneRight}, true}, {"guitar", []int{guitarChannel}, false}}},
@@ -728,13 +728,13 @@ func TestTheFinderWithItsOwnEar(t *testing.T) {
 		r.program.inputs[0].sound.newEar = newSongEar
 		began := time.Now()
 		chords := [][]float64{{130.8, 164.8, 196}, {174.6, 220, 261.6}, {98, 123.5, 146.8}}
-		r.audio.played[phoneLeft] = func(seconds float64) float64 {
+		r.audio.played[phoneLeft] = &tone{at: func(seconds float64) float64 {
 			sum := 0.0
 			for _, note := range chords[int(time.Since(began)/(4*second))%len(chords)] {
-				sum += sine(note, -26)(seconds) + sine(2*note, -32)(seconds)
+				sum += sine(note, -26).at(seconds) + sine(2*note, -32).at(seconds)
 			}
 			return sum
-		}
+		}}
 		r.audio.played[phoneRight] = r.audio.played[phoneLeft]
 		r.splitter.says(backingLinePlaying)
 		reader := r.read(splitterAddress)
@@ -775,7 +775,7 @@ func benchmarkInputs(b *testing.B, inputs int) {
 	}
 	sound := make([][]byte, 0, 8*blocks)
 	for block := range cap(sound) {
-		var tones []tone
+		var tones []*tone
 		for _, note := range [][]float64{{110, 220, 277.2, 329.6}, {146.8, 220, 293.7, 370}, {164.8, 207.7, 246.9, 329.6}, {110, 220, 261.6, 329.6}}[block/(2*blocks)] {
 			tones = append(tones, sine(note, -26), sine(2*note, -32))
 		}

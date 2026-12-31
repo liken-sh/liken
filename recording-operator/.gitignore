@@ -12,6 +12,7 @@
 # never belong to the tree.
 /coverage.out
 /coverage-control.xml
+/coverage-hearing.xml
 /coverage-playback.xml
 /coverage-recorder.xml
 /coverage-recording.xml

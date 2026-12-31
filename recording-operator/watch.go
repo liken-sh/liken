@@ -54,7 +54,7 @@ type watched struct {
 	recorders, deployments, serviceAccounts, roleBindings *informer.Collection
 
 	// A pass doesn't need these. They matter only for the live screen, the
-	// tuner, and the names of a synthesizer's sounds, and an operator without
+	// chord finder, and the names of a synthesizer's sounds, and an operator without
 	// the permission to read them still has to record.
 	synthesizers, liveAccess, tunerRole, tunerBinding *informer.Collection
 
@@ -80,7 +80,7 @@ type watched struct {
 	sequencerAccess *lateAccess
 
 	// refusedTuner is true once the API server refused to list the role or
-	// the binding of the tuners.
+	// the binding of tuneraccess.go.
 	refusedTuner *atomic.Bool
 
 	// askedSynthesizers is true from the first answer about the
@@ -170,7 +170,7 @@ func (w watched) synced() bool {
 }
 
 // answeredTuner reports whether the API server has said if the role and the
-// binding of the tuners exist. A refusal is an answer too.
+// binding of tuneraccess.go exist. A refusal is an answer too.
 func (w watched) answeredTuner() bool {
 	return w.refusedTuner.Load() || w.tunerRole.Synced() && w.tunerBinding.Synced()
 }

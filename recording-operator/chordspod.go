@@ -1,7 +1,7 @@
 package main
 
 // What the operator does for a Recorder with spec.chords.inputs, whose chord finder
-// (chordsprogram.go) listens to them. soundpod.go has what it has in common with a tuner.
+// (chordsprogram.go) listens to them. soundpod.go has the pod.
 
 import (
 	"fmt"

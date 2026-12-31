@@ -241,7 +241,7 @@ func TestTheSchemaOfARecorder(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, spec, want string }{
 		{"minimal", minimalSpec, ""},
-		{"every field", minimalSpec + ", timeZone: America/New_York, maxDuration: 12h, channels: {include: [drums], exclude: [snare]}, screen: {resourceClaimTemplateName: practice-screen, darkAfter: 1h30m}, live: {levels: true, notes: true}, tuner: {inputs: [vocal], referenceHertz: 442}, chords: {inputs: [phone]}, playAlong: {backingTrack: phone, model: {image: 'registry.example.com/a:1'}, without: [vocals]}", ""},
+		{"every field", minimalSpec + ", timeZone: America/New_York, maxDuration: 12h, channels: {include: [drums], exclude: [snare]}, screen: {resourceClaimTemplateName: practice-screen, darkAfter: 1h30m}, live: {levels: true, notes: true}, tuner: {inputs: [vocal], playback: computer, referenceHertz: 442}, chords: {inputs: [phone]}, playAlong: {backingTrack: phone, model: {image: 'registry.example.com/a:1'}, without: [vocals]}", ""},
 		{"a screen that is never dark", minimalSpec + ", screen: {resourceClaimTemplateName: a, darkAfter: 0s}", ""},
 		{"a dark time without a unit", minimalSpec + `, screen: {resourceClaimTemplateName: a, darkAfter: "10"}`, "darkAfter"},
 		{"a negative dark time", minimalSpec + ", screen: {resourceClaimTemplateName: a, darkAfter: -10m}", "darkAfter"},
@@ -254,6 +254,8 @@ func TestTheSchemaOfARecorder(t *testing.T) {
 		{"a pitch that is too low", minimalSpec + ", tuner: {referenceHertz: 379}", "referenceHertz"},
 		{"a pitch that is too high", minimalSpec + ", tuner: {referenceHertz: 481}", "referenceHertz"},
 		{"a tuner of some inputs", minimalSpec + ", tuner: {inputs: [guitar, vocal]}", ""},
+		{"a tuner with a playback", minimalSpec + ", tuner: {playback: computer}", ""},
+		{"a playback of the tuner without a name", minimalSpec + ", tuner: {playback: ''}", "playback"},
 		{"a tuner of no input", minimalSpec + ", tuner: {inputs: []}", "inputs"},
 		{"an input of the tuner twice", minimalSpec + ", tuner: {inputs: [guitar, guitar]}", "once"},
 		{"a chord finder", minimalSpec + ", chords: {inputs: [phone, guitar, sound-module]}", ""},

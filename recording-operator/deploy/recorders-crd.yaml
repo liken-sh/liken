@@ -232,12 +232,14 @@ spec:
                     and only the pitch leaves its memory. The screen shows the
                     note of the loudest player, how many cents it is off, and
                     how it moved through the last seconds, on Ready and during
-                    a session. `tuner: {}` is enough to turn it on. If
+                    a session. `tuner: {}` is enough to turn it on when the
+                    `Studio` has a `playback`. If
                     you leave it out, no pod of the `Recorder` has access to the
                     microphones between sessions, unless it has `chords` or `playAlong`. The
-                    sound comes from
-                    [`audio-api`](https://liken.sh/audio/docs/guides/listen/),
-                    and each `Recorder` takes one of the taps of the machine.
+                    tuner runs on the machine with the audio interface, and
+                    has a claim for the `Sink` of `playback`, through which it
+                    reaches the sound. While the interface is off, the pod waits
+                    for it.
                     `tuner` has no effect without `screen`. The pod gives its
                     place on a full machine to a session. See
                     [Show the pitch](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch).
@@ -272,6 +274,24 @@ spec:
                         minLength: 1
                         maxLength: 63
                         pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                    playback:
+                      type: string
+                      minLength: 1
+                      maxLength: 63
+                      pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
+                      description: >-
+                        The name of one of the
+                        [`playback`](https://liken.sh/studio/docs/reference/studios/#spec--playback)
+                        entries of the `Studio`, on the machine with the audio
+                        interface that the tuner listens to. If you leave it out,
+                        it is the first entry. The tuner plays nothing there.
+                        It claims the entry's `Sink`, because a pod can hear an
+                        interface only with a claim for a part of it, and shares
+                        the claim with the splitter, the player, and the
+                        conductor of the same `Recorder`. No pod of anybody else
+                        can have the `Sink` meanwhile, also not the tuner of
+                        another `Recorder`. Without any `playback` in the `Studio`,
+                        no tuner runs, and `TunerReady` says what to add.
                     referenceHertz:
                       type: integer
                       minimum: 380
@@ -933,8 +953,9 @@ spec:
                     session has no audio yet, and when a `Sequencer` comes
                     during a session, although their notes are missing then.
                     `TunerReady` is
-                    `True` while the tuner may listen to a `Source` of the
-                    `Studio`, and absent without `tuner`. `PlayAlongReady` is
+                    `True` while the tuner runs and can reach the `Source` of
+                    the `Studio`, and absent without `tuner`. It is `False` with
+                    `NoPlayback` when the `Studio` has no `playback`. `PlayAlongReady` is
                     `True` while the splitter can split a song, and absent
                     while playing along is off. `ChordsReady` is `True` while
                     the chord finder may listen to all of its `inputs`, and absent

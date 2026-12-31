@@ -1,6 +1,6 @@
 //! What the program serves. `record` has `GET /state` and `GET /levels`, as
 //! streams of JSON lines, and `GET /overview` and `GET /clocks`, each as one document.
-//! `listen` has `GET /notes`, which is a stream too.
+//! `listen` has `GET /notes`, and `tuner` has a `GET /state` of its own. Both are streams too.
 
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
@@ -18,6 +18,7 @@ use crate::listen::Listener;
 use crate::notes::keeper;
 use crate::overview;
 use crate::state::{Board, Reason, Seen};
+use crate::tuner::program::Tuner;
 
 /// The readers that each stream has at one time. The operator is one, and
 /// a person with curl is another.
@@ -103,6 +104,7 @@ enum Content {
     Overview(Overview),
     Clocks(Clocks),
     Notes(Listener),
+    Tuner(Tuner),
 }
 
 /// Each path has its own limit. The operator depends on the state, so
@@ -136,6 +138,11 @@ impl Server {
     /// The server of `listen`.
     pub fn of_notes(listener: Listener) -> Self {
         Self::new(vec![("/notes", Content::Notes(listener))])
+    }
+
+    /// The server of `tuner`.
+    pub fn of_tuner(tuner: Tuner) -> Self {
+        Self::new(vec![("/state", Content::Tuner(tuner))])
     }
 
     fn new(contents: Vec<(&'static str, Content)>) -> Self {
@@ -213,7 +220,11 @@ impl Server {
             Content::Clocks(clocks) => send_document(connect, |out| clocks.write(out)),
             Content::Notes(listener) => {
                 set_socket_send_buffer_size(connection, LEVELS_BUFFER_BYTES)?;
-                stream_notes(connect, listener)
+                stream_lines(connect, listener.join())
+            }
+            Content::Tuner(tuner) => {
+                set_socket_send_buffer_size(connection, LEVELS_BUFFER_BYTES)?;
+                stream_lines(connect, tuner.join())
             }
         }
     }
@@ -344,9 +355,11 @@ fn stream_levels<W: Write>(connection: impl Fn() -> W, levels: &Levels) -> io::R
     send_end(&mut connection())
 }
 
-/// Sends the notes until the listener ends.
-fn stream_notes<W: Write>(connection: impl Fn() -> W, listener: &Listener) -> io::Result<()> {
-    let reader = listener.join();
+/// Sends the lines of a reader until they end.
+fn stream_lines<W: Write>(
+    connection: impl Fn() -> W,
+    reader: impl Iterator<Item = impl Serialize>,
+) -> io::Result<()> {
     send_head(&mut connection(), JSON_LINES)?;
     for line in reader {
         send_line(&mut connection(), &line)?;
@@ -639,5 +652,59 @@ mod tests {
         let (client, server) = UnixStream::pair().unwrap();
         drop(client);
         assert!(stream_state(|| &server, &board).is_err());
+    }
+
+    /// What the server of a tuner that hears nothing answers.
+    fn ask_tuner(request: &str) -> String {
+        let nothing = || Err(io::Error::other("no PipeWire"));
+        let input = crate::tuner::state::Input {
+            number: 4,
+            name: "trumpet".into(),
+        };
+        let tuner = Tuner::new("mixer".into(), vec![input], Arc::new(nothing));
+        let server = Server::of_tuner(tuner.clone());
+        let socket = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = socket.local_addr().unwrap();
+        thread::spawn(move || server.serve(&socket));
+        let mut client = TcpStream::connect(address).unwrap();
+        write!(client, "{request} HTTP/1.1\r\n\r\n").unwrap();
+        let mut reader = BufReader::new(client);
+        let mut answer = String::new();
+        // The head, and the first line of the body with its length.
+        while reader.read_line(&mut answer).unwrap() > 0 && !answer.ends_with("}\n") {}
+        tuner.close();
+        reader.read_to_string(&mut answer).unwrap();
+        answer
+    }
+
+    #[test]
+    fn a_tuner_serves_its_state_until_it_ends() {
+        let answer = ask_tuner("GET /state");
+        assert!(answer.contains("Content-Type: application/x-ndjson"));
+        // The client can't start, so this is the first state or the second.
+        assert!(
+            answer.contains(r#"{"source":"mixer","state":""#),
+            "{answer}"
+        );
+        assert!(
+            answer.contains(r#""channels":[{"number":4,"name":"trumpet"}]}"#),
+            "{answer}"
+        );
+        assert!(answer.ends_with("\r\n0\r\n\r\n"), "{answer}");
+    }
+
+    #[test]
+    fn a_tuner_serves_nothing_else() {
+        for (request, want) in [
+            ("GET /", "HTTP/1.1 404 "),
+            ("GET /audio.wav", "HTTP/1.1 404 "),
+            (
+                "POST /state",
+                "HTTP/1.1 405 Method Not Allowed\r\nAllow: GET\r\n",
+            ),
+        ] {
+            let answer = ask_tuner(request);
+            assert!(answer.starts_with(want), "{request} answers {answer}");
+        }
     }
 }

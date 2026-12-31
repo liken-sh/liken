@@ -3,8 +3,8 @@
 # moves the finished files to an archive.
 #
 # The library has everything except the two commands' process setup, so
-# the tests cover it without a pod. Only src/capture.rs calls PipeWire, and
-# for the player the crate playback.
+# the tests cover it without a pod. Only the crates hearing and playback call
+# PipeWire.
 [package]
 name = "recorder"
 version = "0.1.0"
@@ -37,12 +37,12 @@ path = "smoke/mixer.rs"
 # time zone database.
 jiff = { version = "=1.1.1", default-features = false, features = ["serde", "std"] }
 libc = "=0.2.192"
+# The stream that takes the audio of a Source, which the tuner has too.
+hearing = { path = "../hearing" }
 pipewire = "=0.10.1"
-# The player's streams to the mixer, which the splitter has too. The recorder's
-# own stream is in src/capture.rs.
+# The player's streams to the mixer, which the splitter has too.
 playback = { path = "../playback" }
-# The ring between PipeWire's realtime thread and the thread that writes
-# files. Its producer never allocates, locks, or makes a system call.
+# The rings between PipeWire's realtime thread and the player's. Their producer never allocates, locks, or makes a system call.
 rtrb = "=0.4.1"
 rustix = { version = "=1.1.7", default-features = false, features = ["event", "fs", "net", "process", "std", "time"] }
 serde = { version = "=1.0.230", features = ["derive"] }

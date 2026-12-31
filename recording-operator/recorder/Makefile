@@ -11,13 +11,13 @@
 build:
 	cargo build --release
 
-# The minimum percentage of lines that the tests cover. No test covers
-# src/capture.rs, which needs a PipeWire daemon: smoke/run.sh does. The
-# report leaves out the program that plays the smoke check's signal. Keep
+# The minimum percentage of lines that the tests cover. The report leaves out
+# the program that plays the smoke check's signal, and the crates beside this
+# one, which have reports of their own. Keep
 # this about a point under the total in the report, so that a new
 # platform's small differences don't fail the build.
-COVERAGE_FLOOR ?= 91
-COVERAGE_FLAGS := --ignore-filename-regex 'smoke/'
+COVERAGE_FLOOR ?= 95
+COVERAGE_FLAGS := --ignore-filename-regex '(smoke/|/hearing/|/playback/)'
 
 test:
 	cargo fmt --check

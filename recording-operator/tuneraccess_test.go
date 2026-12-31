@@ -13,28 +13,26 @@ import (
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
-func tuning(r *recording.Recorder) { r.Spec.Tuner = &recording.Tuner{ReferenceHertz: 440} }
-
-// applyTunerAccess creates the role and the binding of the shipped manifests.
-func (w *world) applyTunerAccess(t *testing.T) {
+// applySoundAccess creates the role and the binding of the shipped manifests.
+func (w *world) applySoundAccess(t *testing.T) {
 	t.Helper()
 	w.api.put(clusterRolesKind, readManifest[rbacv1.ClusterRole](t, "deploy/rbac.yaml", "kind: ClusterRole\nmetadata:\n  name: "+tunerRole))
 	w.api.put(liveAccessKind, readManifest[rbacv1.ClusterRoleBinding](t, "deploy/rbac.yaml", "kind: ClusterRoleBinding\nmetadata:\n  name: "+tunerRole))
 }
 
-// offerTuner creates a Recorder with a tuner, and runs the operator.
-func (w *world) offerTuner(t *testing.T, changes ...func(*recording.Recorder)) {
+// offerFinder creates a Recorder with a chord finder for the vocal, and runs the operator.
+func (w *world) offerFinder(t *testing.T, changes ...func(*recording.Recorder)) {
 	t.Helper()
-	w.applyTunerAccess(t)
-	w.offerScreen(t, append([]func(*recording.Recorder){tuning}, changes...)...)
+	w.applySoundAccess(t)
+	w.offerScreen(t, append([]func(*recording.Recorder){findingChords("vocal")}, changes...)...)
 }
 
-func (w *world) tunerRules(t *testing.T) []rbacv1.PolicyRule {
+func (w *world) heldRules(t *testing.T) []rbacv1.PolicyRule {
 	t.Helper()
 	return stored[clusterRole](t, w.api, clusterRolesKind, tunerRole).Rules
 }
 
-func (w *world) tunerSubjects(t *testing.T) []rbacv1.Subject {
+func (w *world) soundSubjects(t *testing.T) []rbacv1.Subject {
 	t.Helper()
 	return stored[clusterRoleBinding](t, w.api, liveAccessKind, tunerRole).Subjects
 }
@@ -43,7 +41,7 @@ func (w *world) tunerSubjects(t *testing.T) []rbacv1.Subject {
 // do nothing else. A rule without a name would be about every Source.
 func (w *world) expectHeard(t *testing.T, names ...string) {
 	t.Helper()
-	rules := w.tunerRules(t)
+	rules := w.heldRules(t)
 	if len(names) == 0 {
 		if len(rules) != 0 {
 			t.Errorf("the role has the rules %+v, want none", rules)
@@ -56,11 +54,6 @@ func (w *world) expectHeard(t *testing.T, names ...string) {
 	}
 }
 
-func expectTuner(t *testing.T, r recording.Recorder, status conditions.Status, reason string, words ...string) {
-	t.Helper()
-	expect(t, recording.Recording{Status: recording.Status{Conditions: r.Status.Conditions}}, conditionTunerReady, status, reason, words...)
-}
-
 // hears changes the Sources in the status of a Studio.
 func hears(names ...string) func(*studio.Studio) {
 	return func(s *studio.Studio) {
@@ -71,16 +64,16 @@ func hears(names ...string) func(*studio.Studio) {
 	}
 }
 
-func TestATunerHearsTheSourceOfItsStudio(t *testing.T) {
+func TestAChordFinderHearsTheSourceOfItsStudio(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.offerTuner(t)
+		w.offerFinder(t)
 		w.expectHeard(t, sourceName)
-		if got := w.tunerSubjects(t); len(got) != 1 || got[0] != (rbacv1.Subject{Kind: "ServiceAccount", Name: recorderName + "-tuner", Namespace: namespace}) {
-			t.Errorf("the binding has the subjects %+v, want the account of the tuner", got)
+		if got := w.soundSubjects(t); len(got) != 1 || got[0] != (rbacv1.Subject{Kind: "ServiceAccount", Name: recorderName + "-chords", Namespace: namespace}) {
+			t.Errorf("the binding has the subjects %+v, want the account of the chord finder", got)
 		}
-		expectTuner(t, w.recorder(t), conditions.True, reasonTunerReady, sourceName)
+		expectChords(t, w.recorder(t), conditions.True, reasonChordsReady, sourceName)
 		expectNothingPruned(t, clone(w.recorder(t)))
 		w.wait(time.Hour)
 		if got := w.api.count("replace cluster"); got != 2 {
@@ -91,20 +84,20 @@ func TestATunerHearsTheSourceOfItsStudio(t *testing.T) {
 		w.wait(second)
 		w.expectHeard(t, sourceName)
 
-		w.api.edit(recordersKind, practiceKey, func(r object) { delete(r["spec"].(object), "tuner") })
+		w.api.edit(recordersKind, practiceKey, func(r object) { delete(r["spec"].(object), "chords") })
 		w.wait(second)
 		w.expectHeard(t)
-		if got := w.tunerSubjects(t); len(got) != 0 {
+		if got := w.soundSubjects(t); len(got) != 0 {
 			t.Errorf("the binding still has the subjects %+v", got)
 		}
-		if _, found := conditions.Find(w.recorder(t).Status.Conditions, conditionTunerReady); found {
-			t.Error("a Recorder without a tuner has a TunerReady condition")
+		if _, found := conditions.Find(w.recorder(t).Status.Conditions, conditionChordsReady); found {
+			t.Error("a Recorder without a chord finder has a ChordsReady condition")
 		}
 	})
 }
 
 // In RBAC, a rule without resourceNames is about every object. So the role
-// must have no rule at all while no Studio has a Source, or the tuners could
+// must have no rule at all while no Studio has a Source, or the chord finders could
 // hear every microphone of the cluster.
 func TestWithoutASourceTheRoleHasNoRule(t *testing.T) {
 	t.Parallel()
@@ -115,82 +108,82 @@ func TestWithoutASourceTheRoleHasNoRule(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
-				w.offerTuner(t)
+				w.offerFinder(t)
 				w.expectHeard(t, sourceName)
 				w.api.put(studiosKind, practiceRoom(change))
 				w.wait(second)
 				w.expectHeard(t)
-				expectTuner(t, w.recorder(t), conditions.False, reasonNoSource, studioName)
+				expectChords(t, w.recorder(t), conditions.False, reasonNoSource, studioName)
 				w.api.put(studiosKind, practiceRoom())
 				w.wait(second)
 				w.expectHeard(t, sourceName)
-				expectTuner(t, w.recorder(t), conditions.True, reasonTunerReady)
+				expectChords(t, w.recorder(t), conditions.True, reasonChordsReady)
 			})
 		})
 	}
 }
 
-func TestATunerWithoutItsStudio(t *testing.T) {
+func TestAChordFinderWithoutItsStudio(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.remove(studiosKind, namespace+"/"+studioName)
-		w.offerTuner(t)
+		w.offerFinder(t)
 		w.expectHeard(t)
-		expectTuner(t, w.recorder(t), conditions.False, reasonNoSource, "no Studio named "+studioName)
+		expectChords(t, w.recorder(t), conditions.False, reasonNoSource, "no Studio named "+studioName)
 	})
 }
 
-func TestTheTunersOfTheClusterShareOneRole(t *testing.T) {
+func TestTheChordFindersOfTheClusterShareOneRole(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.api.put(studiosKind, practiceRoom(hears("c", "a")))
-		w.api.put(studiosKind, practiceRoom(hears("b", "c"), func(s *studio.Studio) { s.Metadata.Namespace = "garage" }))
-		w.api.put(studiosKind, practiceRoom(hears("d"), func(s *studio.Studio) { s.Metadata.Name = "attic" }))
-		w.api.put(recordersKind, practice(tuning, func(r *recording.Recorder) { r.Metadata.Namespace, r.Metadata.UID = "garage", "" }))
+		w.api.put(studiosKind, practiceRoom(hearsRack("b")))
+		w.api.put(studiosKind, practiceRoom(hearsRack("a"), func(s *studio.Studio) { s.Metadata.Namespace = "garage" }))
+		w.api.put(studiosKind, practiceRoom(hearsRack("d"), func(s *studio.Studio) { s.Metadata.Name = "attic" }))
+		w.api.put(recordersKind, practice(findingChords("vocal"), func(r *recording.Recorder) { r.Metadata.Namespace, r.Metadata.UID = "garage", "" }))
 		w.api.put(recordersKind, practice(func(r *recording.Recorder) {
-			r.Metadata.Name, r.Metadata.UID, r.Spec.Studio = "untuned", "", "attic"
+			r.Metadata.Name, r.Metadata.UID, r.Spec.Studio = "unheard", "", "attic"
 		}))
-		w.offerTuner(t)
-		w.expectHeard(t, "a", "b", "c")
-		if got := w.tunerSubjects(t); len(got) != 2 || got[0].Namespace != "garage" || got[1].Namespace != namespace {
-			t.Errorf("the binding has the subjects %+v, want the tuners in garage and in %s", got, namespace)
+		w.offerFinder(t)
+		w.expectHeard(t, "a", "b")
+		if got := w.soundSubjects(t); len(got) != 2 || got[0].Namespace != "garage" || got[1].Namespace != namespace {
+			t.Errorf("the binding has the subjects %+v, want the chord finders in garage and in %s", got, namespace)
 		}
 	})
 }
 
 // Whoever has the access can hear the room, so an account that somebody else
-// made under the tuner's name must not get it.
-func TestOnlyTheTunersOwnAccountCanHear(t *testing.T) {
+// made under the chord finder's name must not get it.
+func TestOnlyTheChordFindersOwnAccountCanHear(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.api.put(accountsKind, object{"metadata": object{"name": recorderName + "-tuner", "namespace": namespace}})
-		w.offerTuner(t)
+		w.api.put(accountsKind, object{"metadata": object{"name": recorderName + "-chords", "namespace": namespace}})
+		w.offerFinder(t)
 		w.expectHeard(t)
-		if got := w.tunerSubjects(t); len(got) != 0 {
+		if got := w.soundSubjects(t); len(got) != 0 {
 			t.Errorf("the binding has the subjects %+v, want none for somebody else's account", got)
 		}
-		expectTuner(t, w.recorder(t), conditions.False, reasonNameTaken, "ServiceAccount", recorderName+"-tuner")
+		expectChords(t, w.recorder(t), conditions.False, reasonNameTaken, "ServiceAccount", recorderName+"-chords")
 	})
 }
 
-func TestATunerWithoutAScreenGetsNothing(t *testing.T) {
+func TestAChordFinderWithoutAScreenGetsNothing(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.offerTuner(t, func(r *recording.Recorder) { r.Spec.Screen = nil })
+		w.offerFinder(t, func(r *recording.Recorder) { r.Spec.Screen = nil })
 		w.expectHeard(t)
-		if _, found := conditions.Find(w.recorder(t).Status.Conditions, conditionTunerReady); found {
-			t.Error("a Recorder without a screen has a TunerReady condition")
+		if _, found := conditions.Find(w.recorder(t).Status.Conditions, conditionChordsReady); found {
+			t.Error("a Recorder without a screen has a ChordsReady condition")
 		}
 	})
 }
 
 // Somebody who updates only the image has the old manifests. Then the role
 // and the binding are missing, and the operator may not look for them.
-func TestAnOperatorWithoutTheTunersAccessStillRecords(t *testing.T) {
+func TestAnOperatorWithoutTheAccessToSoundStillRecords(t *testing.T) {
 	t.Parallel()
 	cases := map[string]func(*testing.T, *world){
 		"no permission": func(_ *testing.T, w *world) {
@@ -198,7 +191,7 @@ func TestAnOperatorWithoutTheTunersAccessStillRecords(t *testing.T) {
 		},
 		"no role and no binding": func(*testing.T, *world) {},
 		"no binding": func(t *testing.T, w *world) {
-			w.applyTunerAccess(t)
+			w.applySoundAccess(t)
 			w.api.remove(liveAccessKind, tunerRole)
 		},
 	}
@@ -207,17 +200,17 @@ func TestAnOperatorWithoutTheTunersAccessStillRecords(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := newWorld(t)
 				prepare(t, w)
-				w.offerScreen(t, tuning)
-				expectTuner(t, w.recorder(t), conditions.False, reasonAccessMissing, tunerRole, "manifests")
+				w.offerScreen(t, findingChords("vocal"))
+				expectChords(t, w.recorder(t), conditions.False, reasonAccessMissing, tunerRole, "manifests")
 				w.api.put(recordingsKind, tuesdayPractice())
 				w.wait(second)
 				w.say(lineCapturing)
 				expect(t, w.recording(t), conditionCapturing, conditions.True, reasonSavingAudio)
 
 				w.api.change(func(a *fakeAPI) { clear(a.forbidden) })
-				w.applyTunerAccess(t)
+				w.applySoundAccess(t)
 				w.wait(2 * time.Minute)
-				expectTuner(t, w.recorder(t), conditions.True, reasonTunerReady)
+				expectChords(t, w.recorder(t), conditions.True, reasonChordsReady)
 			})
 		})
 	}
@@ -228,22 +221,22 @@ func TestARefusedAccessIsReported(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.protected[clusterRolesKind] = true
-		w.offerTuner(t)
-		expectTuner(t, w.recorder(t), conditions.False, reasonAccessMissing, "not currently held")
+		w.offerFinder(t)
+		expectChords(t, w.recorder(t), conditions.False, reasonAccessMissing, "not currently held")
 		expectScreen(t, w.recorder(t), conditions.False, reasonScreenStarting)
 		w.api.change(func(a *fakeAPI) { a.protected[clusterRolesKind] = false })
 		w.wait(retryAfterError)
-		expectTuner(t, w.recorder(t), conditions.True, reasonTunerReady)
+		expectChords(t, w.recorder(t), conditions.True, reasonChordsReady)
 	})
 }
 
 // A new process knows nothing about the access until the watches answer,
 // and must not call it missing before that.
-func TestARestartPostsNoEventAboutTheTuner(t *testing.T) {
+func TestARestartPostsNoEventAboutTheChordFinder(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.offerTuner(t)
+		w.offerFinder(t)
 		before := len(w.api.recorded.List())
 		w.restart(t)
 		w.wait(time.Minute)
@@ -254,6 +247,22 @@ func TestARestartPostsNoEventAboutTheTuner(t *testing.T) {
 			if event.Reason == reasonAccessMissing {
 				t.Errorf("an Event says that the access is missing: %s", event.Message)
 			}
+		}
+	})
+}
+
+func TestTheRightsOfADeletedRecorderGo(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.offerFinder(t)
+		w.wait(second)
+		w.expectHeard(t, sourceName)
+		w.api.remove(recordersKind, practiceKey)
+		w.wait(second)
+		w.expectHeard(t)
+		if got := w.soundSubjects(t); len(got) != 0 {
+			t.Errorf("the binding still has the subjects %+v", got)
 		}
 	})
 }

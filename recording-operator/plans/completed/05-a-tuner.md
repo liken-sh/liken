@@ -2,7 +2,9 @@
 
 Proposed on 2026-12-25. Built on 2026-12-26. We haven't yet tuned a real
 instrument with it, compared it with a pedal tuner, or recorded a session
-beside it.
+beside it. The tuner has a program of its own since
+[plan 13](13-the-tuner-is-a-program-of-its-own.md), and hears PipeWire in place of `audio-api` since
+[plan 24](24-the-tuner-hears-pipewire.md).
 
 The live screen shows how loud somebody plays, and nothing about how well in
 tune. It will also show the pitch: the note, how many cents it is off, and

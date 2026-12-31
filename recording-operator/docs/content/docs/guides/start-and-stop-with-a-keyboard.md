@@ -405,12 +405,13 @@ of its own beside the screen's. It saves none of the sound, and only the pitch l
 its memory. Tell the people who use the room. The pod of the screen, which reads
 the keyboard, can't hear anything.
 
-You need
-[`audio-operator` with `audio-api`](https://liken.sh/audio/docs/guides/install/),
-which its base installs. If a `NetworkPolicy` in the namespace denies outgoing
-traffic, first
-[let the tuner reach `audio-api`](/docs/guides/install/#let-the-tuner-reach-audio-api).
-Then turn the tuner on. The screen and a session go on:
+The tuner hears the audio interface through PipeWire, on the machine that has it. It needs an
+entry in the [`playback`](https://liken.sh/studio/docs/guides/describe-the-wiring/#name-the-channels-that-a-computer-plays-on)
+of the `Studio` on that machine, although it plays nothing. A pod can reach the PipeWire of a
+machine only with a claim for a part of its audio. A claim for the interface itself would keep
+every session waiting, so the tuner has one for the `Sink` of that entry.
+
+Turn the tuner on. The screen and a session go on:
 
 ```sh
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":{}}}'
@@ -423,6 +424,13 @@ A name is a channel, a group, an instrument, or a backing track of the `Studio`:
 
 ```sh
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":{"inputs":["guitar","vocal"]}}}'
+```
+
+The tuner uses the first entry of `playback`. If that one is on another machine, or belongs to
+somebody else, name another entry:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":{"playback":"computer"}}}'
 ```
 
 Nobody has to press a key. The tuner has its place at the top of the screen,
@@ -505,21 +513,41 @@ helps with that.
 
 #### Who listens
 
-Each `Recorder` with a tuner takes one tap of the machine that has the audio
-interface, all the time. A tap is one program that listens. `audio-operator`
+The tuner listens to its inputs whenever its pod runs and the screen reads it. To find every
+tuner of the cluster, list their pods:
+
+```sh
+kubectl get pods -A -l app.kubernetes.io/component=tuner
+```
+
+The claim gives the tuner's pod the PipeWire of the machine, as it does for
+[the splitter](/docs/guides/play-along/) and
+[the player](/docs/guides/record-a-song-in-layers/). Somebody who takes over such a pod can hear
+every audio interface of that machine, and play on it. The tuner has no token, so it can reach
+no other machine and nothing in the API server.
+
+**The tuner shares the claim with the splitter, the player, and the conductor of its
+`Recorder`.** No other pod can have the `Sink` meanwhile, also not the tuner of a second
+`Recorder`. Give that one another entry of `playback`, with another `Sink`.
+
+The [chord finder](/docs/guides/show-the-chords/) of a `Recorder` with
+`spec.chords.inputs` gets its sound from `audio-api`, and takes one tap of the machine that has
+the audio interface, all the time. A tap is one program that listens. `audio-operator`
 allows 4 for each machine, and everybody who listens through `audio-api`
-shares them. The [chord finder](/docs/guides/show-the-chords/) of a `Recorder` with
-`spec.chords.inputs` takes one more. If you need more, set `CAPTURE_TAPS` of the `DaemonSet` `audio-capture`.
+shares them. If you need more, set `CAPTURE_TAPS` of the `DaemonSet` `audio-capture`.
 
 `audio-api` posts an `Event` with the reason `Captured` on the `Source` each
-time the tuner connects. It names the `ServiceAccount` of the tuner, such as
-`system:serviceaccount:music:practice-tuner`. Kubernetes deletes an `Event`
-after an hour, so a tuner that has listened for longer has none. To find every
-tuner that may listen, read the binding:
+time the chord finder connects. It names the `ServiceAccount` of the chord finder, such as
+`system:serviceaccount:music:practice-chords`. Kubernetes deletes an `Event`
+after an hour, so a chord finder that has listened for longer has none. To find every
+one that may listen, read the binding:
 
 ```sh
 kubectl get clusterrolebinding recorder-tuner -o yaml
 ```
+
+All chord finders share one `ClusterRole`, so somebody who takes over the pod of
+one can hear the `Source`s of the others too.
 
 The tuner and the chord finder also keep the audio of their machine in use. `audio-operator` changes
 the [layout or the headroom of a `Sink`](https://liken.sh/audio/docs/guides/rest/)
@@ -530,19 +558,14 @@ If one of them listens on the same machine, the change waits, and the condition
 [the chord finder](/docs/guides/show-the-chords/) too, wait until
 `LayoutApplied` is `True`, and turn them on again.
 
-The operator lets the tuner hear the `Source`s of its `Studio`. All tuners
-share one `ClusterRole`, so somebody who takes over the pod of
-one can hear the `Source`s of every `Recorder` with a tuner, and no others. The chord finders
-have the same `ClusterRole`, which then also has the `Source` of their inputs.
-
-The pod of the tuner needs no device. Kubernetes puts it on the machine of the screen
-if it can, and on another one otherwise. On a full machine, it makes room for a session,
-and the screen shows no pitch until the pod has a place again.
+The tuner has a lower priority than a session. On a full machine, it makes room for one,
+and the screen shows no pitch until the pod has a place again. While the audio interface is off,
+the pod waits for it. A tuner that is slow or stops costs a session nothing.
 
 #### Turn it off
 
-Remove `spec.tuner`. The operator deletes the tuner's pod and takes its access to the
-sound away. The screen goes on:
+Remove `spec.tuner`. The operator deletes the tuner's pod, and the claim when no other pod of the
+`Recorder` needs it. The screen goes on:
 
 ```sh
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":null}}'

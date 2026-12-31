@@ -1,11 +1,12 @@
 package main
 
 import (
+	"crypto/x509"
+	"errors"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"testing/synctest"
 
@@ -55,7 +56,7 @@ func TestTheTokenGoesOnlyToATrustedServer(t *testing.T) {
 
 				body, err := newAudioAccess(directory, pipe.dial).open(t.Context(), sourceName)
 				if !c.trusted {
-					if err == nil || len(asked) != 0 || !strings.Contains(reasonOf(err), "doesn't trust") {
+					if err == nil || len(asked) != 0 || !errors.As(err, new(x509.UnknownAuthorityError)) {
 						t.Errorf("the error is %v and the server got %q, want no request", err, asked)
 					}
 					return

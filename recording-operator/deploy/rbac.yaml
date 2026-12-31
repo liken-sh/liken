@@ -76,12 +76,12 @@ rules:
     resourceNames: [recorder-control, recorder-live, recorder-tuner, recorder-layers, recorder-mute]
     verbs: [bind]
   # The operator writes the subjects of these bindings: the screens with a live
-  # view, the tuners, and the screens whose keys mute an input.
+  # view, the chord finders, and the screens whose keys mute an input.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterrolebindings]
     resourceNames: [recorder-live, recorder-tuner, recorder-mute]
     verbs: [list, watch, update]
-  # The operator writes the Sources that the tuners can hear into the first
+  # The operator writes the Sources that the chord finders can hear into the first
   # role, and the Mixers whose inputs the screens can mute into the second.
   - apiGroups: [rbac.authorization.k8s.io]
     resources: [clusterroles]
@@ -233,8 +233,9 @@ roleRef:
   kind: ClusterRole
   name: recorder-live
 ---
-# What the tuner and the chord finder of a Recorder can do: hear the Sources of the Studio at any time
-# through audio-api, which asks about the whole cluster. The operator writes one
+# What the chord finder of a Recorder can do: hear the Sources of the Studio at any time
+# through audio-api, which asks about the whole cluster. The role has the name of the tuner, which
+# used it too. A tuner of this release has no ServiceAccount, and hears PipeWire through its claim. The operator writes one
 # rule with the names of the Sources, and the subjects of the binding. They are
 # the ServiceAccounts of these pods, which no other pod uses.
 #

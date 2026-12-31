@@ -1,11 +1,11 @@
-//! The buffer between PipeWire's realtime thread and the thread that
-//! writes files.
+//! The buffer between PipeWire's realtime thread and the thread that works
+//! with the audio.
 //!
-//! PipeWire calls the recorder in each cycle of its graph, and the whole
-//! graph waits until the call returns. So [`Producer::push`] doesn't
-//! allocate, lock, log, or make a system call that can block. A disk that
-//! stalls fills the ring, and the frames that don't fit are counted, so
-//! that they show up as a gap.
+//! PipeWire calls the program in each cycle of its graph, and the whole
+//! graph can wait until the call returns. So [`Producer::push`] doesn't
+//! allocate, lock, log, or make a system call that can block. A reader that
+//! stalls, as one that waits for a disk, lets the ring fill, and the frames that
+//! don't fit are counted, so that they show up as a gap.
 
 use std::io;
 use std::mem::MaybeUninit;
@@ -16,11 +16,53 @@ use std::time::Duration;
 
 use rustix::event::{EventfdFlags, PollFd, PollFlags, Timespec, eventfd, poll};
 
-use crate::backlog::Fill;
 use crate::clock::Arrival;
-use crate::levels::Meter;
 
-/// The samples that the ring holds: 10 seconds of 32 tracks at 48 kHz.
+/// What measures the audio before it goes into the ring, so also while the ring is
+/// full. The realtime thread calls it.
+pub trait Meter: Send + 'static {
+    /// The number of tracks in the ring.
+    fn tracks(&self) -> usize;
+
+    /// Measures one block. `track` returns the samples of one track. It must not
+    /// allocate, lock, or make a system call that can block.
+    fn measure<'a>(&self, track: &mut dyn FnMut(usize) -> &'a [f32]);
+}
+
+/// The meter of a ring with this many tracks that nobody measures.
+pub struct Unmetered(pub usize);
+
+impl Meter for Unmetered {
+    fn tracks(&self) -> usize {
+        self.0
+    }
+
+    fn measure<'a>(&self, _: &mut dyn FnMut(usize) -> &'a [f32]) {}
+}
+
+/// What the ring holds at one moment.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fill {
+    /// The part of the ring that is in use, from 0 to 1.
+    pub used: f64,
+    /// The length of the audio in the ring, in frames.
+    pub frames: u64,
+    /// The frames that didn't fit, since the ring was created.
+    pub dropped: u64,
+}
+
+impl Fill {
+    /// The seconds until the ring is full, when nothing is taken out.
+    pub fn seconds_left(&self, sample_rate: u32) -> u64 {
+        let held = self.frames as f64 / f64::from(sample_rate.max(1));
+        // The ring can run out of blocks before it runs out of samples, so
+        // this uses the length that the used part has, and not the size of
+        // the ring.
+        (held * (1.0 - self.used) / self.used.max(f64::EPSILON)) as u64
+    }
+}
+
+/// The samples that the ring of a session holds: 10 seconds of 32 tracks at 48 kHz.
 /// Fewer tracks get more time.
 const SAMPLES: usize = 10 * 32 * 48_000;
 
@@ -44,7 +86,7 @@ pub struct Block {
 
 /// Creates an empty ring whose memory was written once, so the realtime thread
 /// never waits for the kernel to supply a page. That wait can be long: the
-/// kernel counts the files that the recorder writes toward the memory limit of
+/// kernel counts the files that a recorder writes toward the memory limit of
 /// its pod, and has to free some of that first.
 pub fn written<T>(items: usize) -> (rtrb::Producer<T>, rtrb::Consumer<T>) {
     let (mut producer, consumer) = rtrb::RingBuffer::new(items);
@@ -56,7 +98,7 @@ pub fn written<T>(items: usize) -> (rtrb::Producer<T>, rtrb::Consumer<T>) {
 }
 
 /// Creates a ring for the tracks that `meter` measures.
-pub fn ring(samples: usize, meter: Meter) -> io::Result<(Producer, Consumer)> {
+pub fn ring(samples: usize, meter: impl Meter) -> io::Result<(Producer, Consumer)> {
     let tracks = meter.tracks();
     let (sample_producer, sample_consumer) = written(samples);
     let (block_producer, block_consumer) = written(BLOCKS);
@@ -69,7 +111,7 @@ pub fn ring(samples: usize, meter: Meter) -> io::Result<(Producer, Consumer)> {
             tracks,
             dropped: Arc::clone(&dropped),
             dropped_before: 0,
-            meter,
+            meter: Box::new(meter),
             wake: Arc::clone(&wake),
         },
         Consumer {
@@ -92,7 +134,7 @@ pub struct Producer {
     dropped: Arc<AtomicU64>,
     /// The part of `dropped` that no block has reported yet.
     dropped_before: u64,
-    meter: Meter,
+    meter: Box<dyn Meter>,
     wake: Arc<OwnedFd>,
 }
 
@@ -107,7 +149,7 @@ impl Producer {
         mut track: impl FnMut(usize) -> &'a [f32],
     ) {
         // This comes before the check for space, so the levels keep moving
-        // while a slow disk makes the ring drop audio.
+        // while a slow reader makes the ring drop audio.
         self.meter.measure(&mut track);
         let frames = arrival.frames as usize;
         if self.samples.slots() < frames * self.tracks || self.blocks.is_full() {
@@ -136,7 +178,7 @@ impl Producer {
     }
 }
 
-/// The end of the ring that the writer's thread has.
+/// The end of the ring that the reader's thread has.
 pub struct Consumer {
     samples: rtrb::Consumer<f32>,
     blocks: rtrb::Consumer<Block>,
@@ -198,7 +240,7 @@ impl Consumer {
     }
 }
 
-/// Wakes the writer's thread to look at something besides the ring.
+/// Wakes the reader's thread to look at something besides the ring.
 #[derive(Clone)]
 pub struct Waker(Arc<OwnedFd>);
 
@@ -211,9 +253,7 @@ impl Waker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clock::Reading;
-    use crate::gaps::Cause;
-    use crate::levels::Levels;
+    use crate::clock::{Cause, Reading};
     use crate::realtime::assert_waits_for_no_memory;
     use std::time::Instant;
 
@@ -254,7 +294,7 @@ mod tests {
     #[test]
     fn blocks_come_out_whole_and_in_order_across_the_end_of_the_buffer() {
         // Two blocks fit, and a third wraps around the end.
-        let (mut producer, mut consumer) = ring(15, Levels::new(2).meter()).unwrap();
+        let (mut producer, mut consumer) = ring(15, Unmetered(2)).unwrap();
         for position in 1..20 {
             push(&mut producer, position);
             let p = position as f32;
@@ -268,7 +308,7 @@ mod tests {
     fn a_push_never_allocates_or_waits_for_a_page_also_when_the_ring_is_full() {
         let blocks = BLOCKS as u64;
         // The memory for the blocks is full before the one for the samples.
-        let (mut producer, _consumer) = ring(8 * BLOCKS, Levels::new(2).meter()).unwrap();
+        let (mut producer, _consumer) = ring(8 * BLOCKS, Unmetered(2)).unwrap();
         push(&mut producer, 0);
         assert_waits_for_no_memory(|| {
             (1..blocks + 100).for_each(|at| push(&mut producer, at));
@@ -278,7 +318,7 @@ mod tests {
 
     #[test]
     fn a_ring_without_tracks_has_the_clock_of_each_block() {
-        let (mut producer, mut consumer) = ring(samples_for(0), Levels::new(0).meter()).unwrap();
+        let (mut producer, mut consumer) = ring(samples_for(0), Unmetered(0)).unwrap();
         for position in 1..=3 {
             producer.push(arrival(position), 48_000, |_| &[]);
         }
@@ -291,7 +331,7 @@ mod tests {
 
     #[test]
     fn the_block_after_a_full_ring_says_how_many_frames_were_dropped() {
-        let (mut producer, mut consumer) = ring(12, Levels::new(2).meter()).unwrap();
+        let (mut producer, mut consumer) = ring(12, Unmetered(2)).unwrap();
         for position in 1..=5 {
             push(&mut producer, position);
         }
@@ -304,25 +344,26 @@ mod tests {
     }
 
     #[test]
-    fn the_levels_show_a_block_that_does_not_fit() {
-        let levels = Levels::new(2);
-        let (mut producer, _consumer) = ring(6, levels.meter()).unwrap();
+    fn a_block_that_does_not_fit_is_measured_too() {
+        struct Highest(Arc<AtomicU64>);
+        impl Meter for Highest {
+            fn tracks(&self) -> usize {
+                2
+            }
+            fn measure<'a>(&self, track: &mut dyn FnMut(usize) -> &'a [f32]) {
+                self.0.store(track(0)[0] as u64, Ordering::Relaxed);
+            }
+        }
+        let highest = Arc::new(AtomicU64::new(0));
+        let (mut producer, _consumer) = ring(6, Highest(Arc::clone(&highest))).unwrap();
         push(&mut producer, 1);
-        let reader = levels.join();
         push(&mut producer, 2);
-        let running = std::thread::spawn({
-            let levels = levels.clone();
-            move || levels.run()
-        });
-        // Twice the full scale is 6 dB above it.
-        assert_eq!(reader.next().unwrap().peaks, [6.0, 6.0]);
-        levels.close();
-        running.join().unwrap();
+        assert_eq!(highest.load(Ordering::Relaxed), 2);
     }
 
     #[test]
     fn frames_dropped_after_the_last_block_are_counted() {
-        let (mut producer, mut consumer) = ring(6, Levels::new(2).meter()).unwrap();
+        let (mut producer, mut consumer) = ring(6, Unmetered(2)).unwrap();
         push(&mut producer, 1);
         push(&mut producer, 2);
         push(&mut producer, 3);
@@ -332,7 +373,7 @@ mod tests {
 
     #[test]
     fn a_block_or_a_waker_ends_the_wait() {
-        let (mut producer, consumer) = ring(12, Levels::new(2).meter()).unwrap();
+        let (mut producer, consumer) = ring(12, Unmetered(2)).unwrap();
         let limit = Duration::from_secs(60);
         let started = Instant::now();
         push(&mut producer, 1);
@@ -342,5 +383,17 @@ mod tests {
         assert!(started.elapsed() < limit);
         // Both events were consumed, so this wait reaches its limit.
         consumer.wait(Duration::ZERO);
+    }
+
+    #[test]
+    fn the_time_that_is_left_follows_from_the_audio_in_the_used_part() {
+        let fill = |used, frames| Fill {
+            used,
+            frames,
+            dropped: 0,
+        };
+        assert_eq!(fill(0.6, 6000).seconds_left(1000), 4);
+        assert_eq!(fill(1.0, 6000).seconds_left(1000), 0);
+        assert_eq!(fill(0.0, 0).seconds_left(1000), 0);
     }
 }

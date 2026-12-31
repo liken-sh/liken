@@ -59,8 +59,8 @@ type world struct {
 	cluster   *fakeCluster
 	recorders *fakeRecorders
 	images    images
-	// audio is where a tuner gets its sound. Its zero value has none.
-	audio audioAccess
+	// audio is what somebody plays in the room. It is nil in a test without any sound.
+	audio *fakeAudio
 	// passes has the lines about passes that failed.
 	passes apiservertest.Log
 	stop   func()
@@ -70,9 +70,10 @@ type world struct {
 func newWorld(t *testing.T) *world {
 	w := &world{images: testImages, api: startFakeAPI(t), recorders: startFakeRecorders(t)}
 	w.cluster = newFakeCluster(w.api)
-	w.cluster.tuners = &fakeTuners{t: t, api: w.api, audio: func() audioAccess { return w.audio }, network: w.recorders, running: map[string]*fakeTuner{}, pods: map[string]fakeTunerPod{}}
+	w.cluster.tuners = &fakeTuners{t: t, api: w.api, room: func() *fakeAudio { return w.audio }, network: w.recorders, running: map[string]*fakeTuner{}, pods: map[string]fakeTunerPod{}}
 	w.recorders.tuners = w.cluster.tuners
-	w.api.put(sourcesKind, readySource())
+	w.cluster.ports[sinkSelector] = true
+	w.api.put(sourcesKind, readySource(onPipeWire))
 	w.api.put(studiosKind, practiceRoom())
 	for _, name := range []string{outboxClaim, "recordings"} {
 		w.api.put(volumesKind, object{"metadata": object{"name": name, "namespace": namespace}})
@@ -222,12 +223,19 @@ func practiceRoom(changes ...func(*studio.Studio)) studio.Studio {
 				{Name: "overheads", Members: []string{"overhead-left", "overhead-right"}},
 				{Name: "drums", Members: []string{"kick", "snare", "overheads"}},
 			},
+			Playback: []studio.Playback{{Name: "computer", Mixer: "rack", Channels: []int{15, 16}}},
 		},
 		Status: studio.StudioStatus{
 			Sources: []studio.SourceStatus{{Name: "rack", SelectedSource: studio.SelectedSource{
 				Class: "audio-source", Selector: `device.attributes["audio.liken.sh"].?product.orValue("") == "00d4"`, Source: sourceName, Node: "node-1",
 			}}},
-			Conditions: []conditions.Condition{{Type: studio.ConditionReady, Status: conditions.True, ObservedGeneration: 1, Reason: "SourcesReady"}},
+			Playback: []studio.PlaybackStatus{{
+				Name: "computer", Sink: "node-1-usb-playback", Node: "node-1", Class: studio.DefaultSinkClass, Selector: sinkSelector, Channels: []int{15, 16},
+			}},
+			Conditions: []conditions.Condition{
+				{Type: studio.ConditionReady, Status: conditions.True, ObservedGeneration: 1, Reason: "SourcesReady"},
+				{Type: studio.ConditionPlaybackReady, Status: conditions.True, ObservedGeneration: 1, Reason: "PlaybackFound", Message: "computer plays on the channels 15, 16"},
+			},
 		},
 	}
 	for _, change := range changes {
@@ -235,6 +243,9 @@ func practiceRoom(changes ...func(*studio.Studio)) studio.Studio {
 	}
 	return s
 }
+
+// onPipeWire gives a Source the node that the programs in the pods listen to.
+func onPipeWire(s *audioSource) { s.Status.NodeName = backingNode }
 
 // readySource returns the Source of an interface that is idle.
 func readySource(changes ...func(*audioSource)) audioSource {

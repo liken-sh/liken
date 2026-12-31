@@ -204,7 +204,7 @@ func TestApplyingTheManifestsAgainKeepsTheAccess(t *testing.T) {
 	if err != nil {
 		t.Fatalf("applying the binding: %v", err)
 	}
-	binding.Subjects = []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: "practice-tuner", Namespace: namespace}}
+	binding.Subjects = []rbacv1.Subject{{Kind: rbacv1.ServiceAccountKind, Name: "practice-chords", Namespace: namespace}}
 	if _, err := client.ClusterRoleBindings().Update(t.Context(), binding, operator); err != nil {
 		t.Fatalf("writing the subjects: %v", err)
 	}

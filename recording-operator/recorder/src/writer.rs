@@ -11,7 +11,7 @@ use jiff::Timestamp;
 
 use crate::align::{Place, Reference};
 use crate::beside::{Anchor, Beside, Saved};
-use crate::clock::{Arrival, Detector, Loss};
+use crate::clock::{self, Arrival, Detector};
 use crate::gaps::{self, Cause, Clock, Gap, Start, uncovered};
 use crate::outbox::{Outbox, later};
 use crate::samples::{SAMPLE_BYTES, encode};
@@ -53,6 +53,23 @@ impl Now {
     fn wall_at(&self, monotonic: u64) -> Timestamp {
         let ago = i128::from(self.monotonic) - i128::from(monotonic);
         Timestamp::from_nanosecond(self.wall.as_nanosecond() - ago).unwrap_or(self.wall)
+    }
+}
+
+/// Audio that is missing at the end of the timeline.
+struct Loss {
+    cause: Cause,
+    frames: u64,
+    exact: bool,
+}
+
+impl From<clock::Loss> for Loss {
+    fn from(loss: clock::Loss) -> Self {
+        Self {
+            cause: loss.cause.into(),
+            frames: loss.frames,
+            exact: loss.exact,
+        }
     }
 }
 
@@ -261,7 +278,7 @@ impl<V: Volume> Writer<V> {
             ..*arrival
         };
         for loss in self.detector.observe(&arrival, sample_rate) {
-            self.lose(loss);
+            self.lose(loss.into());
         }
         if let (true, Some(saved_until)) = (self.resuming, self.saved_until) {
             self.resuming = false;

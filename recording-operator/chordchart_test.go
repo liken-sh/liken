@@ -111,7 +111,7 @@ func TestATakeGetsItsChords(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		outbox := t.TempDir()
 		r := newLayeredRoom(t, func(w *world) {
-			w.applyTunerAccess(t)
+			w.applySoundAccess(t)
 			w.cluster.tuners.outbox = outbox
 			w.api.put(recordersKind, practice(layering, findingChords("vocal")))
 		})

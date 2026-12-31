@@ -22,6 +22,7 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::ring;
 use crate::time::{milliseconds, monotonic};
 
 /// The time between two lines.
@@ -151,10 +152,6 @@ struct Slots {
 pub struct Meter(Arc<Slots>);
 
 impl Meter {
-    pub fn tracks(&self) -> usize {
-        self.0.peaks.len()
-    }
-
     /// Measures one block. `track` returns the samples of one track.
     ///
     /// The realtime thread calls this. It takes no lock and allocates
@@ -171,6 +168,16 @@ impl Meter {
                 slot.fetch_max(highest + 1, Ordering::Relaxed);
             }
         }
+    }
+}
+
+impl ring::Meter for Meter {
+    fn tracks(&self) -> usize {
+        self.0.peaks.len()
+    }
+
+    fn measure<'a>(&self, track: &mut dyn FnMut(usize) -> &'a [f32]) {
+        Meter::measure(self, track);
     }
 }
 

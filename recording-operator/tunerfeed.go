@@ -16,10 +16,11 @@ const (
 	// connects again. It sends a line at least each second.
 	tunerSilence = 3 * time.Second
 
-	// tunerPace is how long control takes for a few lines (fastest). The tuner
+	// tunerPace is how long control takes for a few lines (tunerBurst). The tuner
 	// sends one in that time, so this is enough to catch up. A tuner that sends
 	// more has to wait, and can't take the processor from the keys.
-	tunerPace = time.Second / blocksPerSecond
+	tunerBurst = 4
+	tunerPace  = time.Second / linesPerSecond
 )
 
 // tunerFeed follows the tuner at one address.
@@ -72,7 +73,7 @@ func paced(ctx context.Context, receive func(line []byte) error) func(line []byt
 		if time.Since(began) >= tunerPace {
 			began, lines = time.Now(), 0
 		}
-		if lines++; lines > fastest {
+		if lines++; lines > tunerBurst {
 			select {
 			case <-time.After(time.Until(began.Add(tunerPace))):
 			case <-ctx.Done():

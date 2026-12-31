@@ -1,26 +1,6 @@
 //! How far the writer is behind the audio, and when the state says so.
 
-/// What the ring holds at one moment.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Fill {
-    /// The part of the ring that is in use, from 0 to 1.
-    pub used: f64,
-    /// The length of the audio in the ring, in frames.
-    pub frames: u64,
-    /// The frames that didn't fit, since the ring was created.
-    pub dropped: u64,
-}
-
-impl Fill {
-    /// The seconds until the ring is full, when nothing is written.
-    pub fn seconds_left(&self, sample_rate: u32) -> u64 {
-        let held = self.frames as f64 / f64::from(sample_rate.max(1));
-        // The ring can run out of blocks before it runs out of samples, so
-        // this uses the length that the used part has, and not the size of
-        // the ring.
-        (held * (1.0 - self.used) / self.used.max(f64::EPSILON)) as u64
-    }
-}
+use crate::ring::Fill;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum Level {
@@ -95,17 +75,5 @@ mod tests {
             };
             assert_eq!(backlog.observe(&fill), want, "at {used} of the ring");
         }
-    }
-
-    #[test]
-    fn the_time_that_is_left_follows_from_the_audio_in_the_used_part() {
-        let fill = |used, frames| Fill {
-            used,
-            frames,
-            dropped: 0,
-        };
-        assert_eq!(fill(0.6, 6000).seconds_left(1000), 4);
-        assert_eq!(fill(1.0, 6000).seconds_left(1000), 0);
-        assert_eq!(fill(0.0, 0).seconds_left(1000), 0);
     }
 }

@@ -8,6 +8,8 @@ use std::time::{Duration, Instant};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::capture::Wait;
+
 /// Why no audio is being written.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub enum Reason {
@@ -31,6 +33,16 @@ pub enum Reason {
     SignalLost,
     /// The recorder is ending, and its files are finished.
     Stopped,
+}
+
+impl From<Wait> for Reason {
+    fn from(wait: Wait) -> Self {
+        match wait {
+            Wait::Connecting => Self::Connecting,
+            Wait::SignalLost => Self::SignalLost,
+            Wait::ChannelMissing { .. } => Self::ChannelMissing,
+        }
+    }
 }
 
 /// Why the notes of an instrument aren't all being saved.

@@ -168,6 +168,8 @@ type control struct {
 	// tunerSince is when the tuner last answered, or when control began to want
 	// one. It is zero while there is nothing to hear.
 	tunerSince time.Time
+	// tunerStarts means that the mixer came back then, and no tuner has answered since.
+	tunerStarts bool
 	// unheardWhy is why there is no tuner although there is something to hear,
 	// and unheardSince is when that began.
 	unheardWhy   string

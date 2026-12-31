@@ -82,6 +82,20 @@ impl Graph {
         self.ports(node, direction).len() as u32
     }
 
+    /// Whether each channel of `stream` is linked to the same channel of
+    /// `sink`, wherever else the stream has links.
+    pub fn plays_on(&self, stream: u32, sink: u32) -> bool {
+        let outputs = self.ports(stream, Direction::Output);
+        let inputs = self.ports(sink, Direction::Input);
+        let has = |output: u32, input: u32| {
+            let link = Object::Link { output, input };
+            self.objects.values().any(|object| *object == link)
+        };
+        !outputs.is_empty()
+            && outputs.len() == inputs.len()
+            && outputs.iter().zip(&inputs).all(|(o, i)| has(*o, *i))
+    }
+
     /// Whether each channel of the node `from` is linked to the same channel
     /// of `to`, and nothing else is linked to `stream`, which is one of the
     /// two. Another program may have links to the other one.
@@ -191,6 +205,27 @@ mod tests {
             ("empty", Graph::default()),
         ] {
             assert!(!graph.is_linked(FROM, TO, TO), "with a {case} graph");
+        }
+    }
+
+    #[test]
+    fn a_stream_plays_on_a_sink_beside_other_links_of_both() {
+        let mut graph = linked();
+        graph.add(40, port(35, Direction::Output, 0));
+        graph.add(41, port(35, Direction::Input, 0));
+        graph.add(93, link(40, 61));
+        graph.add(94, link(33, 41));
+        assert!(graph.plays_on(FROM, TO));
+        let mut missing = linked();
+        missing.remove(92);
+        let mut narrow = linked();
+        narrow.remove(63);
+        for (case, graph) in [
+            ("missing", missing),
+            ("narrow", narrow),
+            ("empty", Graph::default()),
+        ] {
+            assert!(!graph.plays_on(FROM, TO), "with a {case} graph");
         }
     }
 

@@ -2,11 +2,15 @@
 //!
 //! This module copies audio and clock readings into the
 //! [`ring`](crate::ring), and reports whether the stream is linked. It
-//! decides nothing about gaps or files, so the other modules' tests need
+//! decides nothing about what is missing, so the other modules' tests need
 //! no PipeWire.
 //!
 //! Everything here runs on one thread, except [`Tap::process`], which
 //! PipeWire calls on its realtime data thread.
+//!
+//! WirePlumber links the stream to the source. The client checks each link
+//! before it reports that it's capturing, because a port without a link
+//! delivers silence, and a wrong link hears another instrument.
 
 use std::cell::{Cell, RefCell};
 use std::ptr;
@@ -35,13 +39,11 @@ use pw::stream::{Stream, StreamFlags, StreamListener, StreamRc, StreamState};
 use pw::types::ObjectType;
 
 use playback::client::fill;
+use playback::graph::{self, Direction, Graph};
+use playback::links::Watch;
 
-use crate::clock::{Arrival, Reading};
-use crate::gaps::Cause;
-use crate::graph::{self, Direction, Graph};
-use crate::links::Watch;
+use crate::clock::{Arrival, Cause, Reading};
 use crate::ring::{Producer, Waker};
-use crate::state::Reason;
 
 /// How long to wait before connecting to PipeWire again, or making
 /// another stream after one failed. PipeWire's socket sends no event
@@ -57,15 +59,46 @@ const NODE_LIMIT: Duration = Duration::from_secs(30);
 /// has closed the connection.
 const EPIPE: i32 = 32;
 
+/// Who captures, for the log, the messages, and the graph.
+#[derive(Clone, Copy, Debug)]
+pub struct Program {
+    /// Also the name of the stream's node.
+    pub name: &'static str,
+    pub description: &'static str,
+    /// What a message says before the number of a channel that the source
+    /// doesn't have, such as "the session records".
+    pub takes: &'static str,
+}
+
+/// How PipeWire's driver schedules the stream.
+///
+/// A driver counts the synchronous nodes of its graph in each cycle, and the cycle ends
+/// when all of them are done (`node_ready` in src/pipewire/impl-node.c). One whose process
+/// is stopped or has no processor holds up the others, and the driver counts an overrun and
+/// starts the next cycle without them. It doesn't count an asynchronous node, and no other
+/// node waits for one (`PW_KEY_NODE_ASYNC`, and "Async scheduling" in
+/// doc/dox/internals/scheduling.dox).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Scheduling {
+    /// The graph waits for the stream, so it gets each cycle.
+    Synchronous,
+    /// The graph never waits for the stream. A program that is late or stopped loses only
+    /// its own sound. From a source that isn't the driver, the sound comes one cycle later.
+    Asynchronous,
+}
+
 /// What to capture.
 #[derive(Clone, Debug)]
 pub struct Target {
+    pub program: Program,
+    pub scheduling: Scheduling,
     /// The name of the source's node.
     pub node: String,
     /// The channel of each track, from 0.
     pub channels: Vec<u32>,
-    /// The sample rate of the session's files, when it has any. Without
-    /// one, the stream takes the rate of PipeWire's graph.
+    /// The sample rate that the stream must have, as the one of a session's
+    /// files. Without one, the stream takes the rate of PipeWire's graph, and
+    /// keeps it.
     pub sample_rate: Option<u32>,
     /// Whether the node can come and go, as one that a program makes. The
     /// client then waits for it without a limit.
@@ -78,25 +111,36 @@ pub struct Target {
 pub enum Does {
     /// It takes the audio of a Source.
     Capture,
-    /// It plays silence on a Sink. A session without tracks needs only the
-    /// clock of its node.
+    /// It plays silence on a Sink, for a program that needs only the clock
+    /// of its node.
     KeepTime,
 }
 
 impl Target {
     fn channels_of(&self, graph: &Graph, node: u32) -> u32 {
         match self.does {
-            Does::Capture => graph.channels(node),
-            Does::KeepTime => graph.played_channels(node),
+            Does::Capture => graph.channels(node, Direction::Output),
+            Does::KeepTime => graph.channels(node, Direction::Input),
         }
     }
 
     fn is_linked(&self, graph: &Graph, node: u32, stream: u32) -> bool {
         match self.does {
-            Does::Capture => graph.is_linked(node, stream),
+            Does::Capture => graph.is_linked(node, stream, stream),
             Does::KeepTime => graph.plays_on(stream, node),
         }
     }
+}
+
+/// What the stream waits for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Wait {
+    /// PipeWire, the source at first, or the links.
+    Connecting,
+    /// A source that went away, and that can come back.
+    SignalLost,
+    /// The source has only these channels, and the program needs more.
+    ChannelMissing { has: u32 },
 }
 
 /// Whether the stream delivers the source's audio.
@@ -106,23 +150,26 @@ pub enum Link {
     /// stream.
     Linked,
     /// It can still become linked.
-    Waiting(Reason, String),
+    Waiting(Wait, String),
     /// PipeWire is there, and the source didn't appear for a while. Only a
     /// new container can get the name of another source.
     SourceMissing(String),
 }
 
-/// The link's state, shared with the writer's thread.
+/// The link's state, shared with the reader's thread.
 #[derive(Clone)]
 pub struct Status {
+    program: &'static str,
     link: Arc<Mutex<Link>>,
     waker: Waker,
 }
 
 impl Status {
-    pub fn new(waker: Waker) -> Self {
-        let waiting = Link::Waiting(Reason::Connecting, "The recorder is starting".into());
+    /// `program` is the name in the log.
+    pub fn new(program: &'static str, waker: Waker) -> Self {
+        let waiting = Link::Waiting(Wait::Connecting, format!("The {program} is starting"));
         Self {
+            program,
             link: Arc::new(Mutex::new(waiting)),
             waker,
         }
@@ -140,11 +187,13 @@ impl Status {
         if *current == link {
             return;
         }
-        // The operator shows the same text, and the log keeps its history.
+        // The state of the program has the same text, and the log keeps its
+        // history.
+        let program = self.program;
         match &link {
-            Link::Linked => eprintln!("recorder: the source is linked"),
+            Link::Linked => eprintln!("{program}: the source is linked"),
             Link::Waiting(_, message) | Link::SourceMissing(message) => {
-                eprintln!("recorder: {message}");
+                eprintln!("{program}: {message}");
             }
         }
         *current = link;
@@ -205,11 +254,12 @@ fn run(mut target: Target, producer: Producer, status: &Status, stop: pw::channe
         move |Stop| stopped.set(true)
     });
 
+    let program = target.program.name;
     let producer = Rc::new(RefCell::new(Some(producer)));
     for number in 1.. {
         let lost = match context.connect_rc(None) {
             Ok(core) => {
-                let connection = Connection::new(number, &core, &producer, status);
+                let connection = Connection::new(program, number, &core, &producer, status);
                 match connection.map(|c| c.run(&main_loop, &mut target, &stopped)) {
                     Ok(End::Stopped) => return,
                     Ok(End::SourceMissing(message)) => {
@@ -223,8 +273,8 @@ fn run(mut target: Target, producer: Producer, status: &Status, stop: pw::channe
             Err(error) => error.to_string(),
         };
         status.set(Link::Waiting(
-            Reason::Connecting,
-            format!("PipeWire isn't available, and the recorder tries again every second: {lost}"),
+            Wait::Connecting,
+            format!("PipeWire isn't available, and the {program} tries again every second: {lost}"),
         ));
         let retry_at = Instant::now() + RETRY;
         while !stopped.get() && Instant::now() < retry_at {
@@ -259,6 +309,7 @@ struct News {
 
 /// One connection to PipeWire.
 struct Connection<'a> {
+    program: &'static str,
     number: u32,
     core: CoreRc,
     news: Rc<RefCell<News>>,
@@ -275,6 +326,7 @@ struct Connection<'a> {
 
 impl<'a> Connection<'a> {
     fn new(
+        program: &'static str,
         number: u32,
         core: &CoreRc,
         producer: &'a Rc<RefCell<Option<Producer>>>,
@@ -301,7 +353,7 @@ impl<'a> Connection<'a> {
                     if id == pw::core::PW_ID_CORE && result == -EPIPE {
                         news.borrow_mut().disconnected = Some(message.to_owned());
                     } else {
-                        eprintln!("recorder: PipeWire reports an error on object {id}: {message}");
+                        eprintln!("{program}: PipeWire reports an error on object {id}: {message}");
                     }
                 }
             })
@@ -323,6 +375,7 @@ impl<'a> Connection<'a> {
             })
             .register();
         Ok(Self {
+            program,
             number,
             core: core.clone(),
             news,
@@ -378,7 +431,7 @@ impl<'a> Connection<'a> {
                 let ended = current.ended.borrow_mut().take();
                 if source != Some(current.source) || found != current.channels || ended.is_some() {
                     if let Some(reason) = ended {
-                        eprintln!("recorder: the capture stream ended: {reason}");
+                        eprintln!("{}: the capture stream ended: {reason}", self.program);
                         retry_at = Some(Instant::now() + RETRY);
                     }
                     self.reopened = Cause::SignalLost;
@@ -386,17 +439,24 @@ impl<'a> Connection<'a> {
                 } else if let Some(rate) = current.sample_rate()
                     && rate != *target.sample_rate.get_or_insert(rate)
                 {
-                    // The files can't change their rate, and the first
-                    // stream follows the rate of the graph. The next one
-                    // asks for the files' rate, and PipeWire converts.
-                    eprintln!("recorder: the graph changed its sample rate to {rate} Hz");
+                    // The program can't change its rate, as a recorder can't
+                    // change the one of its files, and the first stream
+                    // follows the rate of the graph. The next one asks for
+                    // the program's rate, and PipeWire converts.
+                    eprintln!(
+                        "{}: the graph changed its sample rate to {rate} Hz",
+                        self.program
+                    );
                     self.reopened = Cause::ClockChanged;
                     stream = None;
                 } else {
                     if !self.check_links(current, target) {
                         continue;
                     }
-                    eprintln!("recorder: a link is missing, and the recorder opens another stream");
+                    eprintln!(
+                        "{0}: a link is missing, and the {0} opens another stream",
+                        self.program
+                    );
                     self.reopened = Cause::SignalLost;
                     stream = None;
                     // When a source goes away, its links go first. After
@@ -422,8 +482,8 @@ impl<'a> Connection<'a> {
                 let message = format!("PipeWire has no node named {}", target.node);
                 let reason = match node_limit {
                     Some(at) if Instant::now() >= at => return End::SourceMissing(message),
-                    Some(_) => Reason::Connecting,
-                    None => Reason::SignalLost,
+                    Some(_) => Wait::Connecting,
+                    None => Wait::SignalLost,
                 };
                 self.status.set(Link::Waiting(reason, message));
                 continue;
@@ -431,18 +491,19 @@ impl<'a> Connection<'a> {
             node_limit = None;
             if channels == 0 {
                 self.status.set(Link::Waiting(
-                    Reason::Connecting,
+                    Wait::Connecting,
                     format!("Waiting for the ports of {}", target.node),
                 ));
                 continue;
             }
-            // The numbers in the session file count from 1.
+            // People count the channels from 1.
             if let Some(highest) = target.channels.iter().max().filter(|c| **c >= channels) {
                 self.status.set(Link::Waiting(
-                    Reason::ChannelMissing,
+                    Wait::ChannelMissing { has: channels },
                     format!(
-                        "{} has {channels} channels, and the session records channel {}",
+                        "{} has {channels} channels, and {} channel {}",
                         target.node,
+                        target.program.takes,
                         highest + 1
                     ),
                 ));
@@ -456,7 +517,7 @@ impl<'a> Connection<'a> {
                 Ok(new) => stream = Some(new),
                 Err(error) => {
                     self.status.set(Link::Waiting(
-                        Reason::Connecting,
+                        Wait::Connecting,
                         format!("Opening a stream to {} failed: {error}", target.node),
                     ));
                     retry_at = Some(Instant::now() + RETRY);
@@ -483,10 +544,10 @@ impl<'a> Connection<'a> {
             Link::Linked
         } else {
             Link::Waiting(
-                Reason::Connecting,
+                Wait::Connecting,
                 format!(
-                    "Waiting for PipeWire to link {} to the recorder",
-                    target.node
+                    "Waiting for PipeWire to link {} to the {}",
+                    target.node, self.program
                 ),
             )
         });
@@ -502,15 +563,13 @@ impl<'a> Connection<'a> {
             Does::Capture => ("Capture", StreamDirection::Input),
             Does::KeepTime => ("Playback", StreamDirection::Output),
         };
-        let stream = StreamRc::new(
-            self.core.clone(),
-            "recorder",
-            properties! {
+        let is_async = target.scheduling == Scheduling::Asynchronous;
+        let mut properties = properties! {
                 *pw::keys::MEDIA_TYPE => "Audio",
                 *pw::keys::MEDIA_CATEGORY => category,
                 *pw::keys::MEDIA_ROLE => "Production",
-                *pw::keys::NODE_NAME => "recorder",
-                *pw::keys::NODE_DESCRIPTION => "recording-operator's recorder",
+                *pw::keys::NODE_NAME => target.program.name,
+                *pw::keys::NODE_DESCRIPTION => target.program.description,
                 "target.object" => target.node.as_str(),
                 // By default, WirePlumber moves a stream whose target is
                 // gone to another input, and starts one whose target
@@ -525,8 +584,11 @@ impl<'a> Connection<'a> {
                 // stream with this name had.
                 "state.restore-props" => "false",
                 "state.restore-target" => "false",
-            },
-        )?;
+        };
+        if is_async {
+            properties.insert("node.async", "true");
+        }
+        let stream = StreamRc::new(self.core.clone(), target.program.name, properties)?;
         let shared = Arc::new(Shared::default());
         let ended = Rc::new(RefCell::new(None));
         let events = stream
@@ -573,6 +635,8 @@ impl<'a> Connection<'a> {
                 owner: Rc::clone(self.producer),
             },
             does: target.does,
+            source,
+            is_async,
             channels: target.channels.clone(),
             connection: self.number,
             stream: self.streams,
@@ -606,7 +670,7 @@ impl<'a> Connection<'a> {
     }
 }
 
-/// Reads the properties that the recorder needs from an object that the
+/// Reads the properties that the client needs from an object that the
 /// registry announces.
 fn describe(global: &GlobalObject<&DictRef>) -> Option<graph::Object> {
     let props = global.props?;
@@ -782,6 +846,9 @@ impl Drop for Loan {
 struct Tap {
     producer: Loan,
     does: Does,
+    /// The id of the source's node, which is the clock's when the source drives the graph.
+    source: u32,
+    is_async: bool,
     channels: Vec<u32>,
     connection: u32,
     stream: u32,
@@ -800,9 +867,16 @@ impl Tap {
             return;
         };
         // The clock comes first, because the driver doesn't wait for a
-        // late recorder and may start the next cycle at any moment. If it
+        // late program and may start the next cycle at any moment. If it
         // already has, clock::Readings finds out.
-        let reading = self.shared.read_clock();
+        let reading = self.shared.read_clock().map(|reading| {
+            let is_late = self.is_async && reading.clock_id != self.source;
+            if is_late {
+                reading.one_cycle_before()
+            } else {
+                reading
+            }
+        });
         if self.does == Does::KeepTime {
             fill(stream, |_, _| {});
             let sample_rate = self.shared.sample_rate.load(Ordering::Acquire);

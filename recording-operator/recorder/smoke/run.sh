@@ -10,7 +10,7 @@
 #   <audio-operator image>  the PipeWire and WirePlumber daemons. The
 #                           recorder's image has only the client library.
 #
-# Run this by hand after a change to src/capture.rs or to the image. No
+# Run this by hand after a change to ../hearing/src/capture.rs or to the image. No
 # test in `cargo test` covers either. It needs docker, curl, and jq, and
 # 500 MB in $TMPDIR.
 #
@@ -26,6 +26,7 @@
 #   killed        the recorder is killed and started again.
 #   disconnected  PipeWire closes the recorder's connection.
 #   unlinked      one of the links to the recorder is destroyed.
+#   tuned         a tuner hears the source too, and its process is paused.
 #   resampled     the graph changes to 96 kHz.
 #   restarted     PipeWire comes back, and the source a little later.
 #   stalled       each sync of the outbox takes many seconds.
@@ -52,7 +53,8 @@ stuck=
 # shellcheck disable=SC2329 # the EXIT trap below calls it
 cleanup() {
   if [ -n "$stuck" ]; then kill -KILL "$stuck" 2> /dev/null || true; fi
-  docker rm -f "$run-pipewire" "$run-wireplumber" "$run-source" "$run-recorder" "$run-song" > /dev/null 2>&1 || true
+  docker rm -f "$run-pipewire" "$run-wireplumber" "$run-source" "$run-recorder" "$run-song" \
+    "$run-tuner" "$run-tones" > /dev/null 2>&1 || true
   docker volume rm "$run" > /dev/null 2>&1 || true
   rm -rf "$work"
 }
@@ -118,6 +120,16 @@ start_recorder() {
   client recorder "$recorder" record --session /work/session.json \
     --outbox /work/outbox --report /work/report
 }
+
+# start_tuner SOURCE CHANNEL... starts a tuner for some channels.
+start_tuner() {
+  heard=$1
+  shift
+  # A pod with a claim gets the node of a Sink here, and the tuner ignores it.
+  client_options=(-e PIPEWIRE_NODE=another-node "${tuner_options[@]}")
+  client tuner "$recorder" tuner --source "$heard" --source-node "$heard" "$@"
+}
+tuner_options=()
 
 # wait_for FILTER [CLIENT] follows GET /state until a line matches a jq
 # filter.
@@ -287,6 +299,37 @@ in_pipewire /usr/bin/pw-cli destroy "$link_id" > /dev/null
 wait_for '.capturing and .gaps == 1 and .gapFrames < 48000'
 wait_for '.frames >= 48000 * 20'
 finish signalLost
+
+# The graph must not wait for a tuner that hangs, and the tuner hears the source
+# again after that.
+session tuned
+start_tuner "$source_name" --channel 1=first --channel 18=last
+wait_for '.state == "listening"' tuner
+# The tuner has a stream only while somebody reads its state.
+curl -sN "http://$address/state" > "$work/tuner" &
+reader=$!
+start_recorder
+wait_for '.capturing and .frames >= 48000 * 2'
+docker pause "$run-tuner" > /dev/null
+wait_for '.frames >= 48000 * 12'
+docker unpause "$run-tuner" > /dev/null
+wait_for '.frames >= 48000 * 14'
+end tuner
+wait "$reader" || fail "the stream of the tuner was cut off"
+jq -se 'last.state == "listening"' "$work/tuner" > /dev/null || fail "the tuner didn't come back"
+finish ""
+
+echo "=== tones"
+client tones "$smoke" tones smoke-tones
+start_tuner smoke-tones --channel 4=horn --channel 2=viola
+wait_for '.plays' tuner
+cat "$work/state"
+jq -e '[.channels[].hertz // empty] | length > 0 and all(. as $hertz | any(440, 220; . - $hertz | fabs < 0.01))' \
+  "$work/state" > /dev/null || fail "the pitch is wrong"
+stop tones
+wait_for '.state == "failed"' tuner
+cat "$work/state"
+end tuner
 
 session resampled
 start_recorder

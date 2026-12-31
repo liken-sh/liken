@@ -1,0 +1,28 @@
+# Hears a Source: one stream that takes chosen channels of a node of PipeWire,
+# the clock of each block, and what is missing between two of them. The recorder,
+# the tuner, and later the chord finder are built on it.
+#
+# Only src/capture.rs calls PipeWire, so the tests need no daemon.
+[package]
+name = "hearing"
+version = "0.1.0"
+edition = "2024"
+
+# The versions match those of the recorder and of playback, because `ci pins`
+# fails when two copies of a crate version disagree.
+[dependencies]
+pipewire = "=0.10.1"
+# What playback knows of PipeWire's graph and its links, and how it plays silence.
+playback = { path = "../playback" }
+# The ring between PipeWire's realtime thread and the thread that works with the
+# audio. Its producer never allocates, locks, or makes a system call.
+rtrb = "=0.4.1"
+rustix = { version = "=1.1.7", default-features = false, features = ["event", "std"] }
+
+[dev-dependencies]
+libc = "=0.2.192"
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"

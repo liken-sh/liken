@@ -162,6 +162,10 @@ type Tuner struct {
 	// Recorder records.
 	Inputs []string `json:"inputs,omitempty"`
 
+	// Playback is an entry of the Studio's spec.playback. The tuner reaches the audio
+	// interface through the machine that has it. Without a name, it's the first one.
+	Playback string `json:"playback,omitempty"`
+
 	// ReferenceHertz is the pitch of A4. Reference reads it. The API server
 	// fills in the default, 440.
 	ReferenceHertz int `json:"referenceHertz,omitempty"`

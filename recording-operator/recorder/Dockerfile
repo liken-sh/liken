@@ -1,5 +1,5 @@
-# Builds the recorder, the program that both the recorder pod and the
-# archive Job run.
+# Builds the recorder, the program that the recorder pod, the archive Job,
+# the player, the conductor, and the tuner run.
 #
 # The build and the runtime files come from one Debian snapshot, the one
 # that audio-operator's PipeWire comes from. The `rust` image is Debian
@@ -46,12 +46,14 @@ WORKDIR /src
 # `rust` image, so rust-toolchain.toml stays out: rustup would download
 # the components that only the tests need.
 COPY Cargo.toml Cargo.lock ./
-# The crate playback is a path dependency outside this directory, and has the
-# same path relative to /src here.
+# The crates hearing and playback are path dependencies outside this directory,
+# and have the same paths relative to /src here.
+COPY --from=hearing Cargo.toml Cargo.lock /hearing/
 COPY --from=playback Cargo.toml Cargo.lock /playback/
-RUN mkdir -p src smoke /playback/src \
+RUN mkdir -p src smoke /hearing/src /playback/src \
     && echo 'fn main() {}' > src/main.rs \
     && : > src/lib.rs \
+    && : > /hearing/src/lib.rs \
     && : > /playback/src/lib.rs \
     && echo 'fn main() {}' | tee smoke/signal.rs > smoke/mixer.rs
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
@@ -60,6 +62,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 FROM deps AS build
 COPY src/ src/
+COPY --from=hearing src/ /hearing/src/
 COPY --from=playback src/ /playback/src/
 COPY --from=notices cargo.sh /
 # touch makes the sources newer than the stub build, so cargo compiles
@@ -68,7 +71,7 @@ COPY --from=notices cargo.sh /
 # a cache mount exists only during the RUN that mounts it.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    touch src/main.rs src/lib.rs /playback/src/lib.rs \
+    touch src/main.rs src/lib.rs /hearing/src/lib.rs /playback/src/lib.rs \
     && cargo auditable build --release --locked \
     && cp target/release/recorder /recorder \
     && sh /cargo.sh /notices

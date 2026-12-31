@@ -72,7 +72,7 @@ func readFormat(body []byte) (waveFormat, error) {
 	switch {
 	case coding != wavePCM && coding != waveExtensible || bits != 16:
 		return waveFormat{}, fmt.Errorf("the samples have the coding %d and %d bits, want 16-bit PCM", coding, bits)
-	case format.channels < 1 || format.channels > 1024 || format.rate < pitchRate || format.rate > 768000:
+	case format.channels < 1 || format.channels > 1024 || format.rate < 8000 || format.rate > 768000:
 		return waveFormat{}, fmt.Errorf("the stream has %d channels at %d Hz, want 1 to 1024 at 8000 to 768000 Hz", format.channels, format.rate)
 	}
 	return format, nil

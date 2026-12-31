@@ -1621,7 +1621,7 @@ target "recording-operator" {
 }
 
 target "recording-operator-recorder" {
-  description = "recorder, which saves each channel of an audio interface to its own file and moves the files to an archive."
+  description = "recorder, which saves each channel of an audio interface to its own file, moves the files to an archive, and finds the pitch of what people play."
   context    = "recording-operator/recorder"
   dockerfile = "Dockerfile"
   target     = "recorder"
@@ -1629,6 +1629,7 @@ target "recording-operator-recorder" {
   contexts = {
     "builder" = "vulkan"
     "debian" = "docker-image://debian:sid-slim@sha256:519babd7eb8bea95d110bfcd2c322c1a4ddb453dcba0aec454073917eec5d28a"
+    "hearing" = "recording-operator/hearing"
     "notices" = "notices"
     "playback" = "recording-operator/playback"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"

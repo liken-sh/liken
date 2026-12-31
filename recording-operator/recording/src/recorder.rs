@@ -113,6 +113,10 @@ pub struct Tuner {
     /// records.
     #[serde(skip_serializing_if = "is_zero")]
     pub inputs: Vec<String>,
+    /// An entry of the Studio's `playback`, through whose machine the tuner reaches the audio
+    /// interface. Without a name, it's the first one.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub playback: String,
     /// The pitch of A4. The API server fills in the default, 440.
     #[serde(skip_serializing_if = "is_zero")]
     pub reference_hertz: i64,

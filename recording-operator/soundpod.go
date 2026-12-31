@@ -1,9 +1,9 @@
 package main
 
-// The pods that hear the sound of audio-api: the tuner and the chord finder. Each is a
+// The pods that hear the sound of audio-api, which are the chord finders. Each is a
 // Deployment with an account of its own, whose program serves GET /state for the screen. The
 // operator finds the sound in the Studio, runs the program, and writes its condition.
-// tuneraccess.go lets both hear the sound.
+// tuneraccess.go lets them hear the sound.
 //
 // No session and no screen waits for any of it. The pods need no device, so they
 // can run on any machine.
@@ -25,7 +25,7 @@ import (
 
 const (
 	// soundPriority is the PriorityClass in deploy/priority.yaml, whose value is
-	// below the 0 of a recorder's pod and of the splitter's.
+	// below the 0 of a recorder's pod and of the splitter's. The tuner has it too.
 	soundPriority = "recorder-tuner"
 
 	soundGrace = 5
@@ -43,7 +43,7 @@ const (
 	audioAuthorityLabel = audioDriver + "/api-ca"
 )
 
-// soundPod is one of the two kinds.
+// soundPod is a kind of such a pod.
 type soundPod struct {
 	// component is the label, the end of the name, the name of the container, and the first
 	// argument of the program. program is what a message calls it.
@@ -79,8 +79,8 @@ type soundPod struct {
 	address func(*recording.RecorderStatus) *string
 }
 
-// soundPods has both, in the order in which a pass settles them.
-var soundPods = []*soundPod{&tunerPod, &chordsPod}
+// soundPods has every kind, in the order in which a pass settles them.
+var soundPods = []*soundPod{&chordsPod}
 
 func (s *soundPod) name(r *recording.Recorder) string {
 	return shorten(r.Metadata.Name, maxChildName-len(s.component)-1) + "-" + s.component
@@ -146,7 +146,7 @@ func (s *soundPod) pod(r *recording.Recorder, image string, wish tunerWish) core
 			SeccompProfile: &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault},
 		},
 		Containers: []corev1.Container{{
-			Name: s.component, Image: image, ImagePullPolicy: corev1.PullIfNotPresent, Args: soundArguments(s.component, wish),
+			Name: s.component, Image: image, ImagePullPolicy: corev1.PullIfNotPresent, Args: chordsArguments(wish),
 			Ports: []corev1.ContainerPort{{Name: "state", ContainerPort: statePort, Protocol: corev1.ProtocolTCP}},
 			SecurityContext: &corev1.SecurityContext{
 				AllowPrivilegeEscalation: &no, ReadOnlyRootFilesystem: &yes,
@@ -307,7 +307,7 @@ func (s *soundPod) heardBy(held *deployment) tunerWish {
 	if len(containers) == 0 || len(containers[0].Args) == 0 {
 		return tunerWish{}
 	}
-	wish, _ := readSoundArguments(s.component, containers[0].Args[1:])
+	wish, _ := readChordsArguments(containers[0].Args[1:])
 	return wish
 }
 
@@ -322,14 +322,35 @@ func (s *soundPod) state(o *operator, r *recording.Recorder) (string, *waiting, 
 	if why != nil || err != nil {
 		return "", why, err
 	}
-	// The kubelet of a node that is gone can't say that the container stopped.
-	// Kubernetes marks the pod as not ready, and deletes it some seconds later.
-	for _, c := range p.Status.Conditions {
-		if c.Type == corev1.PodReady && c.Status == corev1.ConditionFalse {
-			return "", &waiting{s.unreachable, fmt.Sprintf("The pod %s isn't ready. Its node %s may have stopped", p.Name, p.Spec.NodeName)}, nil
-		}
+	if why := nodeGone(p, s.unreachable); why != nil {
+		return "", why, nil
 	}
 	return recorderAddress(p), nil, nil
+}
+
+// nodeGone returns why nobody can reach a pod whose container runs, or nil.
+//
+// The kubelet of a node that is gone can't say that the container stopped.
+// Kubernetes marks the pod as not ready.
+func nodeGone(p *pod, reason string) *waiting {
+	for _, c := range p.Status.Conditions {
+		if c.Type == corev1.PodReady && c.Status == corev1.ConditionFalse {
+			return &waiting{reason, fmt.Sprintf("The pod %s isn't ready. Its node %s may have stopped", p.Name, p.Spec.NodeName)}
+		}
+	}
+	return nil
+}
+
+// noSource returns why a program of a Recorder has nothing to listen to, or nil when its Studio
+// has a Source.
+func (c *cluster) noSource(r *recording.Recorder, program string, sources []string) *waiting {
+	if _, found := c.studios[r.Metadata.Namespace+"/"+r.Spec.Studio]; !found {
+		return &waiting{reasonNoSource, fmt.Sprintf("The namespace %s has no Studio named %s, so the %s has nothing to listen to", r.Metadata.Namespace, r.Spec.Studio, program)}
+	}
+	if len(sources) == 0 {
+		return &waiting{reasonNoSource, fmt.Sprintf("The Studio %s has no Source now, so the %s has nothing to listen to. Check that the audio interface is on. The Ready condition of the Studio says what is missing", r.Spec.Studio, program)}
+	}
+	return nil
 }
 
 // report writes the address and the condition, which only a Recorder with such a pod has. It
@@ -340,17 +361,9 @@ func (s *soundPod) report(o *operator, r *recording.Recorder, c *cluster, access
 	if access.unknown {
 		return o.updateRecorder(r, note)
 	}
-	sources, why := s.sources(c, r), cmp.Or(access.missing, wrong)
-	_, found := c.studios[r.Metadata.Namespace+"/"+r.Spec.Studio]
-	switch {
-	case why != nil:
-	case !found:
-		why = &waiting{reasonNoSource, fmt.Sprintf("The namespace %s has no Studio named %s, so the %s has nothing to listen to", r.Metadata.Namespace, r.Spec.Studio, s.program)}
-	case len(sources) == 0:
-		why = &waiting{reasonNoSource, fmt.Sprintf("The Studio %s has no Source now, so the %s has nothing to listen to. Check that the audio interface is on. The Ready condition of the Studio says what is missing", r.Spec.Studio, s.program)}
-	case unready != nil:
-		why = unready
-	case !o.hasAccount(r, s.name(r)):
+	sources := s.sources(c, r)
+	why := cmp.Or(access.missing, wrong, c.noSource(r, s.program, sources), unready)
+	if why == nil && !o.hasAccount(r, s.name(r)) {
 		why = &waiting{s.starting, fmt.Sprintf("The %s has no ServiceAccount %s of its own yet, so it can't have access to the sound", s.program, s.name(r))}
 	}
 	next := conditions.Condition{Type: s.condition, Status: conditions.True, Reason: s.ready,

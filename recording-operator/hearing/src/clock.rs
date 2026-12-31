@@ -1,7 +1,7 @@
-//! How the recorder knows that audio is missing.
+//! How a program knows that audio is missing.
 //!
 //! PipeWire gives each cycle of its graph a clock reading, and hands the
-//! recorder one block of audio in each cycle. The detector compares the
+//! program one block of audio in each cycle. The detector compares the
 //! reading of each block with the reading of the block before it. Audio
 //! can go missing in three ways, and each one shows in a different part
 //! of the reading:
@@ -19,9 +19,26 @@
 //! the detector also keeps the difference between them for the whole
 //! session, and a loss that no other sign explains shows up there.
 
-use crate::gaps::Cause;
+/// Why audio is missing.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Cause {
+    /// PipeWire's clock jumped, or PipeWire marked a discontinuity.
+    ClockJumped,
+    /// The sound card's buffer filled before PipeWire read it.
+    Overrun,
+    /// The program was so slow that the [ring](crate::ring) filled.
+    Behind,
+    /// The interface delivered no audio, as when it's switched off, or
+    /// the program lost its link to it.
+    SignalLost,
+    /// The connection to PipeWire ended.
+    ConnectionLost,
+    /// Another clock took over PipeWire's graph, or the graph changed its
+    /// sample rate.
+    ClockChanged,
+}
 
-/// What the recorder reads from PipeWire's `spa_io_clock` in one cycle.
+/// What the program reads from PipeWire's `spa_io_clock` in one cycle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Reading {
     pub clock_id: u32,
@@ -37,6 +54,19 @@ pub struct Reading {
     /// The driver's estimate of all the audio it has lost to overruns,
     /// in samples at `rate`.
     pub overrun: u64,
+}
+
+impl Reading {
+    /// The reading of the cycle before. An asynchronous node gets the audio that a node other
+    /// than the driver had in that one.
+    pub fn one_cycle_before(self) -> Self {
+        let nanoseconds = self.duration * 1_000_000_000 / u64::from(self.rate.max(1));
+        Self {
+            position: self.position.wrapping_sub(self.duration),
+            nanoseconds: self.nanoseconds.saturating_sub(nanoseconds),
+            ..self
+        }
+    }
 }
 
 /// One block of audio as it came from PipeWire, without the samples.
@@ -137,9 +167,9 @@ const MOST_WAITING: usize = 16;
 
 /// Corrects the readings that were taken one cycle late.
 ///
-/// The driver and the recorder run on different threads. When the recorder
+/// The driver and the program run on different threads. When the program
 /// wakes late, the driver may have started the next cycle already, and the
-/// recorder then finds the reading of that one. The reading jumps by one
+/// program then finds the reading of that one. The reading jumps by one
 /// cycle, exactly as if a cycle were missing. The difference shows at the
 /// first block that is on time again: its reading is the same as the one
 /// before it. So blocks after such a jump wait until that happens, or until
@@ -328,7 +358,7 @@ impl Detector {
         let possible = losses.frames(*losses.lead + tolerance + drift(*losses.lead).max(0));
         if reading.discontinuity || jump < 0 || jump > possible {
             let missing = losses.frames(*losses.lead).max(0);
-            losses.add(Cause::RecorderBehind, dropped.min(missing), false);
+            losses.add(Cause::Behind, dropped.min(missing), false);
             losses.add_lead(if overran {
                 Cause::Overrun
             } else {
@@ -343,7 +373,7 @@ impl Detector {
         // then jumped by the length of its block.
         let one_cycle = jump == i128::from(arrival.frames);
         let dropped = dropped.min(jump);
-        losses.add(Cause::RecorderBehind, dropped, same_rate);
+        losses.add(Cause::Behind, dropped, same_rate);
         losses.add(
             Cause::ClockJumped,
             jump - dropped,
@@ -693,7 +723,7 @@ mod tests {
             second.dropped = dropped;
             assert_eq!(
                 after_a_first_block(second),
-                [exact(Cause::RecorderBehind, dropped)],
+                [exact(Cause::Behind, dropped)],
                 "with a drift of {ppm} ppm"
             );
         }
@@ -729,10 +759,7 @@ mod tests {
         second.dropped = 2048;
         assert_eq!(
             after_a_first_block(second),
-            [
-                exact(Cause::RecorderBehind, 2048),
-                exact(Cause::ClockJumped, 1024)
-            ]
+            [exact(Cause::Behind, 2048), exact(Cause::ClockJumped, 1024)]
         );
     }
 

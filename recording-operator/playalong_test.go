@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -31,29 +32,21 @@ func withPhone(s *studio.Studio) {
 	s.Spec.BackingTracks = []studio.BackingTrack{{
 		Name: "phone", Channels: []string{"phone-left", "phone-right"}, Playback: "computer",
 	}}
-	s.Spec.Playback = []studio.Playback{{Name: "computer", Mixer: "rack", Channels: []int{15, 16}}}
 	s.Status.BackingTracks = []studio.BackingTrackStatus{{
 		Name:     "phone",
 		Channels: []studio.BackingChannel{{Channel: "phone-left", Number: 17, Source: "rack"}, {Channel: "phone-right", Number: 18, Source: "rack"}},
 	}}
-	s.Status.Playback = []studio.PlaybackStatus{{
-		Name: "computer", Sink: "node-1-usb-playback", Node: "node-1", Class: studio.DefaultSinkClass, Selector: sinkSelector, Channels: []int{15, 16},
-	}}
 	s.Status.Conditions = append(s.Status.Conditions, conditions.Condition{
 		Type: studio.ConditionBackingTracksReady, Status: conditions.True, ObservedGeneration: 1, Reason: "BackingTracksFound",
 		Message: "phone is on phone-left, phone-right, and can come back on computer",
-	}, conditions.Condition{
-		Type: studio.ConditionPlaybackReady, Status: conditions.True, ObservedGeneration: 1, Reason: "PlaybackFound",
-		Message: "computer plays on the channels 15, 16",
 	})
 }
 
 // addPhone puts the phone into the Studio, and its PipeWire node into the
 // Source.
 func (w *world) addPhone(changes ...func(*studio.Studio)) {
-	w.api.change(func(*fakeAPI) { w.cluster.ports[sinkSelector] = true })
 	w.api.put(studiosKind, practiceRoom(append([]func(*studio.Studio){withPhone}, changes...)...))
-	w.api.put(sourcesKind, readySource(func(s *audioSource) { s.Status.NodeName = backingNode }))
+	w.api.put(sourcesKind, readySource(onPipeWire))
 }
 
 func playingAlong(r *recording.Recorder) {
@@ -267,7 +260,7 @@ func TestWhatPlayingAlongMisses(t *testing.T) {
 		}, reasonSourceNotReady, "PipeWire node"},
 		{"an image that nobody named", func(w *world) {
 			w.addPhone()
-			w.images.splitter, w.images.splitterProblem = "", errNoAccess
+			w.images.splitter, w.images.splitterProblem = "", errors.New("the image has no tag")
 		}, reasonSplitterImageUnknown, ""},
 	}
 	for _, c := range cases {

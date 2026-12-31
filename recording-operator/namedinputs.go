@@ -155,3 +155,24 @@ func tunedChannels(from *studio.Studio, r *recording.Recorder) ([]studio.WiredCh
 	}
 	return tuned, wrong, nil
 }
+
+// wishOn adds the Source of the channels to a wish. While nobody knows it for certain, the wish
+// is only for a program that doesn't exist yet: the Studio's status can still name the Source.
+func wishOn(from *studio.Studio, channels []studio.WiredChannel, wish tunerWish, wrong *waiting) (tunerWish, *missing) {
+	var why *missing
+	if wrong != nil {
+		why = &missing{waiting: *wrong}
+	}
+	if len(channels) == 0 {
+		return tunerWish{}, why
+	}
+	source, err := from.ReadySource(channels[0].Source)
+	if err != nil {
+		source, _ = from.Status.SourceFor(channels[0].Source)
+		why = &missing{waiting{reasonStudioNotReady, sentence(err.Error())}, true}
+	}
+	if wish.source = source.Source; wish.source == "" {
+		return tunerWish{}, why
+	}
+	return wish, why
+}
