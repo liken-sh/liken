@@ -8,6 +8,9 @@ use crate::{
     score::{Note, Voice},
 };
 
+/// The width of a note that is over at once. It is as wide as the line is thick.
+const SHORTEST: f32 = 3.;
+
 /// The keys that a row shows: the ones that were played, to the next half
 /// octave.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -91,7 +94,10 @@ impl Sheet<'_> {
                 mix(text(), self.ground, 0.4),
             );
         }
-        let end = note.end.map_or(now, |t| t - 0.02);
+        // The gap before the next note would leave nothing of a very short one.
+        let shortest = lane.time(lane.from + SHORTEST) - lane.first();
+        let ended = |t: f64| (t - 0.02).max(note.start + shortest).min(now);
+        let end = note.end.map_or(now, ended);
         let start = note.start.max(first);
         if start >= end {
             return;

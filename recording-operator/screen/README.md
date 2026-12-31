@@ -88,8 +88,9 @@ time axis. It ends at now, at the right edge, and has the last 13 seconds on a
   is its key and its thickness how hard it was struck. An instrument with more than
   4 parts has a row only for the ones that something plays. The notes that sound
   now are bright, a thin tail is what the pedal holds, and a bend bends the
-  note. Drums are short marks. The notes of a `Sequencer` come from its own port, so two of
-  them on one channel each have theirs. A muted one has none.
+  note. A note that is over at once still has a mark of 3 units. Drums are short marks.
+  The notes of a `Sequencer` come from its own port, so two of them on one channel each
+  have theirs. A muted one has none.
 - **A person who plays the channel of a `Sequencer`** has their notes in its row too. When
   two play that channel, the notes are in the row of the one that isn't muted and has a
   pattern. A `Sequencer` that somebody has to repair plays nothing, so the person's notes

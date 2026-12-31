@@ -1,6 +1,8 @@
 //! The clock of the room: the beat in the place of the tuner's letter, and the rows of
 //! what plays on it.
 
+use std::collections::BTreeSet;
+
 use serde_json::{Value, json};
 use studio_screen::look;
 
@@ -197,4 +199,38 @@ fn each_sequencer_has_its_own_notes_in_its_row() {
         (edge(ys.iter().min()), edge(ys.iter().max()))
     });
     assert!(rows[0].1 < rows[1].0 && rows[1].1 < rows[2].0, "{rows:?}");
+}
+
+/// A pattern can have a staccato note that is over before a line of the screen is.
+#[test]
+fn a_note_of_a_few_milliseconds_has_a_mark() {
+    let mut line = read("page-main-clock-band");
+    let now = line["now"].as_f64().unwrap();
+    let mut columns = |start: f64, end: f64| {
+        let mut with = |notes: Value| {
+            line["sequencers"][1]["plays"]["notes"] = notes;
+            drawn("short-note", &line)
+        };
+        // The other note keeps the range of the keys.
+        let rest = with(json!([[40, 90, now - 9000., now - 8000.]]));
+        let full = with(json!([
+            [40, 90, now - 9000., now - 8000.],
+            [40, 90, start, end]
+        ]));
+        let there = full.enumerate_pixels();
+        // From the left end of the time axis, because a name says who plays too.
+        let changed = there.filter(|(x, y, pixel)| *x > FROM && *pixel != rest.get_pixel(*x, *y));
+        let all: BTreeSet<u32> = changed.map(|(x, _, _)| x).collect();
+        all
+    };
+    let at = now - 3000.;
+    for length in [0., 5., 12., 20., 22., 30.] {
+        let got = columns(at, at + length).len();
+        assert!((2..=4).contains(&got), "{length} ms: {got} columns");
+    }
+    // The gap before the next note stays.
+    let long = columns(at, at + 500.).len();
+    assert!((47..=49).contains(&long), "{long}");
+    let new = columns(now, now + 1.);
+    assert!(new.last() < Some(&1860), "{new:?}: a part is right of now");
 }
