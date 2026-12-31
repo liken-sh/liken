@@ -293,3 +293,35 @@ func TestTheFirstFileOfTheListPlays(t *testing.T) {
 		t.Errorf("%s plays, want the one that played", now.path)
 	}
 }
+
+// Somebody has chosen nothing, and the first file by name has nothing for this channel.
+func TestAFileThatSoundsComesBeforeSilentOnes(t *testing.T) {
+	drums, song := quarters(9, 36), fileOf(4*q, append(line(0, q, 60), line(9, q, 38)...)...).Bytes()
+	files := map[string][]byte{"a-drums.mid": drums, "b-piano.mid": quarters(0, 60), "c-song.mid": song}
+	for channel, want := range map[int][]string{
+		3:  {"2 /b-piano b-piano.mid", "3 /c-song c-song.mid", "1 /a-drums a-drums.mid"},
+		10: {"1 /a-drums a-drums.mid", "3 /c-song c-song.mid", "2 /b-piano b-piano.mid"},
+	} {
+		s := newShelf(shelfOf(t, files), "", channel)
+		s.read(func(string) {})
+		s.load(true)
+		wantList(t, fmt.Sprintf("the list on channel %d", channel), found(s.library), want...)
+		if now := s.song(4, 4); len(now.notes) == 0 {
+			t.Errorf("on channel %d, the silent %s plays", channel, now.path)
+		}
+	}
+}
+
+func TestANewFileThatSoundsComesBeforeASilentOneThatPlays(t *testing.T) {
+	directory := shelfOf(t, map[string][]byte{"a-drums.mid": quarters(9, 36)})
+	s := newShelf(directory, "", 3)
+	s.read(func(string) {})
+	s.load(true)
+	put(t, directory, "piano.mid", quarters(0, 60))
+	s.read(func(string) {})
+	s.load(true)
+	wantList(t, "the list", found(s.library), "2 /piano piano.mid", "1 /a-drums a-drums.mid")
+	if now := s.song(4, 4); now.path != "piano.mid" {
+		t.Errorf("%s plays, want the one that sounds", now.path)
+	}
+}

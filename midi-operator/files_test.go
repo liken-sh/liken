@@ -278,3 +278,42 @@ func TestTheListIsReportedOnceForEachChange(t *testing.T) {
 		t.Errorf("after a restart of the machine, the list is %q, %v, want it again", got, ctx.Err())
 	}
 }
+
+// A clock of its own says in its spec what the next start plays.
+func TestTheFileOfAClockThatStandsIsInTheMeterOfItsNextStart(t *testing.T) {
+	files := []pattern{{Name: "ode-to-joy", Program: 1, meter: meter{4, 4}}, {Name: "minuet", Program: 2, meter: meter{3, 4}}}
+	cases := []struct {
+		name    string
+		spec    *internalClock
+		running bool
+		want    string
+	}{
+		{"it stands", &internalClock{QuarterNotesPerMinute: 100, meter: meter{3, 4}}, false, "minuet"},
+		{"it runs until the next bar", &internalClock{QuarterNotesPerMinute: 100, meter: meter{3, 4}, Running: true}, true, "ode-to-joy"},
+		{"another program sends it", nil, false, "ode-to-joy"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			clock := midiClock{Spec: midiClockSpec{Internal: c.spec}, Status: midiClockStatus{Running: c.running, meter: meter{4, 4}}}
+			if got := firstThatFits(files, clock.nextMeter()); got != c.want {
+				t.Errorf("%s plays, want %s", got, c.want)
+			}
+		})
+	}
+	synctest.Test(t, func(t *testing.T) {
+		w := cast(t, func(w *world, s *sequencerObject) {
+			w.edit(clocksPath, "band", func(object map[string]any) {
+				object["spec"] = clone(midiClockSpec{Internal: cases[0].spec})
+				object["status"] = clone(midiClockStatus{Node: stage, meter: meter{4, 4}})
+			})
+			s.Spec.Files = &songs
+		})
+		w.mustPrepare(t, w.schedule(t, "drums"))
+		message, _ := packPatterns(files)
+		w.setList(message)
+		settle()
+		if got := w.sequencer(t).Status.Pattern; got != "minuet" {
+			t.Errorf("status.pattern is %q, want the file of the next start", got)
+		}
+	})
+}

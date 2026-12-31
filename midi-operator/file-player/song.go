@@ -54,6 +54,9 @@ type note struct {
 	key, velocity byte
 }
 
+// isSilent reports whether the file has nothing for the channel of the Sequencer.
+func (s *song) isSilent() bool { return len(s.channels) == 0 }
+
 func (s *song) bars() int { return len(s.first) - 1 }
 
 func (s *song) bar(number int) []note { return s.notes[s.first[number]:s.first[number+1]] }

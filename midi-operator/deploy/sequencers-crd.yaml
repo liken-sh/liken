@@ -308,8 +308,11 @@ spec:
                   description: >-
                     The name of the file that plays while `spec.pattern` is
                     empty. That's the first one in `status.patterns` that is
-                    in the clock's meter. Only a `Sequencer` with `spec.files`
-                    has it, because each other program has a default of its own.
+                    in the clock's meter. While the clock stands, that's the
+                    meter in its `spec.internal`, or the one of its last run
+                    when another program sends the clock. Only a `Sequencer`
+                    with `spec.files` has it, because each other program has a
+                    default of its own.
                 patterns:
                   type: array
                   description: >-

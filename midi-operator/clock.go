@@ -64,6 +64,16 @@ const (
 	ticksPerNote = 24 // in each quarter note, by the MIDI specification
 )
 
+// nextMeter is the meter that programs play in from now on. While a clock of the operator's
+// own stands, its status has the meter of the last run, and its spec the one of the next.
+// Nobody knows the next one of a clock that another program sends.
+func (c *midiClock) nextMeter() meter {
+	if next := c.Spec.Internal; next != nil && !c.Status.Running {
+		return next.meter
+	}
+	return c.Status.meter
+}
+
 // ticks is the length of a bar.
 func (m meter) ticks() int {
 	if m.Beats == 0 || m.Unit == 0 {

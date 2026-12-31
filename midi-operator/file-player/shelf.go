@@ -193,7 +193,8 @@ func replaceFile(name string, data []byte) error {
 
 // keepFirst leaves the songs that play without a choice at the first place of their
 // meter in the list, when a new file would come before them. The first one is what the
-// page of a recorder shows, and a new file shouldn't end a song.
+// page of a recorder shows, and a new file shouldn't end a song. A silent file stays
+// behind the ones that sound.
 func (s *shelf) keepFirst() {
 	now := s.ready.Load()
 	if now == nil {
@@ -206,7 +207,9 @@ func (s *shelf) keepFirst() {
 			continue
 		}
 		kept := entries[at]
-		before := slices.IndexFunc(entries, func(e entry) bool { return e.song.beats == kept.song.beats && e.song.unit == kept.song.unit })
+		before := slices.IndexFunc(entries, func(e entry) bool {
+			return e.song.beats == kept.song.beats && e.song.unit == kept.song.unit && e.song.isSilent() == kept.song.isSilent()
+		})
 		if before < at {
 			entries = slices.Insert(slices.Delete(entries, at, at+1), before, kept)
 		}

@@ -157,10 +157,10 @@ func (m *matcher) settleSequencer(ctx context.Context, item *sequencerObject, he
 	if item.Spec.Files == nil || item.Spec.Pattern != "" {
 		next.Pattern = ""
 	} else if files.known && found.node != "" { // Without a node, nobody knows the clock's meter.
-		next.Pattern = firstThatFits(files.patterns, found.clock.Status.meter)
+		next.Pattern = firstThatFits(files.patterns, found.clock.nextMeter())
 	}
 	if trouble == nil {
-		trouble = item.filesTrouble(here.performance(item, &next, found), files, found.clock.Status.meter)
+		trouble = item.filesTrouble(here.performance(item, &next, found), files, found.clock.nextMeter())
 		if refusedList != "" && (trouble == nil || trouble.reason == reasonPatternNotFound || trouble.reason == reasonNothingToPlay) {
 			trouble = &problem{reasonPatternsRefused, fmt.Sprintf(
 				"The program plays its own default, because the operator can't read the list /sequencer.yaml of the image %s: %s", item.Spec.Image, refusedList)}
@@ -307,7 +307,7 @@ func (s *studio) performance(item *sequencerObject, next *sequencerStatus, found
 				found.synthesizer.Metadata.Name, channel, found.synthesizer.Status.Mode, channelList(heard), channel)}
 		}
 	}
-	return patternTrouble(item, next.Patterns, found.clock.Status.meter)
+	return patternTrouble(item, next.Patterns, found.clock.nextMeter())
 }
 
 // receivedChannels returns the channels that something in a synthesizer

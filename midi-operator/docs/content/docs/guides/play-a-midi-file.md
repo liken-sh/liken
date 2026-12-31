@@ -54,7 +54,8 @@ sounds.
 ## 3. Play it
 
 Start the clock, and the song begins with its first note in bar 1. With several files, the
-first one in the clock's meter plays until you choose, and its name is in the row. On the
+first one in the clock's meter plays until you choose, and its name is in the row. Files that
+have nothing for this channel are at the end of the list. On the
 [live view](https://liken.sh/recording/docs/guides/play-with-drums/) of `recording-operator`,
 that's `J`. Select the row `song` there, and `[` and `]` go through your files. With
 `kubectl`:

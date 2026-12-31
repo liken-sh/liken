@@ -65,7 +65,9 @@ channel 10.
   waltz, and somebody who has just dropped in two files would hear nothing. The player keeps the first
   file of each meter loaded, because it learns the clock's meter only when bar 1 begins. A new file
   that comes before the one that plays goes behind it in the list. When no file fits, `Ready` is
-  `MeterNotPlayed`.
+  `MeterNotPlayed`. Files that are silent on the channel are at the end of the list, so none of them
+  plays while another one could sound. So two `Sequencer`s with the same files, one on channel 10 and
+  one on another, can begin with different files.
 - **Place:** the bar of the clock, modulo the bars of the file. The player keeps no place of its own. So a
   pod that starts again joins in the right bar, and two `Sequencer`s with one file agree. The price is
   that a song chosen in the middle of a jam begins in the middle.

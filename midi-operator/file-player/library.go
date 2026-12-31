@@ -108,6 +108,10 @@ func readLibrary(directory string, channel int, known map[string]int, used *[mos
 		}
 		used[e.program] = true
 	}
+	// The first file plays without a choice, so it's one that sounds.
+	silent := func(e entry) bool { return e.song.isSilent() }
+	sounding := func(e entry) bool { return !e.song.isSilent() }
+	l.entries = append(slices.DeleteFunc(slices.Clone(l.entries), silent), slices.DeleteFunc(l.entries, sounding)...)
 	return l
 }
 
