@@ -3,7 +3,7 @@
 //! without a window.
 
 pub mod client;
-pub mod contract;
+pub use screen_contract as contract;
 pub mod dark;
 pub mod elapsed;
 pub mod harness;

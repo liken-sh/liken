@@ -57,6 +57,9 @@ libc = "=0.2.192"
 # The brand's fonts and palette. The image build copies brand/ to /brand,
 # so this path also resolves there.
 liken-iced = { path = "../../brand/iced" }
+# The line that `control` serves. The image build copies it to
+# /screen-contract, so this path resolves there too.
+screen-contract = { path = "../screen-contract" }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 # ureq reads the stream from the loopback address, so it needs no TLS and

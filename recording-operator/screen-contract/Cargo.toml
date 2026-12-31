@@ -1,0 +1,21 @@
+# One line of `GET /screen`, which `control` writes and the screen reads. Both
+# programs use these types, so a field can't have two names. The manual of the
+# line is in screen/README.md, and screen/testdata has an example of each state.
+[package]
+name = "screen-contract"
+version = "0.1.0"
+edition = "2024"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# The versions match those of the screen, because `ci pins` fails when two
+# crates disagree about one.
+[dependencies]
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"

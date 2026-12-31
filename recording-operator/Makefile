@@ -2,7 +2,8 @@
 # manual. The Go checks are in this Makefile, and the docs checks are in
 # docs/Makefile. `make -C recorder test` runs the recorder's, which need
 # PipeWire's headers, and `make -C screen test` the screen's, which need
-# cage and a Vulkan device. The coverage threshold is in .testcoverage.yml,
+# cage and a Vulkan device. `make -C screen-contract test` runs those of the line
+# between control and the screen. The coverage threshold is in .testcoverage.yml,
 # which CI reads too.
 
 # A recipe that fails can leave a half-written target that is newer
@@ -67,12 +68,12 @@ test-docs:
 # `make -C recorder test`, and `make -C screen test` wrote, and it runs no test, so a failure to
 # render the report fails no test. coverage is a tool of the docs module,
 # so the command runs from docs/.
-COVERAGE_INPUTS := coverage.out coverage-playback.xml coverage-recorder.xml coverage-screen.xml coverage-splitter.xml
+COVERAGE_INPUTS := coverage.out coverage-playback.xml coverage-recorder.xml coverage-screen.xml coverage-screen-contract.xml coverage-splitter.xml
 
 .PHONY: coverage-report
 coverage-report:
 	cd docs && go tool coverage -title recording-operator -root .. \
 		-label Go -label "Rust (playback)" -label "Rust (recorder)" \
-		-label "Rust (screen)" -label "Rust (splitter)" \
+		-label "Rust (screen)" -label "Rust (screen-contract)" -label "Rust (splitter)" \
 		-out ../coverage.html \
 		$(addprefix ../,$(COVERAGE_INPUTS))

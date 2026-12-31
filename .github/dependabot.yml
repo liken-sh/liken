@@ -106,6 +106,7 @@ updates:
       - /recording-operator/playback
       - /recording-operator/recorder
       - /recording-operator/screen
+      - /recording-operator/screen-contract
       - /recording-operator/splitter
     schedule:
       interval: monthly

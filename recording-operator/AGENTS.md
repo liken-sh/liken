@@ -4,7 +4,8 @@
 Rust program that its pods and `Job`s run. `screen/` is the Rust program
 that draws a studio's state on a monitor, and `splitter/` the one that takes
 parts out of a song. `playback/` is the Rust crate that plays on a mixer, for the
-splitter and for the player in `recorder/`. `README.md` says what they are
+splitter and for the player in `recorder/`. `screen-contract/` is the crate with
+the line that `control` writes and the screen reads. `README.md` says what they are
 for.
 
 `recorder/README.md` is the contract between the operator and the recorder,

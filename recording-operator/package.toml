@@ -71,6 +71,15 @@ run = "make test"
 apt = ["libpipewire-0.3-dev", "libclang-dev", "pkg-config"]
 coverage = ["coverage-playback.xml"]
 
+# cargo fmt, clippy, and the tests of the line that control writes and the
+# screen reads, with their coverage floor.
+[[jobs]]
+name = "rust-screen-contract"
+toolchain = "rust"
+dir = "screen-contract"
+run = "make test"
+coverage = ["coverage-screen-contract.xml"]
+
 # cargo fmt, clippy, and the screen's tests with their coverage floor.
 # The tests open the window under cage, a Wayland compositor, on its
 # headless backend with Mesa's software Vulkan driver.
@@ -88,8 +97,8 @@ coverage = ["coverage-screen.xml"]
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-# The go job and the four rust jobs already run these checks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-playback", "cargo-fmt-splitter", "cargo-fmt-screen"]
+# The go job and the five rust jobs already run these checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-playback", "cargo-fmt-splitter", "cargo-fmt-screen", "cargo-fmt-screen-contract"]
 
 [outputs]
 deploy = "deploy"
@@ -136,5 +145,5 @@ name = "recording-operator-screen"
 description = "studio-screen, which shows on a monitor whether a studio is being recorded, with a level meter for each track."
 context = "screen"
 file = "screen/Dockerfile"
-contexts = { brand = "brand", notices = "notices", toolchains = "toolchains" }
+contexts = { brand = "brand", notices = "notices", screen-contract = "recording-operator/screen-contract", toolchains = "toolchains" }
 smoke = "recording-operator/smoke/recording-operator-screen.sh"
