@@ -20,18 +20,46 @@ fn the_settings_of_a_grid() {
     assert!(!Grid::is_setting("late"));
 }
 
-/// Go read the number and left out the rest, so files can have it.
 #[test]
-fn what_comes_after_the_percent_changes_nothing() {
+fn a_swing_can_have_a_percent_sign() {
     for line in [
-        "swing 8 66.6.",
+        "swing 8 66.6",
         "swing 8 66.6%",
-        "swing 8 66.6 percent",
+        "swing 8 66.6 %",
         "swing 8  66.6",
     ] {
         let mut grid = Grid::default();
         set(&mut grid, line).unwrap();
         assert_eq!(grid.swing, 66.6, "{line}");
+    }
+}
+
+/// A number with a slip in it isn't read as another number.
+#[test]
+fn a_mistyped_swing_is_refused() {
+    for swing in [
+        "8 66.6.",
+        "8 66.6.7",
+        "8 66,6",
+        "8 6O",
+        "8 62x",
+        "8 62 70",
+        "8 62 percent",
+        "8 62%%",
+        "8 62% 70",
+        "8x 62",
+        "8.5 62",
+        "8% 62",
+        "8 +62",
+        "8 6e1",
+        "8 .62",
+        "862",
+    ] {
+        let error = set(&mut Grid::default(), &format!("swing {swing}"));
+        let want = format!(
+            "swing is \"{swing}\", want 8 or 16 for the notes that swing, and 50 to 75 percent, such as: swing 8 62"
+        );
+        assert_eq!(error, Err(want));
     }
 }
 

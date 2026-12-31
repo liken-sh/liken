@@ -93,11 +93,15 @@ impl Grid {
         let read = || {
             let (note, rest) = number(text)?;
             let note = note.parse().ok().filter(|note| [8, 16].contains(note))?;
-            // A sign such as % after the number changes nothing.
             let (whole, rest) = number(rest.trim_start())?;
-            let part = rest.strip_prefix('.').map_or("", digits);
+            let (part, rest) = match rest.strip_prefix('.') {
+                Some(fraction) => fraction.split_at(digits(fraction).len()),
+                None => ("", rest),
+            };
             let percent = format!("{whole}.{part}0").parse().ok()?;
-            (50.0..=75.0).contains(&percent).then_some((note, percent))
+            // A % after the number changes nothing, and anything else is a mistake.
+            (matches!(rest.trim_start(), "" | "%") && (50.0..=75.0).contains(&percent))
+                .then_some((note, percent))
         };
         let (note, percent): (i64, f64) = read().ok_or_else(|| {
             format!(
