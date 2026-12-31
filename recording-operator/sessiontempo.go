@@ -78,7 +78,7 @@ func (o *operator) noteTempo(r *recording.Recording, c *cluster) error {
 		}
 		if files, rate := o.readers.clock(r.Metadata.UID); files != nil && rate > 0 {
 			j := jam{*said, files, rate, true}
-			next = j.tempo(next)
+			next = j.tempo(j.replay(o.readers.missed(r.Metadata.UID), next))
 			held, _ := conditions.Find(r.Status.Conditions, conditionCapturing)
 			if held.Status == conditions.True && j.isAhead(len(said.Changes)-1) {
 				// A line of the recorder starts no pass, and there is one each second.
@@ -92,7 +92,8 @@ func (o *operator) noteTempo(r *recording.Recording, c *cluster) error {
 		}
 	} else if r.Status.SampleRate > 0 {
 		files, _ := o.readers.clock(r.Metadata.UID)
-		next = jam{*said, files, r.Status.SampleRate, false}.tempo(next)
+		j := jam{*said, files, r.Status.SampleRate, false}
+		next = j.tempo(j.replay(o.readers.missed(r.Metadata.UID), next))
 		if len(next) == 0 && o.readers.savedFrames(r.Metadata.UID) > 0 {
 			return nil
 		}
@@ -210,9 +211,12 @@ func (j jam) changeOf(entry recording.TempoChange) int {
 // moved reports whether a new clock of the Sink is at another place in the files than
 // the beats say. An operator that was away can ask that long after the break, so the
 // place is counted back from the newest bar. One with a later new clock can't show it,
-// because the sound that is missing before that one counts too. The recorder can tell a
-// break before the conductor has the new clock for it. Small losses add up later, so the
-// question counts only for a while after the break, or after this process came.
+// because the sound that is missing before that one counts too. So replay looks at each
+// one with the line right after it. The recorder's gaps don't tell two of them apart: a
+// loss that moves the bars is one that it logged no gap for (TOLERANCE in
+// recorder/src/clock.rs). The recorder can tell a break before the conductor
+// has the new clock for it. Small losses add up later, so the question counts only for a
+// while after the break, or after this process came.
 func (j jam) moved(index int, last recording.TempoChange) bool {
 	change := j.said.Changes[index]
 	frame, known := j.frameOf(index)

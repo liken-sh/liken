@@ -1,6 +1,6 @@
 //! What the program serves. `record` has `GET /state` and `GET /levels`, as
-//! streams of JSON lines, and `GET /overview`, as one document. `listen` has
-//! `GET /notes`, which is a stream too.
+//! streams of JSON lines, and `GET /overview` and `GET /clocks`, each as one document.
+//! `listen` has `GET /notes`, which is a stream too.
 
 use std::io::{self, BufRead, BufReader, BufWriter, Read, Write};
 use std::net::{TcpListener, TcpStream, ToSocketAddrs};
@@ -12,6 +12,7 @@ use rustix::net::sockopt::set_socket_send_buffer_size;
 use serde::Serialize;
 
 use crate::beside::Beside;
+use crate::clocks::Clocks;
 use crate::levels::Levels;
 use crate::listen::Listener;
 use crate::notes::keeper;
@@ -100,6 +101,7 @@ enum Content {
     State(Board),
     Levels(Levels),
     Overview(Overview),
+    Clocks(Clocks),
     Notes(Listener),
 }
 
@@ -122,11 +124,12 @@ pub struct Server {
 
 impl Server {
     /// The server of `record`.
-    pub fn of_session(board: Board, levels: Levels, overview: Overview) -> Self {
+    pub fn of_session(board: Board, levels: Levels, overview: Overview, clocks: Clocks) -> Self {
         Self::new(vec![
             ("/state", Content::State(board)),
             ("/levels", Content::Levels(levels)),
             ("/overview", Content::Overview(overview)),
+            ("/clocks", Content::Clocks(clocks)),
         ])
     }
 
@@ -199,7 +202,15 @@ impl Server {
                 set_socket_send_buffer_size(connection, LEVELS_BUFFER_BYTES)?;
                 stream_levels(connect, levels)
             }
-            Content::Overview(overview) => send_overview(connect, overview),
+            Content::Overview(overview) => send_document(connect, |out| {
+                overview::write(
+                    out,
+                    &overview.names,
+                    overview.beside.tracks(),
+                    &overview.notes,
+                )
+            }),
+            Content::Clocks(clocks) => send_document(connect, |out| clocks.write(out)),
             Content::Notes(listener) => {
                 set_socket_send_buffer_size(connection, LEVELS_BUFFER_BYTES)?;
                 stream_notes(connect, listener)
@@ -360,18 +371,18 @@ impl<W: Write, C: Fn() -> W> Write for Chunks<C> {
     }
 }
 
-/// How much of the overview goes into one chunk.
-const OVERVIEW_CHUNK_BYTES: usize = 16 * 1024;
+/// How much of a document goes into one chunk.
+const DOCUMENT_CHUNK_BYTES: usize = 16 * 1024;
 
-fn send_overview<W: Write>(connection: impl Fn() -> W, overview: &Overview) -> io::Result<()> {
+type Document<'a, C> = BufWriter<Chunks<&'a C>>;
+
+fn send_document<W: Write, C: Fn() -> W>(
+    connection: C,
+    write: impl FnOnce(&mut Document<C>) -> io::Result<()>,
+) -> io::Result<()> {
     send_head(&mut connection(), "application/json")?;
-    let mut document = BufWriter::with_capacity(OVERVIEW_CHUNK_BYTES, Chunks(&connection));
-    let Overview {
-        names,
-        beside,
-        notes,
-    } = overview;
-    overview::write(&mut document, names, beside.tracks(), notes)?;
+    let mut document = BufWriter::with_capacity(DOCUMENT_CHUNK_BYTES, Chunks(&connection));
+    write(&mut document)?;
     document.flush()?;
     drop(document);
     send_end(&mut connection())
@@ -406,7 +417,7 @@ mod tests {
             notes: Arc::new(Mutex::new(overview::Notes::new(Vec::new()))),
         };
         Rig {
-            server: Server::of_session(board.clone(), levels.clone(), overview),
+            server: Server::of_session(board.clone(), levels.clone(), overview, Clocks::default()),
             board,
             levels,
             beside,
@@ -539,6 +550,13 @@ mod tests {
             body = &rest[length + 2..];
         }
         whole
+    }
+
+    #[test]
+    fn the_clocks_are_a_document_too() {
+        let (status, body) = answer("GET /clocks HTTP/1.1\r\n\r\n", &rig(stopped()).server);
+        assert_eq!(status, "HTTP/1.1 200 OK");
+        assert_eq!(joined(&body), "{\"clocks\":[]}\n");
     }
 
     #[test]

@@ -12,6 +12,7 @@ use jiff::Timestamp;
 use recorder::align::Reference;
 use recorder::beside::Beside;
 use recorder::capture::{Capture, Does, Link, Status, Target};
+use recorder::clocks::Clocks;
 use recorder::conductor::command::{self as conductor, Flags as ConductorFlags};
 use recorder::gaps;
 use recorder::http::{self, Server};
@@ -344,7 +345,8 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
         beside: beside.clone(),
         notes: Arc::clone(&notes),
     };
-    let server = Server::of_session(board.clone(), levels.clone(), overview);
+    let clocks = Clocks::default();
+    let server = Server::of_session(board.clone(), levels.clone(), overview, clocks.clone());
     thread::spawn({
         let server = server.clone();
         move || server.serve(&listener)
@@ -352,6 +354,10 @@ fn record(flags: &Flags, session: Session) -> Result<(), Failure> {
     thread::spawn({
         let levels = levels.clone();
         move || levels.run()
+    });
+    thread::spawn({
+        let board = board.clone();
+        move || clocks.follow(&board)
     });
 
     let directory = flags.outbox.join(&session.uid);

@@ -305,7 +305,9 @@ People play or stop playing because of what the screen says:
   `MidiClock`s, and the conductor's pod has a lower priority than a recorder's. Its claim for
   the clock is its own, so a missing cable costs only the clock.
 - **The tempo of a session comes after everything else in its pass** (`noteTempo` in
-  `sessiontempo.go`). It takes only what the two programs said already, and asks nobody. When a
+  `sessiontempo.go`). It takes only what the two programs said already, and asks nobody. The
+  reader of the recorder's state asks for the clocks that it missed (`missedclocks.go`), for at
+  most 5 seconds and only after a line came, and goes on without them when it gets none. When a
   change of the tempo is at a place that nobody can tell any more, `status.tempo` goes away,
   because a wrong bar is worse than none.
 - **The splitter never gets in the way of a session.** The loop never waits for
@@ -399,8 +401,9 @@ People play or stop playing because of what the screen says:
   is the pod with its access, and `midiclock.go` has the fields of the `MidiClock` that this
   program reads. `followclock.go` is `follow-clock`, `conductorstate.go` the lines that it
   reads and serves, and `statelines.go` serves them, as it does for the tuner.
-- `sessiontempo.go` makes `status.tempo` from what the conductor and the recorder say, and
-  `jamsong.go` the click and the bars of a session that opens as a song.
+- `sessiontempo.go` makes `status.tempo` from what the conductor and the recorder say,
+  `missedclocks.go` replays what the recorder said while the operator was away, and
+  `jamsong.go` has the click and the bars of a session that opens as a song.
 - `secondrecorder.go` has the pod of a recorder beside the session's own, and
   `secondarchive.go` its end. `backingcapture.go` and `backingsession.go` are what the
   song of `spec.playAlong` adds to that, and `podnotes.go` what the notes of the

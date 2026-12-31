@@ -35,10 +35,10 @@ func TestAnAnswerThatIsNoStateIsAFailure(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				readers := &stateReaders{ctx: t.Context(), transport: c.answer, changed: func() {}, running: map[string]*stateReader{}, saved: map[string]savedAudio{}}
-				readers.read("a", "pod", "10.0.0.1:8080", 1)
+				readers.read("a", "pod", "10.0.0.1:8080", 1, false)
 				time.Sleep(time.Minute)
 				synctest.Wait()
-				got := readers.read("a", "pod", "10.0.0.1:8080", 1)
+				got := readers.read("a", "pod", "10.0.0.1:8080", 1, false)
 				if got.failure == nil || !strings.Contains(got.failure.Error(), c.want) {
 					t.Errorf("got the failure %v, want one that contains %q", got.failure, c.want)
 				}
@@ -54,12 +54,12 @@ func TestANewPodHasANewReader(t *testing.T) {
 		recorders := startFakeRecorders(t)
 		recorders.say(lineCapturing)
 		readers := &stateReaders{ctx: t.Context(), transport: recorders, changed: func() {}, running: map[string]*stateReader{}, saved: map[string]savedAudio{}}
-		readers.read("a", "first", "10.0.0.1:8080", 1)
+		readers.read("a", "first", "10.0.0.1:8080", 1, false)
 		time.Sleep(time.Second)
-		if got := readers.read("a", "first", "10.0.0.1:8080", 1); got.state == nil || !got.state.Capturing {
+		if got := readers.read("a", "first", "10.0.0.1:8080", 1, false); got.state == nil || !got.state.Capturing {
 			t.Errorf("the first pod's state is %+v, want capturing", got.state)
 		}
-		if got := readers.read("a", "second", "10.0.0.2:8080", 1); got.state != nil {
+		if got := readers.read("a", "second", "10.0.0.2:8080", 1, false); got.state != nil {
 			t.Errorf("the second pod's state is %+v before it answered, want none", got.state)
 		}
 		readers.keepOnly(nil)

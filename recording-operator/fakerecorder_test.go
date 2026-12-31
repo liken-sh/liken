@@ -49,6 +49,9 @@ type fakeRecorders struct {
 	// the answer to GET /overview.
 	notes   string
 	history string
+	// clocks is the answer to GET /clocks. An older recorder has none, and "hangs" never
+	// comes.
+	clocks string
 	// band is the last line of the listener of the Sequencers.
 	band string
 	// keyboard answers GET /notes in place of notes, when a test sets it.
@@ -138,14 +141,22 @@ func (f *fakeRecorders) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return f.notes
 		})
 		return
-	case "/overview":
+	case "/overview", "/clocks":
 		f.mu.Lock()
-		defer f.mu.Unlock()
-		if f.history == "" {
+		answer := f.history
+		if r.URL.Path == "/clocks" {
+			answer = f.clocks
+		}
+		f.mu.Unlock()
+		if answer == "hangs" {
+			<-r.Context().Done()
+			return
+		}
+		if answer == "" {
 			http.NotFound(w, r)
 			return
 		}
-		_, _ = fmt.Fprint(w, f.history)
+		_, _ = fmt.Fprint(w, answer)
 		return
 	}
 	if r.URL.Path != "/state" {

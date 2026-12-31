@@ -102,6 +102,10 @@ type stateReader struct {
 	saved     savedAudio
 	// newest is the last state, also when nothing about it was news.
 	newest recorderState
+	// tellsClocks is true for a session with a clock, whose tempo needs each line.
+	// missed has the lines that came later (missedclocks.go).
+	tellsClocks bool
+	missed      []filesClock
 	// gapsAt is when the published state last had a new number of gaps.
 	gapsAt time.Time
 }
@@ -165,6 +169,7 @@ func (r *stateReader) run(ctx context.Context) {
 				return err
 			}
 			contact, delay = time.Now(), firstReconnect
+			r.recall(ctx, state)
 			r.receive(state)
 			return nil
 		})
@@ -192,8 +197,9 @@ type stateReaders struct {
 }
 
 // read returns what the operator knows of a Recording's recorder, and
-// starts to follow the pod when it is a new one.
-func (s *stateReaders) read(recording, pod, address string, tracks int) reading {
+// starts to follow the pod when it is a new one. tellsClocks is true when the clocks that
+// the operator missed count too.
+func (s *stateReaders) read(recording, pod, address string, tracks int, tellsClocks bool) reading {
 	if held, found := s.running[recording]; found {
 		if held.pod == pod && held.address == address {
 			return held.read()
@@ -201,7 +207,7 @@ func (s *stateReaders) read(recording, pod, address string, tracks int) reading 
 		s.stop(recording)
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
-	reader := &stateReader{pod: pod, address: address, tracks: tracks, transport: s.transport, changed: s.changed, cancel: cancel, done: make(chan struct{}), saved: s.saved[recording]}
+	reader := &stateReader{pod: pod, address: address, tracks: tracks, tellsClocks: tellsClocks, transport: s.transport, changed: s.changed, cancel: cancel, done: make(chan struct{}), saved: s.saved[recording]}
 	s.running[recording] = reader
 	go reader.run(ctx)
 	return reading{}

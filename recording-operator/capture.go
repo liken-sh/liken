@@ -242,7 +242,7 @@ func (o *operator) followRecorder(r *recording.Recording, c *cluster, running *p
 		o.readers.stop(r.Metadata.UID)
 		return o.waitToCapture(r, o.notRunning(running, status))
 	}
-	heard := o.readers.read(r.Metadata.UID, string(running.UID), recorderAddress(running), savedTracks(r))
+	heard := o.readers.read(r.Metadata.UID, string(running.UID), recorderAddress(running), savedTracks(r), r.Spec.Clock != nil)
 	heard.claimed = claimedRequests(running)
 	switch {
 	case heard.failure != nil:

@@ -13,7 +13,7 @@ exactly those files, and the operator's tests can use the same ones.
 
 | Command | What it does |
 | --- | --- |
-| `recorder record` | Records until `SIGTERM`, and serves `GET /state`, `GET /levels`, and `GET /overview` |
+| `recorder record` | Records until `SIGTERM`, and serves `GET /state`, `GET /levels`, `GET /overview`, and `GET /clocks` |
 | `recorder archive` | Moves a finished session to the archive and reports each file |
 | `recorder discard` | Deletes a session from the outbox, and never touches the archive |
 | `recorder listen` | Serves `GET /notes` until `SIGTERM`, and saves nothing |
@@ -564,6 +564,26 @@ that was too little, and the archive has everything.
 
 At most 16 clients can read the overview at one time. A recorder that starts
 again restores it from the outbox. A crash loses at most the last 2 seconds.
+
+## `GET /clocks`
+
+The answer is one JSON document with [the clock in the state](#the-clock-in-the-state) for
+each second until now. A client that didn't read the state for a while finds out here where
+in the files sound is missing. [`testdata/clocks.json`](testdata/clocks.json) is an example,
+in which the files miss 20 milliseconds of the last second.
+
+| Field | Meaning |
+| --- | --- |
+| `clocks[]` | `[nanoseconds, frame]`, as in `clock`, with the oldest one first |
+
+Two entries are at least half a second apart. There is none for a time in which no audio
+was saved, and none for a second in which the outbox was so slow that a state came late.
+The gap log doesn't have the same: a loss of less than 100 milliseconds is no gap, because
+nothing tells it from a cycle that came late.
+
+The recorder has space for 4 hours, and then the oldest ones go. It keeps them only in
+memory, so after a restart it knows only what came since. At most 16 clients can read them at
+one time. A recorder from before `GET /clocks` answers with status 404.
 
 ## `GET /notes`
 

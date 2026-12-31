@@ -19,6 +19,7 @@ pub mod backlog;
 pub mod beside;
 pub mod capture;
 pub mod clock;
+pub mod clocks;
 pub mod conductor;
 pub mod copy;
 pub mod discard;

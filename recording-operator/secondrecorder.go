@@ -298,7 +298,7 @@ func (o *operator) followSecond(s secondRecorder, r *recording.Recording, c *clu
 		}
 		return o.update(r, nil, s.set().failed(*why))
 	}
-	heard := o.readers.read(secondUID(r, s), string(running.UID), recorderAddress(running), s.tracks(r))
+	heard := o.readers.read(secondUID(r, s), string(running.UID), recorderAddress(running), s.tracks(r), false)
 	return o.reportSecond(s, r, running, heard)
 }
 

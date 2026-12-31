@@ -585,6 +585,17 @@ mod tests {
     }
 
     #[test]
+    fn two_losses_that_the_position_hides_leave_no_gap_when_they_are_short() {
+        let late = |index| match index {
+            400 => 20_000_000,
+            1337 => 30_000_000,
+            _ => 0,
+        };
+        let (counted, lost) = play(2000, late);
+        assert_eq!(counted, 0, "of {lost} lost frames");
+    }
+
+    #[test]
     fn four_hours_of_drift_between_the_clocks_is_not_a_loss() {
         let blocks = 4 * 3600 * u64::from(RATE) / u64::from(FRAMES);
         for ppm in [-700, -100, 100, 700] {
