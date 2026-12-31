@@ -1,7 +1,7 @@
 ---
 title: Play along to a song
 weight: 27
-description: "Take the vocals, the guitar, or another part out of a song that plays from a phone, so that somebody in the room can play or sing it, with spec.playAlong of a Recorder and a letter on the keyboard for each part. Covers the backing track and the playback of the Studio, the settings on the mixer, the key S that changes between the phone itself and the split song, the model that splits the song, the delay, what a session saves, the program that finds the chords of the song, another model, and turning it off. Use when somebody wants to play along to a song, practice a part over a record, make a karaoke version of a song live, or mute the guitar or the drums of a song, when somebody wants to know the chords of a song or stop a program that finds them, when a song from the phone is heard too late or not at all, or when PlayAlongReady is False."
+description: "Take the vocals, the guitar, or another part out of a song that plays from a phone, so that somebody in the room can play or sing it, with spec.playAlong of a Recorder and a letter on the keyboard for each part. Covers the backing track and the playback of the Studio, the settings on the mixer, the key S that changes between the phone itself and the split song, the model that splits the song, the delay, what a session saves, the next chord of the song, another model, and turning it off. Use when somebody wants to play along to a song, practice a part over a record, make a karaoke version of a song live, or mute the guitar or the drums of a song, when somebody wants to see the next chord of a song, when a song from the phone is heard too late or not at all, or when PlayAlongReady is False."
 ---
 
 # Play along to a song
@@ -34,10 +34,9 @@ You need:
   [its install guide](https://liken.sh/audio/docs/guides/install/) calls
   `audio-sink`.
 
-**While this is on, two programs listen to the channels of the phone all the
-time,** also when nobody records and the screen is dark: the splitter, and the
-[chord finder](#the-chord-finder), which you can turn off. They save nothing, and
-use no other channel. Tell the people who use the room.
+**While this is on, a program, the splitter, listens to the channels of the phone all the
+time,** also when nobody records and the screen is dark. It saves nothing, and
+uses no other channel. Tell the people who use the room.
 
 ## 1. Name the backing track
 
@@ -179,25 +178,22 @@ names are in `status.playAlong.parts` of the `Recorder`.
 
 ### See which chord comes next
 
-The [chord finder](#the-chord-finder) names the chords of the song. They are on a line above the
-rows, large enough to read while you play:
+The screen can name the chords of the song, and say which one is next. Add the backing track to
+the inputs of the [chord finder](/docs/guides/show-the-chords/):
 
-- **The lit block is the chord that you hear now.** In `direct`, the chord finder often needs
-  a moment for a new chord, and the one of before stays lit until then. When it takes longer
-  than a second or so, the lit ground goes away and the name gets small.
-- **The large name after it is the next chord.** While the song is split, it's there most of
-  the time. In `direct`, its place is mostly empty. The first chord of a split song is there
-  some seconds before the song begins, so that you can come in with it.
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"chords":{"inputs":["phone"]}}}'
+```
+
+The chords are on [a line above the rows](/docs/guides/show-the-chords/#2-read-the-line-of-chords).
+While the song is split, the chord finder hears it some seconds before you do:
+
+- **The next chord is there most of the time,** as a large name after the lit one. The first
+  chord of a song is there some seconds before the song begins, so that you can come in with it.
 - **The thin line at the lower edge of the lit block says when.** It grows from the left, and
   the chord changes at about the time when it reaches the right end.
-- **The small names before it** are the two chords that you heard last.
 
-A name such as `A5` is a chord on A, and the chord finder can't tell major from minor.
-
-`from the phone` is at the left of the line, where the tempo of [the
-clock](/docs/guides/play-with-drums/) is at other times. The line goes away 4 seconds after the
-last sound of the song. Chords that you play yourself aren't on it. While the clock runs with a
-chord loop, the line shows your loop, and not the song.
+In `direct`, the place of the next chord is mostly empty.
 
 ### The phone or the split song
 
@@ -274,88 +270,6 @@ heard all of them, and doesn't say that you heard the phone. **To keep a song th
 hear directly, record the phone's own channels** in `spec.channels`. The screen shows
 their wave then, and it is green while they are saved.
 
-The tuner leaves the channels of every backing track out, also while
-`playAlong` is off.
-
-## The chord finder
-
-A program of its own hears the song from the phone and finds which chord sounds now, which
-one is next, and roughly when. The operator runs it for each `Recorder` with `playAlong`.
-The condition `ChordsReady` says whether it runs and may listen:
-
-```sh
-kubectl -n music wait recorder/practice --for=condition=ChordsReady --timeout=2m
-```
-
-It gets the song through
-[`audio-api`](https://liken.sh/audio/docs/guides/install/), which is part of
-`audio-operator`, and takes one of the
-[taps](/docs/guides/start-and-stop-with-a-keyboard/#who-listens) of the machine for that.
-If a `NetworkPolicy` in the namespace denies traffic,
-[let the chord finder reach `audio-api` and the splitter](/docs/guides/install/#let-the-chord-finder-reach-audio-api-and-the-splitter).
-
-What it knows depends on what you hear:
-
-| You hear | The next chord |
-| --- | --- |
-| The split song | The program heard it some seconds before you do, so it can say what comes and when. |
-| The phone itself | The program hears the song when you do. It can only expect what the song did before, so there is often no next chord. |
-
-It hears one song without a break for as long as the phone plays. After 4 seconds of silence
-on the phone, it takes what follows for another song. When you press `S` in the middle of a
-song, it goes on with what you hear then.
-
-The pod has a lower priority than a session, so on a full machine it makes room for one, and
-no chords are found until it has a place again. Neither a session nor the song waits for it.
-To see what it finds, read its state. The first command stays open:
-
-```sh
-kubectl -n music port-forward deployment/practice-chords 8080
-curl -N http://localhost:8080/state
-```
-
-Each line has the chord that sounds as `now`, the next one as `next`, and the ones before as
-`heard`. They are absent until the screen has told the program where the splitter is.
-
-To turn it off and keep everything else, set `chords.off`:
-
-```sh
-kubectl -n music patch recorder practice --type=merge -p '{"spec":{"chords":{"off":true}}}'
-```
-
-### Give the chord finder another model
-
-A small neural net, a program that learned from example songs how chords sound, helps the chord
-finder with the split song. Ours learned only from songs that a script makes. It needs some
-seconds of what comes after a chord, so it rests while you hear the phone itself. It's a part of
-the program, and you don't have to set anything. If you have a better net, put it into an image, as
-[`chordnet`](https://github.com/liken-sh/liken/tree/main/recording-operator/chordnet) says, and
-set the name of the image:
-
-```sh
-kubectl -n music patch recorder practice --type=merge -p '{"spec":{"chords":{"model":{"image":"registry.example.com/chords:1"}}}}'
-```
-
-The chord finder restarts, and the message of `ChordsReady` ends with the name of the model:
-
-```sh
-kubectl -n music get recorder practice -o jsonpath='{.status.conditions[?(@.type=="ChordsReady")].message}'
-```
-
-- **When it can't use the files,** it takes its own net, and the message says what is wrong
-  with them.
-- **When the image can't be pulled,** the pod doesn't start, and there are no chords at all.
-  `ChordsReady` is then `False` with the reason `ContainerWaiting`. Correct the name, or take
-  `chords.model` away.
-- **When chords are missing, or on a slow machine,** look at the log after a song. It says in how
-  much of the song no chord sounded, with the 4 seconds of silence at its end. It also says how
-  much of the song's time the chord finder worked, and how long an answer of the net took. The net answers once a
-  second. The splitter and a session go first when the processor is busy.
-
-```sh
-kubectl -n music logs deployment/practice-chords
-```
-
 ## Use another model
 
 `model.image` is an image that has only files: the weights as ONNX, and
@@ -375,8 +289,8 @@ in `without` that the new model doesn't have is ignored, and the message of
 
 ## Turn it off
 
-Remove `playAlong`. The operator removes the splitter and the chord finder, and nothing
-listens to the phone:
+Remove `playAlong`. The operator removes the splitter. If the phone is an input of
+[the chord finder](/docs/guides/show-the-chords/) or of the tuner, that one goes on:
 
 ```sh
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"playAlong":null}}'

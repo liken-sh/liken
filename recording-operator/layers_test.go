@@ -99,11 +99,13 @@ func TestTheObjectsOfARecorder(t *testing.T) {
 		want    [][]string
 	}{
 		{"only a screen", nil, [][]string{screen}},
-		{"a splitter", []func(*recording.Recorder){playingAlong}, [][]string{screen, splitter, finder, claim}},
+		{"a splitter", []func(*recording.Recorder){playingAlong}, [][]string{screen, splitter, claim}},
+		{"a chord finder", []func(*recording.Recorder){findingChords("vocal")}, [][]string{screen, finder}},
+		{"a splitter and a chord finder", []func(*recording.Recorder){playingAlong, findingChords("phone")}, [][]string{screen, splitter, finder, claim}},
 		{"a player", []func(*recording.Recorder){layering}, [][]string{screen, player, claim}},
-		{"both, with one claim", []func(*recording.Recorder){playingAlong, layering}, [][]string{screen, splitter, finder, player, claim}},
+		{"both, with one claim", []func(*recording.Recorder){playingAlong, layering}, [][]string{screen, splitter, player, claim}},
 		{"a conductor", []func(*recording.Recorder){clocking}, [][]string{screen, conductor, keys, claim, clock}},
-		{"all three, with one claim for the Sink", []func(*recording.Recorder){playingAlong, layering, clocking}, [][]string{screen, splitter, finder, player, conductor, keys, claim, clock}},
+		{"all three, with one claim for the Sink", []func(*recording.Recorder){playingAlong, layering, clocking}, [][]string{screen, splitter, player, conductor, keys, claim, clock}},
 		{"a conductor without a screen", []func(*recording.Recorder){clocking, func(r *recording.Recorder) { r.Spec.Screen = nil }}, [][]string{conductor, claim, clock}},
 		{"layers without a screen", []func(*recording.Recorder){layering, func(r *recording.Recorder) { r.Spec.Screen = nil }}, nil},
 	}

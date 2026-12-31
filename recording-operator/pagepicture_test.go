@@ -285,8 +285,8 @@ func examplePages() map[string]func(t *testing.T) *evening {
 		},
 		"main-chords-not-sure": func(t *testing.T) *evening {
 			e := withPhoneMuted(t, true)
-			e.f.chords = songOf(e.f.now.Add(-7*time.Second), "Dm0 G1 C3 ?5")
-			e.f.chords.soundedAt = e.f.now
+			e.f.chords = heardOf(e.f.now.Add(-7*time.Second), "Dm0 G1 C3 ?5")
+			e.f.chords[0].soundedAt = e.f.now
 			return e
 		},
 		"main-chords-form": func(t *testing.T) *evening {

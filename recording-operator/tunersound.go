@@ -54,6 +54,8 @@ type heardSound struct {
 	pitches []float64
 	plays   bool
 	at      time.Time
+	// several has true for a channel whose pitch is the one of a chord.
+	several []bool
 }
 
 func startSound(ctx context.Context, running *sync.WaitGroup, access audioAccess, wish tunerWish, changed func(), log func(string)) *tunerSound {
@@ -115,7 +117,10 @@ func (f *tunerSound) follow(ctx context.Context) {
 func (f *tunerSound) listen(ctx context.Context) error {
 	return listenTo(ctx, f.access, f.wish, func(format waveFormat, numbers []int) (func([]byte), error) {
 		ear := newTunerEar(format, numbers)
-		return func(block []byte) { f.hear(ear.hear(block)) }, nil
+		return func(block []byte) {
+			pitches, plays := ear.hear(block)
+			f.hear(heardSound{pitches: pitches, plays: plays, several: ear.several()})
+		}, nil
 	})
 }
 
@@ -143,7 +148,7 @@ func listenTo(ctx context.Context, access audioAccess, wish tunerWish, begin fun
 		return unheard{"audio-api sent something that isn't its sound", cause(ctx, err)}
 	}
 	var numbers []int
-	for _, channel := range wish.channels {
+	for _, channel := range wish.heard() {
 		if channel.Number < 1 || channel.Number > format.channels {
 			return unheard{fmt.Sprintf("it has %d channels, and the Studio names the channel %d", format.channels, channel.Number),
 				fmt.Errorf("the Source %s has %d channels, and %s is number %d", wish.source, format.channels, channel.Name, channel.Number)}
@@ -177,14 +182,14 @@ func listenTo(ctx context.Context, access audioAccess, wish tunerWish, begin fun
 
 // hear keeps the result of one block. While somebody plays, each block is
 // news, because a reader has to know that the pitch is still there.
-func (f *tunerSound) hear(pitches []float64, plays bool) {
+func (f *tunerSound) hear(next heardSound) {
 	before := f.take()
-	next := heardSound{state: tunerListening, pitches: pitches, plays: plays, at: time.Now()}
+	next.state, next.at = tunerListening, time.Now()
 	f.mu.Lock()
 	f.last = next
 	f.mu.Unlock()
 	sounds := func(hertz float64) bool { return hertz > 0 }
-	if before.state != next.state || slices.ContainsFunc(before.pitches, sounds) || slices.ContainsFunc(pitches, sounds) {
+	if before.state != next.state || slices.ContainsFunc(before.pitches, sounds) || slices.ContainsFunc(next.pitches, sounds) {
 		f.changed()
 	}
 }

@@ -10,7 +10,8 @@ weight: 10
 depend on it. After that,
 [start and stop with a keyboard](/docs/guides/start-and-stop-with-a-keyboard/)
 if the people in the room should do it without `kubectl`. With that screen, they
-can also [play along to a song](/docs/guides/play-along/) and take the part out
+can see [the chords](/docs/guides/show-the-chords/) that somebody plays,
+[play along to a song](/docs/guides/play-along/) and take the part out
 that they play themselves, or
 [record a song in layers](/docs/guides/record-a-song-in-layers/), one part over
 the other, or [play with a click and drums](/docs/guides/play-with-drums/). A clock of

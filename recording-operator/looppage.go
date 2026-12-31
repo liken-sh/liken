@@ -138,7 +138,7 @@ func (h conductorHearing) barTimes() (from, until time.Time, known bool) {
 }
 
 // drawLoop returns nil without chords that somebody can see. While the clock stands, a
-// song from the phone is what people play along to, and not the loop of before.
+// song that sounds is what people play along to, and not the loop of before.
 func (p *pages) drawLoop(f facts) *picturedLoop {
 	loop := p.loopNow(f)
 	if loop.Learn != nil {
@@ -266,7 +266,7 @@ func (p *pages) loopHelp(f facts) []keyWords {
 		}
 	}
 	list := []keyWords{
-		{"l", "l", "teach a loop of chords on the keyboard"}, {"backspace", "backspace", "teach a loop of chords on the keyboard"},
+		{"l", "l", "teach a loop of chords"}, {"backspace", "backspace", "teach a loop of chords"},
 	}
 	if len(loop.Bars) > 0 {
 		does := "play without the loop"

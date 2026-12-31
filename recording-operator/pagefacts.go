@@ -73,8 +73,9 @@ type facts struct {
 	// played returns the notes of the keyboards in the last seconds. It is nil without a
 	// keyboard.
 	played func() []playedKey
-	// chords is what somebody hears of a song (chordfeed.go).
-	chords songChords
+	// chords has what somebody hears on each input of spec.chords.inputs, in that order
+	// (chordfeed.go).
+	chords heardChords
 
 	// keyboardLost means that there is no keyboard, and keyboard counts the times
 	// that one was found.

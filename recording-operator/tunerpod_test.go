@@ -119,6 +119,59 @@ func TestWithoutSpecTunerThereIsNoTuner(t *testing.T) {
 	})
 }
 
+// A name that is wrong takes nothing away from the others.
+func TestAWrongNameInTheInputsOfATuner(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		change func(*recording.Recorder)
+		reason string
+		words  []string
+		want   string
+	}{
+		"the Studio lacks it": {func(r *recording.Recorder) { r.Spec.Tuner.Inputs = []string{"guitar", "vocal"} }, reasonInputNotFound,
+			[]string{"spec.tuner.inputs names guitar, and the Studio practice-room has no", "Correct"}, " --channel 11=vocal"},
+		"the Recorder doesn't record it": {func(r *recording.Recorder) {
+			r.Spec.Tuner.Inputs, r.Spec.Channels.Exclude = []string{"kick", "vocal"}, []string{"kick"}
+		}, reasonInputNotRecorded, []string{"kick", "spec.channels", "the screen has no row for it"}, " --channel 11=vocal"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.offerTuner(t, c.change)
+				w.wait(second)
+				if got, want := w.tunerArguments(t), "tuner --source "+sourceName+c.want; got != want {
+					t.Errorf("the arguments are %q, want %q", got, want)
+				}
+				expectTuner(t, w.recorder(t), conditions.False, c.reason, c.words...)
+				w.api.edit(recordersKind, practiceKey, func(r object) { r["spec"].(object)["tuner"].(object)["inputs"] = []any{"vocal"} })
+				w.wait(second)
+				expectTuner(t, w.recorder(t), conditions.True, reasonTunerReady)
+			})
+		})
+	}
+}
+
+// The names of a tuner that runs become ones on two interfaces. control stops listening then, so the
+// condition has to say why.
+func TestATunerWithInputsOnTwoInterfaces(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.offerTuner(t, func(r *recording.Recorder) { r.Spec.Tuner.Inputs = []string{"vocal"} })
+		w.api.put(studiosKind, practiceRoom(func(s *studio.Studio) {
+			s.Spec.Sources = append(s.Spec.Sources, studio.SourceEntry{Name: "pocket", Channels: []studio.Channel{{Number: 1, Name: "guitar"}}})
+		}))
+		w.wait(second)
+		expectTuner(t, w.recorder(t), conditions.True, reasonTunerReady)
+		w.api.edit(recordersKind, practiceKey, func(r object) {
+			r["spec"].(object)["tuner"].(object)["inputs"] = []any{"vocal", "guitar"}
+		})
+		w.wait(5 * second)
+		expectTuner(t, w.recorder(t), conditions.False, reasonSeveralSources, "ocal is on rack and guitar is on pocket")
+	})
+}
+
 func TestWhatReplacesTheTuner(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -335,18 +388,19 @@ func TestARefusedTunerIsReported(t *testing.T) {
 	})
 }
 
-func TestATunerWithoutAFreeChannelHasNoPod(t *testing.T) {
+func TestATunerWithNothingToHearHasNoPod(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.api.put(studiosKind, practiceRoom(func(s *studio.Studio) {
-			s.Spec.Instruments = []studio.Instrument{{Name: "synth", Returns: []string{"drums", "vocal"}}}
+			s.Spec.Instruments = []studio.Instrument{{Name: "synth"}}
 		}))
-		w.offerTuner(t)
+		w.offerTuner(t, func(r *recording.Recorder) { r.Spec.Tuner.Inputs = []string{"synth"} })
 		w.wait(second)
 		if w.api.exists(deploymentsKind, tunerKeyInTest) {
 			t.Error("a tuner runs with nothing to hear")
 		}
+		expectTuner(t, w.recorder(t), conditions.False, reasonInputNotFound, "synth", "no returns")
 	})
 }
 

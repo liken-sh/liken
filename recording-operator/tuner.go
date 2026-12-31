@@ -31,9 +31,8 @@ const (
 	// moment after somebody turned the mixer on.
 	tunerPatience = 10 * time.Second
 
-	messageNoTuner       = "Its pod doesn't answer"
-	messageCantListen    = "The tuner isn't working. "
-	messageNothingToTune = "No free input for the tuner to listen to"
+	messageNoTuner    = "Its pod doesn't answer"
+	messageCantListen = "The tuner isn't working. "
 )
 
 // picturedTuner is absent for a Recorder without a tuner.
@@ -96,7 +95,7 @@ func (c *control) wishedSound() (wish tunerWish, from, why string, keep bool) {
 	if room == nil {
 		return tunerWish{}, "", c.seen.blocked, false
 	}
-	channels, err := tunedChannels(room, c.seen.recorder)
+	channels, _, err := tunedChannels(room, c.seen.recorder)
 	if err != nil {
 		return tunerWish{}, "", sentence(err.Error()), false
 	}
@@ -149,8 +148,8 @@ func (c *control) drawTuner(p *picture, now time.Time) {
 	}
 	if c.tuner == nil {
 		if from := c.wired(); from != nil {
-			if channels, err := tunedChannels(from, c.seen.recorder); err == nil && len(channels) == 0 {
-				p.Tuner.State, p.Tuner.Message = tunerFailed, messageNothingToTune
+			if channels, wrong, err := tunedChannels(from, c.seen.recorder); err == nil && len(channels) == 0 && wrong != nil {
+				p.Tuner.State, p.Tuner.Message = tunerFailed, wrong.message
 			}
 		}
 		if c.unheardWhy != "" && now.Sub(c.unheardSince) >= tunerPatience {

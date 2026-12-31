@@ -538,6 +538,9 @@ Then the condition `TunerReady` says whether the tuner runs and may listen:
 | --- | --- |
 | `TunerReady` | The tuner runs, and has access to the `Source`s in the message. The operator can't see whether `audio-api` answers, so read the grey sentence on the screen. |
 | `NoSource` | The `Studio` has no `Source` now, or doesn't exist. Turn the mixer on and check its USB cable. If that isn't it, read the `Ready` condition of the `Studio`. |
+| `InputNotFound` | `spec.tuner.inputs` has a name that the `Studio` doesn't have, or an instrument without `returns`. The message names it. Correct it in the `Recorder` or in the `Studio`. The tuner hears the other inputs meanwhile. |
+| `InputNotRecorded` | `spec.tuner.inputs` has a channel that `spec.channels` leaves out, so the screen has no row for it. Record the channel, or take it out of the tuner's inputs. |
+| `SeveralSources` | The inputs are on more than one audio interface, and one tuner hears one of them. The message names two channels. Leave the inputs of one interface in `spec.tuner.inputs`. The tuner hears nothing until then. |
 | `TunerStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting` or `Unschedulable`. |
 | `ContainerWaiting` | The kubelet can't start the container, and the message has its reason. |
 | `Unschedulable` | The scheduler can't place the pod, and the message is the scheduler's. The tuner has a lower priority than a session, so on a full machine it waits. |
@@ -560,7 +563,7 @@ depend on it.
 | recording-operator hasn't given it access to the sound yet | The access has been missing for 10 seconds or longer. `TunerReady` says what is missing. |
 | audio-api doesn't accept the token of this pod, or this pod has no token | The kubelet renews the token by itself. If this stays, delete the pod of the tuner, and read the log of `audio-api`. |
 | it is away. Turn it on and check its USB cable | Do that. If it doesn't help, read the `Ready` condition of the `Studio`. |
-| too many programs listen on its machine already. Stop one, or raise CAPTURE_TAPS of audio-operator | All taps of the machine are taken. Each `Recorder` with a tuner has one all the time, one with `spec.playAlong` has another for the chords, and 4 is the default. `CAPTURE_TAPS` is a variable of the `DaemonSet` `audio-capture`. |
+| too many programs listen on its machine already. Stop one, or raise CAPTURE_TAPS of audio-operator | All taps of the machine are taken. Each `Recorder` with a tuner has one all the time, one with `spec.chords.inputs` has another for the chords, and 4 is the default. `CAPTURE_TAPS` is a variable of the `DaemonSet` `audio-capture`. |
 | no sound arrives from it | The connection is open, and nothing came for 5 seconds. Is the mixer on? Look at the log of the `audio-capture` pod on its machine. |
 | it has 2 channels, and the Studio names the channel 5 | Correct the channel numbers in the `Studio`. |
 | audio-api refused, with its answer | The [guide of `audio-operator`](https://liken.sh/audio/docs/guides/listen/) lists the causes. |
@@ -580,10 +583,6 @@ It says the same with the message of `TunerReady` when the tuner's pod has been 
 it. A `NetworkPolicy` that
 [doesn't let it](/docs/guides/install/#let-the-tuner-reach-audio-api) is the usual cause.
 
-The line can also say "No free input for the tuner to listen to". Every channel of
-the session carries an instrument or a backing track of the `Studio` then. Add a
-microphone to `spec.channels` of the `Recorder`.
-
 The log of the tuner can say more:
 
 ```sh
@@ -596,35 +595,35 @@ If the foot of the screen says nothing about the tuner:
 - **Does the channel have a level during a session?** If not, check the cable,
   the gain, and the mute. A `Source` that is
   [muted](#the-source-is-muted-or-scaled) gives silence.
-- **Is it a single note, for at least half a second?** A chord has no single
-  pitch. Play one string, and let the others rest.
+- **Is it a single note, for at least half a second?** Play one string, and let the others
+  rest.
 - **Does another player have the tuner?** It shows one input at a time,
   [the loudest](/docs/guides/start-and-stop-with-a-keyboard/#read-the-tuner). A
   channel with the same note as a louder one, or an octave of it, never gets
   it.
-- **Is it a channel that shows none?** The returns of an instrument that plays
-  over MIDI have no pitch, and neither have the channels of a backing track,
-  such as a phone, and a channel that the `Recorder` doesn't record.
+- **Does the tuner listen to it?** It hears the inputs in `spec.tuner.inputs`, and without that
+  field every channel that the `Recorder` records.
 
 If the note seems to be the wrong one, compare it at
 [concert pitch](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch).
 
-### No chords of a song are found
+### No chords are found
 
-The [chord finder](/docs/guides/play-along/#the-chord-finder) listens to the song of
-`spec.playAlong`, unless `spec.chords.off` is `true`. The condition `ChordsReady` says whether
+The [chord finder](/docs/guides/show-the-chords/) listens to the inputs in
+`spec.chords.inputs`, and doesn't run without that field. The condition `ChordsReady` says whether
 it runs and may listen:
 
 | Reason | What to do |
 | --- | --- |
-| `ChordsReady` | The chord finder runs, and has access to the `Source` in the message. The operator can't see whether `audio-api` answers, so read the log below. With [`chords.model`](/docs/guides/play-along/#give-the-chord-finder-another-model), the message also says whether the chord finder uses that model, and what is wrong with the files if it can't. |
-| `BackingTrackNotFound`, `BackingTrackNotReady` | As for [the parts of a song](#the-parts-of-a-song-dont-work), below. A chord finder that runs already stays. |
+| `ChordsReady` | The chord finder runs, and has access to the `Source` in the message. If the message says that none of the inputs has sound, none runs, and the chords come from [the notes](/docs/guides/show-the-chords/#the-notes-of-a-midi-keyboard). The operator can't see whether `audio-api` answers, so read the log below. With [`chords.model`](/docs/guides/show-the-chords/#give-the-chord-finder-another-model), the message also says whether the chord finder uses that model, and what is wrong with the files if it can't. |
+| `InputNotFound` | `spec.chords.inputs` has a name that the `Studio` doesn't have. The message names it. Correct it in the `Recorder`, or add it to the `Studio`. The chord finder hears the other inputs meanwhile. |
+| `SeveralSources` | The inputs are on more than one audio interface. Leave the inputs of one in `spec.chords.inputs`. |
 | `NoSource`, `StudioNotReady` | As for [the tuner](#the-tuner-shows-no-pitch), above. |
 | `ChordsStarting` | Wait. If the pod doesn't start, the reason becomes `ContainerWaiting` or `Unschedulable`. |
 | `ChordsUnreachable` | The machine of the pod doesn't answer. Kubernetes starts another pod within a minute, if another machine has room. |
 | `ContainerWaiting`, `Unschedulable`, `CreateRefused`, `NameTaken`, `AccessMissing` | As for the tuner, above. The two share the `PriorityClass` and the `ClusterRole`. A `chords.model.image` that can't be pulled keeps the pod from starting too. |
 
-If it is `True`, look at the log. It says why the chord finder can't hear the phone, with the
+If it is `True`, look at the log. It says why the chord finder can't hear the inputs, with the
 same causes as [the tuner](#the-tuner-shows-no-pitch) has:
 
 ```sh
@@ -639,10 +638,12 @@ is the usual cause.
 
 If the log says nothing:
 
-- **Does the phone play?** Below about -60 dBFS, the chord finder hears a silence. Turn the
-  phone up.
+- **Is the input loud enough?** Below about -60 dBFS, the chord finder hears a silence. Turn the
+  input up at the mixer.
 - **Does the line of the parts say `catching up`?** Then nobody knows when you hear the song
   either, and the chords come back with it.
+- **Does another input have the line?** It has the chords of the first input in
+  `spec.chords.inputs` that has any. Change the order.
 - **Is there a chord to find?** A song with only drums and a voice has none, and in a dense mix
   the program is often not sure. It says nothing then, in place of a wrong name.
 

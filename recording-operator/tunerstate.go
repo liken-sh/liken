@@ -16,11 +16,9 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 
-	"github.com/liken-sh/liken/recording-operator/recording"
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
@@ -30,13 +28,35 @@ type tunerInput struct {
 	Name   string `json:"name"`
 }
 
-// tunerWish is the sound that a tuner hears. The channels are all of one
-// Source.
+// tunerWish is the sound that a tuner or a chord finder hears. The channels are all of one
+// Source. A tuner has the channels, and a chord finder the inputs.
 type tunerWish struct {
 	source   string
 	channels []tunerInput
+	inputs   []chordsInput
 	// model is the directory with a net for the chord finder. A tuner has none.
 	model string
+}
+
+// chordsInput is what a chord finder hears as one sound.
+type chordsInput struct {
+	name    string
+	numbers []int
+	// splits means that people hear it when it comes out of the splitter.
+	splits bool
+}
+
+func (w tunerWish) empty() bool { return len(w.channels) == 0 && len(w.inputs) == 0 }
+
+// heard returns every channel, with the name that a message about it has.
+func (w tunerWish) heard() []tunerInput {
+	heard := slices.Clone(w.channels)
+	for _, input := range w.inputs {
+		for _, number := range input.numbers {
+			heard = append(heard, tunerInput{number, input.name})
+		}
+	}
+	return heard
 }
 
 func (w tunerWish) equal(other tunerWish) bool {
@@ -49,35 +69,6 @@ func newTunerWish(source string, channels []studio.WiredChannel) tunerWish {
 		wish.channels = append(wish.channels, tunerInput{each.Number, each.Name})
 	}
 	return wish
-}
-
-// tunedChannels returns the channels of a session that can have a pitch, or
-// an error for a Recorder or a Studio that no session can start with. The
-// returns of an instrument are left out, because a synthesizer has a tuning of
-// its own, and so are the channels of a backing track, because nobody tunes to
-// a finished song. A session records one interface, so all of them are on one.
-func tunedChannels(from *studio.Studio, r *recording.Recorder) ([]studio.WiredChannel, error) {
-	wiring, err := studio.Resolve(from.Spec)
-	if err != nil {
-		return nil, err
-	}
-	channels, err := wiring.Select(r.Spec.Channels.Include, r.Spec.Channels.Exclude)
-	if err != nil {
-		return nil, err
-	}
-	if slices.ContainsFunc(channels, func(w studio.WiredChannel) bool { return w.Source != channels[0].Source }) {
-		return nil, errors.New("the channels are on several interfaces")
-	}
-	backing := from.Spec.BackingChannelNames()
-	channels = slices.DeleteFunc(channels, func(w studio.WiredChannel) bool { return slices.Contains(backing, w.Name) })
-	for _, instrument := range from.Spec.Instruments {
-		for _, name := range instrument.Returns {
-			// A wrong name is a fault of the Studio, and takes nothing away.
-			returns, _ := wiring.Select([]string{name}, nil)
-			channels = slices.DeleteFunc(channels, func(w studio.WiredChannel) bool { return slices.Contains(returns, w) })
-		}
-	}
-	return channels, nil
 }
 
 // The states of a tuner.
@@ -104,6 +95,9 @@ type tunerState struct {
 type tunedInput struct {
 	tunerInput
 	Hertz float64 `json:"hertz,omitempty"`
+	// Several means that this is the common pitch of some strings, below all of them, and
+	// no note that somebody plays.
+	Several bool `json:"several,omitempty"`
 }
 
 // readTunerState refuses a line that control couldn't draw. The logarithm of a

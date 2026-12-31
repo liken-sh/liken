@@ -97,6 +97,7 @@ const (
 	splitterAddress = "192.0.2.10:8080"
 	phoneLeft       = 11
 	phoneRight      = 12
+	guitarChannel   = 9
 )
 
 // chordRoom has a phone, a splitter, and the finder.
@@ -107,10 +108,10 @@ type chordRoom struct {
 	program  *chordsProgram
 	expects  *chordear.Chord
 
-	mu   sync.Mutex
-	song []songPart
-	ears int
-	logs []string
+	mu           sync.Mutex
+	song, guitar []songPart
+	ears         int
+	logs         []string
 }
 
 // songPart is a chord from a time on, as the phone sends it.
@@ -122,28 +123,32 @@ type songPart struct {
 func newChordRoom(t *testing.T) *chordRoom {
 	t.Helper()
 	r := &chordRoom{t: t, audio: newFakeAudio(t), splitter: newFakeSplitter(t)}
-	sound := func(float64) float64 {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		root := noChord
-		for _, part := range r.song {
-			if !part.from.After(time.Now()) {
-				root = part.root
+	of := func(played *[]songPart) func(float64) float64 {
+		return func(float64) float64 {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			root := noChord
+			for _, part := range *played {
+				if !part.from.After(time.Now()) {
+					root = part.root
+				}
 			}
+			return chordOf(root)
 		}
-		return chordOf(root)
 	}
-	r.audio.played[phoneLeft], r.audio.played[phoneRight] = sound, sound
-	r.program = newChordsProgram(t.Context(), tunerWish{source: sourceName, channels: []tunerInput{{phoneLeft, "phone-left"}, {phoneRight, "phone-right"}}},
+	r.audio.played[phoneLeft], r.audio.played[phoneRight], r.audio.played[guitarChannel] = of(&r.song), of(&r.song), of(&r.guitar)
+	r.program = newChordsProgram(t.Context(), tunerWish{source: sourceName, inputs: []chordsInput{{"phone", []int{phoneLeft, phoneRight}, true}, {"guitar", []int{guitarChannel}, false}}},
 		r.audio.access(), apiservertest.Start(t, r.splitter), func(line string) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			r.logs = append(r.logs, line)
 		})
 	r.logs = nil // The first line names the model.
-	r.program.phone.newEar = func(rate int) (songEar, error) {
-		r.ears++
-		return &plainEar{rate: rate, expects: r.expects}, nil
+	for _, input := range r.program.inputs {
+		input.sound.newEar = func(rate int) (songEar, error) {
+			r.ears++
+			return &plainEar{rate: rate, expects: r.expects}, nil
+		}
 	}
 	return r
 }
@@ -153,10 +158,21 @@ func newChordRoom(t *testing.T) *chordRoom {
 func (r *chordRoom) plays(roots ...int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.song = nil
+	r.song = partsOf(roots)
+}
+
+// strums is the same for a guitar, which people hear at once.
+func (r *chordRoom) strums(roots ...int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.guitar = partsOf(roots)
+}
+
+func partsOf(roots []int) (parts []songPart) {
 	for index, root := range roots {
-		r.song = append(r.song, songPart{time.Now().Add(time.Duration(index) * 2 * second), root})
+		parts = append(parts, songPart{time.Now().Add(time.Duration(index) * 2 * second), root})
 	}
+	return parts
 }
 
 // chordReader is control, as far as the finder knows it.
@@ -202,7 +218,19 @@ func (r *chordRoom) read(splitter string) *chordReader {
 	return reader
 }
 
-func (r *chordReader) last() chordsLine {
+// last is what the finder said last about the phone, and of about another input.
+func (r *chordReader) last() chordsOfInput { return r.of("phone") }
+
+func (r *chordReader) of(name string) chordsOfInput {
+	line := r.line()
+	at := slices.IndexFunc(line.Inputs, func(i chordsOfInput) bool { return i.Name == name })
+	if at < 0 {
+		r.t.Fatalf("the line %+v has no %s", line, name)
+	}
+	return line.Inputs[at]
+}
+
+func (r *chordReader) line() chordsLine {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if len(r.lines) == 0 {
@@ -219,7 +247,7 @@ func (r *chordReader) count() int {
 
 // says writes a line as people read it: the past, the chord that sounds in brackets with how
 // long it has, and the next one with the time until then, in tenths of a second.
-func (l chordsLine) says() string {
+func (l chordsOfInput) says() string {
 	var words []string
 	now := time.Now().UnixNano()
 	seconds := func(from, to int64) float64 { return float64(to-from) / 1e9 }
@@ -599,17 +627,58 @@ func TestALineOfTheFinder(t *testing.T) {
 		r.plays(inC, inF, inG)
 		reader := r.read(splitterAddress)
 		wait(9*second + second/2)
-		line := reader.last()
+		line := reader.line()
 		if off := time.Now().UnixNano() - line.Time; off < 0 || off > int64(second) {
 			t.Errorf("the line has the time %d, which is %v ago", line.Time, time.Duration(off))
 		}
-		start := line.Now.From
-		line.Now.From, line.Next.At, line.Heard[0].From, line.Heard[0].To = 0, line.Next.At-start, line.Heard[0].From-start, line.Heard[0].To-start
+		phone := line.Inputs[0]
+		start := phone.Now.From
+		phone.Now.From, phone.Next.At, phone.Heard[0].From, phone.Heard[0].To = 0, phone.Next.At-start, phone.Heard[0].From-start, phone.Heard[0].To-start
 		got := string(line.withoutTime())
-		want := `{"source":"phone","beat":0,"now":{"name":"F","from":0,"sure":true},"next":{"name":"G","at":2000000000,"sure":true},` +
-			`"heard":[{"name":"C","from":-2000000000,"to":0,"sure":true}]}`
+		want := `{"inputs":[{"name":"phone","beat":0,"now":{"name":"F","from":0,"sure":true},"next":{"name":"G","at":2000000000,"sure":true},` +
+			`"heard":[{"name":"C","from":-2000000000,"to":0,"sure":true}]},{"name":"guitar","beat":0}]}`
 		if got != want {
 			t.Errorf("the line is\n%s, want\n%s", got, want)
+		}
+	})
+}
+
+// The splitter delays the phone alone. A guitar beside it is heard at once, also while nobody
+// knows anything about a splitter.
+func TestEachInputHasItsOwnChords(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		r := newChordRoom(t)
+		r.splitter.says(backingLinePlaying)
+		r.plays(inC, inF, inG)
+		r.strums(inD, inA)
+		reader := r.read(splitterAddress)
+		expect := func(phone, guitar string) {
+			t.Helper()
+			synctest.Wait()
+			if got := []string{reader.of("phone").says(), reader.of("guitar").says()}; !slices.Equal(got, []string{phone, guitar}) {
+				t.Errorf("the finder says %q, want %q and %q", got, phone, guitar)
+			}
+		}
+		wait(3 * second)
+		expect("C in 3.4", "D [A 1.1]")
+		wait(6*second + second/2)
+		expect("C [F 1.1] G in 0.9", "D [A 7.6]")
+		phone, guitar := r.program.inputs[0].sound.last().ear.(*plainEar), r.program.inputs[1].sound.last().ear.(*plainEar)
+		if !phone.later || guitar.later {
+			t.Errorf("the ears hear what comes next: the phone's %v and the guitar's %v, want only the phone's", phone.later, guitar.later)
+		}
+		if open, asked := r.audio.streams(); open != 1 || asked != 1 {
+			t.Errorf("%d streams are open after %d requests, want one for both", open, asked)
+		}
+	})
+	synctest.Test(t, func(t *testing.T) {
+		r := newChordRoom(t)
+		r.strums(inD, inA)
+		reader := r.read("")
+		wait(3 * second)
+		if got := reader.of("guitar").says(); got != "D [A 1.1]" {
+			t.Errorf("without a splitter, the finder says %q, want the guitar", got)
 		}
 	})
 }
@@ -656,13 +725,13 @@ func TestTheFinderWithItsOwnEar(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		r := newChordRoom(t)
-		r.program.phone.newEar = newSongEar
+		r.program.inputs[0].sound.newEar = newSongEar
 		began := time.Now()
 		chords := [][]float64{{130.8, 164.8, 196}, {174.6, 220, 261.6}, {98, 123.5, 146.8}}
 		r.audio.played[phoneLeft] = func(seconds float64) float64 {
 			sum := 0.0
 			for _, note := range chords[int(time.Since(began)/(4*second))%len(chords)] {
-				sum += sine(note, 0.08)(seconds) + sine(2*note, 0.04)(seconds)
+				sum += sine(note, -26)(seconds) + sine(2*note, -32)(seconds)
 			}
 			return sum
 		}
@@ -681,20 +750,34 @@ func TestTheFinderWithItsOwnEar(t *testing.T) {
 	})
 }
 
-// BenchmarkChordsProgram takes the sound of a phone as the program does, with the real
-// arithmetic, a splitter, and a line for each block. b.N is seconds of sound.
+// BenchmarkChordsProgram takes the sound of some inputs as the program does, with the real
+// arithmetic, its own net for the first one, a splitter, and a line for each block. b.N is
+// seconds of sound.
 func BenchmarkChordsProgram(b *testing.B) {
+	for _, inputs := range []int{1, 4, 5} {
+		b.Run(fmt.Sprintf("%d inputs", inputs), func(b *testing.B) { benchmarkInputs(b, inputs) })
+	}
+}
+
+func benchmarkInputs(b *testing.B, inputs int) {
 	const rate, blocks = 48000, 20
-	p := newChordsProgram(b.Context(), tunerWish{}, audioAccess{}, nil, func(string) {})
-	format := waveFormat{rate, 2}
+	wish := tunerWish{}
+	for index := range inputs {
+		wish.inputs = append(wish.inputs, chordsInput{fmt.Sprintf("input-%d", index), []int{1, 2}, index == 0})
+	}
+	p := newChordsProgram(b.Context(), wish, audioAccess{}, nil, func(string) {})
 	now := time.Unix(1_000_000, 0)
 	p.later.take(splitDelay, now)
-	p.phone.open(format, []int{1, 2}, now)
+	p.atOnce.take(0, now)
+	p.delays(true)
+	for _, input := range p.inputs {
+		input.sound.open(waveFormat{rate, 2}, input.numbers, now)
+	}
 	sound := make([][]byte, 0, 8*blocks)
 	for block := range cap(sound) {
 		var tones []tone
 		for _, note := range [][]float64{{110, 220, 277.2, 329.6}, {146.8, 220, 293.7, 370}, {164.8, 207.7, 246.9, 329.6}, {110, 220, 261.6, 329.6}}[block/(2*blocks)] {
-			tones = append(tones, sine(note, 0.1), sine(2*note, 0.05))
+			tones = append(tones, sine(note, -26), sine(2*note, -32))
 		}
 		mono := renderAt(rate, rate/blocks, float64(block)/blocks, tones...)
 		stereo := make([]byte, 0, 4*len(mono))
@@ -707,8 +790,10 @@ func BenchmarkChordsProgram(b *testing.B) {
 	b.ResetTimer()
 	for index := range b.N * blocks {
 		now = now.Add(second / blocks)
-		if err := p.phone.hear(sound[index%len(sound)], now); err != nil {
-			b.Fatal(err)
+		for _, input := range p.inputs {
+			if err := input.sound.hear(sound[index%len(sound)], now); err != nil {
+				b.Fatal(err)
+			}
 		}
 		p.said = p.state(now).withoutTime()
 	}

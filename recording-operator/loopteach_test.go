@@ -34,7 +34,10 @@ func newLoopRoom(t *testing.T) *room {
 	r := newClockRoom(t, func(w *world) {
 		w.addSynth()
 		w.recorders.notes = quietKeys
-		w.api.edit(recordersKind, practiceKey, func(r object) { r["spec"].(object)["live"] = object{"notes": true} })
+		w.api.edit(recordersKind, practiceKey, func(r object) {
+			spec := r["spec"].(object)
+			spec["live"], spec["chords"] = object{"notes": true}, object{"inputs": []any{"synth"}}
+		})
 	})
 	r.startListenerPod(t)
 	wait(second)
@@ -89,7 +92,8 @@ func TestSomebodyTypesALoop(t *testing.T) {
 	})
 }
 
-// withKeyboard connects a MIDI keyboard. holds and letsGo play it.
+// withKeyboard connects a MIDI keyboard that plays an instrument of spec.chords.inputs. holds and
+// letsGo play it.
 func (e *evening) withKeyboard() {
 	e.f.played = func() []playedKey {
 		keys := slices.Clone(e.struck)
@@ -100,6 +104,14 @@ func (e *evening) withKeyboard() {
 		}
 		return keys
 	}
+	e.f.chords = heardChords{{input: "synth", keys: e.f.played}}
+}
+
+// withoutKeyboard takes it away, and returns what connects it again.
+func (e *evening) withoutKeyboard() (connect func()) {
+	played, chords := e.f.played, e.f.chords
+	e.f.played, e.f.chords = nil, heardChords{{input: "synth"}}
+	return func() { e.f.played, e.f.chords = played, chords }
 }
 
 func (e *evening) holds(keys ...int) {
@@ -287,7 +299,8 @@ func TestLThatCantBegin(t *testing.T) {
 		change func(e *evening)
 		want   string
 	}{
-		"no keyboard": {func(e *evening) { e.f.played = nil }, "No MIDI keyboard is connected, so nobody hears your chords. Press → to type them"},
+		"nothing is heard": {func(e *evening) { e.withoutKeyboard() }, "Nobody hears synth now. The condition ChordsReady says why. Press → to type your chords"},
+		"no inputs":        {func(e *evening) { e.f.chords = nil }, "The Recorder has no inputs for chords, so nobody hears yours. Press → to type them, or set spec.chords.inputs"},
 		"no mixer": {func(e *evening) {
 			e.f.clock.ready = conditions.Condition{Type: clockCondition, Status: conditions.False, Reason: reasonPlaybackNotReady, Message: "no Sink"}
 		}, "The clock can't start: the computer can't play to the mixer. Check that the mixer is on and that its USB cable is in"},
@@ -448,8 +461,8 @@ func TestAKeyboardThatIsGoneWhileSomebodyTeaches(t *testing.T) {
 		gone       time.Duration
 		want, says string
 	}{
-		"for good":                 {[]string{"C", "G"}, 5 * time.Second, "C|G", "The MIDI keyboard is gone. The old loop stays"},
-		"for good, without a loop": {nil, 5 * time.Second, "", "The MIDI keyboard is gone. Connect it, and press L to try again"},
+		"for good":                 {[]string{"C", "G"}, 5 * time.Second, "C|G", "Nobody hears synth any more. The old loop stays"},
+		"for good, without a loop": {nil, 5 * time.Second, "", "Nobody hears synth any more. Press L to try again"},
 		"for a moment":             {[]string{"C", "G"}, 500 * time.Millisecond, "Am|F from 4", ""},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -458,10 +471,9 @@ func TestAKeyboardThatIsGoneWhileSomebodyTeaches(t *testing.T) {
 			e.key("l")
 			e.wait(2 * time.Second)
 			e.playsHalves("Am")
-			played := e.f.played
-			e.f.played = nil
+			connect := e.withoutKeyboard()
 			e.wait(c.gone)
-			e.f.played = played
+			connect()
 			e.wait(max(0, time.Second-c.gone))
 			if c.gone < time.Second {
 				e.playsHalves("F", "F")
@@ -481,12 +493,12 @@ func TestAKeyboardThatIsGoneInTheLastBar(t *testing.T) {
 	e.key("l")
 	e.wait(2 * time.Second)
 	e.playsHalves("Am", "Am", "F")
-	e.f.played = nil
+	e.withoutKeyboard()
 	e.wait(3 * time.Second)
 	if got, want := loopOf(e), "C|G"; got != want {
 		t.Errorf("the loop is %q, want %q", got, want)
 	}
-	if got, want := e.message(), "The MIDI keyboard is gone. The old loop stays"; got != want {
+	if got, want := e.message(), "Nobody hears synth any more. The old loop stays"; got != want {
 		t.Errorf("the page says %q, want %q", got, want)
 	}
 }
@@ -499,10 +511,9 @@ func TestAKeyboardThatIsAwayBetweenTwoBars(t *testing.T) {
 	e.playsHalves("Am")
 	e.holds(chordKeys["C"]...)
 	e.wait(950 * time.Millisecond)
-	was := e.f.played
-	e.f.played = nil
+	connect := e.withoutKeyboard()
 	e.wait(100 * time.Millisecond)
-	e.f.played = was
+	connect()
 	e.letsGo()
 	e.holds(chordKeys["F"]...)
 	e.wait(950 * time.Millisecond)
@@ -531,10 +542,9 @@ func TestAKeyboardThatIsAwayForAMoment(t *testing.T) {
 					e.key("j")
 				}
 				e.wait(450 * time.Millisecond)
-				was := e.f.played
-				e.f.played = nil
+				connect := e.withoutKeyboard()
 				e.wait(away)
-				e.f.played = was
+				connect()
 				e.wait(100 * time.Millisecond)
 				if got := loopOf(e); got != "Am|F from 4" {
 					t.Errorf("the loop is %q, and the page says %q", got, e.message())

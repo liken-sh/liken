@@ -451,8 +451,8 @@ the beat is a large number in the place of the letter:
 each beat. So a number can be late by what the network takes, and the screen moves nothing
 between two beats. When the next bar doesn't come, the count stays at the last beat.
 
-**The chord loop** of a room, `page.loop`, is on `main` while there is a loop, while a song
-from the phone has chords, or while somebody teaches or types one. It is one line between the tuner and the rows, as wide as the
+**The chord loop** of a room, `page.loop`, is on `main` while there is a loop, while an
+input has chords, or while somebody teaches or types one. It is one line between the tuner and the rows, as wide as the
 chart. Nothing else moves when it comes or goes:
 
 | Field | Meaning |
@@ -462,7 +462,7 @@ chart. Nothing else moves when it comes or goes:
 | `loop.next` | The next chord with another name, in the same form. While somebody waits for the bar in which they begin to teach, it is that bar |
 | `loop.from`, `loop.until` | When the lit bar begins and ends, in milliseconds of `now`, or when the chord of a song began and the next one comes. A line grows at the lower edge of the bar between the two, and stays full after `until`. Absent while nobody knows |
 | `loop.heard` | `true` for the last chords of a song and the next one, which don't come around again. A bar without a chord is then an empty place: nobody is sure of that chord |
-| `loop.name` | Whose chords these are, for those of a song. It is in the place of `page.tempo`, which is absent then |
+| `loop.name` | Whose chords these are, as the name of an input. It is absent for the loop of the clock. It is in the place of `page.tempo`, which is absent then |
 | `loop.off` | `true` while the loop is turned off. Its chords are struck through |
 | `loop.taught` | `true` while somebody teaches it. Then every chord that was heard is as bright as the next one, and a bar without one is unknown |
 | `loop.typing` | The `bar` that somebody chose, and its `text` so far, with a space between two chords. The bar has an outline and a cursor |

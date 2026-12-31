@@ -1,7 +1,7 @@
 package main
 
 // Which input somebody played. Nothing but the levels of the tracks can say it,
-// because the tuner has no answer for drums and synthesizers.
+// because the tuner has no answer for drums and chords.
 //
 // The rule:
 //

@@ -10,7 +10,7 @@ package main
 //	{"name":"small-1","failure":"chords.safetensors: conv1a.bias is missing"}
 //
 // The operator reads it for ChordsReady. It's a path of its own, because the program listens to
-// the phone for as long as somebody reads the other one.
+// the inputs for as long as somebody reads the other one.
 
 import (
 	"encoding/json"
@@ -56,17 +56,26 @@ func (p *chordsProgram) loadModel(directory string) {
 	}
 	p.model.Name = model.Name
 	p.log("uses the model " + model.Name)
-	p.phone.newEar = func(rate int) (songEar, error) {
-		ear, err := chordear.NewWith(rate, timedNet{chordnet.New(model), &p.answers})
-		return timedEar{ear, &p.hearing}, err
-	}
-	p.phone.ended = func(song *heardSong) {
-		if heard := song.ear.Heard(); p.answers.count > 0 && heard > 0 {
-			p.log(fmt.Sprintf("the end of a song of %v. No chord sounded in %.0f%% of it. Finding its chords took %.1f%% of that time, and %v at most in one go. An answer of the model took %v on average and %v at most",
-				heard.Round(time.Second), 100*song.ear.Silent().Seconds()/heard.Seconds(), 100*p.hearing.all.Seconds()/heard.Seconds(), tenths(p.hearing.worst),
-				tenths(p.answers.all/time.Duration(p.answers.count)), tenths(p.answers.worst)))
+	for _, input := range p.inputs {
+		if input.splits {
+			p.giveNet(input, model)
 		}
-		p.answers, p.hearing = stopwatch{}, stopwatch{}
+	}
+}
+
+// giveNet lets an input that people hear later use the net, which needs the seconds that follow.
+func (p *chordsProgram) giveNet(input *listenedInput, model *chordnet.Model) {
+	input.sound.newEar = func(rate int) (songEar, error) {
+		ear, err := chordear.NewWith(rate, timedNet{chordnet.New(model), &input.answers})
+		return timedEar{ear, &input.hearing}, err
+	}
+	input.sound.ended = func(song *heardSong) {
+		if heard := song.ear.Heard(); input.answers.count > 0 && heard > 0 {
+			p.log(fmt.Sprintf("the end of a song of %v on %s. No chord sounded in %.0f%% of it. Finding its chords took %.1f%% of that time, and %v at most in one go. An answer of the model took %v on average and %v at most",
+				heard.Round(time.Second), input.name, 100*song.ear.Silent().Seconds()/heard.Seconds(), 100*input.hearing.all.Seconds()/heard.Seconds(), tenths(input.hearing.worst),
+				tenths(input.answers.all/time.Duration(input.answers.count)), tenths(input.answers.worst)))
+		}
+		input.answers, input.hearing = stopwatch{}, stopwatch{}
 	}
 }
 

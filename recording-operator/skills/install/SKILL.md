@@ -70,7 +70,7 @@ kustomization. The base puts these in the cluster:
   place of that pod. That pod never takes the place of another one;
 - the `PriorityClass` `recorder-tuner`, which is the same for the pod of the
   [tuner](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch) and of the
-  [chord finder](https://liken.sh/recording/docs/guides/play-along/#the-chord-finder);
+  [chord finder](https://liken.sh/recording/docs/guides/show-the-chords/);
 - the `PriorityClass` `recorder-conductor`, which is the same for the pod that sends a
   [MIDI clock](https://liken.sh/recording/docs/guides/play-with-a-midi-clock/), and for the one that saves the notes
   of the sequencers;
@@ -120,8 +120,8 @@ kustomization. The base puts these in the cluster:
   [`spec.tuner`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch),
   the operator adds the `ServiceAccount` of its tuner, and `get` on
   `sources/audio` for the `Source`s of its `Studio`. For a `Recorder` with
-  [`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/), it adds the one of the chord finder, and
-  the `Source` of the phone. Don't add `rules` or
+  [`spec.chords.inputs`](https://liken.sh/recording/docs/guides/show-the-chords/), it adds the one of the chord finder, and
+  the `Source` of those inputs. Don't add `rules` or
   `subjects` to these two in your kustomization, or each apply takes the
   access away;
 - the `ClusterRole` `recorder-layers`. When a `Recorder` has
@@ -363,10 +363,10 @@ add a third policy that is like the second one, but with
 `app.kubernetes.io/component: sequencer-listener` too. If it has
 [`spec.tuner`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch), add one
 with `app.kubernetes.io/component: tuner`, and if it has
-[`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/#the-chord-finder), one with
+[`spec.chords.inputs`](https://liken.sh/recording/docs/guides/show-the-chords/), one with
 `app.kubernetes.io/component: chords`. The operator itself connects to none
 of them, with one exception. If you give the chord finder
-[another model](https://liken.sh/recording/docs/guides/play-along/#give-the-chord-finder-another-model), the operator reads its name
+[another model](https://liken.sh/recording/docs/guides/show-the-chords/#give-the-chord-finder-another-model), the operator reads its name
 from the chord finder. Copy the rule for the operator from the first policy into the one of the
 chord finder.
 
@@ -587,9 +587,10 @@ the one above when you update the operator.
 
 ### Let the chord finder reach audio-api and the splitter
 
-This matters only for a `Recorder` with [`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/).
-The [chord finder](https://liken.sh/recording/docs/guides/play-along/#the-chord-finder) gets the song from `audio-api`,
-as [the tuner](#let-the-tuner-reach-audio-api) gets its sound. It asks the splitter on TCP port
+This matters only for a `Recorder` with [`spec.chords.inputs`](https://liken.sh/recording/docs/guides/show-the-chords/).
+The chord finder gets the sound of its inputs from `audio-api`,
+as [the tuner](#let-the-tuner-reach-audio-api) does. With
+[`spec.playAlong`](https://liken.sh/recording/docs/guides/play-along/), it asks the splitter on TCP port
 8080 how much later people hear the song. If a policy denies outgoing traffic from the
 namespace of your studio, allow these and nothing else:
 
@@ -650,7 +651,7 @@ space of the outbox, the level of each track, and the notes of the
 instruments. Nobody can hear the audio or change the
 session through it. The same goes for the tuner, whose state has the pitch of each
 input that somebody plays, also between sessions, and never its sound. The state of the
-chord finder has the chords of the song from the phone.
+chord finder has the chords of its inputs.
 
 Continue with [Record a session](https://liken.sh/recording/docs/guides/record-a-session/).
 
@@ -727,6 +728,16 @@ Releases up to `2026.12.22-002` requested a tenth of a CPU for the recorder.
 Before you upgrade from one of them, check that the machine of the audio
 interface has one CPU to spare. Otherwise the next session waits with the
 reason `Unschedulable`.
+
+From `2026.12.31-004` or older, a `Recorder` with a chord finder needs an edit:
+
+- **List the inputs in [`chords.inputs`](https://liken.sh/recording/docs/guides/show-the-chords/).** The chord finder and
+  the key `L` need it now, and `playAlong` alone no longer starts a chord finder. Add the
+  backing track for the chords of a song, and an instrument for what you play on its keys.
+- **Remove `chords.off`.** The field is gone, and a strict apply refuses a manifest that has it.
+  To turn the chords off, leave `chords.inputs` out.
+
+A `tuner` without `inputs` now hears every channel that the `Recorder` records.
 
 You can run more than one replica. Only the copy that holds the `Lease`
 acts, and the others wait to take it over.

@@ -399,7 +399,7 @@ somebody plays now. To stop all of this, remove `spec.live`.
 The screen can also show which note somebody plays and how well in tune it
 is.
 
-**With `spec.tuner`, a pod listens to the microphones of the `Studio` all the
+**With `spec.tuner`, a pod listens to the inputs of the `Studio` all the
 time, also when nobody records and the screen is dark.** This is the tuner, a pod
 of its own beside the screen's. It saves none of the sound, and only the pitch leaves
 its memory. Tell the people who use the room. The pod of the screen, which reads
@@ -415,6 +415,14 @@ Then turn the tuner on. The screen and a session go on:
 ```sh
 kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":{}}}'
 kubectl -n music wait recorder/practice --for=condition=TunerReady --timeout=2m
+```
+
+The tuner listens to every channel that the `Recorder` records, also to drums, a synthesizer, or
+a phone. If one of them takes the tuner from the person who plays, name the inputs that you want.
+A name is a channel, a group, an instrument, or a backing track of the `Studio`:
+
+```sh
+kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":{"inputs":["guitar","vocal"]}}}'
 ```
 
 Nobody has to press a key. The tuner has its place at the top of the screen,
@@ -471,7 +479,10 @@ kubectl -n music patch recorder practice --type=merge -p '{"spec":{"tuner":{"ref
 
 The tuner shows nothing for these:
 
-- **A chord, most drums, and speech** have no single pitch that holds.
+- **A chord, most drums, and speech** have no single pitch that holds. The strings of a chord can
+  have a low pitch together, and the tuner shows that one. The screen
+  [names the chord](/docs/guides/show-the-chords/#3-see-a-chord-in-place-of-a-note) instead when the input is
+  in `spec.chords.inputs` too.
 - **A note that is very quiet, very low, or very high.** The tuner hears notes
   above -55 dBFS, from the low B of a five-string bass to the C three octaves
   above middle C.
@@ -482,10 +493,7 @@ The tuner shows nothing for these:
   and B2 at 428.
 - **A microphone that only hears the instrument next to it.** A channel with
   the same note as a louder channel, or an octave of it, doesn't get the tuner.
-- **The returns of an instrument in the `Studio`** that plays over MIDI. The
-  screen knows its notes, and shows them with [`live.notes`](#show-what-somebody-plays).
-- **The channels of a [backing track](https://liken.sh/studio/docs/guides/describe-the-wiring/#add-a-backing-track)
-  in the `Studio`,** such as a phone. Nobody tunes to a finished song.
+- **An input that isn't in `tuner.inputs`,** when you set that field.
 - **A channel that the `Recorder` doesn't record.** `spec.channels` decides
   that.
 - **All but the three loudest channels,** when many people play at once.
@@ -500,8 +508,8 @@ helps with that.
 Each `Recorder` with a tuner takes one tap of the machine that has the audio
 interface, all the time. A tap is one program that listens. `audio-operator`
 allows 4 for each machine, and everybody who listens through `audio-api`
-shares them. The [chord finder](/docs/guides/play-along/#the-chord-finder) of a `Recorder` with
-`spec.playAlong` takes one more. If you need more, set `CAPTURE_TAPS` of the `DaemonSet` `audio-capture`.
+shares them. The [chord finder](/docs/guides/show-the-chords/) of a `Recorder` with
+`spec.chords.inputs` takes one more. If you need more, set `CAPTURE_TAPS` of the `DaemonSet` `audio-capture`.
 
 `audio-api` posts an `Event` with the reason `Captured` on the `Source` each
 time the tuner connects. It names the `ServiceAccount` of the tuner, such as
@@ -519,13 +527,13 @@ only when no stream runs on the machine, because the change ends every stream.
 If one of them listens on the same machine, the change waits, and the condition
 `LayoutApplied` of the `Sink` stays `False` with the reason `AwaitingIdle`. Then
 [turn the tuner off](#turn-it-off) and
-[the chord finder](/docs/guides/play-along/#the-chord-finder) too, wait until
+[the chord finder](/docs/guides/show-the-chords/) too, wait until
 `LayoutApplied` is `True`, and turn them on again.
 
 The operator lets the tuner hear the `Source`s of its `Studio`. All tuners
 share one `ClusterRole`, so somebody who takes over the pod of
 one can hear the `Source`s of every `Recorder` with a tuner, and no others. The chord finders
-have the same `ClusterRole`, which then also has the `Source` of the phone.
+have the same `ClusterRole`, which then also has the `Source` of their inputs.
 
 The pod of the tuner needs no device. Kubernetes puts it on the machine of the screen
 if it can, and on another one otherwise. On a full machine, it makes room for a session,
@@ -806,7 +814,9 @@ open microphone lights the screen. Speech and noise usually don't, because they
 don't hold one pitch.
 
 With [`spec.playAlong`](/docs/guides/play-along/), a song that plays keeps a lit
-screen on, also while you hear the phone itself, and doesn't light a dark one. The letter of a part lights a dark
+screen on, also while you hear the phone itself. It lights a dark one only when the
+tuner hears the phone and finds a held note in the song. To prevent that, name the
+tuner's inputs in [`tuner.inputs`](#show-the-pitch) and leave the phone out. The letter of a part lights a dark
 screen, so you see whether the part is out, and starts no recording.
 
 While the beat of [`spec.clock`](/docs/guides/play-with-drums/) runs, the screen stays

@@ -1,14 +1,15 @@
 package main
 
-// The chord finder, a program that says which chord of a song sounds now and which one is
-// next. It hears the song that somebody plays along to from a phone. It runs in a pod of its
-// own (chordspod.go), as the tuner does, and nothing else waits for it.
+// The chord finder, a program that says which chord sounds now on each input of
+// spec.chords.inputs, and which one is next when it can know that. Each input has an ear of its
+// own, and all of them hear all the time. The program runs in a pod of its own (chordspod.go),
+// as the tuner does, and nothing else waits for it.
 //
 // It listens while somebody reads its state, which control does all the time, and for a while
 // after that, so that a control that restarts finds the song as it was.
 //
-// With the splitter, a player hears the song some seconds after the finder does. So the next
-// chord is one that it has heard already. The reader says where the splitter is, because the
+// Somebody hears a song from the splitter some seconds after the finder does. So the next
+// chord of that input is one that it has heard already. The reader says where the splitter is, because the
 // finder has no way to the API server and the address is another one for each pod.
 
 import (
@@ -34,7 +35,7 @@ const (
 	// chordsPatience is how long the finder goes on listening without a reader.
 	chordsPatience = 30 * time.Second
 
-	// songNoticed is how long the phone can have played when the splitter says that a song begins.
+	// songNoticed is how long the song can have played when the splitter says that a song begins.
 	songNoticed = time.Second
 
 	// silentSplitter is how long a splitter that doesn't answer counts as one that plays on.
@@ -59,8 +60,10 @@ type chordsProgram struct {
 	stop context.CancelFunc
 	rest *time.Timer
 
-	phone phoneSound
-	later heardLater
+	inputs []*listenedInput
+	// later is when people hear an input that goes through the splitter, and atOnce when they
+	// hear any other one.
+	later, atOnce heardLater
 
 	// splitter is the address of the splitter, and stopSplitter ends the connection.
 	splitter     string
@@ -73,19 +76,36 @@ type chordsProgram struct {
 	lostAt time.Time
 
 	// model never changes after the start.
-	model   chordsModel
-	answers stopwatch
-	hearing stopwatch
+	model chordsModel
 
 	// said is the last line without its time, and heard what an ear knows.
 	said  []byte
 	heard chordear.State
 }
 
+// listenedInput is one input with its ear.
+type listenedInput struct {
+	chordsInput
+	sound inputSound
+
+	// answers and hearing are what the song of now cost (chordsmodel.go).
+	answers, hearing stopwatch
+}
+
+func (p *chordsProgram) laterOf(input *listenedInput) *heardLater {
+	if input.splits {
+		return &p.later
+	}
+	return &p.atOnce
+}
+
 func newChordsProgram(ctx context.Context, wish tunerWish, access audioAccess, transport http.RoundTripper, log func(string)) *chordsProgram {
 	p := &chordsProgram{
 		ctx: ctx, wish: wish, access: access, transport: transport, log: log,
-		changed: make(chan struct{}), phone: phoneSound{newEar: newSongEar},
+		changed: make(chan struct{}),
+	}
+	for _, each := range wish.inputs {
+		p.inputs = append(p.inputs, &listenedInput{chordsInput: each, sound: inputSound{newEar: newSongEar}})
 	}
 	p.loadModel(wish.model)
 	return p
@@ -156,6 +176,7 @@ func (p *chordsProgram) join(splitter string) {
 	if p.stop == nil {
 		ctx, cancel := context.WithCancel(p.ctx)
 		p.stop = cancel
+		p.atOnce.take(0, time.Now())
 		p.running.Go(func() { p.listen(ctx) })
 	}
 	if splitter != "" {
@@ -176,10 +197,14 @@ func (p *chordsProgram) leave() {
 			return
 		}
 		p.stop()
-		p.phone.close()
-		p.stop, p.phone.songs, p.later = nil, nil, heardLater{}
+		for _, input := range p.inputs {
+			input.sound.close()
+			input.sound.songs = nil
+		}
+		p.stop, p.later, p.atOnce = nil, heardLater{}, heardLater{}
 		p.follow("")
-		p.direct, p.starting, p.lostAt, p.phone.late = false, false, time.Time{}, false
+		p.direct, p.starting, p.lostAt = false, false, time.Time{}
+		p.delays(false)
 	})
 }
 
@@ -188,15 +213,23 @@ func (p *chordsProgram) listen(ctx context.Context) {
 	delay, logged := firstTunerWait, ""
 	for {
 		began := time.Now()
-		err := listenTo(ctx, p.access, p.wish, func(format waveFormat, numbers []int) (func([]byte), error) {
+		err := listenTo(ctx, p.access, p.wish, func(format waveFormat, _ []int) (func([]byte), error) {
 			logged = ""
-			p.change(ctx, func(now time.Time) { p.phone.open(format, numbers, now) })
+			p.change(ctx, func(now time.Time) {
+				for _, input := range p.inputs {
+					input.sound.open(format, input.numbers, now)
+				}
+			})
 			return func(block []byte) { p.hear(ctx, block) }, nil
 		})
 		if ctx.Err() != nil {
 			return
 		}
-		p.change(ctx, func(time.Time) { p.phone.close() })
+		p.change(ctx, func(time.Time) {
+			for _, input := range p.inputs {
+				input.sound.close()
+			}
+		})
 		if text := err.Error(); text != logged {
 			p.log("listening: " + text)
 			logged = text
@@ -215,9 +248,11 @@ func (p *chordsProgram) listen(ctx context.Context) {
 
 func (p *chordsProgram) hear(ctx context.Context, block []byte) {
 	p.change(ctx, func(now time.Time) {
-		if err := p.phone.hear(block, now); err != nil {
-			// Only a rate that no interface has can do this.
-			p.log("hearing the phone: " + err.Error())
+		for _, input := range p.inputs {
+			if err := input.sound.hear(block, now); err != nil {
+				// Only a rate that no interface has can do this.
+				p.log(fmt.Sprintf("hearing %s: %v", input.name, err))
+			}
 		}
 	})
 }
@@ -292,16 +327,25 @@ func (p *chordsProgram) lose(now time.Time) {
 	}
 }
 
+// delays says whether the splitter has a delay, in which an ear can hear what comes next.
+func (p *chordsProgram) delays(late bool) {
+	for _, input := range p.inputs {
+		input.sound.late = late && input.splits
+	}
+}
+
 // take takes what the splitter says about the delay. While the splitter loads its model or
 // can't work, people still hear the phone itself when they did before.
 func (p *chordsProgram) take(said splitterState, now time.Time) {
 	p.lostAt, p.starting = time.Time{}, said.State == backingStarting
 	switch {
 	case said.State == backingDirect:
-		p.direct, p.phone.late = true, false
+		p.direct = true
+		p.delays(false)
 		p.later.take(0, now)
 	case said.Delay != nil:
-		p.direct, p.phone.late = false, true
+		p.direct = false
+		p.delays(true)
 		since := time.Time{}
 		if p.starting && p.later.lost() {
 			// It has just started itself, or nothing played before.

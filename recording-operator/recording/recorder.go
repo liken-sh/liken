@@ -120,10 +120,11 @@ func (s RecorderSpec) PlaysAlong() *PlayAlong {
 	return s.PlayAlong
 }
 
-// Chords is about the chord finder, a pod of its own that listens to the song of PlayAlong.
-// It is there without this field too.
+// Chords is about the chord finder, a pod of its own that finds the chords of some inputs.
 type Chords struct {
-	Off bool `json:"off,omitempty"`
+	// Inputs has names of the Studio. Without any, there is no chord finder. When several
+	// sound, the first one in the list is on the line of the live view.
+	Inputs []string `json:"inputs,omitempty"`
 
 	// Model is a net in place of the chord finder's own.
 	Model ChordsModel `json:"model,omitzero"`
@@ -142,15 +143,25 @@ func (s RecorderSpec) ChordsModelImage() string {
 	return s.Chords.Model.Image
 }
 
-// FindsChords reports whether a chord finder listens to the song that somebody plays along to.
-func (s RecorderSpec) FindsChords() bool {
-	return s.PlaysAlong() != nil && (s.Chords == nil || !s.Chords.Off)
+// ChordInputs returns the inputs whose chords the screen shows, and none without a screen.
+func (s RecorderSpec) ChordInputs() []string {
+	if s.Screen == nil || s.Chords == nil {
+		return nil
+	}
+	return s.Chords.Inputs
 }
+
+// FindsChords reports whether the Recorder has a chord finder.
+func (s RecorderSpec) FindsChords() bool { return len(s.ChordInputs()) > 0 }
 
 // Tuner lets the screen show the pitch of the channels that somebody plays.
 // A pod of its own then listens to the microphones all the time, also between
 // sessions.
 type Tuner struct {
+	// Inputs has names of the Studio. Without any, the tuner hears every channel that the
+	// Recorder records.
+	Inputs []string `json:"inputs,omitempty"`
+
 	// ReferenceHertz is the pitch of A4. Reference reads it. The API server
 	// fills in the default, 440.
 	ReferenceHertz int `json:"referenceHertz,omitempty"`

@@ -53,9 +53,11 @@ type pages struct {
 	chords    *chordField
 	taught    *taught
 	teachesAt time.Time
-	// noKeysSince is when the keyboard went away from somebody who teaches.
-	noKeysSince time.Time
-	saving      loopSaving
+	// deafSince is when the last input went away from somebody who teaches, and late has the
+	// loop whose last chords can still get a name.
+	deafSince time.Time
+	late      *lateChords
+	saving    loopSaving
 	// leaving has the songs that somebody closed before every take was written.
 	leaving []*openedSong
 

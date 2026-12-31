@@ -181,6 +181,6 @@ func newTunedRoom(t *testing.T, sound func(*fakeAudio), changes ...func(*world))
 	t.Helper()
 	audio := newFakeAudio(t)
 	orNothing(sound)(audio)
-	r := newRoom(t, append(changes, tunes(440), func(w *world) { w.audio = audio.access() })...)
+	r := newRoom(t, append(append([]func(*world){tunes(440)}, changes...), func(w *world) { w.audio = audio.access() })...)
 	return &tunedRoom{r, audio}
 }

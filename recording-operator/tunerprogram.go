@@ -21,6 +21,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,6 +37,18 @@ func soundArguments(command string, wish tunerWish) []string {
 	for _, each := range wish.channels {
 		arguments = append(arguments, "--channel", fmt.Sprintf("%d=%s", each.Number, each.Name))
 	}
+	for _, each := range wish.inputs {
+		var numbers []string
+		for _, number := range each.numbers {
+			numbers = append(numbers, strconv.Itoa(number))
+		}
+		arguments = append(arguments, "--input", each.name+"="+strings.Join(numbers, ","))
+	}
+	for _, each := range wish.inputs {
+		if each.splits {
+			arguments = append(arguments, "--splitter", each.name)
+		}
+	}
 	if wish.model != "" {
 		arguments = append(arguments, "--model", wish.model)
 	}
@@ -47,25 +60,54 @@ func readSoundArguments(command string, arguments []string) (tunerWish, error) {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	flags.StringVar(&wish.source, "source", "", "the name of the Source")
-	flags.Func("channel", "a channel of the Source, such as 4=trumpet", func(text string) error {
-		number, name, _ := strings.Cut(text, "=")
-		place, err := strconv.Atoi(number)
-		if err != nil || place < 1 || name == "" {
-			return errors.New("want a number from 1 on, an equals sign, and a name, such as 4=trumpet")
-		}
-		wish.channels = append(wish.channels, tunerInput{place, name})
-		return nil
-	})
+	wants := "--channel for each channel"
 	if command == chordsCommand {
-		flags.StringVar(&wish.model, "model", "", "the directory of a net")
+		wants = "--input for each input"
+		wish.chordsFlags(flags)
+	} else {
+		flags.Func("channel", "a channel of the Source, such as 4=trumpet", func(text string) error {
+			number, name, _ := strings.Cut(text, "=")
+			place, err := strconv.Atoi(number)
+			if err != nil || place < 1 || name == "" {
+				return errors.New("want a number from 1 on, an equals sign, and a name, such as 4=trumpet")
+			}
+			wish.channels = append(wish.channels, tunerInput{place, name})
+			return nil
+		})
 	}
 	if err := flags.Parse(arguments); err != nil {
 		return tunerWish{}, fmt.Errorf("reading the arguments of %s: %w", command, err)
 	}
-	if wish.source == "" || len(wish.channels) == 0 || flags.NArg() > 0 {
-		return tunerWish{}, fmt.Errorf("the arguments of %s are %q, want --source once and --channel for each channel", command, arguments)
+	if wish.source == "" || wish.empty() || flags.NArg() > 0 {
+		return tunerWish{}, fmt.Errorf("the arguments of %s are %q, want --source once and %s", command, arguments, wants)
 	}
 	return wish, nil
+}
+
+// chordsFlags has the arguments of a chord finder alone.
+func (w *tunerWish) chordsFlags(flags *flag.FlagSet) {
+	flags.StringVar(&w.model, "model", "", "the directory of a net")
+	flags.Func("input", "an input with its channels of the Source, such as phone=17,18", func(text string) error {
+		name, list, _ := strings.Cut(text, "=")
+		input := chordsInput{name: name}
+		for number := range strings.SplitSeq(list, ",") {
+			place, err := strconv.Atoi(number)
+			if err != nil || place < 1 || name == "" {
+				return errors.New("want a name, an equals sign, and numbers from 1 on, such as phone=17,18")
+			}
+			input.numbers = append(input.numbers, place)
+		}
+		w.inputs = append(w.inputs, input)
+		return nil
+	})
+	flags.Func("splitter", "the name of an input before it that people hear through the splitter", func(name string) error {
+		at := slices.IndexFunc(w.inputs, func(i chordsInput) bool { return i.name == name })
+		if at < 0 {
+			return errors.New("no --input before it has that name")
+		}
+		w.inputs[at].splits = true
+		return nil
+	})
 }
 
 // tunerProgram serves GET /state.
@@ -140,7 +182,7 @@ func (p *tunerProgram) line() ([]byte, <-chan struct{}) {
 	for index, each := range p.wish.channels {
 		input := tunedInput{tunerInput: each}
 		if fresh && index < len(heard.pitches) {
-			input.Hertz = heard.pitches[index]
+			input.Hertz, input.Several = heard.pitches[index], heard.several[index]
 		}
 		state.Channels = append(state.Channels, input)
 	}

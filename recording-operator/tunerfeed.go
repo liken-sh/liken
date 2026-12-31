@@ -40,6 +40,8 @@ type tuned struct {
 	// one without any, and at is when they came.
 	pitches []float64
 	at      time.Time
+	// several has the channels whose pitch is the one of a chord.
+	several map[string]bool
 	// playedAt is when somebody last held a note.
 	playedAt time.Time
 	// answeredAt is when the last line about the wish came.
@@ -110,6 +112,12 @@ func (f *tunerFeed) hear(state tunerState) {
 		next.state, next.message, next.at, next.answeredAt = state.State, state.Message, now, now
 		for _, each := range state.Channels {
 			next.pitches = append(next.pitches, each.Hertz)
+			if each.Several {
+				if next.several == nil {
+					next.several = map[string]bool{}
+				}
+				next.several[each.Name] = true
+			}
 		}
 		if state.Plays {
 			next.playedAt = now

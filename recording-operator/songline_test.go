@@ -1,6 +1,6 @@
 package main
 
-// The chords of a song from the phone on the live view.
+// The chords of the inputs on the live view.
 
 import (
 	"fmt"
@@ -13,20 +13,20 @@ import (
 
 // plays is a song whose chords last 2 seconds each, half a second after the last change.
 func (e *evening) plays2s(past string, now, next string) {
-	e.f.chords = songChords{source: sourcePhone, now: now, from: e.f.now.Add(-500 * time.Millisecond), soundedAt: e.f.now, next: next}
+	e.f.chords = heardChords{{input: "phone", heardAt: e.f.now, now: now, from: e.f.now.Add(-500 * time.Millisecond), soundedAt: e.f.now, next: next}}
 	if next != "" {
-		e.f.chords.at = e.f.now.Add(1500 * time.Millisecond)
+		e.f.chords[0].at = e.f.now.Add(1500 * time.Millisecond)
 	}
 	names := strings.Fields(past)
 	for index, name := range names {
-		to := e.f.chords.from.Add(-time.Duration(len(names)-1-index) * 2 * time.Second)
-		e.f.chords.past = append(e.f.chords.past, pastChord{name, to.Add(-2 * time.Second), to})
+		to := e.f.chords[0].from.Add(-time.Duration(len(names)-1-index) * 2 * time.Second)
+		e.f.chords[0].past = append(e.f.chords[0].past, pastChord{name, to.Add(-2 * time.Second), to})
 	}
 }
 
 // fourBars is Am, F, C with G, G at 120 beats per minute, and so many beats of it are over.
 func (e *evening) fourBars(beats float64) {
-	e.f.chords.form = &songForm{
+	e.f.chords[0].form = &songForm{
 		halves: []string{"Am", "", "F", "", "C", "G", "", ""},
 		began:  e.f.now.Add(-time.Duration(beats * float64(time.Second) / 2)), bar: 2 * time.Second, middle: .5,
 	}
@@ -38,7 +38,7 @@ func (e *evening) twelveBars(over float64) {
 	for _, name := range strings.Fields("E7 E7 E7 E7 A7 A7 E7 E7 B7 A7 E7 B7") {
 		form.halves = append(form.halves, name, "")
 	}
-	e.f.chords.form = form
+	e.f.chords[0].form = form
 }
 
 // timed adds how much of the lit block is over, and how long that takes.
@@ -70,39 +70,35 @@ func TestTheChordsOfASongOnTheLiveView(t *testing.T) {
 		"the first chord": {func(e *evening) { e.plays2s("", "Am", "") }, "?|?|>Am|?"},
 		"before the first chord": {func(e *evening) {
 			e.plays2s("", "", "Am")
-			e.f.chords.soundedAt = time.Time{}
+			e.f.chords[0].soundedAt = time.Time{}
 		}, "?|?|?|+Am"},
 		"before the first chord, and it didn't come": {func(e *evening) {
 			e.plays2s("", "", "Am")
-			e.f.chords.soundedAt, e.f.chords.at = time.Time{}, e.f.now
+			e.f.chords[0].soundedAt, e.f.chords[0].at = time.Time{}, e.f.now
 		}, "nothing"},
 		"the next song after a rest": {func(e *evening) {
 			e.plays2s("G C", "", "Am")
-			e.f.chords.from, e.f.chords.soundedAt = time.Time{}, e.f.now.Add(-songRests)
-			for index := range e.f.chords.past {
-				e.f.chords.past[index].to = e.f.chords.past[index].to.Add(-songRests)
+			e.f.chords[0].from, e.f.chords[0].soundedAt = time.Time{}, e.f.now.Add(-songRests)
+			for index := range e.f.chords[0].past {
+				e.f.chords[0].past[index].to = e.f.chords[0].past[index].to.Add(-songRests)
 			}
 		}, "?|?|?|+Am"},
-		"another input": {func(e *evening) {
-			e.plays2s("G C", "Am", "F")
-			e.f.chords.source = "guitar"
-		}, "nothing"},
 		"a chord from the song before": {func(e *evening) {
 			e.plays2s("G C", "Am", "")
-			e.f.chords.past[0].to = e.f.chords.past[1].from.Add(-songRests)
+			e.f.chords[0].past[0].to = e.f.chords[0].past[1].from.Add(-songRests)
 		}, "?|C|>Am|?"},
 		"a short rest": {func(e *evening) {
 			e.plays2s("G C", "", "")
-			e.f.chords.from, e.f.chords.soundedAt = time.Time{}, e.f.now.Add(-time.Second)
+			e.f.chords[0].from, e.f.chords[0].soundedAt = time.Time{}, e.f.now.Add(-time.Second)
 		}, "?|G|>C|?"},
 		"a longer rest": {func(e *evening) {
 			e.plays2s("G C", "", "")
-			e.f.chords.from, e.f.chords.soundedAt = time.Time{}, e.f.now
+			e.f.chords[0].from, e.f.chords[0].soundedAt = time.Time{}, e.f.now
 			e.f.now = e.f.now.Add(chordStays)
 		}, "?|G|C|?"},
 		"the end of the song": {func(e *evening) {
 			e.plays2s("G C", "", "")
-			e.f.chords.from, e.f.chords.soundedAt = time.Time{}, e.f.now.Add(-songRests)
+			e.f.chords[0].from, e.f.chords[0].soundedAt = time.Time{}, e.f.now.Add(-songRests)
 		}, "nothing"},
 		"a form": {func(e *evening) {
 			e.plays2s("G C", "Am", "F")
@@ -171,10 +167,10 @@ func TestANameThatIsUnsureForAMoment(t *testing.T) {
 			t.Parallel()
 			e := newEvening(t)
 			begins := e.f.now.Add(-second(7))
-			e.f.chords = songOf(begins, c.song)
-			e.f.chords.soundedAt = e.f.now
+			e.f.chords = heardOf(begins, c.song)
+			e.f.chords[0].soundedAt = e.f.now
 			if c.next != "" {
-				e.f.chords.next, e.f.chords.at = c.next, begins.Add(second(9))
+				e.f.chords[0].next, e.f.chords[0].at = c.next, begins.Add(second(9))
 			}
 			if got := timed(e, e.drawn().Loop); got != c.want {
 				t.Errorf("the line is %q, want %q", got, c.want)
@@ -185,7 +181,7 @@ func TestANameThatIsUnsureForAMoment(t *testing.T) {
 
 // songOf reads chords such as "G0 A5@2 ?4", with the seconds at which they begin.
 func songOf(begins time.Time, song string) songChords {
-	heard := songChords{source: sourcePhone}
+	heard := songChords{input: "phone"}
 	for _, each := range strings.Fields(song) {
 		seconds := float64(each[len(each)-1] - '0')
 		name := strings.TrimSuffix(strings.TrimSuffix(each[:len(each)-1], "@"), "?")
@@ -196,6 +192,52 @@ func songOf(begins time.Time, song string) songChords {
 		heard.now, heard.from = name, from
 	}
 	return heard
+}
+
+func heardOf(begins time.Time, song string) heardChords { return heardChords{songOf(begins, song)} }
+
+// The order of the inputs in the Recorder decides whose chords these are, and nothing else.
+func TestTheLineIsOfTheFirstInputThatSounds(t *testing.T) {
+	t.Parallel()
+	of := func(e *evening, input, now string, ago time.Duration) songChords {
+		return songChords{input: input, now: now, from: e.f.now.Add(-ago - time.Second), soundedAt: e.f.now.Add(-ago)}
+	}
+	for name, c := range map[string]struct {
+		inputs func(e *evening) heardChords
+		want   string
+	}{
+		"both":            {func(e *evening) heardChords { return heardChords{of(e, "guitar", "Am", 0), of(e, "phone", "F", 0)} }, "guitar ?|?|>Am|?"},
+		"the other order": {func(e *evening) heardChords { return heardChords{of(e, "phone", "F", 0), of(e, "guitar", "Am", 0)} }, "phone ?|?|>F|?"},
+		"only the second": {func(e *evening) heardChords { return heardChords{{input: "guitar"}, of(e, "phone", "F", 0)} }, "phone ?|?|>F|?"},
+		"noise on the first, without a sure name": {func(e *evening) heardChords { return heardChords{of(e, "vocal", "", 0), of(e, "phone", "F", 0)} }, "phone ?|?|>F|?"},
+		"a short rest of the first": {func(e *evening) heardChords {
+			resting := of(e, "guitar", "", 0)
+			resting.past = []pastChord{{"Am", e.f.now.Add(-5 * time.Second), e.f.now.Add(-3 * time.Second)}}
+			return heardChords{resting, of(e, "phone", "F", 0)}
+		}, "guitar ?|?|Am|?"},
+		"noise after the last chord of the first": {func(e *evening) heardChords {
+			noisy := of(e, "guitar", "", 0)
+			noisy.past = []pastChord{{"Am", e.f.now.Add(-9 * time.Second), e.f.now.Add(-songRests)}}
+			return heardChords{noisy, of(e, "phone", "F", 0)}
+		}, "phone ?|?|>F|?"},
+		"the next chord of the first": {func(e *evening) heardChords {
+			return heardChords{{input: "phone", next: "G", at: e.f.now.Add(time.Second)}, of(e, "guitar", "Am", 0)}
+		}, "phone ?|?|?|+G"},
+		"nobody": {func(*evening) heardChords { return heardChords{{input: "guitar"}, {input: "phone"}} }, "nothing"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newEvening(t)
+			e.f.chords = c.inputs(e)
+			got := loopLine(e.drawn().Loop)
+			if line := e.drawn().Loop; line != nil {
+				got = line.Name + " " + got
+			}
+			if got != c.want {
+				t.Errorf("the line is %q, want %q", got, c.want)
+			}
+		})
+	}
 }
 
 // The clock plays the loop, and without the clock people play along to the song.
@@ -227,7 +269,7 @@ func TestTheLoopAndTheSongTakeTurns(t *testing.T) {
 			if got := timed(e, e.drawn().Loop); got != c.want {
 				t.Errorf("the line is %q, want %q", got, c.want)
 			}
-			e.f.now = e.f.chords.soundedAt.Add(songRests)
+			e.f.now = e.f.chords[0].soundedAt.Add(songRests)
 			if got := loopLine(e.drawn().Loop); strings.Contains(got, "C") {
 				t.Errorf("after the song, the line is %q", got)
 			}
@@ -239,7 +281,7 @@ func TestTheLoopAndTheSongTakeTurns(t *testing.T) {
 // the song.
 func TestTheTempoLeavesItsPlaceToTheSong(t *testing.T) {
 	t.Parallel()
-	const phone = "from the phone"
+	const phone = "phone"
 	for title, c := range map[string]struct {
 		evening func(t *testing.T) *evening
 		do      func(e *evening)
@@ -301,7 +343,7 @@ func TestANextChordThatIsLateIsDue(t *testing.T) {
 			t.Parallel()
 			e := newEvening(t)
 			e.plays2s("G C", "Am", "F")
-			e.f.chords.at = e.f.now.Add(-late)
+			e.f.chords[0].at = e.f.now.Add(-late)
 			line := e.drawn().Loop
 			if got := loopLine(line); got != "G|C|>Am|+F" {
 				t.Errorf("the line is %q", got)

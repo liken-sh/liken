@@ -233,7 +233,7 @@ func TestTheSchemaOfARecorder(t *testing.T) {
 	t.Parallel()
 	cases := []struct{ name, spec, want string }{
 		{"minimal", minimalSpec, ""},
-		{"every field", minimalSpec + ", timeZone: America/New_York, maxDuration: 12h, channels: {include: [drums], exclude: [snare]}, screen: {resourceClaimTemplateName: practice-screen, darkAfter: 1h30m}, live: {levels: true, notes: true}, tuner: {referenceHertz: 442}, playAlong: {backingTrack: phone, model: {image: 'registry.example.com/a:1'}, without: [vocals]}", ""},
+		{"every field", minimalSpec + ", timeZone: America/New_York, maxDuration: 12h, channels: {include: [drums], exclude: [snare]}, screen: {resourceClaimTemplateName: practice-screen, darkAfter: 1h30m}, live: {levels: true, notes: true}, tuner: {inputs: [vocal], referenceHertz: 442}, chords: {inputs: [phone]}, playAlong: {backingTrack: phone, model: {image: 'registry.example.com/a:1'}, without: [vocals]}", ""},
 		{"a screen that is never dark", minimalSpec + ", screen: {resourceClaimTemplateName: a, darkAfter: 0s}", ""},
 		{"a dark time without a unit", minimalSpec + `, screen: {resourceClaimTemplateName: a, darkAfter: "10"}`, "darkAfter"},
 		{"a negative dark time", minimalSpec + ", screen: {resourceClaimTemplateName: a, darkAfter: -10m}", "darkAfter"},
@@ -245,7 +245,14 @@ func TestTheSchemaOfARecorder(t *testing.T) {
 		{"the highest pitch", minimalSpec + ", tuner: {referenceHertz: 480}", ""},
 		{"a pitch that is too low", minimalSpec + ", tuner: {referenceHertz: 379}", "referenceHertz"},
 		{"a pitch that is too high", minimalSpec + ", tuner: {referenceHertz: 481}", "referenceHertz"},
-		{"no chord finder", minimalSpec + ", chords: {off: true}", ""},
+		{"a tuner of some inputs", minimalSpec + ", tuner: {inputs: [guitar, vocal]}", ""},
+		{"a tuner of no input", minimalSpec + ", tuner: {inputs: []}", "inputs"},
+		{"an input of the tuner twice", minimalSpec + ", tuner: {inputs: [guitar, guitar]}", "once"},
+		{"a chord finder", minimalSpec + ", chords: {inputs: [phone, guitar, sound-module]}", ""},
+		{"a chord finder without an input", minimalSpec + ", chords: {inputs: []}", "inputs"},
+		{"an input of the chord finder with a name that no Studio can have", minimalSpec + ", chords: {inputs: [My Guitar]}", "inputs"},
+		{"an input of the chord finder twice", minimalSpec + ", chords: {inputs: [phone, guitar, phone]}", "once"},
+		{"more inputs than a chord finder can hear", minimalSpec + ", chords: {inputs: [a, b, c, d, e, f, g, h, i]}", "inputs"},
 		{"a model of the chord finder", minimalSpec + ", chords: {model: {image: 'registry.example.com/chords:1'}}", ""},
 		{"a model of the chord finder without an image", minimalSpec + ", chords: {model: {image: ''}}", "image"},
 		{"a pitch with a fraction", minimalSpec + ", tuner: {referenceHertz: 440.5}", "referenceHertz"},
@@ -380,7 +387,7 @@ func TestGoReadsTheLongestTimeLimit(t *testing.T) {
 // lost at the key press.
 func TestARecordingAcceptsTheSettingsOfARecorder(t *testing.T) {
 	t.Parallel()
-	created := practice(showing(true, true), tuning, playingAlong, withoutChords, layering, padded, clocking)
+	created := practice(showing(true, true), tuning, playingAlong, findingChords("phone"), layering, padded, clocking)
 	next := clone(created.NewRecording("practice-2026-12-21-191502"))
 	expectErrors(t, validateObject(t, next, nil), "")
 	if got := next["spec"].(object)["clock"]; !reflect.DeepEqual(got, object{"recorder": recorderName}) {

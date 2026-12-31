@@ -3,15 +3,17 @@ package main
 // GET /state of the chord finder, a stream of JSON lines. A line comes at each change, and at
 // least once a second. control reads it. It looks like this:
 //
-//	{"time":1798671600000000000,"source":"phone","beat":500000000,
-//	 "now":{"name":"Am","from":1798671598200000000,"sure":true},
-//	 "next":{"name":"F","at":1798671600200000000,"sure":true},
-//	 "heard":[{"name":"G","from":1798671596200000000,"to":1798671598200000000,"sure":true}],
-//	 "form":{"beats":16,"meter":4,"began":1798671590200000000,"chords":[{"name":"Am","beat":0},{"name":"F","beat":4}]}}
+//	{"time":1798671600000000000,"inputs":[
+//	 {"name":"phone","beat":500000000,
+//	  "now":{"name":"Am","from":1798671598200000000,"sure":true},
+//	  "next":{"name":"F","at":1798671600200000000,"sure":true},
+//	  "heard":[{"name":"G","from":1798671596200000000,"to":1798671598200000000,"sure":true}],
+//	  "form":{"beats":16,"meter":4,"began":1798671590200000000,"chords":[{"name":"Am","beat":0},{"name":"F","beat":4}]}},
+//	 {"name":"guitar","beat":0}]}
 //
-// Every time is in nanoseconds of the finder's own clock, and the moment at which a player
-// hears the sound. time is when the line was sent, so that a reader on another machine can
-// translate the others.
+// The inputs are always all there, in the order of spec.chords.inputs. Every time is in
+// nanoseconds of the finder's own clock, and the moment at which somebody hears the sound. time
+// is when the line was sent, so that a reader on another machine can translate the others.
 
 import (
 	"encoding/json"
@@ -21,8 +23,13 @@ import (
 )
 
 type chordsLine struct {
-	Time   int64  `json:"time,omitempty"`
-	Source string `json:"source"`
+	Time   int64           `json:"time,omitempty"`
+	Inputs []chordsOfInput `json:"inputs"`
+}
+
+// chordsOfInput is what the finder knows of one input.
+type chordsOfInput struct {
+	Name string `json:"name"`
 	// Beat is the length of a beat, and 0 while nobody knows it.
 	Beat int64 `json:"beat"`
 	// Now is absent while nothing sounds, and while nobody knows what a player hears. When Sure
@@ -69,9 +76,6 @@ type placedChord struct {
 // nextOverdue is how long the next chord can be late before nobody knows when it comes.
 const nextOverdue = 500 * time.Millisecond
 
-// heardFromPhone is the source of every line for now.
-const heardFromPhone = "phone"
-
 func (l chordsLine) withoutTime() []byte {
 	l.Time = 0
 	line, _ := json.Marshal(l)
@@ -83,22 +87,30 @@ func (p *chordsProgram) state(now time.Time) chordsLine {
 	if !p.lostAt.IsZero() && !p.direct && now.Sub(p.lostAt) >= silentSplitter {
 		p.later.lose(p.lostAt.Add(silentSplitter))
 	}
+	line := chordsLine{Time: now.UnixNano(), Inputs: []chordsOfInput{}}
+	for _, input := range p.inputs {
+		line.Inputs = append(line.Inputs, p.stateOf(input, now))
+	}
+	return line
+}
+
+func (p *chordsProgram) stateOf(input *listenedInput, now time.Time) chordsOfInput {
 	stamp := func(at time.Time) int64 { return now.UnixNano() + int64(at.Sub(now).Round(time.Millisecond)) }
-	line := chordsLine{Time: now.UnixNano(), Source: heardFromPhone}
-	span, sent, hears := p.later.at(now)
+	line, later := chordsOfInput{Name: input.name}, p.laterOf(input)
+	span, sent, hears := later.at(now)
 	if hears {
-		if song := p.phone.at(sent); song != nil {
-			p.tell(&line, song, span, sent, stamp)
+		if song := input.sound.at(sent); song != nil {
+			p.tell(&line, later, song, span, sent, stamp)
 		}
-		if now := line.Now; now != nil && p.starting {
+		if now := line.Now; now != nil && p.starting && input.splits {
 			// The delay is only about right, so this chord is still the next one.
 			line.Now, line.Next = nil, &chordNext{now.Name, now.From, now.Sure}
 		}
-	} else if span, hears = p.later.soon(now); hears {
+	} else if span, hears = later.soon(now); hears {
 		sent = span.from
 	}
 	if hears && line.Now == nil && line.Next == nil {
-		line.Next = p.phone.after(sent, span, &p.heard, stamp)
+		line.Next = input.sound.after(sent, span, &p.heard, stamp)
 	}
 	if next := line.Next; next != nil && next.At < stamp(now.Add(-nextOverdue)) {
 		line.Next = nil // As when the splitter needs longer to start than it said.
@@ -106,13 +118,13 @@ func (p *chordsProgram) state(now time.Time) chordsLine {
 	return line
 }
 
-// tell writes what an ear knows about the place in a song that a player hears now.
-func (p *chordsProgram) tell(line *chordsLine, song *heardSong, span heardSpan, sent time.Time, stamp func(time.Time) int64) {
+// tell writes what an ear knows about the place in a song that somebody hears now.
+func (p *chordsProgram) tell(line *chordsOfInput, later *heardLater, song *heardSong, span heardSpan, sent time.Time, stamp func(time.Time) int64) {
 	song.ear.At(song.place(sent), &p.heard)
 	known := &p.heard
 	line.Beat = known.Beat.Nanoseconds()
 	if known.Sounds {
-		from, _, ok := p.later.heard(song.sent(known.Now.From), sent.Add(time.Nanosecond))
+		from, _, ok := later.heard(song.sent(known.Now.From), sent.Add(time.Nanosecond))
 		if !ok {
 			from = sent.Add(span.delay)
 		}
@@ -122,7 +134,7 @@ func (p *chordsProgram) tell(line *chordsLine, song *heardSong, span heardSpan, 
 		line.Next = span.next(song, known.Next, stamp)
 	}
 	for _, each := range known.Past {
-		if from, to, ok := p.later.heard(song.sent(each.From), song.sent(each.To)); ok {
+		if from, to, ok := later.heard(song.sent(each.From), song.sent(each.To)); ok {
 			line.Heard = append(line.Heard, chordHeard{each.Chord.Name(), stamp(from), stamp(to), each.Sure})
 		}
 	}
@@ -143,8 +155,8 @@ func (s heardSpan) next(song *heardSong, chord chordear.Heard, stamp func(time.T
 	return &chordNext{chord.Chord.Name(), stamp(sent.Add(s.delay)), chord.Sure}
 }
 
-// at returns the song that the phone played at a time, or nil in a silence.
-func (p *phoneSound) at(sent time.Time) *heardSong {
+// at returns the song that sounded at a time, or nil in a silence.
+func (p *inputSound) at(sent time.Time) *heardSong {
 	for index := len(p.songs) - 1; index >= 0; index-- {
 		song := p.songs[index]
 		if song.sent(0).After(sent) {
@@ -165,7 +177,7 @@ func (s *heardSong) place(sent time.Time) time.Duration {
 
 // after returns the first chord that a player hears after a silence, when the finder has heard
 // it already.
-func (p *phoneSound) after(sent time.Time, span heardSpan, known *chordear.State, stamp func(time.Time) int64) *chordNext {
+func (p *inputSound) after(sent time.Time, span heardSpan, known *chordear.State, stamp func(time.Time) int64) *chordNext {
 	for _, song := range p.songs {
 		if !song.over && song.ear.Heard() == 0 || song.over && !sent.Before(song.sent(song.ear.Heard())) {
 			continue

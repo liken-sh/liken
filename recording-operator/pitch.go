@@ -225,6 +225,24 @@ func (d *pitchDetector) refine(hertz float64) (float64, bool) {
 	return hertz * (1 + (y-stiffness*x)/weights), true
 }
 
+// lowestString is how much weaker than its strongest partial the pitch itself is at most when
+// one string or one pipe sounds, as a ratio. The low notes of a trumpet have a third of it.
+const lowestString = 0.05
+
+// several reports whether the pitch of detect is one that nobody plays. The strings of a
+// chord repeat together after the time of a much lower note, and the detector finds that one:
+// C, E, and G in the middle of a guitar repeat like a C two octaves below. No partial is there.
+func (d *pitchDetector) several(hertz float64) bool {
+	look := d.lookFor(hertz)
+	strongest := 0.0
+	for number := 1; number <= countedPartials; number++ {
+		if at := hertz * float64(number); at < highestPartial {
+			strongest = max(strongest, d.partial(at, look).strength)
+		}
+	}
+	return d.partial(hertz, look).strength < lowestString*strongest
+}
+
 // look is how partial measures: with two Hann windows that start far samples
 // apart, and a third one that says how many turns the phase made between
 // them.

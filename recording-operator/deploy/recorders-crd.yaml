@@ -226,7 +226,7 @@ spec:
                   type: object
                   description: >-
                     With this field, the operator runs one more pod, the tuner,
-                    which listens to the microphones of the `Studio` all the
+                    which listens to its `inputs` all the
                     time, also when nobody records and the screen is dark. It
                     saves none of the sound,
                     and only the pitch leaves its memory. The screen shows the
@@ -234,7 +234,7 @@ spec:
                     how it moved through the last seconds, on Ready and during
                     a session. `tuner: {}` is enough to turn it on. If
                     you leave it out, no pod of the `Recorder` has access to the
-                    microphones between sessions, unless it has `playAlong`. The
+                    microphones between sessions, unless it has `chords` or `playAlong`. The
                     sound comes from
                     [`audio-api`](https://liken.sh/audio/docs/guides/listen/),
                     and each `Recorder` takes one of the taps of the machine.
@@ -242,6 +242,36 @@ spec:
                     place on a full machine to a session. See
                     [Show the pitch](/docs/guides/start-and-stop-with-a-keyboard/#show-the-pitch).
                   properties:
+                    inputs:
+                      type: array
+                      minItems: 1
+                      maxItems: 32
+                      x-kubernetes-list-type: atomic
+                      x-kubernetes-validations:
+                        - rule: "self.all(name, self.exists_one(other, other == name))"
+                          message: "a name can be in inputs only once"
+                      description: >-
+                        What the tuner listens to, by the names of the `Studio`:
+                        a channel, a group, an instrument, or a backing track. A
+                        group is each of its channels, an instrument is its
+                        `returns`, and a name that is several of these is the
+                        first of them in this order. If you leave it out,
+                        the tuner listens to every channel that the `Recorder`
+                        records, whatever is on it: also a drum, a synthesizer,
+                        and a phone. All inputs are channels that the `Recorder`
+                        records, because the screen has a row for no other. At any
+                        time, the tuner looks at the three loudest of these
+                        channels only. A note that one of them holds for half a
+                        second lights a dark screen, also a note in a song from
+                        a phone. With
+                        a name that isn't in the `Studio` or isn't recorded, the
+                        tuner listens to the others, and the
+                        condition `TunerReady` is `False` and names it.
+                      items:
+                        type: string
+                        minLength: 1
+                        maxLength: 63
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
                     referenceHertz:
                       type: integer
                       minimum: 380
@@ -313,23 +343,53 @@ spec:
                 chords:
                   type: object
                   description: >-
-                    The chord finder, one more pod that listens to the song of
-                    `playAlong` and finds which chord sounds now and which one
-                    is next. With `playAlong` and a `screen`, it's there
-                    without this field too. It saves none of the sound. The
-                    song comes from
+                    The chord finder, one more pod that listens to `inputs` and
+                    finds which chord sounds now, and which one is next when it
+                    can know that. Without `inputs`, there is none. It
+                    saves none of the sound, which comes from
                     [`audio-api`](https://liken.sh/audio/docs/guides/listen/),
                     and each `Recorder` takes one of the taps of the machine
-                    for it. The pod gives its place on a full machine to a
-                    session. See
-                    [The chord finder](/docs/guides/play-along/#the-chord-finder).
+                    for it. `chords` has no effect without `screen`. The pod gives its
+                    place on a full machine to a session. See [Show the
+                    chords](/docs/guides/show-the-chords/).
                   properties:
-                    "off":
-                      type: boolean
-                      default: false
+                    inputs:
+                      type: array
+                      minItems: 1
+                      maxItems: 8
+                      x-kubernetes-list-type: atomic
+                      x-kubernetes-validations:
+                        - rule: "self.all(name, self.exists_one(other, other == name))"
+                          message: "a name can be in inputs only once"
                       description: >-
-                        `true` removes the chord finder. The song and its parts
-                        don't change.
+                        Whose chords the screen shows, by the names of the
+                        `Studio`: a channel, a group, an instrument, or a
+                        backing track. A name that is several of these is the
+                        first of them in this order. The channels of one name,
+                        such as the `returns` of an instrument, are one sound,
+                        and all inputs are on one audio interface. The order
+                        matters: when several inputs have a chord, the line of
+                        chords on the live view has the one of the first, and
+                        `L` learns a chord loop from the first in each half of a
+                        bar. Without `inputs`, somebody can only type a loop. An
+                        input that `tuner` listens to too has its chord in the
+                        place of its note. The chords of an instrument
+                        come from its notes and not from its sound while a port
+                        of its `playedFrom` is there and the `Recorder` has
+                        `live.notes` or `pads`. The notes of MIDI channel 10,
+                        the drums of General MIDI, count for none. The backing track of
+                        `playAlong` is heard some seconds later than it arrives,
+                        so the chord finder knows its next chord for sure. With
+                        a name that isn't in the `Studio`, the chord finder
+                        listens to the others, and the condition `ChordsReady`
+                        is `False` and names it. An open microphone in a room
+                        with a band has chords of the whole band, so leave it
+                        out.
+                      items:
+                        type: string
+                        minLength: 1
+                        maxLength: 63
+                        pattern: '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$'
                     model:
                       type: object
                       description: >-
@@ -337,7 +397,7 @@ spec:
                         for the chord finder. If you leave it out, the chord
                         finder uses its own. See [Give the chord
                         finder another
-                        model](/docs/guides/play-along/#give-the-chord-finder-another-model).
+                        model](/docs/guides/show-the-chords/#give-the-chord-finder-another-model).
                       properties:
                         image:
                           type: string
@@ -868,8 +928,10 @@ spec:
                     `Studio`, and absent without `tuner`. `PlayAlongReady` is
                     `True` while the splitter can split a song, and absent
                     while playing along is off. `ChordsReady` is `True` while
-                    the chord finder may listen to that song, and absent
-                    without one. `LayersReady` is `True` while
+                    the chord finder may listen to all of its `inputs`, and absent
+                    without them. `TunerReady` and `ChordsReady` are `False`
+                    when a name in `inputs` isn't in the `Studio`, and the
+                    message has the name. `LayersReady` is `True` while
                     the player can play the layers of a song, and absent without
                     `layers`. `PadsReady` is `True` while the listener reads the
                     port of the pads, and absent without `pads`. `ClockReady` is

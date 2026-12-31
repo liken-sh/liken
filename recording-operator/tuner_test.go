@@ -131,27 +131,30 @@ func TestTheExamplesOfTheTuner(t *testing.T) {
 func TestWhatTheTunerHears(t *testing.T) {
 	t.Parallel()
 	const left = 3
+	inputs := func(names ...any) func(*world) {
+		return func(w *world) {
+			w.addSynth()
+			w.api.edit(recordersKind, practiceKey, func(r object) { r["spec"].(object)["tuner"] = object{"inputs": names} })
+		}
+	}
 	cases := []struct {
 		name   string
 		change func(*world)
 		names  []string
 	}{
 		{"every channel of a session", nil, []string{"overhead-left", "vocal"}},
-		{"no return of an instrument", func(w *world) { w.addSynth() }, []string{"vocal"}},
-		{"no backing track, also while playing along is off", func(w *world) {
+		{"the return of an instrument too", func(w *world) { w.addSynth() }, []string{"overhead-left", "vocal"}},
+		{"a backing track too", func(w *world) {
 			w.api.put(studiosKind, practiceRoom(func(s *studio.Studio) {
 				s.Spec.BackingTracks = []studio.BackingTrack{{Name: "phone", Channels: []string{"vocal"}}}
 			}))
-		}, []string{"overhead-left"}},
-		{"no return, although the instrument isn't ready", func(w *world) {
-			w.addSynth(func(s *studio.Studio) { s.Status.Instruments, s.Status.Conditions = nil, s.Status.Conditions[:1] })
-		}, []string{"vocal"}},
+		}, []string{"overhead-left", "vocal"}},
 		{"no channel that the Recorder leaves out", func(w *world) {
 			w.api.edit(recordersKind, practiceKey, func(r object) { r["spec"].(object)["channels"] = object{"exclude": []any{"vocal"}} })
 		}, []string{"overhead-left"}},
-		{"the rest when a return has a wrong name", func(w *world) {
-			w.addSynth(func(s *studio.Studio) { s.Spec.Instruments[0].Returns = []string{"cowbell", "overhead-left"} })
-		}, []string{"vocal"}},
+		{"a channel in its inputs", inputs("vocal"), []string{"vocal"}},
+		{"an instrument in its inputs", inputs("synth"), []string{"overhead-left"}},
+		{"the rest beside a name that the Studio lacks", inputs("guitar", "vocal"), []string{"vocal"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -168,16 +171,28 @@ func TestWhatTheTunerHears(t *testing.T) {
 
 func TestATunerWithoutAChannelSaysSo(t *testing.T) {
 	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		r := newTunedRoom(t, nil, func(w *world) {
-			w.addSynth(func(s *studio.Studio) { s.Spec.Instruments[0].Returns = []string{"drums", "vocal"} })
+	for name, c := range map[string]struct {
+		input string
+		words []string
+	}{
+		"a name that the Studio lacks":   {"guitar", []string{"spec.tuner.inputs", "guitar"}},
+		"an instrument without a return": {"synth", []string{"The tuner has nothing to hear", "synth"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				r := newTunedRoom(t, nil, func(w *world) {
+					w.addSynth(func(s *studio.Studio) { s.Spec.Instruments[0].Returns = nil })
+					w.api.edit(recordersKind, practiceKey, func(o object) { o["spec"].(object)["tuner"] = object{"inputs": []any{c.input}} })
+				})
+				r.expectTuner(t, tunerFailed, c.words...)
+				r.expectPicture(t, stateReady)
+				if _, asked := r.audio.streams(); asked != 0 {
+					t.Errorf("the tuner asked %d times for sound that it doesn't need", asked)
+				}
+			})
 		})
-		r.expectTuner(t, tunerFailed, "No free input")
-		r.expectPicture(t, stateReady)
-		if _, asked := r.audio.streams(); asked != 0 {
-			t.Errorf("the tuner asked %d times for sound that it doesn't need", asked)
-		}
-	})
+	}
 }
 
 // A mistake in the Recorder says nothing about the instruments. The next
@@ -463,6 +478,42 @@ func TestWhatTheTunerDoesToADarkScreen(t *testing.T) {
 				wait(2 * second)
 				if got := r.picture(t).Dark; got == c.lit {
 					t.Errorf("the line is %s, want a lit screen: %v", r.line(t), c.lit)
+				}
+			})
+		})
+	}
+}
+
+// Without inputs the tuner hears the phone too, and a held note of a song lights a dark screen as any
+// other does. The names of the inputs can leave the phone out.
+func TestASongOfThePhoneAndADarkScreen(t *testing.T) {
+	t.Parallel()
+	const phoneLeftInTheStudio = 17
+	for name, c := range map[string]struct {
+		inputs []any
+		lit    bool
+	}{
+		"every channel":     {nil, true},
+		"without the phone": {[]any{"vocal"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				r := newTunedRoom(t, func(a *fakeAudio) { a.width = 18 }, func(w *world) {
+					w.addPhone()
+					w.api.edit(recordersKind, practiceKey, func(o object) {
+						delete(o["spec"].(object), "channels")
+						if c.inputs != nil {
+							o["spec"].(object)["tuner"].(object)["inputs"] = c.inputs
+						}
+					})
+				}, darkAfter("10s"))
+				wait(12 * second)
+				r.expectDark(t)
+				r.audio.plays(phoneLeftInTheStudio, sine(220, -20))
+				wait(2 * second)
+				if got := r.picture(t).Dark; got == c.lit {
+					t.Errorf("the screen is dark: %v, want lit to be %v", got, c.lit)
 				}
 			})
 		})

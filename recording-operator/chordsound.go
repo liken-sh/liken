@@ -1,8 +1,9 @@
 package main
 
-// What the chord finder hears: the phone, song by song. The arithmetic is in the package
-// chordear, which counts the time from the beginning of each song. Here that becomes the
-// time at which a player hears the sound.
+// What the chord finder hears of one input, song by song. A song is what sounds between two
+// long silences, whoever plays it. The arithmetic is in the package chordear, which counts the
+// time from the beginning of each song. Here that becomes the time at which somebody hears the
+// sound.
 
 import (
 	"encoding/binary"
@@ -17,8 +18,8 @@ const (
 	// measured 61 to 106 ms.
 	soundLatency = 80 * time.Millisecond
 
-	// quietPhone is the peak below which no song plays, -60 dBFS as for the splitter.
-	quietPhone = fullScale / 1000
+	// quietInput is the peak below which no song plays, -60 dBFS as for the splitter.
+	quietInput = fullScale / 1000
 
 	// songGap is a silence after which another song begins. A break in the middle of a song is
 	// mostly shorter. The arithmetic knows nothing about the next song then, and expects no
@@ -29,8 +30,8 @@ const (
 	// When some sound is lost on the way, the times are wrong for at most two of these.
 	streamWindow = 3 * time.Second
 
-	// songsHeard is how many songs are kept. With the splitter, a player still hears the end of
-	// one while the phone plays the next.
+	// songsHeard is how many songs are kept. With the splitter, somebody still hears the end of
+	// one while the next arrives.
 	songsHeard = 2
 )
 
@@ -47,7 +48,7 @@ type songEar interface {
 
 func newSongEar(rate int) (songEar, error) { return chordear.New(rate) }
 
-// streamClock says when the phone sent a sample of one stream of audio-api. The samples come
+// streamClock says when an input had a sample of one stream of audio-api. The samples come
 // in blocks, and some come late, so the earliest ones count.
 type streamClock struct {
 	began time.Time
@@ -58,7 +59,7 @@ func (c *streamClock) sent(place time.Duration) time.Time {
 	return c.began.Add(c.local(place) - soundLatency)
 }
 
-// heardSong is a song on the phone. Its first sample is at begins in the stream.
+// heardSong is a song on an input. Its first sample is at begins in the stream.
 type heardSong struct {
 	ear    songEar
 	rate   int
@@ -70,8 +71,8 @@ type heardSong struct {
 
 func (s *heardSong) sent(place time.Duration) time.Time { return s.clock.sent(s.begins + place) }
 
-// phoneSound takes the blocks of one stream after the other, and finds the songs in it.
-type phoneSound struct {
+// inputSound takes the blocks of one stream after the other, and finds the songs in it.
+type inputSound struct {
 	newEar func(rate int) (songEar, error)
 
 	// ended hears about each song that is over, and can be nil.
@@ -80,7 +81,7 @@ type phoneSound struct {
 	// songs has the newest one last.
 	songs []*heardSong
 
-	// late means that people hear the phone some seconds later, after the splitter. Then an ear
+	// late means that people hear the input some seconds later, after the splitter. Then an ear
 	// can use a net.
 	late bool
 
@@ -94,18 +95,18 @@ type phoneSound struct {
 
 // open begins a stream. Nobody knows how much of the sound is missing before it, so a song
 // that still plays is another one for the arithmetic.
-func (p *phoneSound) open(format waveFormat, numbers []int, now time.Time) {
+func (p *inputSound) open(format waveFormat, numbers []int, now time.Time) {
 	p.close()
 	p.clock, p.frames, p.quiet, p.format, p.numbers = &streamClock{began: now, remoteClock: remoteClock{window: streamWindow}}, 0, 0, format, numbers
 }
 
-func (p *phoneSound) close() {
+func (p *inputSound) close() {
 	if last := p.last(); last != nil && !last.over {
 		p.end(last)
 	}
 }
 
-func (p *phoneSound) end(song *heardSong) {
+func (p *inputSound) end(song *heardSong) {
 	song.over = true
 	song.ear.End()
 	if p.ended != nil {
@@ -113,19 +114,19 @@ func (p *phoneSound) end(song *heardSong) {
 	}
 }
 
-func (p *phoneSound) last() *heardSong {
+func (p *inputSound) last() *heardSong {
 	if len(p.songs) == 0 {
 		return nil
 	}
 	return p.songs[len(p.songs)-1]
 }
 
-func (p *phoneSound) length(frames int64) time.Duration {
+func (p *inputSound) length(frames int64) time.Duration {
 	return time.Duration(float64(frames) / float64(p.format.rate) * float64(time.Second))
 }
 
 // hear takes one block.
-func (p *phoneSound) hear(block []byte, now time.Time) error {
+func (p *inputSound) hear(block []byte, now time.Time) error {
 	loud := p.mix(block)
 	before := p.frames
 	p.frames += int64(len(p.mono))
@@ -153,8 +154,8 @@ func (p *phoneSound) hear(block []byte, now time.Time) error {
 	return nil
 }
 
-// mix makes one channel of the phone's, and reports whether it has sound.
-func (p *phoneSound) mix(block []byte) (loud bool) {
+// mix makes one channel of the input's, and reports whether it has sound.
+func (p *inputSound) mix(block []byte) (loud bool) {
 	frames := len(block) / p.format.bytesOf(1)
 	if cap(p.mono) < frames {
 		p.mono = make([]float32, frames)
@@ -165,7 +166,7 @@ func (p *phoneSound) mix(block []byte) (loud bool) {
 		sum := int32(0)
 		for _, number := range p.numbers {
 			sample := int16(binary.LittleEndian.Uint16(block[2*(frame*p.format.channels+number-1):]))
-			loud = loud || sample > quietPhone || sample < -quietPhone
+			loud = loud || sample > quietInput || sample < -quietInput
 			sum += int32(sample)
 		}
 		p.mono[frame] = float32(sum) * scale
@@ -174,7 +175,7 @@ func (p *phoneSound) mix(block []byte) (loud bool) {
 }
 
 // begin takes the ear of the oldest song, so that a song costs no memory.
-func (p *phoneSound) begin(place time.Duration) (*heardSong, error) {
+func (p *inputSound) begin(place time.Duration) (*heardSong, error) {
 	next := &heardSong{rate: p.format.rate, clock: p.clock, begins: place}
 	if len(p.songs) == songsHeard {
 		if oldest := p.songs[0]; oldest.rate == next.rate {

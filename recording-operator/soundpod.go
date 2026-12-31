@@ -63,6 +63,10 @@ type soundPod struct {
 	wish    func(*cluster, *recording.Recorder) (tunerWish, *missing)
 	sources func(*cluster, *recording.Recorder) []string
 
+	// idle is what the condition says when nothing is wrong and there is nothing to hear. It is
+	// nil for a program that always has something.
+	idle func(*cluster, *recording.Recorder) string
+
 	// model returns the image of a model that the program reads, or nothing, and says is what the
 	// condition adds about it. Both are nil for a program that never has one.
 	model func(recording.RecorderSpec) string
@@ -202,11 +206,8 @@ func (s *soundPod) settle(o *operator, r *recording.Recorder, c *cluster, access
 		return nil
 	}
 	if !s.wanted(r.Spec) {
-		if err := errors.Join(removeOwned(o.deployments, r, s.name(r)), removeOwned(o.serviceAccounts, r, s.name(r))); err != nil {
-			return fmt.Errorf("removing the %s: %w", s.program, err)
-		}
-		if s.says != nil {
-			s.says(o, r, "") // Nobody asks a program that is gone.
+		if err := s.remove(o, r); err != nil {
+			return err
 		}
 		return o.updateRecorder(r, func(status *recording.RecorderStatus) {
 			*s.address(status) = ""
@@ -214,7 +215,12 @@ func (s *soundPod) settle(o *operator, r *recording.Recorder, c *cluster, access
 		})
 	}
 	wish, unknown := s.wish(c, r)
-	locked, err := o.whileNotRefused(s.key(r), s.condition, func() (*waiting, error) { return s.ensure(o, r, wish, unknown == nil) })
+	if s.idle != nil && unknown == nil && wish.empty() {
+		return s.rest(o, r, s.idle(c, r))
+	}
+	// A name that is wrong is no reason to leave the others out.
+	certain := unknown == nil || !unknown.passing && !wish.empty()
+	locked, err := o.whileNotRefused(s.key(r), s.condition, func() (*waiting, error) { return s.ensure(o, r, wish, certain) })
 	if err != nil {
 		return err
 	}
@@ -235,6 +241,25 @@ func (s *soundPod) settle(o *operator, r *recording.Recorder, c *cluster, access
 	return s.report(o, r, c, access, address, wrong, cmp.Or(locked, unready))
 }
 
+func (s *soundPod) remove(o *operator, r *recording.Recorder) error {
+	if err := errors.Join(removeOwned(o.deployments, r, s.name(r)), removeOwned(o.serviceAccounts, r, s.name(r))); err != nil {
+		return fmt.Errorf("removing the %s: %w", s.program, err)
+	}
+	if s.says != nil {
+		s.says(o, r, "") // Nobody asks a program that is gone.
+	}
+	return nil
+}
+
+// rest removes a program that has nothing to hear.
+func (s *soundPod) rest(o *operator, r *recording.Recorder, why string) error {
+	if err := s.remove(o, r); err != nil {
+		return err
+	}
+	return o.updateRecorder(r, func(status *recording.RecorderStatus) { *s.address(status) = "" },
+		conditions.Condition{Type: s.condition, Status: conditions.True, Reason: s.ready, Message: why})
+}
+
 // ensure creates the account, and the Deployment when there is something to
 // hear. The account comes first, because the access to the sound is for it.
 //
@@ -245,7 +270,7 @@ func (s *soundPod) ensure(o *operator, r *recording.Recorder, wish tunerWish, ce
 	if taken, err := ensureOwned(o.serviceAccounts, r, s.account(r)); taken != nil || err != nil {
 		return taken, err
 	}
-	if !certain || len(wish.channels) == 0 {
+	if !certain || wish.empty() {
 		held, err := o.deployments.get(r.Metadata.Namespace, s.name(r))
 		if err != nil {
 			return nil, fmt.Errorf("reading the Deployment %s: %w", s.name(r), err)
@@ -254,7 +279,7 @@ func (s *soundPod) ensure(o *operator, r *recording.Recorder, wish tunerWish, ce
 			wish = s.heardBy(held)
 		}
 	}
-	if len(wish.channels) == 0 {
+	if wish.empty() {
 		return nil, nil
 	}
 	return o.ensureDeployment(r, s.deployment(r, o.images.own, wish))

@@ -56,6 +56,7 @@ func taughtBy(t *testing.T, meter recording.Tempo, h hand, halves ...string) str
 		}
 		return now
 	}
+	e.f.chords = heardChords{{input: "synth", keys: e.f.played}}
 	for range 100000 {
 		if e.f.clock.loopNow().Learn == nil {
 			break

@@ -129,11 +129,11 @@ func (p *pages) mute(tracks []inputTrack, muted bool) {
 	}
 }
 
-// drawMain returns nil when no key but the space bar does anything. The screen
-// then looks as it did before there were pages.
+// drawMain returns nil when no key but the space bar does anything and nobody finds chords.
+// The screen then looks as it did before there were pages.
 func (p *pages) drawMain(f facts) *picturedPage {
 	actions := p.mainActions(f)
-	if actions["/"] == nil {
+	if actions["/"] == nil && f.chords == nil {
 		return nil
 	}
 	page := &picturedPage{Name: pageMain, Rows: []picturedRow{}, Foot: []picturedHint{}}
@@ -176,7 +176,7 @@ func (p *pages) drawMain(f facts) *picturedPage {
 	} else {
 		p.mainFoot(f, page, actions)
 	}
-	page.hint(true, "/", "keys")
+	page.hint(actions["/"] != nil, "/", "keys")
 	if p.help {
 		page.explain(f, actions, p.mainHelp(f))
 		for index := range page.Help {

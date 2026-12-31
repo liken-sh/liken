@@ -4,7 +4,10 @@ package main
 // the chord that they held for most of it. spec.clock.loop.learn says so for everybody
 // else, and the loop of before stays in bars until the last bar is over.
 //
-// The page finds the chords itself, because it has the notes and the bars already.
+// The chords are those of spec.chords.inputs: for each half, of the first input that had one. The
+// page has the bars, so it asks each input for the chord of a stretch of time. An input with
+// keys knows it at once, and one with only its sound up to a second later. So the last halves are
+// heard again and again until then, also after the end of the loop.
 
 import (
 	"slices"
@@ -15,8 +18,14 @@ import (
 	"github.com/liken-sh/liken/recording-operator/recording"
 )
 
-// keyboardComesBack is how long the keyboard can be away while somebody teaches.
-const keyboardComesBack = 2 * time.Second
+const (
+	// inputsComeBack is how long nobody can hear any input while somebody teaches, as when a
+	// connection breaks.
+	inputsComeBack = 2 * time.Second
+
+	// surelyKnown is how long after a half its chord can still get its name.
+	surelyKnown = 2 * time.Second
+)
 
 // taught is what the page heard of a loop that somebody teaches.
 type taught struct {
@@ -25,11 +34,39 @@ type taught struct {
 	// one that plays began.
 	half int
 	from time.Time
-	// chords has a name for each half that is over. It's empty when nobody played.
+	// chords has a name for each half that is over, and it's empty when nobody played. times
+	// has when that was, and only zeros for a half that another control heard.
 	chords []string
+	times  []halfTime
 	// lost means that some bars were over before this program heard anything, and that the
 	// Recorder doesn't have them.
 	lost bool
+}
+
+type halfTime struct{ from, to time.Time }
+
+// add takes the half that is over.
+func (t *taught) add(f facts, from, to time.Time) {
+	name, _ := f.chords.within(from, to, f.now)
+	t.chords, t.times = append(t.chords, name), append(t.times, halfTime{from, to})
+}
+
+// hearAgain asks for the chords of the last halves again.
+func (t *taught) hearAgain(f facts) {
+	for index, each := range t.times {
+		if f.now.Sub(each.to) >= surelyKnown {
+			continue
+		}
+		if name, _ := f.chords.within(each.from, each.to, f.now); name != "" {
+			t.chords[index] = name
+		}
+	}
+}
+
+// knows reports whether no half can get another name any more. Keys have theirs at once.
+func (t *taught) knows(f facts) bool {
+	bySound := slices.ContainsFunc(f.chords, func(c songChords) bool { return c.keys == nil && c.isThere(f.now) })
+	return !bySound || !slices.ContainsFunc(t.times, func(h halfTime) bool { return f.now.Sub(h.to) < surelyKnown })
 }
 
 // bars returns what the halves are as bars of a loop. The last one can be half over.
@@ -64,8 +101,12 @@ func (p *pages) teach(f facts, _ keyPress) {
 	if f.now.Before(p.teachesAt) {
 		return
 	}
-	if f.played == nil {
-		p.complain(f, "No MIDI keyboard is connected, so nobody hears your chords. Press → to type them")
+	if len(f.chords) == 0 {
+		p.complain(f, "The Recorder has no inputs for chords, so nobody hears yours. Press → to type them, or set spec.chords.inputs")
+		return
+	}
+	if !f.chords.areThere(f.now) {
+		p.complain(f, "Nobody hears "+f.chords.names()+" now. The condition ChordsReady says why. Press → to type your chords")
 		return
 	}
 	loop, heard := p.loopNow(f), f.clock.heard()
@@ -101,7 +142,7 @@ func (p *pages) teach(f facts, _ keyPress) {
 	// A loop that is off stays off until the new one is complete.
 	loop.Learn = &learn
 	p.writeLoop(loop)
-	p.taught, p.noKeysSince, p.teachesAt = nil, time.Time{}, f.now.Add(twicePressed)
+	p.taught, p.late, p.deafSince, p.teachesAt = nil, nil, time.Time{}, f.now.Add(twicePressed)
 }
 
 // placeTaught returns the bar of a loop that somebody teaches, from 0, and false before
@@ -184,6 +225,7 @@ func (p *pages) followTeaching(f facts) {
 	loop, heard := p.loopNow(f), f.clock.heard()
 	if loop.Learn == nil {
 		p.taught = nil
+		p.correctTaught(f, loop)
 		return
 	}
 	learn := *loop.Learn
@@ -192,8 +234,8 @@ func (p *pages) followTeaching(f facts) {
 		p.clockLeft(f, loop)
 		return
 	}
-	if p.keyboardGone(f) {
-		p.dropWithoutKeyboard(f, loop)
+	if p.inputsGone(f) {
+		p.dropWithoutInputs(f, loop)
 		return
 	}
 	at, plays := placeTaught(learn, heard)
@@ -211,22 +253,22 @@ func (p *pages) followTeaching(f facts) {
 	if p.taught == nil || p.taught.begins != learn.LoopBegin {
 		// After a restart of control, the bars before are in the Recorder. The ones that the
 		// API server refused until then are nowhere.
-		p.taught = &taught{begins: learn.LoopBegin, half: half, from: from, chords: halvesOf(learn.Heard, half), lost: len(learn.Heard) < min(at, learn.Length)}
+		p.taught = &taught{begins: learn.LoopBegin, half: half, from: from, chords: halvesOf(learn.Heard, half), times: make([]halfTime, half), lost: len(learn.Heard) < min(at, learn.Length)}
 	}
 	t := p.taught
-	if half > t.half {
-		if f.played == nil {
-			// The notes of this half are there again when the keyboard is.
+	if half > t.half && t.half < 2*learn.Length {
+		if !f.chords.areThere(f.now) {
+			// The chord of this half is there again when an input is.
 			return
 		}
 		early := earlyOf(heard.tempo)
-		name, _ := chordIn(f.played(), t.from.Add(-early), from.Add(-early))
-		t.chords = append(t.chords, name)
+		t.add(f, t.from.Add(-early), from.Add(-early))
 		for len(t.chords) < half {
-			t.chords = append(t.chords, "")
+			t.chords, t.times = append(t.chords, ""), append(t.times, halfTime{})
 		}
 		t.half, t.from = half, from
 	}
+	t.hearAgain(f)
 	if at >= learn.Length {
 		p.learned(f, loop)
 		return
@@ -238,40 +280,44 @@ func (p *pages) followTeaching(f facts) {
 	}
 }
 
-// keyboardGone reports that no keyboard is there for a while. The connection to the listener
-// can end for a moment.
-func (p *pages) keyboardGone(f facts) bool {
-	if f.played != nil {
-		p.noKeysSince = time.Time{}
+// inputsGone reports that nobody hears any input for a while. A connection can end for a moment.
+func (p *pages) inputsGone(f facts) bool {
+	if f.chords.areThere(f.now) {
+		p.deafSince = time.Time{}
 		return false
 	}
-	if p.noKeysSince.IsZero() {
-		p.noKeysSince = f.now
+	if p.deafSince.IsZero() {
+		p.deafSince = f.now
 	}
-	return f.now.Sub(p.noKeysSince) >= keyboardComesBack
+	return f.now.Sub(p.deafSince) >= inputsComeBack
 }
 
-func (p *pages) dropWithoutKeyboard(f facts, loop recording.Loop) {
+func (p *pages) dropWithoutInputs(f facts, loop recording.Loop) {
 	p.dropTeaching(f)
-	p.complain(f, "The MIDI keyboard is gone. "+whatStays(loop, "Connect it, and press L to try again"))
+	if len(f.chords) == 0 {
+		p.complain(f, "The Recorder has no inputs for chords any more. "+whatStays(loop, "Press → to type them"))
+		return
+	}
+	p.complain(f, "Nobody hears "+f.chords.names()+" any more. "+whatStays(loop, "Press L to try again"))
 }
 
 // clockLeft is for a clock that stopped, or that somebody started again. A loop whose last
 // bar was heard is complete.
 func (p *pages) clockLeft(f facts, loop recording.Loop) {
 	if t := p.taught; t != nil && t.begins == loop.Learn.LoopBegin && t.half >= 2*(loop.Learn.Length-1) {
-		if p.keyboardGone(f) {
+		if p.inputsGone(f) {
 			// The end of the loop is missing.
-			p.dropWithoutKeyboard(f, loop)
+			p.dropWithoutInputs(f, loop)
 			return
 		}
-		if f.played == nil {
+		if !f.chords.areThere(f.now) {
 			return
 		}
 		if t.half < 2*loop.Learn.Length {
-			name, _ := chordIn(f.played(), t.from, f.now)
-			t.chords = append(t.chords, name)
+			t.add(f, t.from, f.now)
+			t.half++
 		}
+		t.hearAgain(f)
 		p.learned(f, loop)
 		return
 	}
@@ -283,18 +329,55 @@ func (p *pages) clockLeft(f facts, loop recording.Loop) {
 
 // learned writes the loop that somebody taught.
 func (p *pages) learned(f facts, loop recording.Loop) {
-	learn, bars, lost := *loop.Learn, p.taught.bars(), p.taught.lost
-	bars = bars[:min(learn.Length, len(bars))]
+	learn, t := *loop.Learn, p.taught
+	bars, lost := t.barsOf(learn.Length), t.lost
+	if !hasChord(bars) && !t.knows(f) {
+		// A chord can still get its name.
+		return
+	}
 	// Somebody who wanted to end it here presses a little late, and would begin another one.
 	p.teachesAt = f.now.Add(endedAlone)
-	if !slices.ContainsFunc(bars, func(bar string) bool { return bar != "" }) {
+	if !hasChord(bars) {
 		p.dropTeaching(f)
 		p.complain(f, "No chord was heard in "+barsWord(learn.Length)+". "+whatStays(loop, "Press L to try again"))
 		return
 	}
 	p.endTeachingWith(f, learn.LoopBegin, recording.Loop{Bars: bars, Begins: &learn.LoopBegin})
+	p.late = &lateChords{taught: t, bars: bars}
 	if lost {
 		p.complain(f, "A part of the loop got lost. Press ← to type it")
+	}
+}
+
+func (t *taught) barsOf(length int) []string {
+	bars := t.bars()
+	return bars[:min(length, len(bars))]
+}
+
+func hasChord(bars []string) bool {
+	return slices.ContainsFunc(bars, func(bar string) bool { return bar != "" })
+}
+
+// lateChords is a loop that is complete and plays, whose last chords can still get a name.
+type lateChords struct {
+	taught *taught
+	// bars is what the loop has of it so far.
+	bars []string
+}
+
+// correctTaught puts the chords into the loop whose names came after its last bar. The Sequencers
+// don't wait for them. When somebody else changed the loop meanwhile, theirs stays.
+func (p *pages) correctTaught(f facts, loop recording.Loop) {
+	switch late := p.late; {
+	case late == nil || f.clock.unwritten:
+	case late.taught.knows(f) || !slices.Equal(loop.Bars, late.bars):
+		p.late = nil
+	case !p.saving.waits(f.now):
+		late.taught.hearAgain(f)
+		if bars := late.taught.barsOf(len(late.bars)); !slices.Equal(bars, late.bars) {
+			late.bars, loop.Bars = bars, bars
+			p.writeLoop(loop)
+		}
 	}
 }
 
@@ -369,8 +452,8 @@ func (p *pages) drawTeaching(f facts, learn recording.Learn) *picturedLoop {
 		return drawn
 	}
 	halves := slices.Clone(p.taught.chords)
-	if f.played != nil && len(halves) == p.taught.half {
-		if name, lasted := chordIn(f.played(), p.taught.from.Add(-earlyOf(heard.tempo)), f.now); lasted >= surelyHeld {
+	if len(halves) == p.taught.half {
+		if name, lasted := f.chords.within(p.taught.from.Add(-earlyOf(heard.tempo)), f.now, f.now); lasted >= surelyHeld {
 			halves = append(halves, name)
 		}
 	}

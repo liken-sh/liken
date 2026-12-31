@@ -51,8 +51,9 @@ type earChannel struct {
 	track  pitchTrack
 	// recent has the pitch of the last blocks, and zero for one without any.
 	recent [echoBlocks]float64
-	// shown means that the last result had the pitch of this channel.
-	shown bool
+	// shown means that the last result had the pitch of this channel, and several that the
+	// pitch was the one of a chord, which nobody plays.
+	shown, several bool
 }
 
 // newTunerEar returns an ear for the channels with these numbers, which count
@@ -78,6 +79,9 @@ func (e *tunerEar) hear(block []byte) (pitches []float64, plays bool) {
 		if place < listenedChannels && each.level >= quietestNote {
 			hertz, _ = e.detector.detect(each.sound)
 		}
+		if hertz > 0 {
+			each.several = e.detector.several(hertz)
+		}
 		each.track.hear(hertz)
 		copy(each.recent[1:], each.recent[:])
 		each.recent[0] = each.track.hertz
@@ -92,6 +96,15 @@ func (e *tunerEar) hear(block []byte) (pitches []float64, plays bool) {
 		plays = plays || each.track.holds() && each.level >= soundStarts
 	}
 	return pitches, plays
+}
+
+// several says for each channel whether its last pitch was the one of a chord.
+func (e *tunerEar) several() []bool {
+	several := make([]bool, len(e.channels))
+	for index, each := range e.channels {
+		several[index] = each.shown && each.several
+	}
+	return several
 }
 
 // take adds the samples of one channel.

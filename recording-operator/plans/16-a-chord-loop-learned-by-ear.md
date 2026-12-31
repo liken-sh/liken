@@ -4,8 +4,10 @@ Proposed on 2026-12-30. On the same day, the field `spec.clock.loop` was built, 
 that says it on the clock. The live view with the line, the typing, and `L` with a MIDI keyboard
 came on the same day too. [What was built differently](#what-was-built-differently) has the
 differences. The chord finder came a day later, for the song from a phone, and with it the line of
-[the chords of such a song](#the-chords-of-a-song-from-the-phone) on the live view. The guitar,
-the name beside the tuner, and `status.chords` are still open.
+[the chords of such a song](#the-chords-of-a-song-from-the-phone) on the live view. [Plan
+20](completed/20-inputs-that-a-field-names.md) then gave the finder every input that
+`spec.chords.inputs` names, and the chord its place in the tuner. It also gave `L`
+the same inputs. `status.chords` is still open.
 
 [Root plan 110](../../plans/110-a-chord-loop-that-every-sequencer-follows.md) has the whole
 idea, and [`midi-operator` plan
@@ -141,7 +143,7 @@ arrival. We measured 61 to 106 ms from a note to its sound in `audio-api` ([plan
 **From sound,** with `spec.chords.inputs: [guitar]`. Somebody has to name the inputs, because a
 voice or the microphone of a drum would only add wrong notes. It's a tap of its own on
 `audio-api`, and a `ServiceAccount` that can hear the `Source`. When both a keyboard and a
-guitar played in a half, the keys count, because they leave no doubt.
+guitar played in a half, the first of the two in `spec.chords.inputs` counts.
 
 ### How it hears a chord
 
@@ -294,6 +296,9 @@ A prototype read recorded guitars. Everything here is from two songs at one stud
 
 ## The chord beside the tuner
 
+Built on 2026-12-31. [Plan 20](completed/20-inputs-that-a-field-names.md#the-chord-in-the-tuners-place)
+has the rules as they are now. They use no attacks, and the MIDI keyboard has no rule of its own.
+
 While somebody plays, the page names what it hears: a single note with its cents, as today, or a
 chord with its name, in the same place. It needs no loop and no clock.
 
@@ -359,7 +364,7 @@ comes.
 - **A form that comes around again,** such as 12 bars, would be a loop with the place in it.
   `control` can show one, and the finder doesn't say any yet.
 - **The loop of the room is the truth while the clock runs.** While the clock stands and a song
-  sounds, people play to the song. The line then says `from the phone` in the place of the tempo.
+  sounds, people play to the song. The line then has the name of the input in the place of the tempo.
   Beside the chords of a song, everybody would read the tempo of our clock as the one of the
   song.
 - **The line stays for 4 s without sound,** so that a rest in a song doesn't make it blink.
@@ -429,8 +434,8 @@ The page and the keyboard, on 2026-12-30:
 The chord finder, on 2026-12-31:
 
 - **It hears the phone first, and not yet the guitar.** Somebody who plays along to a song wants
-  the next chord more than a loop. So it's there with `spec.playAlong`, and `spec.chords.off`
-  turns it off. `spec.chords.inputs` comes with the guitar.
+  the next chord more than a loop. So it came with `spec.playAlong`, and `spec.chords.off`
+  turned it off. Plan 20 put `spec.chords.inputs` in the place of both.
 - **Its times are the ones at which a player hears the sound.** With the splitter, that is some
   seconds after the finder heard it, so the next chord is a fact. The finder follows the
   splitter's state for the delay, and keeps each stretch of the song with the delay that it had.
@@ -457,9 +462,9 @@ With the numbers of root plan 110:
   of a chord and the typing, and the session. With the bass, that's a band that knows the song.
 - **2b.** The chords from the notes of the listener, `L`, and chords that somebody plays
   into a chosen bar.
-- **3.** Its ear for sound, and the name beside the tuner.
+- **3.** Its ear for sound, and the name beside the tuner. Built, in plan 20.
 - **4.** The loop from the guitar: only the halves of the bars from the sound, because the rest
-  is there.
+  is there. Built, in plan 20.
 
 ## What we set aside
 

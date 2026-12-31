@@ -1,7 +1,7 @@
 ---
 title: Play with a click and drums
 weight: 29
-description: "Play an instrument with drums and a click that the cluster plays on a synthesizer, and start, stop, and change them from the keyboard and the screen of a studio: from an empty namespace to the first beat, with a MidiClock, spec.clock of a Recorder, and two Sequencers. Covers the keys, what the screen shows, a chord loop that the bass follows, taught on a MIDI keyboard or typed, recording while the drums play, and what to do when the clock doesn't start or a Sequencer doesn't play. Use when somebody wants drums or a metronome to practice or record with, or a band that knows the chords of a song."
+description: "Play an instrument with drums and a click that the cluster plays on a synthesizer, and start, stop, and change them from the keyboard and the screen of a studio: from an empty namespace to the first beat, with a MidiClock, spec.clock of a Recorder, and two Sequencers. Covers the keys, what the screen shows, a chord loop that the bass follows, taught on a guitar or a MIDI keyboard, or typed, recording while the drums play, and what to do when the clock doesn't start or a Sequencer doesn't play. Use when somebody wants drums or a metronome to practice or record with, or a band that knows the chords of a song."
 ---
 
 # Play with a click and drums
@@ -189,25 +189,27 @@ next chord is as large, without the ground. A thin line grows along the lower ed
 bar, and when it reaches the end, the next bar begins. Without a loop, the line of chords
 isn't there.
 
-While the beat stands and a song from a phone plays, the same line shows
-[the chords of that song](/docs/guides/play-along/#see-which-chord-comes-next), and says
-`from the phone` in the place of the tempo. Your loop is back when you start the beat, or 4 seconds after
-the song ends.
+While the beat stands and somebody plays, the same line shows
+[the chords of an input](/docs/guides/show-the-chords/) that `spec.chords.inputs` names, and has the
+name of the input in the place of the tempo. Your loop is back when you start the beat, or 4 seconds after
+the last sound.
 
 Only a `Sequencer` that knows chords plays them, such as a
 [bass](https://liken.sh/midi/docs/guides/run-a-sequencer/). Drums begin their pattern with
 the loop.
 
-### Teach it on the MIDI keyboard
+### Teach it by playing it
 
-This needs a MIDI keyboard that
-[the screen hears](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays).
+Play it on any input that `spec.chords.inputs` names, such as a guitar or a synthesizer with a MIDI
+keyboard. [Show the chords](/docs/guides/show-the-chords/) says how to name one, and when the chords of
+an instrument come from its notes.
 
 1. Press `L`, or hit pad 7. If the beat stands, the same press starts it, and you have one
    bar of count-in. If it runs, you begin with the next bar. Until then, the line shows the
    numbers of four bars.
 2. Hold a chord in each bar, or one in each half of a bar. When a half is over, its chord is
-   on the line. Drums and click play, and the bass rests.
+   on the line. From the sound of a guitar, that takes up to a second longer. Drums and click
+   play, and the bass rests.
 3. After the fourth bar, the loop goes around by itself, and the bass plays it. You can take
    the guitar now.
 
@@ -219,7 +221,7 @@ This needs a MIDI keyboard that
 
 To do it again, press `L` again. The new loop has as many bars as the old one, and the old
 one stays until the new one is complete. When nobody played a chord, when the beat stopped
-too early, or when the keyboard was gone for more than 2 seconds, the screen says so, and the
+too early, or when nobody could hear any of the inputs for more than 2 seconds, the screen says so, and the
 old loop stays. A loop that you turned off stays off until then too.
 
 - **You can be early.** A chord that you strike up to an eighth before a half counts for that
@@ -233,7 +235,10 @@ old loop stays. A loop that you turned off stays off until then too.
   that worked. Until then, only the screen's pod has these bars. If it starts again, they
   are lost, and the screen says so at the end of the loop. The bars from before that stay,
   and you can type the others.
-- **The guitar can't teach a loop yet.** Only the MIDI keyboard can.
+- **When several inputs have a chord in the same half,** the first one in `spec.chords.inputs` counts.
+- **Look at the names when you teach with a guitar.** The chord finder can be wrong, or not sure
+  of a chord. Then the chord before goes on, and you can type the right one. A name of the last bar can
+  come a moment after the loop began to go around, and the bass plays it from then on.
 
 ### Type it, or correct a bar
 
@@ -307,13 +312,14 @@ runs without a token and without privileges.
 | `The screen can't see it` after `J` | The beat starts and stops all the same. The operator can't reach the program that sends it, and [Troubleshoot a session](/docs/guides/troubleshoot/#the-midi-clock-doesnt-start) says what to do for `ConductorUnreachable`. |
 | `The clock stops when its program answers again` | Wait some seconds. The program that passes your keys on is connecting to the one that sends the beat. If the beat goes on, press `J` again. |
 | `The clock starts, but nothing plays on it.` | Declare a `Sequencer` whose `clock` is the name of the `MidiClock`, in the namespace of the `Recorder`. |
-| `No MIDI keyboard is connected` after `L` | Connect the keyboard, and set [`live.notes`](/docs/guides/start-and-stop-with-a-keyboard/#show-what-somebody-plays). Or press `→` and type the chords. |
+| `The Recorder has no inputs for chords` after `L` | Set [`spec.chords.inputs`](/docs/guides/show-the-chords/). Or press `→` and type the chords. |
+| `Nobody hears` and your inputs, after `L` | The chord finder doesn't run or can't be reached, and no MIDI keyboard is connected. The condition [`ChordsReady`](/docs/guides/troubleshoot/#no-chords-are-found) says more. Or press `→` and type the chords. |
 | `nobody can teach a loop` after `L` | The operator can't reach the program that sends the beat. The condition `ClockReady` says why. Typing works. |
 | `The screen doesn't know yet whether the clock runs` after `L` | Press `L` again after some seconds. The screen is connecting to the program that sends the beat. |
 | `The loop isn't saved yet` | The API server refused the loop or didn't answer, and the reason follows. The screen tries again until it works, also with what you change meanwhile. While you still teach, `esc` gives the loop up. |
 | `The clock didn't stop. Press J to try again` | The API server refused `J` too. The screen tries again only for the loop. |
-| `The MIDI keyboard is gone` | Connect it again, and press `L`. |
-| `No chord was heard` | Hold at least two different notes together. If the keyboard's notes aren't on the screen, look at the condition `LiveReady`. |
+| `Nobody hears` and your inputs, `any more` | Connect the MIDI keyboard again, or wait until `ChordsReady` is `True`, and press `L`. |
+| `No chord was heard` | Hold at least two different notes together. If the keyboard's notes aren't on the screen, look at the condition `LiveReady`. For other inputs, see [No chords are found](/docs/guides/troubleshoot/#no-chords-are-found). |
 | The chords are on the line, and the bass doesn't play them | Look for `mute` in its row. If the chords are struck through, press `shift` with `L`. |
 | No row for a `Sequencer` | Compare its `spec.clock` and its namespace with the ones of the `Recorder`. If they are the same, look in the screen's log for `the pod may not read them`. |
 | `no synthesizer has the name` | Correct `spec.plays.synthesizer`, or declare the `Synthesizer`. |

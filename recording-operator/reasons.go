@@ -22,7 +22,7 @@ const (
 	// conditionTunerReady is only on a Recorder that has a tuner.
 	conditionTunerReady = "TunerReady"
 
-	// conditionChordsReady is only on a Recorder with playAlong whose chord finder isn't off.
+	// conditionChordsReady is only on a Recorder with inputs for a chord finder.
 	conditionChordsReady = "ChordsReady"
 
 	// conditionPlayAlongReady is only on a Recorder that takes parts out of a
@@ -160,8 +160,13 @@ const (
 	reasonNoSource         = "NoSource"
 )
 
-// The reasons of ChordsReady, beside the ones that it shares with TunerReady and
-// PlayAlongReady.
+// The reasons of TunerReady and ChordsReady for a name in their inputs.
+const (
+	reasonInputNotFound    = "InputNotFound"
+	reasonInputNotRecorded = "InputNotRecorded"
+)
+
+// The reasons of ChordsReady, beside the ones that it shares with TunerReady.
 const (
 	reasonChordsReady       = "ChordsReady"
 	reasonChordsStarting    = "ChordsStarting"

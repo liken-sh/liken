@@ -159,7 +159,9 @@ type control struct {
 	// each channel that has a pitch, and tunedAt is when somebody last held one.
 	tuner *tunerFeed
 	// chords follows the chord finder.
-	chords    *chordFeed
+	chords *chordFeed
+	// places has what each input of the chord finder shows in the tuner's place.
+	places    map[string]*tunersPlace
 	tunedFrom string
 	noted     map[string]int
 	tunedAt   time.Time
@@ -454,6 +456,7 @@ func (c *control) show(repeat bool) {
 	next := draw(c.seen, c.heard, c.moment(now))
 	c.drawLive(&next, now)
 	c.drawTuner(&next, now)
+	c.drawBeside(&next, now)
 	c.drawPlayAlong(&next, now)
 	c.drawPage(&next, now)
 	waits := c.pressed != nil && c.pressed.waits() || c.pages.busy() || c.pages.field != nil || c.pages.chords != nil || c.pages.clockGoes(c.facts(now))
@@ -525,7 +528,7 @@ func (p picture) steady() picture {
 		p.Sequencers[index].Plays = heardChannel{}
 	}
 	for index := range p.Tracks {
-		p.Tracks[index].Peak, p.Tracks[index].RMS, p.Tracks[index].Pitch = nil, nil, nil
+		p.Tracks[index].Peak, p.Tracks[index].RMS, p.Tracks[index].Pitch, p.Tracks[index].Chord = nil, nil, nil, nil
 	}
 	if p.Session != nil {
 		p.Session = new(*p.Session)

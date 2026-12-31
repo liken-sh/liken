@@ -227,7 +227,7 @@ func (b *notebook) sent(now time.Time) (over []pastNote) {
 	old := milliseconds(now.Add(-playedLately).Sub(b.began))
 	for key, held := range b.notes {
 		if held.shown || held.end != nil && *held.end < old {
-			over = append(over, pastNote{key.channel, held.heardNote})
+			over = append(over, pastNote{key.port, key.channel, held.heardNote})
 			delete(b.notes, key)
 		}
 	}

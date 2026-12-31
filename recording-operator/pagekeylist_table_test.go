@@ -18,7 +18,7 @@ const cantStart = "complaint=The clock can't start: the computer can't play to t
 
 const (
 	unknownBar = "complaint=The screen doesn't know which bar plays. Try again in the next bar"
-	noKeyboard = "complaint=No MIDI keyboard is connected, so nobody hears your chords. Press → to type them"
+	noKeyboard = "complaint=The Recorder has no inputs for chords, so nobody hears yours. Press → to type them, or set spec.chords.inputs"
 )
 
 // The live view with its four inputs.

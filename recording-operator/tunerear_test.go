@@ -95,6 +95,44 @@ func TestWhichChannelsShowAPitch(t *testing.T) {
 
 // Two microphones on one trumpet are almost as loud, and the page must not
 // jump from one to the other.
+// The strings of a chord have a common pitch that nobody plays. A low note of a trumpet is weak
+// in its own pitch, and it's still that note.
+func TestThePitchOfAChordIsNoNote(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		sound tone
+		want  bool
+	}{
+		"C, E, and G": {func(seconds float64) float64 {
+			return sine(261.63, -20)(seconds) + sine(329.63, -20)(seconds) + sine(392, -20)(seconds)
+		}, true},
+		"a power chord": {func(seconds float64) float64 {
+			return sine(110, -20)(seconds) + sine(220, -26)(seconds) + sine(164.81, -20)(seconds) + sine(329.63, -26)(seconds)
+		}, true},
+		"one string": {func(seconds float64) float64 {
+			return sine(110, -20)(seconds) + sine(220, -20)(seconds) + sine(330, -26)(seconds)
+		}, false},
+		"a low trumpet":  {wind(165, -20, steady), false},
+		"a high whistle": {sine(1567.98, -20), false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ear := newTunerEar(waveFormat{rate: testRate, channels: 1}, []int{1})
+			sound := interleave(render(testRate, 0, c.sound))
+			pitches := []float64(nil)
+			for size := (waveFormat{testRate, 1}).bytesOf(testRate / blocksPerSecond); len(sound) >= size; sound = sound[size:] {
+				pitches, _ = ear.hear(sound[:size])
+			}
+			if pitches[0] == 0 {
+				t.Fatal("the tuner has no pitch, so this says nothing")
+			}
+			if got := ear.several()[0]; got != c.want {
+				t.Errorf("the pitch of %.1f Hz is the one of a chord: %t, want %t", pitches[0], got, c.want)
+			}
+		})
+	}
+}
+
 func TestTwoLoudChannelsDontTakeTurns(t *testing.T) {
 	t.Parallel()
 	sways := func(turn float64) tone {

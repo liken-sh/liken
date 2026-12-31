@@ -27,17 +27,18 @@ const (
 
 	// longestMeter is more than any music has.
 	longestMeter = 64
-
-	// sourcePhone is the source of a song from the phone.
-	sourcePhone = "phone"
 )
 
 // chordLine is one line of GET /state. The times are nanoseconds on the clock of the
 // program's machine.
 type chordLine struct {
-	Time   int64  `json:"time"`
-	Source string `json:"source"`
-	Now    *struct {
+	Time   int64            `json:"time"`
+	Inputs []chordLineInput `json:"inputs"`
+}
+
+type chordLineInput struct {
+	Name string `json:"name"`
+	Now  *struct {
 		Name string `json:"name"`
 		From int64  `json:"from"`
 		Sure bool   `json:"sure"`
@@ -74,11 +75,25 @@ func readChordLine(line []byte) (chordLine, error) {
 	return state, err
 }
 
-// songChords is what the program knows of a song, on the clock of control. A name is
-// empty while something sounds that it isn't sure of.
+// heardChords has the chords of the inputs, in the order of spec.chords.inputs.
+type heardChords []songChords
+
+func (h heardChords) of(input string) songChords {
+	at := slices.IndexFunc(h, func(s songChords) bool { return s.input == input })
+	if at < 0 {
+		return songChords{input: input}
+	}
+	return h[at]
+}
+
+// songChords is what somebody hears on one input, on the clock of control. A name is
+// empty while something sounds that nobody is sure of.
 type songChords struct {
-	// source is empty until the first line.
-	source string
+	input string
+	// heardAt is when the finder last said something about the input. keys has the notes that
+	// play an instrument, and is nil without a keyboard. Without both, nobody hears the input.
+	heardAt time.Time
+	keys    func() []playedKey
 	// from is when the chord of now began. It is zero while nothing sounds, and
 	// soundedAt is when something last did.
 	now       string
@@ -90,6 +105,8 @@ type songChords struct {
 	// past has the sure chords before now, oldest first.
 	past []pastChord
 	form *songForm
+	// held is the sure chord that sounded last, until the finder has it in heard.
+	held pastChord
 }
 
 type pastChord struct {
@@ -125,13 +142,11 @@ type chordFeed struct {
 
 	mu    sync.Mutex
 	clock remoteClock
-	last  songChords
-	// held is the sure chord that sounded last, until the finder has it in heard.
-	held pastChord
+	last  heardChords
 }
 
 // startChords begins with what the connection before it said.
-func startChords(ctx context.Context, running *sync.WaitGroup, transport http.RoundTripper, at chordsAt, last songChords, changed func()) *chordFeed {
+func startChords(ctx context.Context, running *sync.WaitGroup, transport http.RoundTripper, at chordsAt, last heardChords, changed func()) *chordFeed {
 	ctx, cancel := context.WithCancel(ctx)
 	f := &chordFeed{at: at, stop: cancel, last: last}
 	stream := lineStream{program: "chord finder", transport: transport, address: at.address, path: at.path(), silence: chordsSilence, ended: func() {
@@ -156,7 +171,7 @@ func startChords(ctx context.Context, running *sync.WaitGroup, transport http.Ro
 	return f
 }
 
-func (f *chordFeed) take() songChords {
+func (f *chordFeed) take() heardChords {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.last
@@ -169,7 +184,17 @@ func (f *chordFeed) hear(line chordLine, arrival time.Time) {
 	local := func(remote int64) time.Time {
 		return arrival.Add(f.clock.local(time.Duration(remote)) - time.Duration(arrival.UnixNano()))
 	}
-	next := songChords{source: line.Source, soundedAt: f.last.soundedAt}
+	// A new list, because the pages have the one of before.
+	var next heardChords
+	for _, input := range line.Inputs {
+		next = append(next, input.read(f.last.of(input.Name), local, arrival))
+	}
+	f.last = next
+}
+
+// read returns what a line says about one input. before is what the line before it said.
+func (line chordLineInput) read(before songChords, local func(int64) time.Time, arrival time.Time) songChords {
+	next := songChords{input: line.Name, heardAt: arrival, soundedAt: before.soundedAt}
 	if now := line.Now; now != nil {
 		next.now, next.from, next.soundedAt = sureName(now.Name, now.Sure), local(now.From), arrival
 	}
@@ -182,27 +207,29 @@ func (f *chordFeed) hear(line chordLine, arrival time.Time) {
 		}
 	}
 	next.form = line.readForm(local)
-	f.hold(&next, arrival)
-	f.last = next
+	next.hold(before, arrival)
+	return next
 }
 
 // hold keeps the chord that the finder isn't sure of any more. The finder has it in heard
 // only when it knows when the chord ended, some tenths of a second later.
-func (f *chordFeed) hold(next *songChords, arrival time.Time) {
+func (s *songChords) hold(before songChords, arrival time.Time) {
 	switch {
-	case next.now != "":
-		f.held = pastChord{}
-	case f.last.now != "":
-		f.held = pastChord{f.last.now, f.last.from, arrival}
+	case s.now != "":
+		return
+	case before.now != "":
+		s.held = pastChord{before.now, before.from, arrival}
+	default:
+		s.held = before.held
 	}
-	if f.held.name == "" {
+	if s.held.name == "" {
 		return
 	}
-	if last := len(next.past) - 1; last >= 0 && next.past[last].to.Sub(f.held.from) > heldIsHeard {
-		f.held = pastChord{}
+	if last := len(s.past) - 1; last >= 0 && s.past[last].to.Sub(s.held.from) > heldIsHeard {
+		s.held = pastChord{}
 		return
 	}
-	next.past = append(next.past, f.held)
+	s.past = append(s.past, s.held)
 }
 
 // sureName returns a name that the page can show, or an empty one.
@@ -214,7 +241,7 @@ func sureName(name string, sure bool) string {
 }
 
 // readForm returns nil without a form that fits on the line of a loop.
-func (l chordLine) readForm(local func(int64) time.Time) *songForm {
+func (l chordLineInput) readForm(local func(int64) time.Time) *songForm {
 	form := l.Form
 	if form == nil || l.Beat <= 0 || form.Began == 0 || form.Meter < 2 || form.Meter > longestMeter ||
 		form.Beats < form.Meter || form.Beats > longestLoop*form.Meter || form.Beats%form.Meter != 0 || len(form.Chords) == 0 {
@@ -248,7 +275,7 @@ func (c *control) lookChords(ctx context.Context) {
 	if c.seen.recorder != nil {
 		at = chordsAt{c.seen.recorder.Status.ChordsAddress, c.seen.recorder.Status.SplitterAddress}
 	}
-	last := c.chordsOfSong()
+	last := c.chordsHeard()
 	if c.chords != nil && c.chords.at != at {
 		c.chords.stop()
 		c.chords = nil
@@ -258,10 +285,29 @@ func (c *control) lookChords(ctx context.Context) {
 	}
 }
 
-// chordsOfSong returns nothing without such a program.
-func (c *control) chordsOfSong() songChords {
+// chordsHeard is what the program said last, and nothing without one.
+func (c *control) chordsHeard() heardChords {
 	if c.chords == nil {
-		return songChords{}
+		return nil
 	}
 	return c.chords.take()
+}
+
+// chordsNow has every input that the Recorder names, in its order. The notes of an instrument
+// name its chords better than its sound does.
+func (c *control) chordsNow(now time.Time) heardChords {
+	if c.seen.recorder == nil {
+		return nil
+	}
+	from, heard, chords := c.wired(), c.chordsHeard(), heardChords(nil)
+	for _, input := range c.seen.recorder.Spec.ChordInputs() {
+		next := heard.of(input)
+		if from != nil {
+			if keys, there := c.notesOf(from, input, now); there {
+				next = chordsOfKeys(input, keys, now)
+			}
+		}
+		chords = append(chords, next)
+	}
+	return chords
 }

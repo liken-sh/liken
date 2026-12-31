@@ -1,22 +1,24 @@
 package main
 
-// What the operator does for a Recorder whose chord finder listens to the song of
-// spec.playAlong (chordsprogram.go). soundpod.go has what it has in common with a tuner.
+// What the operator does for a Recorder with spec.chords.inputs, whose chord finder
+// (chordsprogram.go) listens to them. soundpod.go has what it has in common with a tuner.
 
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/util/intstr"
 
-	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/recording-operator/recording"
 	"github.com/liken-sh/liken/studio-operator/studio"
 )
 
 const (
-	chordsCPU         = "50m"
+	// The request for the processor is for four inputs, one of them with the net, on a busy or
+	// a slow machine. There is no limit, because a throttled finder would be late.
+	chordsCPU         = "200m"
 	chordsMemory      = "32Mi"
 	chordsMemoryLimit = "128Mi"
 )
@@ -29,7 +31,7 @@ var chordsPod = soundPod{
 	},
 	probe:  chordsProbe,
 	wanted: recording.RecorderSpec.FindsChords,
-	wish:   (*cluster).chordsWish, sources: (*cluster).phoneSources,
+	wish:   (*cluster).chordsWish, sources: (*cluster).chordsSources, idle: (*cluster).silentInputs,
 	address: func(s *recording.RecorderStatus) *string { return &s.ChordsAddress },
 	model:   recording.RecorderSpec.ChordsModelImage,
 	says:    (*operator).chordsModelNote,
@@ -44,52 +46,59 @@ func chordsProbe() *corev1.Probe {
 	}
 }
 
-// chordsWish finds the phone in the Studio. The last names that its status had are good enough
-// for a finder that doesn't exist yet, as for a tuner.
+// chordsWish finds the inputs in the Studio.
 func (c *cluster) chordsWish(r *recording.Recorder) (tunerWish, *missing) {
 	from, unknown := c.studioNamed(r.Metadata.Namespace, r.Spec.Studio)
 	if unknown != nil {
 		return tunerWish{}, &missing{*unknown, true}
 	}
-	name := r.Spec.PlaysAlong().BackingTrack
-	if !slices.ContainsFunc(from.Spec.BackingTracks, func(t studio.BackingTrack) bool { return t.Name == name }) {
-		return tunerWish{}, &missing{waiting: waiting{reasonBackingTrackNotFound, fmt.Sprintf("The Studio %s has no backing track named %s", r.Spec.Studio, name)}}
+	inputs, lacks, err := inputsNamed(&from, r.Spec.ChordInputs())
+	if err != nil {
+		why, _ := faultOf(err)
+		return tunerWish{}, &missing{waiting: why}
 	}
-	if _, err := from.CurrentBackingTracks(); err != nil {
-		return tunerWish{}, &missing{waiting{reasonStudioNotReady, sentence(err.Error())}, true}
+	var wrong *waiting
+	if len(lacks) > 0 {
+		wrong = unknownInputs(chordsInputsField, &from, lacks)
 	}
-	channels := phoneChannels(&from, name)
-	if len(channels) == 0 {
-		ready, _ := conditions.Find(from.Status.Conditions, studio.ConditionBackingTracksReady)
-		return tunerWish{}, &missing{waiting: waiting{reasonBackingTrackNotReady, fmt.Sprintf("The chord finder can't hear the song. The Studio %s says: %s", r.Spec.Studio, ready.Message)}}
+	wish, channels, split := tunerWish{}, []studio.WiredChannel(nil), splitChannels(&from, r)
+	for _, input := range inputs {
+		if len(input.channels) == 0 {
+			continue
+		}
+		next := chordsInput{name: input.name, splits: true}
+		for _, each := range input.channels {
+			next.numbers = append(next.numbers, each.Number)
+			next.splits = next.splits && slices.Contains(split, each.Name)
+		}
+		wish.inputs, channels = append(wish.inputs, next), append(channels, input.channels...)
 	}
-	source, _ := from.Status.SourceFor(channels[0].Source)
-	if source.Source == "" {
-		return tunerWish{}, &missing{waiting{reasonNoSource, fmt.Sprintf("The Studio %s has no Source now for the backing track %s, so the chord finder has nothing to listen to. Check that the audio interface is on", r.Spec.Studio, name)}, true}
-	}
-	wish := tunerWish{source: source.Source}
-	for _, each := range channels {
-		wish.channels = append(wish.channels, tunerInput{each.Number, each.Channel})
-	}
-	return wish, nil
+	return wishOn(&from, channels, wish, wrong)
 }
 
-func phoneChannels(from *studio.Studio, name string) []studio.BackingChannel {
-	for _, each := range from.Status.BackingTracks {
-		if each.Name == name {
+// splitChannels returns the channels that people hear when they come out of the splitter.
+func splitChannels(from *studio.Studio, r *recording.Recorder) []string {
+	play := r.Spec.PlaysAlong()
+	if play == nil {
+		return nil
+	}
+	for _, each := range from.Spec.BackingTracks {
+		if each.Name == play.BackingTrack {
 			return each.Channels
 		}
 	}
 	return nil
 }
 
-// phoneSources returns the name of the Source with the phone, or none.
-func (c *cluster) phoneSources(r *recording.Recorder) []string {
-	from := c.studios[r.Metadata.Namespace+"/"+r.Spec.Studio]
-	for _, each := range phoneChannels(&from, r.Spec.PlaysAlong().BackingTrack) {
-		if source, _ := from.Status.SourceFor(each.Source); source.Source != "" {
-			return []string{source.Source}
-		}
+// chordsSources returns the name of the Source with the inputs, or none.
+func (c *cluster) chordsSources(r *recording.Recorder) []string {
+	if wish, _ := c.chordsWish(r); wish.source != "" {
+		return []string{wish.source}
 	}
 	return nil
+}
+
+// silentInputs is what the condition says when no input has a sound, only notes.
+func (c *cluster) silentInputs(r *recording.Recorder) string {
+	return fmt.Sprintf("None of the inputs has sound, so no chord finder runs. The chords of %s come from its notes", strings.Join(r.Spec.ChordInputs(), " and "))
 }

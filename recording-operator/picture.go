@@ -92,6 +92,9 @@ type picturedTrack struct {
 	RMS  *float64 `json:"rms,omitempty"`
 	// Pitch is what the tuner hears, while the channel has a single one.
 	Pitch *picturedPitch `json:"pitch,omitempty"`
+	// Chord is there in place of the pitch while somebody plays a chord on an input of the
+	// chord finder (chordbeside.go).
+	Chord *picturedBeside `json:"chord,omitempty"`
 }
 
 type picturedLast struct {

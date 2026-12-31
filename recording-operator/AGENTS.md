@@ -63,10 +63,11 @@ because a session needs the claim for the `Source`. The operator reads its
 keyboard patches it, and so can `kubectl`. The screen shows a part as out when the
 splitter says so, because a player can hear it until then.
 
-With `spec.playAlong` and without `spec.chords.off`, one more pod, the chord finder, hears that
-song from `audio-api`, as the tuner does its sound, and says which chord sounds and which is next.
+With `spec.chords.inputs`, one more pod, the chord finder, hears those inputs from `audio-api`, as
+the tuner does, and says for each one which chord sounds and which is next.
 It is the operator's binary with the argument `chords`. Its times are the moments at which a
-player hears the sound, so it follows the splitter's `GET /state` for the delay. It has no way to
+person hears the sound. For the channels of the backing track of `spec.playAlong`, that is after
+the splitter, so it follows the splitter's `GET /state` for the delay. It has no way to
 the API server. So `control` says where the splitter is, in `GET /state?splitter=`, and the finder
 takes nothing but the IP address of a pod with the splitter's port.
 A small net helps it. The net needs seconds of what comes after a chord, so it works only while
@@ -136,8 +137,7 @@ effects in their order. So the tests of the pages need no network, and
 A channel of the `Studio` is a channel, whether a microphone, a guitar, a synthesizer, or a phone
 is on it. Which ones the tuner, the chord finder, or another program listens to is a field of the
 `Recorder` with names of the `Studio` in it. The code never leaves one out because of what it is.
-Two parts don't keep to this yet: the tuner leaves out the returns of an instrument and a backing
-track, and the chord finder hears only the backing track of `spec.playAlong`.
+`namedinputs.go` has the one rule that finds the channels of such a name.
 
 ## Rules that protect the audio
 
@@ -240,8 +240,8 @@ People play or stop playing because of what the screen says:
 - **A level from the mixer is never on the screen of a session that records
   or is interrupted.** It would say that audio is being saved
   (`drawLive` in `livescreen.go`).
-- **Without `spec.live`, `spec.tuner`, and `spec.playAlong`, nothing listens between
-  sessions.** With `spec.live`, no sound is captured either, only levels and
+- **Without `spec.live`, `spec.tuner`, `spec.chords.inputs`, and `spec.playAlong`, nothing listens
+  between sessions.** With `spec.live`, no sound is captured either, only levels and
   notes, and the manual says so. The tuner's pod does receive the sound, and may
   not write it anywhere or keep more than the detector needs. The same goes for the
   chord finder. No other pod gets the access to `audio-api`.
@@ -333,8 +333,8 @@ People play or stop playing because of what the screen says:
   it. One that fails changes `playAlong` in the line and nothing else, as for the
   tuner.
 - **The chord finder says nothing when nobody knows when a player hears the song.** While the
-  splitter is late, or has never answered, a line has neither `now` nor `next`. Nothing waits
-  for it, and it can restart at any time.
+  splitter is late, or has never answered, the backing track has neither `now` nor `next`. Nothing
+  waits for it, and it can restart at any time.
 - **The tuner shows no pitch when it has a doubt.** A wrong note is worse than
   none for somebody who turns a peg. The tests of `pitch.go` say how exact it
   is, so run them with `-v` after a change and compare the numbers.
@@ -372,12 +372,14 @@ People play or stop playing because of what the screen says:
 - For the chord loop on the live view, `looppage.go` has the line and what a key writes,
   `loopfield.go` the bar that somebody types or plays, `loopteach.go` the loop that somebody
   teaches, `loopsaving.go` what the page does until the Recorder has it, and
-  `heardchords.go` which chord was held in which half of a bar. `control` hears
-  the chords itself, from the notes of the listener, with `chord/` of `midi-operator`. Every
+  `heardchords.go` which chord was held in which half of a bar. `control` names
+  the chords of keys itself, from the notes of the listener, with `chord/` of `midi-operator`. Every
   key writes the whole object, with a null for what it takes away. The page writes some of it
   by itself, and pauses longer after each write that failed.
 - `chordfeed.go` has the connection to the chord finder, at
-  `status.chordsAddress`, and `songline.go` puts them on the line of the chord loop. The page
+  `status.chordsAddress`, and puts the chords of an instrument's notes in the place of its
+  sound's. `songline.go` puts them on the line of the chord loop, and `chordbeside.go` chooses
+  between a note and a chord in the tuner's place. The page
   shows only what the finder is sure of. Without the finder, the line isn't there, and
   nothing else on the page notices.
 - For `spec.clock`, `clockpage.go` has the keys and the rows of the live view,

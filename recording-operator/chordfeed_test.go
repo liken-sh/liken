@@ -47,9 +47,9 @@ func (r *room) hears(ahead time.Duration, line func(at func(seconds float64) int
 	}
 	r.recorders.change(func() {
 		r.recorders.chords = func() string {
-			body := line(at)
-			body["time"] = time.Now().Add(ahead).UnixNano()
-			text, _ := json.Marshal(body)
+			phone := line(at)
+			phone["name"] = "phone"
+			text, _ := json.Marshal(object{"time": time.Now().Add(ahead).UnixNano(), "inputs": []any{phone}})
 			return string(text)
 		}
 	})
@@ -58,8 +58,11 @@ func (r *room) hears(ahead time.Duration, line func(at func(seconds float64) int
 
 func newRoomWithChords(t *testing.T) *room {
 	t.Helper()
-	r := newClockRoom(t, func(w *world) { w.addSynth() })
-	r.hears(0, func(func(float64) int64) object { return object{"source": "phone"} })
+	r := newClockRoom(t, func(w *world) {
+		w.addSynth()
+		w.api.edit(recordersKind, practiceKey, func(r object) { r["spec"].(object)["chords"] = object{"inputs": []any{"phone"}} })
+	})
+	r.hears(0, func(func(float64) int64) object { return object{} })
 	r.api.edit(recordersKind, practiceKey, func(o object) { o["status"].(object)["chordsAddress"] = chordsAddress })
 	synctest.Wait()
 	return r
@@ -67,7 +70,7 @@ func newRoomWithChords(t *testing.T) *room {
 
 func amThenF(at func(float64) int64) object {
 	return object{
-		"source": "phone", "beat": 500000000,
+		"beat":  500000000,
 		"now":   object{"name": "Am", "from": at(-0.5), "sure": true},
 		"next":  object{"name": "F", "at": at(1.5), "sure": true},
 		"heard": []any{object{"name": "G", "from": at(-4.5), "to": at(-2.5), "sure": true}, object{"name": "C", "from": at(-2.5), "to": at(-0.5), "sure": true}},
@@ -97,7 +100,7 @@ func TestControlHearsTheChordsOfASong(t *testing.T) {
 				if got := r.songLine(t); got != "nothing" {
 					t.Errorf("while nothing sounds, the line is %q", got)
 				}
-				r.hears(ahead, func(func(float64) int64) object { return object{"source": "phone"} })
+				r.hears(ahead, func(func(float64) int64) object { return object{} })
 				wait(2*clockWindow + second)
 				r.hears(ahead, amThenF)
 				if got, want := r.songLine(t), "G|C|>Am|+F until 1.5 s"; got != want {
@@ -124,7 +127,7 @@ func TestTheChordFinderFails(t *testing.T) {
 			wait(songRests)
 		}, "nothing"},
 		"a line has no time": {func(r *room) {
-			r.recorders.change(func() { r.recorders.chords = func() string { return `{"source":"phone"}` } })
+			r.recorders.change(func() { r.recorders.chords = func() string { return `{"inputs":[{"name":"phone"}]}` } })
 			wait(songRests)
 		}, "nothing"},
 		"its address is gone": {func(r *room) {

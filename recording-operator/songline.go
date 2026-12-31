@@ -1,8 +1,8 @@
 package main
 
-// The chords of a song from the phone, on the line that a chord loop has. Whoever can
-// read a loop can read this: the lit block is the chord of now, the bright one after it
-// comes next, and everything else is dim.
+// The chords that somebody hears, on the line that a chord loop has. They are of the first
+// input of spec.chords.inputs that has any. Whoever can read a loop can read this: the lit
+// block is the chord of now, the bright one after it comes next, and everything else is dim.
 
 import (
 	"slices"
@@ -22,39 +22,48 @@ const (
 	songRests = 4 * time.Second
 
 	// chordStays is how long a name stays in the lit block when nobody is sure any more. Near
-	// each change of a song that people hear from the phone itself, that is so for up to a
+	// each change of a song that people hear at once, that is so for up to a
 	// second. A name that comes back within that time was there all along.
 	chordStays = 1300 * time.Millisecond
 )
 
-// isHeard reports whether a song from the phone sounds, or did a moment ago. What
-// somebody plays themselves isn't on the line.
+// isHeard reports whether the input sounds, or did a moment ago.
 func (c songChords) isHeard(now time.Time) bool {
-	return c.source == sourcePhone && !c.soundedAt.IsZero() && now.Sub(c.soundedAt) < songRests
+	return !c.soundedAt.IsZero() && now.Sub(c.soundedAt) < songRests
 }
 
 // comes reports whether a song is about to sound. With the splitter, its first chord is
 // known some seconds before anybody hears it, so that somebody can come in with it.
 func (c songChords) comes(now time.Time) bool {
-	return c.source == sourcePhone && c.next != "" && c.at.After(now)
+	return c.next != "" && c.at.After(now)
 }
 
 // drawPlayedSong returns nil when there is nothing to show.
 func (p *pages) drawPlayedSong(f facts) *picturedLoop {
-	if !f.chords.isHeard(f.now) && !f.chords.comes(f.now) {
+	for _, heard := range f.chords {
+		drawn := heard.line(f)
+		if drawn == nil {
+			// Something without a name, such as a voice, leaves the line to the next input.
+			continue
+		}
+		if !p.clockGoes(f) {
+			drawn.Name = heard.input
+		}
+		return drawn
+	}
+	return nil
+}
+
+func (c songChords) line(f facts) *picturedLoop {
+	if !c.isHeard(f.now) && !c.comes(f.now) {
 		return nil
 	}
-	var drawn *picturedLoop
-	if form := f.chords.form; form != nil {
-		drawn = form.draw(f)
+	if c.form != nil {
+		if drawn := c.form.draw(f, c.next); drawn != nil {
+			return drawn
+		}
 	}
-	if drawn == nil {
-		drawn = f.chords.draw(f)
-	}
-	if drawn != nil && !p.clockGoes(f) {
-		drawn.Name = "from the phone"
-	}
-	return drawn
+	return c.draw(f)
 }
 
 // played returns the sure chords with the one of now at the end, oldest first. Two stretches
@@ -139,7 +148,7 @@ func (c songChords) draw(f facts) *picturedLoop {
 
 // draw shows all of the form with the place in it, as a loop. It returns nil when the time
 // isn't in this pass of the form or the next one.
-func (s songForm) draw(f facts) *picturedLoop {
+func (s songForm) draw(f facts, next string) *picturedLoop {
 	bars := len(s.halves) / 2
 	over := f.now.Sub(s.began)
 	if over < 0 || over >= 2*time.Duration(bars)*s.bar {
@@ -156,8 +165,8 @@ func (s songForm) draw(f facts) *picturedLoop {
 	if len(drawn.Bars[at]) == 2 && float64(f.now.Sub(begins)) >= s.middle*float64(s.bar) {
 		drawn.Now.Chord = 2
 	}
-	if next := nextChord(drawn.Bars, *drawn.Now); next != nil && drawn.Bars[next.Bar-1][next.Chord-1] == f.chords.next {
-		drawn.Next = next
+	if after := nextChord(drawn.Bars, *drawn.Now); after != nil && drawn.Bars[after.Bar-1][after.Chord-1] == next {
+		drawn.Next = after
 	}
 	drawn.lasts(f, begins, begins.Add(s.bar))
 	return drawn

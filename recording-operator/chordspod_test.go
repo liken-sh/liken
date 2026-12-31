@@ -16,17 +16,19 @@ import (
 
 const (
 	chordsKeyInTest = namespace + "/" + recorderName + "-chords"
-	phoneArguments  = "chords --source " + sourceName + " --channel 17=phone-left --channel 18=phone-right"
+	phoneArguments  = "chords --source " + sourceName + " --input phone=17,18 --splitter phone"
 )
 
-func withoutChords(r *recording.Recorder) { r.Spec.Chords = &recording.Chords{Off: true} }
+func findingChords(inputs ...string) func(*recording.Recorder) {
+	return func(r *recording.Recorder) { r.Spec.Chords = &recording.Chords{Inputs: inputs} }
+}
 
 // findChords creates a Recorder that somebody plays along to, and runs the operator.
 func (w *world) findChords(t *testing.T, changes ...func(*recording.Recorder)) {
 	t.Helper()
 	w.applyTunerAccess(t)
 	w.addPhone()
-	w.offerScreen(t, append([]func(*recording.Recorder){playingAlong}, changes...)...)
+	w.offerScreen(t, append([]func(*recording.Recorder){playingAlong, findingChords("phone")}, changes...)...)
 	w.wait(second)
 }
 
@@ -73,7 +75,7 @@ func TestAChordFinderRunsForTheSongOfAPlayAlong(t *testing.T) {
 			t.Errorf("the operator wrote %d objects while nothing happened", got)
 		}
 
-		w.api.edit(recordersKind, practiceKey, func(r object) { r["spec"].(object)["chords"] = object{"off": true} })
+		w.api.edit(recordersKind, practiceKey, func(r object) { delete(r["spec"].(object), "chords") })
 		w.wait(second)
 		w.expectNoChords(t)
 		w.expectHeard(t)
@@ -86,9 +88,9 @@ func TestAChordFinderRunsForTheSongOfAPlayAlong(t *testing.T) {
 func TestARecorderWithoutAChordFinder(t *testing.T) {
 	t.Parallel()
 	for name, change := range map[string]func(*recording.Recorder){
-		"it's off":     withoutChords,
-		"no playAlong": func(r *recording.Recorder) { r.Spec.PlayAlong = nil },
-		"no screen":    func(r *recording.Recorder) { r.Spec.Screen = nil },
+		"no field":  func(r *recording.Recorder) { r.Spec.Chords = nil },
+		"no inputs": withChordsModel(chordsModelImage),
+		"no screen": func(r *recording.Recorder) { r.Spec.Screen = nil },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -106,6 +108,10 @@ const (
 	brokenModelImage = "registry.example.com/chords:broken"
 )
 
+func usingModel(image string) func(*recording.Recorder) {
+	return func(r *recording.Recorder) { r.Spec.Chords.Model.Image = image }
+}
+
 func withChordsModel(image string) func(*recording.Recorder) {
 	return func(r *recording.Recorder) {
 		r.Spec.Chords = &recording.Chords{Model: recording.ChordsModel{Image: image}}
@@ -116,7 +122,7 @@ func TestAChordFinderWithAModel(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.findChords(t, withChordsModel(chordsModelImage))
+		w.findChords(t, findingChords("phone"), usingModel(chordsModelImage))
 		if got := w.chordsArguments(t); got != phoneArguments+" --model /model" {
 			t.Errorf("the arguments are %q, want the ones for the phone and the model", got)
 		}
@@ -133,7 +139,7 @@ func TestAChordFinderWithAModel(t *testing.T) {
 			t.Errorf("the operator wrote %d objects while nothing happened", got)
 		}
 
-		w.api.edit(recordersKind, practiceKey, func(r object) { delete(r["spec"].(object), "chords") })
+		w.api.edit(recordersKind, practiceKey, func(r object) { delete(r["spec"].(object)["chords"].(object), "model") })
 		w.wait(second)
 		if got := w.chordsArguments(t); got != phoneArguments {
 			t.Errorf("the arguments are %q after the model went, want %q", got, phoneArguments)
@@ -149,7 +155,7 @@ func TestAChordFinderUsesItsOwnModelInPlaceOfABrokenOne(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.findChords(t, withChordsModel(brokenModelImage))
+		w.findChords(t, findingChords("phone"), usingModel(brokenModelImage))
 		expectChords(t, w.recorder(t), conditions.True, reasonChordsReady, "has access", "can't use the model of "+brokenModelImage, "model.json: format is")
 	})
 }
@@ -158,8 +164,8 @@ func TestAChordFinderUsesItsOwnModelInPlaceOfABrokenOne(t *testing.T) {
 func TestThePodOfAChordFinder(t *testing.T) {
 	t.Parallel()
 	r := practice(playingAlong)
-	wish := tunerWish{source: sourceName, channels: []tunerInput{{17, "phone-left"}, {18, "phone-right"}}}
-	finder, tuner := chordsPod.deployment(&r, testImages.own, wish).Spec.Template.Spec, tunerPod.deployment(&r, testImages.own, wish).Spec.Template.Spec
+	wish := tunerWish{source: sourceName, inputs: []chordsInput{{"phone", []int{17, 18}, true}}}
+	finder, tuner := chordsPod.deployment(&r, testImages.own, wish).Spec.Template.Spec, tunerPod.deployment(&r, testImages.own, vocalWish()).Spec.Template.Spec
 	if finder.ServiceAccountName != recorderName+"-chords" || finder.Containers[0].Name != "chords" || strings.Join(finder.Containers[0].Args, " ") != phoneArguments {
 		t.Errorf("the pod is %+v, want an account and arguments of its own", finder)
 	}
@@ -188,7 +194,7 @@ func TestATunerAndAChordFinderShareTheAccess(t *testing.T) {
 		if got := w.tunerSubjects(t); len(got) != 2 || got[0].Name != recorderName+"-chords" || got[1].Name != recorderName+"-tuner" {
 			t.Errorf("the binding has the subjects %+v, want both", got)
 		}
-		w.api.edit(recordersKind, practiceKey, func(r object) { delete(r["spec"].(object), "playAlong") })
+		w.api.edit(recordersKind, practiceKey, func(r object) { delete(r["spec"].(object), "chords") })
 		w.wait(second)
 		w.expectNoChords(t)
 		w.expectHeard(t, sourceName)
@@ -209,13 +215,10 @@ func TestWhatAChordFinderNeedsInTheStudio(t *testing.T) {
 		words  string
 		want   string
 	}{
-		{"another number of a channel", phone(func(s *studio.Studio) { s.Status.BackingTracks[0].Channels[0].Number = 15 }), conditions.True, reasonChordsReady, "",
+		{"another number of a channel", phone(func(s *studio.Studio) { s.Spec.Sources[0].Channels[5].Number = 15 }), conditions.True, reasonChordsReady, "",
 			strings.Replace(phoneArguments, "17", "15", 1)},
-		{"no such backing track", phone(func(s *studio.Studio) { s.Spec.BackingTracks[0].Name = "tablet" }), conditions.False, reasonBackingTrackNotFound, "no backing track named phone", phoneArguments},
-		{"a backing track without its channels", phone(func(s *studio.Studio) {
-			s.Status.BackingTracks = nil
-			conditions.Set(&s.Status.Conditions, conditions.Condition{Type: studio.ConditionBackingTracksReady, Status: conditions.False, ObservedGeneration: 1, Reason: "ChannelNotFound", Message: "No channel is named phone-left"})
-		}), conditions.False, reasonBackingTrackNotReady, "No channel is named phone-left", phoneArguments},
+		{"no such name", phone(func(s *studio.Studio) { s.Spec.BackingTracks[0].Name = "tablet" }), conditions.False, reasonInputNotFound,
+			"spec.chords.inputs names phone, and the Studio practice-room has no channel, group, instrument, or backing track with that name", phoneArguments},
 		{"a mixer that is off", phone(mixerOff), conditions.True, reasonChordsReady, "", phoneArguments},
 		{"no Studio", func(w *world) { w.api.remove(studiosKind, namespace+"/"+studioName) }, conditions.False, reasonNoSource, "no Studio named", phoneArguments},
 	}
@@ -272,8 +275,75 @@ func TestAChordFinderWithoutTheManifests(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.addPhone()
-		w.offerScreen(t, playingAlong)
+		w.offerScreen(t, findingChords("phone"))
 		w.wait(second)
 		expectChords(t, w.recorder(t), conditions.False, reasonAccessMissing, tunerRole, "manifests")
+	})
+}
+
+// Every kind of input is the same: a chord finder doesn't need a song to play along to.
+func TestTheInputsOfAChordFinder(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		inputs []string
+		change func(*recording.Recorder)
+		want   string
+		status conditions.Status
+		words  []string
+	}{
+		"one channel without playAlong":   {[]string{"vocal"}, notPlayingAlong, " --input vocal=11", conditions.True, []string{"has access"}},
+		"a phone without playAlong":       {[]string{"phone"}, notPlayingAlong, " --input phone=17,18", conditions.True, []string{"has access"}},
+		"every kind, in this order":       {[]string{"synth", "phone", "vocal", "drums"}, nil, " --input synth=3,4 --input phone=17,18 --input vocal=11 --input drums=1,2,3,4 --splitter phone", conditions.True, []string{"has access"}},
+		"one side of the phone":           {[]string{"phone-left"}, nil, " --input phone-left=17 --splitter phone-left", conditions.True, []string{"has access"}},
+		"a channel that nobody records":   {[]string{"vocal"}, func(r *recording.Recorder) { r.Spec.Channels.Exclude = []string{"vocal"} }, " --input vocal=11", conditions.True, []string{"has access"}},
+		"a wrong name beside a right one": {[]string{"guitar", "vocal"}, nil, " --input vocal=11", conditions.False, []string{"names guitar,", "Correct"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				w := newWorld(t)
+				w.applyTunerAccess(t)
+				w.addPhone(withSynth)
+				w.offerScreen(t, playingAlong, findingChords(c.inputs...), func(r *recording.Recorder) { orSame(c.change)(r) })
+				w.wait(second)
+				if got, want := w.chordsArguments(t), "chords --source "+sourceName+c.want; got != want {
+					t.Errorf("the arguments are %q, want %q", got, want)
+				}
+				reason := reasonChordsReady
+				if c.status == conditions.False {
+					reason = reasonInputNotFound
+				}
+				expectChords(t, w.recorder(t), c.status, reason, c.words...)
+				if w.recorder(t).Status.ChordsAddress == "" {
+					t.Error("the chord finder has no address")
+				}
+				expectNothingPruned(t, clone(w.recorder(t)))
+			})
+		})
+	}
+}
+
+func notPlayingAlong(r *recording.Recorder) { r.Spec.PlayAlong = nil }
+
+func orSame(change func(*recording.Recorder)) func(*recording.Recorder) {
+	if change == nil {
+		return func(*recording.Recorder) {}
+	}
+	return change
+}
+
+// The keyboard of an instrument without a return has no sound, so its notes are all there is.
+func TestInputsWithoutSoundNeedNoChordFinder(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.applyTunerAccess(t)
+		w.addSynth(func(s *studio.Studio) { s.Spec.Instruments[0].Returns = nil })
+		w.offerScreen(t, findingChords("synth"))
+		w.wait(second)
+		if w.api.exists(deploymentsKind, chordsKeyInTest) {
+			t.Error("a chord finder runs without a sound to hear")
+		}
+		expectChords(t, w.recorder(t), conditions.True, reasonChordsReady, "None of the inputs has sound", "The chords of synth come from its notes")
 	})
 }

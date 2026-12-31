@@ -21,11 +21,11 @@ func TestControlReadsWhatTheChordFinderSays(t *testing.T) {
 		r.plays(inC, inF, inG, inA)
 		var running sync.WaitGroup
 		ctx, cancel := context.WithCancel(t.Context())
-		feed := startChords(ctx, &running, http.RoundTripper(apiservertest.Start(t, r.program)), chordsAt{"192.0.2.12:8080", splitterAddress}, songChords{}, func() {})
+		feed := startChords(ctx, &running, http.RoundTripper(apiservertest.Start(t, r.program)), chordsAt{"192.0.2.12:8080", splitterAddress}, nil, func() {})
 		t.Cleanup(func() { cancel(); running.Wait() })
 		wait(9*second + second/2)
-		got := feed.take()
-		if got.source != "phone" || got.now != "F" || got.next != "G" || len(got.past) != 1 || got.past[0].name != "C" {
+		got := feed.take().of("phone")
+		if got.now != "F" || got.next != "G" || len(got.past) != 1 || got.past[0].name != "C" {
 			t.Fatalf("control heard %+v, want C, then F now, and G next", got)
 		}
 		if since, until := time.Since(got.from), time.Until(got.at); (since-time.Second).Abs() > 200*time.Millisecond || (until-time.Second).Abs() > 200*time.Millisecond {
