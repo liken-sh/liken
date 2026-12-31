@@ -8,7 +8,7 @@
 .DELETE_ON_ERROR:
 
 .PHONY: test
-test: test-go test-docs
+test: test-go test-chord test-docs
 
 # A package with no test file adds nothing to the coverage profile, so
 # the coverage check would pass it unmeasured. test-go fails when this
@@ -18,7 +18,9 @@ UNTESTED_PACKAGES := go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.Im
 # The tests run twice, once for the coverage and once for the race detector.
 # One run can do both with -covermode=atomic, but then the race detector
 # watches every counter of the coverage too. The survey of chord/ takes a
-# minute that way, and 3 seconds without the counters.
+# minute that way, and 3 seconds without the counters. The answers of chord/ to
+# a million sets of keys take a minute with either one, so both runs leave them
+# out, and they have a third run.
 #
 # go-test-coverage is a `tool` dependency in go.mod, so test-go needs
 # only the Go toolchain.
@@ -30,7 +32,14 @@ test-go:
 	go vet ./...
 	go test -coverprofile=coverage.out ./...
 	go tool go-test-coverage --config=.testcoverage.yml
-	go test -race -vet=off ./...
+	go test -race -short -vet=off ./...
+	go test -vet=off -run TestTheAnswersToHeldKeys ./chord
+
+# The crate that finds and names chords, in the directory of the Go package
+# with the same job.
+.PHONY: test-chord
+test-chord:
+	$(MAKE) -C chord test
 
 .PHONY: test-docs
 test-docs:
@@ -53,17 +62,21 @@ test-docs:
 		|| { git status --short -- skills; exit 1; }
 	$(MAKE) -C docs build
 
-# coverage-report renders the coverage profile as an HTML page for the
-# site. `test` does not depend on it, so a failure to render the report
-# fails no test. coverage is a tool of the docs module, so the command
+# coverage-report renders the coverage of the Go programs and of the crate
+# as one HTML page for the site. It reads the files that test-go and
+# test-chord wrote. `test` does not depend on it, so a failure to render the
+# report fails no test. coverage is a tool of the docs module, so the command
 # runs from docs/.
 .PHONY: coverage-report
-coverage-report: coverage.out
+coverage-report: coverage.out coverage-chord.xml
 	cd docs && go tool coverage \
 		-title midi-operator \
 		-root .. \
 		-out ../coverage.html \
-		-label Go ../coverage.out
+		-label Go -label "Rust (chord)" ../coverage.out ../coverage-chord.xml
 
 coverage.out:
 	$(MAKE) test-go
+
+coverage-chord.xml:
+	$(MAKE) test-chord

@@ -3,7 +3,7 @@
 *
 !go.mod
 !go.sum
-!chord/
+!chord/*.go
 !clock/
 !grid/
 !midifile/

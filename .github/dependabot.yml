@@ -102,6 +102,7 @@ updates:
       - /library-operator/titles
       - /media-operator
       - /media-screen
+      - /midi-operator/chord
       - /recording-operator/playback
       - /recording-operator/recorder
       - /recording-operator/screen

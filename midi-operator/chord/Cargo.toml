@@ -1,0 +1,23 @@
+# Finds the chord in the keys that somebody holds, and reads and writes the
+# names of chords. It gives the same answers as the Go package in this
+# directory, and takes its place when no Go program needs chords any more.
+# Until then, the tests of both read the files in testdata/.
+#
+# The bass and the programs of recording-operator that know chords link it by
+# path, so it depends on nothing.
+[package]
+name = "chord"
+version = "0.1.0"
+edition = "2024"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"
+
+# tests/answers.rs asks for the chords of a million sets of keys.
+[profile.dev]
+opt-level = 2

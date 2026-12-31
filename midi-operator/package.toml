@@ -19,6 +19,16 @@ run = "make test-go"
 timeout = 15
 coverage = ["coverage.out"]
 
+# cargo fmt, clippy, and the tests of the crate chord with their coverage
+# floor. A test compares its names of chords with the pattern of a Recorder.
+[[jobs]]
+name = "rust-chord"
+toolchain = "rust"
+dir = "chord"
+run = "make test"
+coverage = ["coverage-chord.xml"]
+reads = ["recording-operator/deploy/recorders-crd.yaml"]
+
 # The links, the generated reference pages and skills, and the site
 # build.
 [[jobs]]
@@ -31,8 +41,8 @@ run = "make test-docs"
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-# The go job already runs these three checks.
-skip = ["gofmt", "go-vet", "go-mod-tidy"]
+# The go job and the rust-chord job already run these checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-chord"]
 
 [outputs]
 deploy = "deploy"

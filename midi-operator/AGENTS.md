@@ -160,6 +160,11 @@ and the port is made from the declared object and never from the cable.
 - `clock/` follows a MIDI clock and `grid/` reads the text of a pattern, for
   the drums and the bass. `chord/` finds the chord in the keys that are down, and reads the
   names of chords, also for `recording-operator`.
+- The Rust crate `chord` is in the same directory and does the same. The programs that root
+  plan 111 moves to Rust will link it, and nothing does yet. The Go tests write the package's
+  answers to `chord/testdata/`, and the tests of both read them. After a change to both,
+  `go test ./chord -run TestTheAnswers -update` writes them again. The Go package goes away
+  when no Go program needs chords any more.
 - A bass pattern has the number and the name of the drum pattern that it goes
   with, and a test compares them. `go test ./bass -run TestPreview -preview
   <directory>` writes both as MIDI files, with a hand that comes early or late, and on a

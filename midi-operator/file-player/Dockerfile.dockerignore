@@ -4,7 +4,7 @@
 !go.mod
 !go.sum
 !changes/
-!chord/
+!chord/*.go
 !clock/
 !midifile/
 !file-player/

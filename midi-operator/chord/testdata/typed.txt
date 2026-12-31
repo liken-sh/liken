@@ -1,0 +1,2767 @@
+# What the package chord reads in a text. This command writes the file:
+#
+#     go test ./chord -run TestTheAnswers -update
+#
+# A line has a text that a name can begin with, and after tabs the chord that it names, how that chord
+# is written, and each character with which the text is still the beginning of a name. A dot is none. The
+# chord is its root and its bass, from 0 for C to 11 for B, and its third, its fifth, and its seventh, in
+# half steps above the root.
+#
+# The first text is empty. The lines go on after a / only for the names on C.
+	.	.	ABCDEFG
+A	9 9 4 7 0	A	#+/15679Mabdms
+B	11 11 4 7 0	B	#+/15679Mabdms
+C	0 0 4 7 0	C	#+/15679Mabdms
+D	2 2 4 7 0	D	#+/15679Mabdms
+E	4 4 4 7 0	E	#+/15679Mabdms
+F	5 5 4 7 0	F	#+/15679Mabdms
+G	7 7 4 7 0	G	#+/15679Mabdms
+A#	10 10 4 7 0	Bb	+/15679Madms
+A+	9 9 4 8 0	Aaug	/
+A1	.	.	13
+A5	9 9 0 7 0	A5	/
+A6	9 9 4 7 9	A6	/9s
+A7	9 9 4 7 10	A7	#/bns
+A9	9 9 4 7 10	A7	/s
+AM	.	.	7
+Aa	.	.	du
+Ab	8 8 4 7 0	Ab	+/15679Madms
+Ad	.	.	i
+Am	9 9 3 7 0	Am	/1679aim
+As	.	.	u
+B#	0 0 4 7 0	C	+/15679Madms
+B+	11 11 4 8 0	Baug	/
+B1	.	.	13
+B5	11 11 0 7 0	B5	/
+B6	11 11 4 7 9	B6	/9s
+B7	11 11 4 7 10	B7	#/bns
+B9	11 11 4 7 10	B7	/s
+BM	.	.	7
+Ba	.	.	du
+Bb	10 10 4 7 0	Bb	+/15679Madms
+Bd	.	.	i
+Bm	11 11 3 7 0	Bm	/1679aim
+Bs	.	.	u
+C#	1 1 4 7 0	Db	+/15679Madms
+C+	0 0 4 8 0	Caug	/
+C/	.	.	ABCDEFG
+C1	.	.	13
+C5	0 0 0 7 0	C5	/
+C6	0 0 4 7 9	C6	/9s
+C7	0 0 4 7 10	C7	#/bns
+C9	0 0 4 7 10	C7	/s
+CM	.	.	7
+Ca	.	.	du
+Cb	11 11 4 7 0	B	+/15679Madms
+Cd	.	.	i
+Cm	0 0 3 7 0	Cm	/1679aim
+Cs	.	.	u
+D#	3 3 4 7 0	Eb	+/15679Madms
+D+	2 2 4 8 0	Daug	/
+D1	.	.	13
+D5	2 2 0 7 0	D5	/
+D6	2 2 4 7 9	D6	/9s
+D7	2 2 4 7 10	D7	#/bns
+D9	2 2 4 7 10	D7	/s
+DM	.	.	7
+Da	.	.	du
+Db	1 1 4 7 0	Db	+/15679Madms
+Dd	.	.	i
+Dm	2 2 3 7 0	Dm	/1679aim
+Ds	.	.	u
+E#	5 5 4 7 0	F	+/15679Madms
+E+	4 4 4 8 0	Eaug	/
+E1	.	.	13
+E5	4 4 0 7 0	E5	/
+E6	4 4 4 7 9	E6	/9s
+E7	4 4 4 7 10	E7	#/bns
+E9	4 4 4 7 10	E7	/s
+EM	.	.	7
+Ea	.	.	du
+Eb	3 3 4 7 0	Eb	+/15679Madms
+Ed	.	.	i
+Em	4 4 3 7 0	Em	/1679aim
+Es	.	.	u
+F#	6 6 4 7 0	F#	+/15679Madms
+F+	5 5 4 8 0	Faug	/
+F1	.	.	13
+F5	5 5 0 7 0	F5	/
+F6	5 5 4 7 9	F6	/9s
+F7	5 5 4 7 10	F7	#/bns
+F9	5 5 4 7 10	F7	/s
+FM	.	.	7
+Fa	.	.	du
+Fb	4 4 4 7 0	E	+/15679Madms
+Fd	.	.	i
+Fm	5 5 3 7 0	Fm	/1679aim
+Fs	.	.	u
+G#	8 8 4 7 0	Ab	+/15679Madms
+G+	7 7 4 8 0	Gaug	/
+G1	.	.	13
+G5	7 7 0 7 0	G5	/
+G6	7 7 4 7 9	G6	/9s
+G7	7 7 4 7 10	G7	#/bns
+G9	7 7 4 7 10	G7	/s
+GM	.	.	7
+Ga	.	.	du
+Gb	6 6 4 7 0	F#	+/15679Madms
+Gd	.	.	i
+Gm	7 7 3 7 0	Gm	/1679aim
+Gs	.	.	u
+A#+	10 10 4 8 0	Bbaug	/
+A#1	.	.	13
+A#5	10 10 0 7 0	Bb5	/
+A#6	10 10 4 7 9	Bb6	/9s
+A#7	10 10 4 7 10	Bb7	#/bns
+A#9	10 10 4 7 10	Bb7	/s
+A#M	.	.	7
+A#a	.	.	du
+A#d	.	.	i
+A#m	10 10 3 7 0	Bbm	/1679aim
+A#s	.	.	u
+A11	9 9 4 7 10	A7	/
+A13	9 9 4 7 10	A7	/
+A69	9 9 4 7 9	A6	/
+A6s	.	.	u
+A7#	.	.	159
+A7b	.	.	59
+A7n	.	.	o
+A7s	.	.	u
+A9s	.	.	u
+AM7	9 9 4 7 11	Amaj7	/
+Aad	.	.	d
+Aau	.	.	g
+Ab+	8 8 4 8 0	Abaug	/
+Ab1	.	.	13
+Ab5	8 8 0 7 0	G#5	/
+Ab6	8 8 4 7 9	Ab6	/9s
+Ab7	8 8 4 7 10	Ab7	#/bns
+Ab9	8 8 4 7 10	Ab7	/s
+AbM	.	.	7
+Aba	.	.	du
+Abd	.	.	i
+Abm	8 8 3 7 0	G#m	/1679aim
+Abs	.	.	u
+Adi	.	.	m
+Am1	.	.	13
+Am6	9 9 3 7 9	Am6	/9
+Am7	9 9 3 7 10	Am7	/b
+Am9	9 9 3 7 10	Am7	/
+Ama	.	.	dj
+Ami	.	.	n
+Amm	.	.	a
+Asu	.	.	s
+B#+	0 0 4 8 0	Caug	/
+B#1	.	.	13
+B#5	0 0 0 7 0	C5	/
+B#6	0 0 4 7 9	C6	/9s
+B#7	0 0 4 7 10	C7	#/bns
+B#9	0 0 4 7 10	C7	/s
+B#M	.	.	7
+B#a	.	.	du
+B#d	.	.	i
+B#m	0 0 3 7 0	Cm	/1679aim
+B#s	.	.	u
+B11	11 11 4 7 10	B7	/
+B13	11 11 4 7 10	B7	/
+B69	11 11 4 7 9	B6	/
+B6s	.	.	u
+B7#	.	.	159
+B7b	.	.	59
+B7n	.	.	o
+B7s	.	.	u
+B9s	.	.	u
+BM7	11 11 4 7 11	Bmaj7	/
+Bad	.	.	d
+Bau	.	.	g
+Bb+	10 10 4 8 0	Bbaug	/
+Bb1	.	.	13
+Bb5	10 10 0 7 0	Bb5	/
+Bb6	10 10 4 7 9	Bb6	/9s
+Bb7	10 10 4 7 10	Bb7	#/bns
+Bb9	10 10 4 7 10	Bb7	/s
+BbM	.	.	7
+Bba	.	.	du
+Bbd	.	.	i
+Bbm	10 10 3 7 0	Bbm	/1679aim
+Bbs	.	.	u
+Bdi	.	.	m
+Bm1	.	.	13
+Bm6	11 11 3 7 9	Bm6	/9
+Bm7	11 11 3 7 10	Bm7	/b
+Bm9	11 11 3 7 10	Bm7	/
+Bma	.	.	dj
+Bmi	.	.	n
+Bmm	.	.	a
+Bsu	.	.	s
+C#+	1 1 4 8 0	Dbaug	/
+C#1	.	.	13
+C#5	1 1 0 7 0	C#5	/
+C#6	1 1 4 7 9	Db6	/9s
+C#7	1 1 4 7 10	Db7	#/bns
+C#9	1 1 4 7 10	Db7	/s
+C#M	.	.	7
+C#a	.	.	du
+C#d	.	.	i
+C#m	1 1 3 7 0	C#m	/1679aim
+C#s	.	.	u
+C+/	.	.	ABCDEFG
+C/A	0 9 4 7 0	C/A	#b
+C/B	0 11 4 7 0	C/B	#b
+C/C	0 0 4 7 0	C	#b
+C/D	0 2 4 7 0	C/D	#b
+C/E	0 4 4 7 0	C/E	#b
+C/F	0 5 4 7 0	C/F	#b
+C/G	0 7 4 7 0	C/G	#b
+C11	0 0 4 7 10	C7	/
+C13	0 0 4 7 10	C7	/
+C5/	.	.	ABCDEFG
+C6/	.	.	ABCDEFG
+C69	0 0 4 7 9	C6	/
+C6s	.	.	u
+C7#	.	.	159
+C7/	.	.	ABCDEFG
+C7b	.	.	59
+C7n	.	.	o
+C7s	.	.	u
+C9/	.	.	ABCDEFG
+C9s	.	.	u
+CM7	0 0 4 7 11	Cmaj7	/
+Cad	.	.	d
+Cau	.	.	g
+Cb+	11 11 4 8 0	Baug	/
+Cb1	.	.	13
+Cb5	11 11 0 7 0	B5	/
+Cb6	11 11 4 7 9	B6	/9s
+Cb7	11 11 4 7 10	B7	#/bns
+Cb9	11 11 4 7 10	B7	/s
+CbM	.	.	7
+Cba	.	.	du
+Cbd	.	.	i
+Cbm	11 11 3 7 0	Bm	/1679aim
+Cbs	.	.	u
+Cdi	.	.	m
+Cm/	.	.	ABCDEFG
+Cm1	.	.	13
+Cm6	0 0 3 7 9	Cm6	/9
+Cm7	0 0 3 7 10	Cm7	/b
+Cm9	0 0 3 7 10	Cm7	/
+Cma	.	.	dj
+Cmi	.	.	n
+Cmm	.	.	a
+Csu	.	.	s
+D#+	3 3 4 8 0	Ebaug	/
+D#1	.	.	13
+D#5	3 3 0 7 0	Eb5	/
+D#6	3 3 4 7 9	Eb6	/9s
+D#7	3 3 4 7 10	Eb7	#/bns
+D#9	3 3 4 7 10	Eb7	/s
+D#M	.	.	7
+D#a	.	.	du
+D#d	.	.	i
+D#m	3 3 3 7 0	Ebm	/1679aim
+D#s	.	.	u
+D11	2 2 4 7 10	D7	/
+D13	2 2 4 7 10	D7	/
+D69	2 2 4 7 9	D6	/
+D6s	.	.	u
+D7#	.	.	159
+D7b	.	.	59
+D7n	.	.	o
+D7s	.	.	u
+D9s	.	.	u
+DM7	2 2 4 7 11	Dmaj7	/
+Dad	.	.	d
+Dau	.	.	g
+Db+	1 1 4 8 0	Dbaug	/
+Db1	.	.	13
+Db5	1 1 0 7 0	C#5	/
+Db6	1 1 4 7 9	Db6	/9s
+Db7	1 1 4 7 10	Db7	#/bns
+Db9	1 1 4 7 10	Db7	/s
+DbM	.	.	7
+Dba	.	.	du
+Dbd	.	.	i
+Dbm	1 1 3 7 0	C#m	/1679aim
+Dbs	.	.	u
+Ddi	.	.	m
+Dm1	.	.	13
+Dm6	2 2 3 7 9	Dm6	/9
+Dm7	2 2 3 7 10	Dm7	/b
+Dm9	2 2 3 7 10	Dm7	/
+Dma	.	.	dj
+Dmi	.	.	n
+Dmm	.	.	a
+Dsu	.	.	s
+E#+	5 5 4 8 0	Faug	/
+E#1	.	.	13
+E#5	5 5 0 7 0	F5	/
+E#6	5 5 4 7 9	F6	/9s
+E#7	5 5 4 7 10	F7	#/bns
+E#9	5 5 4 7 10	F7	/s
+E#M	.	.	7
+E#a	.	.	du
+E#d	.	.	i
+E#m	5 5 3 7 0	Fm	/1679aim
+E#s	.	.	u
+E11	4 4 4 7 10	E7	/
+E13	4 4 4 7 10	E7	/
+E69	4 4 4 7 9	E6	/
+E6s	.	.	u
+E7#	.	.	159
+E7b	.	.	59
+E7n	.	.	o
+E7s	.	.	u
+E9s	.	.	u
+EM7	4 4 4 7 11	Emaj7	/
+Ead	.	.	d
+Eau	.	.	g
+Eb+	3 3 4 8 0	Ebaug	/
+Eb1	.	.	13
+Eb5	3 3 0 7 0	Eb5	/
+Eb6	3 3 4 7 9	Eb6	/9s
+Eb7	3 3 4 7 10	Eb7	#/bns
+Eb9	3 3 4 7 10	Eb7	/s
+EbM	.	.	7
+Eba	.	.	du
+Ebd	.	.	i
+Ebm	3 3 3 7 0	Ebm	/1679aim
+Ebs	.	.	u
+Edi	.	.	m
+Em1	.	.	13
+Em6	4 4 3 7 9	Em6	/9
+Em7	4 4 3 7 10	Em7	/b
+Em9	4 4 3 7 10	Em7	/
+Ema	.	.	dj
+Emi	.	.	n
+Emm	.	.	a
+Esu	.	.	s
+F#+	6 6 4 8 0	F#aug	/
+F#1	.	.	13
+F#5	6 6 0 7 0	F#5	/
+F#6	6 6 4 7 9	F#6	/9s
+F#7	6 6 4 7 10	F#7	#/bns
+F#9	6 6 4 7 10	F#7	/s
+F#M	.	.	7
+F#a	.	.	du
+F#d	.	.	i
+F#m	6 6 3 7 0	F#m	/1679aim
+F#s	.	.	u
+F11	5 5 4 7 10	F7	/
+F13	5 5 4 7 10	F7	/
+F69	5 5 4 7 9	F6	/
+F6s	.	.	u
+F7#	.	.	159
+F7b	.	.	59
+F7n	.	.	o
+F7s	.	.	u
+F9s	.	.	u
+FM7	5 5 4 7 11	Fmaj7	/
+Fad	.	.	d
+Fau	.	.	g
+Fb+	4 4 4 8 0	Eaug	/
+Fb1	.	.	13
+Fb5	4 4 0 7 0	E5	/
+Fb6	4 4 4 7 9	E6	/9s
+Fb7	4 4 4 7 10	E7	#/bns
+Fb9	4 4 4 7 10	E7	/s
+FbM	.	.	7
+Fba	.	.	du
+Fbd	.	.	i
+Fbm	4 4 3 7 0	Em	/1679aim
+Fbs	.	.	u
+Fdi	.	.	m
+Fm1	.	.	13
+Fm6	5 5 3 7 9	Fm6	/9
+Fm7	5 5 3 7 10	Fm7	/b
+Fm9	5 5 3 7 10	Fm7	/
+Fma	.	.	dj
+Fmi	.	.	n
+Fmm	.	.	a
+Fsu	.	.	s
+G#+	8 8 4 8 0	Abaug	/
+G#1	.	.	13
+G#5	8 8 0 7 0	G#5	/
+G#6	8 8 4 7 9	Ab6	/9s
+G#7	8 8 4 7 10	Ab7	#/bns
+G#9	8 8 4 7 10	Ab7	/s
+G#M	.	.	7
+G#a	.	.	du
+G#d	.	.	i
+G#m	8 8 3 7 0	G#m	/1679aim
+G#s	.	.	u
+G11	7 7 4 7 10	G7	/
+G13	7 7 4 7 10	G7	/
+G69	7 7 4 7 9	G6	/
+G6s	.	.	u
+G7#	.	.	159
+G7b	.	.	59
+G7n	.	.	o
+G7s	.	.	u
+G9s	.	.	u
+GM7	7 7 4 7 11	Gmaj7	/
+Gad	.	.	d
+Gau	.	.	g
+Gb+	6 6 4 8 0	F#aug	/
+Gb1	.	.	13
+Gb5	6 6 0 7 0	F#5	/
+Gb6	6 6 4 7 9	F#6	/9s
+Gb7	6 6 4 7 10	F#7	#/bns
+Gb9	6 6 4 7 10	F#7	/s
+GbM	.	.	7
+Gba	.	.	du
+Gbd	.	.	i
+Gbm	6 6 3 7 0	F#m	/1679aim
+Gbs	.	.	u
+Gdi	.	.	m
+Gm1	.	.	13
+Gm6	7 7 3 7 9	Gm6	/9
+Gm7	7 7 3 7 10	Gm7	/b
+Gm9	7 7 3 7 10	Gm7	/
+Gma	.	.	dj
+Gmi	.	.	n
+Gmm	.	.	a
+Gsu	.	.	s
+A#11	10 10 4 7 10	Bb7	/
+A#13	10 10 4 7 10	Bb7	/
+A#69	10 10 4 7 9	Bb6	/
+A#6s	.	.	u
+A#7#	.	.	159
+A#7b	.	.	59
+A#7n	.	.	o
+A#7s	.	.	u
+A#9s	.	.	u
+A#M7	10 10 4 7 11	Bbmaj7	/
+A#ad	.	.	d
+A#au	.	.	g
+A#di	.	.	m
+A#m1	.	.	13
+A#m6	10 10 3 7 9	Bbm6	/9
+A#m7	10 10 3 7 10	Bbm7	/b
+A#m9	10 10 3 7 10	Bbm7	/
+A#ma	.	.	dj
+A#mi	.	.	n
+A#mm	.	.	a
+A#su	.	.	s
+A6su	.	.	s
+A7#1	.	.	1
+A7#5	9 9 4 8 10	A7#5	/
+A7#9	9 9 4 7 10	A7	/
+A7b5	9 9 4 6 10	A7b5	/
+A7b9	9 9 4 7 10	A7	/
+A7no	.	.	3
+A7su	.	.	s
+A9su	.	.	s
+Aadd	.	.	9
+Aaug	9 9 4 8 0	Aaug	/7
+Ab11	8 8 4 7 10	Ab7	/
+Ab13	8 8 4 7 10	Ab7	/
+Ab69	8 8 4 7 9	Ab6	/
+Ab6s	.	.	u
+Ab7#	.	.	159
+Ab7b	.	.	59
+Ab7n	.	.	o
+Ab7s	.	.	u
+Ab9s	.	.	u
+AbM7	8 8 4 7 11	Abmaj7	/
+Abad	.	.	d
+Abau	.	.	g
+Abdi	.	.	m
+Abm1	.	.	13
+Abm6	8 8 3 7 9	G#m6	/9
+Abm7	8 8 3 7 10	G#m7	/b
+Abm9	8 8 3 7 10	G#m7	/
+Abma	.	.	dj
+Abmi	.	.	n
+Abmm	.	.	a
+Absu	.	.	s
+Adim	9 9 3 6 0	Adim	/7
+Am11	9 9 3 7 10	Am7	/
+Am13	9 9 3 7 10	Am7	/
+Am69	9 9 3 7 9	Am6	/
+Am7b	.	.	5
+Amad	.	.	d
+Amaj	9 9 4 7 0	A	/179
+Amin	9 9 3 7 0	Am	/7
+Amma	.	.	j
+Asus	9 9 5 7 0	Asus4	/24
+B#11	0 0 4 7 10	C7	/
+B#13	0 0 4 7 10	C7	/
+B#69	0 0 4 7 9	C6	/
+B#6s	.	.	u
+B#7#	.	.	159
+B#7b	.	.	59
+B#7n	.	.	o
+B#7s	.	.	u
+B#9s	.	.	u
+B#M7	0 0 4 7 11	Cmaj7	/
+B#ad	.	.	d
+B#au	.	.	g
+B#di	.	.	m
+B#m1	.	.	13
+B#m6	0 0 3 7 9	Cm6	/9
+B#m7	0 0 3 7 10	Cm7	/b
+B#m9	0 0 3 7 10	Cm7	/
+B#ma	.	.	dj
+B#mi	.	.	n
+B#mm	.	.	a
+B#su	.	.	s
+B6su	.	.	s
+B7#1	.	.	1
+B7#5	11 11 4 8 10	B7#5	/
+B7#9	11 11 4 7 10	B7	/
+B7b5	11 11 4 6 10	B7b5	/
+B7b9	11 11 4 7 10	B7	/
+B7no	.	.	3
+B7su	.	.	s
+B9su	.	.	s
+Badd	.	.	9
+Baug	11 11 4 8 0	Baug	/7
+Bb11	10 10 4 7 10	Bb7	/
+Bb13	10 10 4 7 10	Bb7	/
+Bb69	10 10 4 7 9	Bb6	/
+Bb6s	.	.	u
+Bb7#	.	.	159
+Bb7b	.	.	59
+Bb7n	.	.	o
+Bb7s	.	.	u
+Bb9s	.	.	u
+BbM7	10 10 4 7 11	Bbmaj7	/
+Bbad	.	.	d
+Bbau	.	.	g
+Bbdi	.	.	m
+Bbm1	.	.	13
+Bbm6	10 10 3 7 9	Bbm6	/9
+Bbm7	10 10 3 7 10	Bbm7	/b
+Bbm9	10 10 3 7 10	Bbm7	/
+Bbma	.	.	dj
+Bbmi	.	.	n
+Bbmm	.	.	a
+Bbsu	.	.	s
+Bdim	11 11 3 6 0	Bdim	/7
+Bm11	11 11 3 7 10	Bm7	/
+Bm13	11 11 3 7 10	Bm7	/
+Bm69	11 11 3 7 9	Bm6	/
+Bm7b	.	.	5
+Bmad	.	.	d
+Bmaj	11 11 4 7 0	B	/179
+Bmin	11 11 3 7 0	Bm	/7
+Bmma	.	.	j
+Bsus	11 11 5 7 0	Bsus4	/24
+C#11	1 1 4 7 10	Db7	/
+C#13	1 1 4 7 10	Db7	/
+C#69	1 1 4 7 9	Db6	/
+C#6s	.	.	u
+C#7#	.	.	159
+C#7b	.	.	59
+C#7n	.	.	o
+C#7s	.	.	u
+C#9s	.	.	u
+C#M7	1 1 4 7 11	Dbmaj7	/
+C#ad	.	.	d
+C#au	.	.	g
+C#di	.	.	m
+C#m1	.	.	13
+C#m6	1 1 3 7 9	C#m6	/9
+C#m7	1 1 3 7 10	C#m7	/b
+C#m9	1 1 3 7 10	C#m7	/
+C#ma	.	.	dj
+C#mi	.	.	n
+C#mm	.	.	a
+C#su	.	.	s
+C+/A	0 9 4 8 0	Caug/A	#b
+C+/B	0 11 4 8 0	Caug/B	#b
+C+/C	0 0 4 8 0	Caug	#b
+C+/D	0 2 4 8 0	Caug/D	#b
+C+/E	0 4 4 8 0	Caug/E	#b
+C+/F	0 5 4 8 0	Caug/F	#b
+C+/G	0 7 4 8 0	Caug/G	#b
+C/A#	0 10 4 7 0	C/Bb	.
+C/Ab	0 8 4 7 0	C/G#	.
+C/B#	0 0 4 7 0	C	.
+C/Bb	0 10 4 7 0	C/Bb	.
+C/C#	0 1 4 7 0	C/Db	.
+C/Cb	0 11 4 7 0	C/B	.
+C/D#	0 3 4 7 0	C/Eb	.
+C/Db	0 1 4 7 0	C/Db	.
+C/E#	0 5 4 7 0	C/F	.
+C/Eb	0 3 4 7 0	C/Eb	.
+C/F#	0 6 4 7 0	C/Gb	.
+C/Fb	0 4 4 7 0	C/E	.
+C/G#	0 8 4 7 0	C/G#	.
+C/Gb	0 6 4 7 0	C/Gb	.
+C11/	.	.	ABCDEFG
+C13/	.	.	ABCDEFG
+C5/A	0 9 0 7 0	C5/A	#b
+C5/B	0 11 0 7 0	C5/B	#b
+C5/C	0 0 0 7 0	C5	#b
+C5/D	0 2 0 7 0	C5/D	#b
+C5/E	0 4 0 7 0	C5/E	#b
+C5/F	0 5 0 7 0	C5/F	#b
+C5/G	0 7 0 7 0	C5/G	#b
+C6/A	0 9 4 7 9	C6/A	#b
+C6/B	0 11 4 7 9	C6/B	#b
+C6/C	0 0 4 7 9	C6	#b
+C6/D	0 2 4 7 9	C6/D	#b
+C6/E	0 4 4 7 9	C6/E	#b
+C6/F	0 5 4 7 9	C6/F	#b
+C6/G	0 7 4 7 9	C6/G	#b
+C69/	.	.	ABCDEFG
+C6su	.	.	s
+C7#1	.	.	1
+C7#5	0 0 4 8 10	C7#5	/
+C7#9	0 0 4 7 10	C7	/
+C7/A	0 9 4 7 10	C7/A	#b
+C7/B	0 11 4 7 10	C7/B	#b
+C7/C	0 0 4 7 10	C7	#b
+C7/D	0 2 4 7 10	C7/D	#b
+C7/E	0 4 4 7 10	C7/E	#b
+C7/F	0 5 4 7 10	C7/F	#b
+C7/G	0 7 4 7 10	C7/G	#b
+C7b5	0 0 4 6 10	C7b5	/
+C7b9	0 0 4 7 10	C7	/
+C7no	.	.	3
+C7su	.	.	s
+C9/A	0 9 4 7 10	C7/A	#b
+C9/B	0 11 4 7 10	C7/B	#b
+C9/C	0 0 4 7 10	C7	#b
+C9/D	0 2 4 7 10	C7/D	#b
+C9/E	0 4 4 7 10	C7/E	#b
+C9/F	0 5 4 7 10	C7/F	#b
+C9/G	0 7 4 7 10	C7/G	#b
+C9su	.	.	s
+CM7/	.	.	ABCDEFG
+Cadd	.	.	9
+Caug	0 0 4 8 0	Caug	/7
+Cb11	11 11 4 7 10	B7	/
+Cb13	11 11 4 7 10	B7	/
+Cb69	11 11 4 7 9	B6	/
+Cb6s	.	.	u
+Cb7#	.	.	159
+Cb7b	.	.	59
+Cb7n	.	.	o
+Cb7s	.	.	u
+Cb9s	.	.	u
+CbM7	11 11 4 7 11	Bmaj7	/
+Cbad	.	.	d
+Cbau	.	.	g
+Cbdi	.	.	m
+Cbm1	.	.	13
+Cbm6	11 11 3 7 9	Bm6	/9
+Cbm7	11 11 3 7 10	Bm7	/b
+Cbm9	11 11 3 7 10	Bm7	/
+Cbma	.	.	dj
+Cbmi	.	.	n
+Cbmm	.	.	a
+Cbsu	.	.	s
+Cdim	0 0 3 6 0	Cdim	/7
+Cm/A	0 9 3 7 0	Cm/A	#b
+Cm/B	0 11 3 7 0	Cm/B	#b
+Cm/C	0 0 3 7 0	Cm	#b
+Cm/D	0 2 3 7 0	Cm/D	#b
+Cm/E	0 4 3 7 0	Cm/E	#b
+Cm/F	0 5 3 7 0	Cm/F	#b
+Cm/G	0 7 3 7 0	Cm/G	#b
+Cm11	0 0 3 7 10	Cm7	/
+Cm13	0 0 3 7 10	Cm7	/
+Cm6/	.	.	ABCDEFG
+Cm69	0 0 3 7 9	Cm6	/
+Cm7/	.	.	ABCDEFG
+Cm7b	.	.	5
+Cm9/	.	.	ABCDEFG
+Cmad	.	.	d
+Cmaj	0 0 4 7 0	C	/179
+Cmin	0 0 3 7 0	Cm	/7
+Cmma	.	.	j
+Csus	0 0 5 7 0	Csus4	/24
+D#11	3 3 4 7 10	Eb7	/
+D#13	3 3 4 7 10	Eb7	/
+D#69	3 3 4 7 9	Eb6	/
+D#6s	.	.	u
+D#7#	.	.	159
+D#7b	.	.	59
+D#7n	.	.	o
+D#7s	.	.	u
+D#9s	.	.	u
+D#M7	3 3 4 7 11	Ebmaj7	/
+D#ad	.	.	d
+D#au	.	.	g
+D#di	.	.	m
+D#m1	.	.	13
+D#m6	3 3 3 7 9	Ebm6	/9
+D#m7	3 3 3 7 10	Ebm7	/b
+D#m9	3 3 3 7 10	Ebm7	/
+D#ma	.	.	dj
+D#mi	.	.	n
+D#mm	.	.	a
+D#su	.	.	s
+D6su	.	.	s
+D7#1	.	.	1
+D7#5	2 2 4 8 10	D7#5	/
+D7#9	2 2 4 7 10	D7	/
+D7b5	2 2 4 6 10	D7b5	/
+D7b9	2 2 4 7 10	D7	/
+D7no	.	.	3
+D7su	.	.	s
+D9su	.	.	s
+Dadd	.	.	9
+Daug	2 2 4 8 0	Daug	/7
+Db11	1 1 4 7 10	Db7	/
+Db13	1 1 4 7 10	Db7	/
+Db69	1 1 4 7 9	Db6	/
+Db6s	.	.	u
+Db7#	.	.	159
+Db7b	.	.	59
+Db7n	.	.	o
+Db7s	.	.	u
+Db9s	.	.	u
+DbM7	1 1 4 7 11	Dbmaj7	/
+Dbad	.	.	d
+Dbau	.	.	g
+Dbdi	.	.	m
+Dbm1	.	.	13
+Dbm6	1 1 3 7 9	C#m6	/9
+Dbm7	1 1 3 7 10	C#m7	/b
+Dbm9	1 1 3 7 10	C#m7	/
+Dbma	.	.	dj
+Dbmi	.	.	n
+Dbmm	.	.	a
+Dbsu	.	.	s
+Ddim	2 2 3 6 0	Ddim	/7
+Dm11	2 2 3 7 10	Dm7	/
+Dm13	2 2 3 7 10	Dm7	/
+Dm69	2 2 3 7 9	Dm6	/
+Dm7b	.	.	5
+Dmad	.	.	d
+Dmaj	2 2 4 7 0	D	/179
+Dmin	2 2 3 7 0	Dm	/7
+Dmma	.	.	j
+Dsus	2 2 5 7 0	Dsus4	/24
+E#11	5 5 4 7 10	F7	/
+E#13	5 5 4 7 10	F7	/
+E#69	5 5 4 7 9	F6	/
+E#6s	.	.	u
+E#7#	.	.	159
+E#7b	.	.	59
+E#7n	.	.	o
+E#7s	.	.	u
+E#9s	.	.	u
+E#M7	5 5 4 7 11	Fmaj7	/
+E#ad	.	.	d
+E#au	.	.	g
+E#di	.	.	m
+E#m1	.	.	13
+E#m6	5 5 3 7 9	Fm6	/9
+E#m7	5 5 3 7 10	Fm7	/b
+E#m9	5 5 3 7 10	Fm7	/
+E#ma	.	.	dj
+E#mi	.	.	n
+E#mm	.	.	a
+E#su	.	.	s
+E6su	.	.	s
+E7#1	.	.	1
+E7#5	4 4 4 8 10	E7#5	/
+E7#9	4 4 4 7 10	E7	/
+E7b5	4 4 4 6 10	E7b5	/
+E7b9	4 4 4 7 10	E7	/
+E7no	.	.	3
+E7su	.	.	s
+E9su	.	.	s
+Eadd	.	.	9
+Eaug	4 4 4 8 0	Eaug	/7
+Eb11	3 3 4 7 10	Eb7	/
+Eb13	3 3 4 7 10	Eb7	/
+Eb69	3 3 4 7 9	Eb6	/
+Eb6s	.	.	u
+Eb7#	.	.	159
+Eb7b	.	.	59
+Eb7n	.	.	o
+Eb7s	.	.	u
+Eb9s	.	.	u
+EbM7	3 3 4 7 11	Ebmaj7	/
+Ebad	.	.	d
+Ebau	.	.	g
+Ebdi	.	.	m
+Ebm1	.	.	13
+Ebm6	3 3 3 7 9	Ebm6	/9
+Ebm7	3 3 3 7 10	Ebm7	/b
+Ebm9	3 3 3 7 10	Ebm7	/
+Ebma	.	.	dj
+Ebmi	.	.	n
+Ebmm	.	.	a
+Ebsu	.	.	s
+Edim	4 4 3 6 0	Edim	/7
+Em11	4 4 3 7 10	Em7	/
+Em13	4 4 3 7 10	Em7	/
+Em69	4 4 3 7 9	Em6	/
+Em7b	.	.	5
+Emad	.	.	d
+Emaj	4 4 4 7 0	E	/179
+Emin	4 4 3 7 0	Em	/7
+Emma	.	.	j
+Esus	4 4 5 7 0	Esus4	/24
+F#11	6 6 4 7 10	F#7	/
+F#13	6 6 4 7 10	F#7	/
+F#69	6 6 4 7 9	F#6	/
+F#6s	.	.	u
+F#7#	.	.	159
+F#7b	.	.	59
+F#7n	.	.	o
+F#7s	.	.	u
+F#9s	.	.	u
+F#M7	6 6 4 7 11	F#maj7	/
+F#ad	.	.	d
+F#au	.	.	g
+F#di	.	.	m
+F#m1	.	.	13
+F#m6	6 6 3 7 9	F#m6	/9
+F#m7	6 6 3 7 10	F#m7	/b
+F#m9	6 6 3 7 10	F#m7	/
+F#ma	.	.	dj
+F#mi	.	.	n
+F#mm	.	.	a
+F#su	.	.	s
+F6su	.	.	s
+F7#1	.	.	1
+F7#5	5 5 4 8 10	F7#5	/
+F7#9	5 5 4 7 10	F7	/
+F7b5	5 5 4 6 10	F7b5	/
+F7b9	5 5 4 7 10	F7	/
+F7no	.	.	3
+F7su	.	.	s
+F9su	.	.	s
+Fadd	.	.	9
+Faug	5 5 4 8 0	Faug	/7
+Fb11	4 4 4 7 10	E7	/
+Fb13	4 4 4 7 10	E7	/
+Fb69	4 4 4 7 9	E6	/
+Fb6s	.	.	u
+Fb7#	.	.	159
+Fb7b	.	.	59
+Fb7n	.	.	o
+Fb7s	.	.	u
+Fb9s	.	.	u
+FbM7	4 4 4 7 11	Emaj7	/
+Fbad	.	.	d
+Fbau	.	.	g
+Fbdi	.	.	m
+Fbm1	.	.	13
+Fbm6	4 4 3 7 9	Em6	/9
+Fbm7	4 4 3 7 10	Em7	/b
+Fbm9	4 4 3 7 10	Em7	/
+Fbma	.	.	dj
+Fbmi	.	.	n
+Fbmm	.	.	a
+Fbsu	.	.	s
+Fdim	5 5 3 6 0	Fdim	/7
+Fm11	5 5 3 7 10	Fm7	/
+Fm13	5 5 3 7 10	Fm7	/
+Fm69	5 5 3 7 9	Fm6	/
+Fm7b	.	.	5
+Fmad	.	.	d
+Fmaj	5 5 4 7 0	F	/179
+Fmin	5 5 3 7 0	Fm	/7
+Fmma	.	.	j
+Fsus	5 5 5 7 0	Fsus4	/24
+G#11	8 8 4 7 10	Ab7	/
+G#13	8 8 4 7 10	Ab7	/
+G#69	8 8 4 7 9	Ab6	/
+G#6s	.	.	u
+G#7#	.	.	159
+G#7b	.	.	59
+G#7n	.	.	o
+G#7s	.	.	u
+G#9s	.	.	u
+G#M7	8 8 4 7 11	Abmaj7	/
+G#ad	.	.	d
+G#au	.	.	g
+G#di	.	.	m
+G#m1	.	.	13
+G#m6	8 8 3 7 9	G#m6	/9
+G#m7	8 8 3 7 10	G#m7	/b
+G#m9	8 8 3 7 10	G#m7	/
+G#ma	.	.	dj
+G#mi	.	.	n
+G#mm	.	.	a
+G#su	.	.	s
+G6su	.	.	s
+G7#1	.	.	1
+G7#5	7 7 4 8 10	G7#5	/
+G7#9	7 7 4 7 10	G7	/
+G7b5	7 7 4 6 10	G7b5	/
+G7b9	7 7 4 7 10	G7	/
+G7no	.	.	3
+G7su	.	.	s
+G9su	.	.	s
+Gadd	.	.	9
+Gaug	7 7 4 8 0	Gaug	/7
+Gb11	6 6 4 7 10	F#7	/
+Gb13	6 6 4 7 10	F#7	/
+Gb69	6 6 4 7 9	F#6	/
+Gb6s	.	.	u
+Gb7#	.	.	159
+Gb7b	.	.	59
+Gb7n	.	.	o
+Gb7s	.	.	u
+Gb9s	.	.	u
+GbM7	6 6 4 7 11	F#maj7	/
+Gbad	.	.	d
+Gbau	.	.	g
+Gbdi	.	.	m
+Gbm1	.	.	13
+Gbm6	6 6 3 7 9	F#m6	/9
+Gbm7	6 6 3 7 10	F#m7	/b
+Gbm9	6 6 3 7 10	F#m7	/
+Gbma	.	.	dj
+Gbmi	.	.	n
+Gbmm	.	.	a
+Gbsu	.	.	s
+Gdim	7 7 3 6 0	Gdim	/7
+Gm11	7 7 3 7 10	Gm7	/
+Gm13	7 7 3 7 10	Gm7	/
+Gm69	7 7 3 7 9	Gm6	/
+Gm7b	.	.	5
+Gmad	.	.	d
+Gmaj	7 7 4 7 0	G	/179
+Gmin	7 7 3 7 0	Gm	/7
+Gmma	.	.	j
+Gsus	7 7 5 7 0	Gsus4	/24
+A#6su	.	.	s
+A#7#1	.	.	1
+A#7#5	10 10 4 8 10	Bb7#5	/
+A#7#9	10 10 4 7 10	Bb7	/
+A#7b5	10 10 4 6 10	Bb7b5	/
+A#7b9	10 10 4 7 10	Bb7	/
+A#7no	.	.	3
+A#7su	.	.	s
+A#9su	.	.	s
+A#add	.	.	9
+A#aug	10 10 4 8 0	Bbaug	/7
+A#dim	10 10 3 6 0	Bbdim	/7
+A#m11	10 10 3 7 10	Bbm7	/
+A#m13	10 10 3 7 10	Bbm7	/
+A#m69	10 10 3 7 9	Bbm6	/
+A#m7b	.	.	5
+A#mad	.	.	d
+A#maj	10 10 4 7 0	Bb	/179
+A#min	10 10 3 7 0	Bbm	/7
+A#mma	.	.	j
+A#sus	10 10 5 7 0	Bbsus4	/24
+A6sus	.	.	4
+A7#11	9 9 4 7 10	A7	/
+A7no3	9 9 0 7 10	A7no3	/
+A7sus	9 9 5 7 10	A7sus4	/24
+A9sus	.	.	4
+Aadd9	9 9 4 7 0	A	/
+Aaug7	9 9 4 8 10	A7#5	/
+Ab6su	.	.	s
+Ab7#1	.	.	1
+Ab7#5	8 8 4 8 10	Ab7#5	/
+Ab7#9	8 8 4 7 10	Ab7	/
+Ab7b5	8 8 4 6 10	Ab7b5	/
+Ab7b9	8 8 4 7 10	Ab7	/
+Ab7no	.	.	3
+Ab7su	.	.	s
+Ab9su	.	.	s
+Abadd	.	.	9
+Abaug	8 8 4 8 0	Abaug	/7
+Abdim	8 8 3 6 0	G#dim	/7
+Abm11	8 8 3 7 10	G#m7	/
+Abm13	8 8 3 7 10	G#m7	/
+Abm69	8 8 3 7 9	G#m6	/
+Abm7b	.	.	5
+Abmad	.	.	d
+Abmaj	8 8 4 7 0	Ab	/179
+Abmin	8 8 3 7 0	G#m	/7
+Abmma	.	.	j
+Absus	8 8 5 7 0	Absus4	/24
+Adim7	9 9 3 6 9	Adim7	/
+Am7b5	9 9 3 6 10	Am7b5	/
+Amadd	.	.	9
+Amaj1	.	.	3
+Amaj7	9 9 4 7 11	Amaj7	#/
+Amaj9	9 9 4 7 11	Amaj7	/
+Amin7	9 9 3 7 10	Am7	/
+Ammaj	.	.	7
+Asus2	9 9 2 7 0	Asus2	/
+Asus4	9 9 5 7 0	Asus4	/
+B#6su	.	.	s
+B#7#1	.	.	1
+B#7#5	0 0 4 8 10	C7#5	/
+B#7#9	0 0 4 7 10	C7	/
+B#7b5	0 0 4 6 10	C7b5	/
+B#7b9	0 0 4 7 10	C7	/
+B#7no	.	.	3
+B#7su	.	.	s
+B#9su	.	.	s
+B#add	.	.	9
+B#aug	0 0 4 8 0	Caug	/7
+B#dim	0 0 3 6 0	Cdim	/7
+B#m11	0 0 3 7 10	Cm7	/
+B#m13	0 0 3 7 10	Cm7	/
+B#m69	0 0 3 7 9	Cm6	/
+B#m7b	.	.	5
+B#mad	.	.	d
+B#maj	0 0 4 7 0	C	/179
+B#min	0 0 3 7 0	Cm	/7
+B#mma	.	.	j
+B#sus	0 0 5 7 0	Csus4	/24
+B6sus	.	.	4
+B7#11	11 11 4 7 10	B7	/
+B7no3	11 11 0 7 10	B7no3	/
+B7sus	11 11 5 7 10	B7sus4	/24
+B9sus	.	.	4
+Badd9	11 11 4 7 0	B	/
+Baug7	11 11 4 8 10	B7#5	/
+Bb6su	.	.	s
+Bb7#1	.	.	1
+Bb7#5	10 10 4 8 10	Bb7#5	/
+Bb7#9	10 10 4 7 10	Bb7	/
+Bb7b5	10 10 4 6 10	Bb7b5	/
+Bb7b9	10 10 4 7 10	Bb7	/
+Bb7no	.	.	3
+Bb7su	.	.	s
+Bb9su	.	.	s
+Bbadd	.	.	9
+Bbaug	10 10 4 8 0	Bbaug	/7
+Bbdim	10 10 3 6 0	Bbdim	/7
+Bbm11	10 10 3 7 10	Bbm7	/
+Bbm13	10 10 3 7 10	Bbm7	/
+Bbm69	10 10 3 7 9	Bbm6	/
+Bbm7b	.	.	5
+Bbmad	.	.	d
+Bbmaj	10 10 4 7 0	Bb	/179
+Bbmin	10 10 3 7 0	Bbm	/7
+Bbmma	.	.	j
+Bbsus	10 10 5 7 0	Bbsus4	/24
+Bdim7	11 11 3 6 9	Bdim7	/
+Bm7b5	11 11 3 6 10	Bm7b5	/
+Bmadd	.	.	9
+Bmaj1	.	.	3
+Bmaj7	11 11 4 7 11	Bmaj7	#/
+Bmaj9	11 11 4 7 11	Bmaj7	/
+Bmin7	11 11 3 7 10	Bm7	/
+Bmmaj	.	.	7
+Bsus2	11 11 2 7 0	Bsus2	/
+Bsus4	11 11 5 7 0	Bsus4	/
+C#6su	.	.	s
+C#7#1	.	.	1
+C#7#5	1 1 4 8 10	Db7#5	/
+C#7#9	1 1 4 7 10	Db7	/
+C#7b5	1 1 4 6 10	Db7b5	/
+C#7b9	1 1 4 7 10	Db7	/
+C#7no	.	.	3
+C#7su	.	.	s
+C#9su	.	.	s
+C#add	.	.	9
+C#aug	1 1 4 8 0	Dbaug	/7
+C#dim	1 1 3 6 0	C#dim	/7
+C#m11	1 1 3 7 10	C#m7	/
+C#m13	1 1 3 7 10	C#m7	/
+C#m69	1 1 3 7 9	C#m6	/
+C#m7b	.	.	5
+C#mad	.	.	d
+C#maj	1 1 4 7 0	Db	/179
+C#min	1 1 3 7 0	C#m	/7
+C#mma	.	.	j
+C#sus	1 1 5 7 0	Dbsus4	/24
+C+/A#	0 10 4 8 0	Caug/Bb	.
+C+/Ab	0 8 4 8 0	Caug/G#	.
+C+/B#	0 0 4 8 0	Caug	.
+C+/Bb	0 10 4 8 0	Caug/Bb	.
+C+/C#	0 1 4 8 0	Caug/Db	.
+C+/Cb	0 11 4 8 0	Caug/B	.
+C+/D#	0 3 4 8 0	Caug/Eb	.
+C+/Db	0 1 4 8 0	Caug/Db	.
+C+/E#	0 5 4 8 0	Caug/F	.
+C+/Eb	0 3 4 8 0	Caug/Eb	.
+C+/F#	0 6 4 8 0	Caug/Gb	.
+C+/Fb	0 4 4 8 0	Caug/E	.
+C+/G#	0 8 4 8 0	Caug/G#	.
+C+/Gb	0 6 4 8 0	Caug/Gb	.
+C11/A	0 9 4 7 10	C7/A	#b
+C11/B	0 11 4 7 10	C7/B	#b
+C11/C	0 0 4 7 10	C7	#b
+C11/D	0 2 4 7 10	C7/D	#b
+C11/E	0 4 4 7 10	C7/E	#b
+C11/F	0 5 4 7 10	C7/F	#b
+C11/G	0 7 4 7 10	C7/G	#b
+C13/A	0 9 4 7 10	C7/A	#b
+C13/B	0 11 4 7 10	C7/B	#b
+C13/C	0 0 4 7 10	C7	#b
+C13/D	0 2 4 7 10	C7/D	#b
+C13/E	0 4 4 7 10	C7/E	#b
+C13/F	0 5 4 7 10	C7/F	#b
+C13/G	0 7 4 7 10	C7/G	#b
+C5/A#	0 10 0 7 0	C5/Bb	.
+C5/Ab	0 8 0 7 0	C5/G#	.
+C5/B#	0 0 0 7 0	C5	.
+C5/Bb	0 10 0 7 0	C5/Bb	.
+C5/C#	0 1 0 7 0	C5/Db	.
+C5/Cb	0 11 0 7 0	C5/B	.
+C5/D#	0 3 0 7 0	C5/Eb	.
+C5/Db	0 1 0 7 0	C5/Db	.
+C5/E#	0 5 0 7 0	C5/F	.
+C5/Eb	0 3 0 7 0	C5/Eb	.
+C5/F#	0 6 0 7 0	C5/Gb	.
+C5/Fb	0 4 0 7 0	C5/E	.
+C5/G#	0 8 0 7 0	C5/G#	.
+C5/Gb	0 6 0 7 0	C5/Gb	.
+C6/A#	0 10 4 7 9	C6/Bb	.
+C6/Ab	0 8 4 7 9	C6/G#	.
+C6/B#	0 0 4 7 9	C6	.
+C6/Bb	0 10 4 7 9	C6/Bb	.
+C6/C#	0 1 4 7 9	C6/Db	.
+C6/Cb	0 11 4 7 9	C6/B	.
+C6/D#	0 3 4 7 9	C6/Eb	.
+C6/Db	0 1 4 7 9	C6/Db	.
+C6/E#	0 5 4 7 9	C6/F	.
+C6/Eb	0 3 4 7 9	C6/Eb	.
+C6/F#	0 6 4 7 9	C6/Gb	.
+C6/Fb	0 4 4 7 9	C6/E	.
+C6/G#	0 8 4 7 9	C6/G#	.
+C6/Gb	0 6 4 7 9	C6/Gb	.
+C69/A	0 9 4 7 9	C6/A	#b
+C69/B	0 11 4 7 9	C6/B	#b
+C69/C	0 0 4 7 9	C6	#b
+C69/D	0 2 4 7 9	C6/D	#b
+C69/E	0 4 4 7 9	C6/E	#b
+C69/F	0 5 4 7 9	C6/F	#b
+C69/G	0 7 4 7 9	C6/G	#b
+C6sus	.	.	4
+C7#11	0 0 4 7 10	C7	/
+C7#5/	.	.	ABCDEFG
+C7#9/	.	.	ABCDEFG
+C7/A#	0 10 4 7 10	C7/Bb	.
+C7/Ab	0 8 4 7 10	C7/G#	.
+C7/B#	0 0 4 7 10	C7	.
+C7/Bb	0 10 4 7 10	C7/Bb	.
+C7/C#	0 1 4 7 10	C7/Db	.
+C7/Cb	0 11 4 7 10	C7/B	.
+C7/D#	0 3 4 7 10	C7/Eb	.
+C7/Db	0 1 4 7 10	C7/Db	.
+C7/E#	0 5 4 7 10	C7/F	.
+C7/Eb	0 3 4 7 10	C7/Eb	.
+C7/F#	0 6 4 7 10	C7/Gb	.
+C7/Fb	0 4 4 7 10	C7/E	.
+C7/G#	0 8 4 7 10	C7/G#	.
+C7/Gb	0 6 4 7 10	C7/Gb	.
+C7b5/	.	.	ABCDEFG
+C7b9/	.	.	ABCDEFG
+C7no3	0 0 0 7 10	C7no3	/
+C7sus	0 0 5 7 10	C7sus4	/24
+C9/A#	0 10 4 7 10	C7/Bb	.
+C9/Ab	0 8 4 7 10	C7/G#	.
+C9/B#	0 0 4 7 10	C7	.
+C9/Bb	0 10 4 7 10	C7/Bb	.
+C9/C#	0 1 4 7 10	C7/Db	.
+C9/Cb	0 11 4 7 10	C7/B	.
+C9/D#	0 3 4 7 10	C7/Eb	.
+C9/Db	0 1 4 7 10	C7/Db	.
+C9/E#	0 5 4 7 10	C7/F	.
+C9/Eb	0 3 4 7 10	C7/Eb	.
+C9/F#	0 6 4 7 10	C7/Gb	.
+C9/Fb	0 4 4 7 10	C7/E	.
+C9/G#	0 8 4 7 10	C7/G#	.
+C9/Gb	0 6 4 7 10	C7/Gb	.
+C9sus	.	.	4
+CM7/A	0 9 4 7 11	Cmaj7/A	#b
+CM7/B	0 11 4 7 11	Cmaj7/B	#b
+CM7/C	0 0 4 7 11	Cmaj7	#b
+CM7/D	0 2 4 7 11	Cmaj7/D	#b
+CM7/E	0 4 4 7 11	Cmaj7/E	#b
+CM7/F	0 5 4 7 11	Cmaj7/F	#b
+CM7/G	0 7 4 7 11	Cmaj7/G	#b
+Cadd9	0 0 4 7 0	C	/
+Caug/	.	.	ABCDEFG
+Caug7	0 0 4 8 10	C7#5	/
+Cb6su	.	.	s
+Cb7#1	.	.	1
+Cb7#5	11 11 4 8 10	B7#5	/
+Cb7#9	11 11 4 7 10	B7	/
+Cb7b5	11 11 4 6 10	B7b5	/
+Cb7b9	11 11 4 7 10	B7	/
+Cb7no	.	.	3
+Cb7su	.	.	s
+Cb9su	.	.	s
+Cbadd	.	.	9
+Cbaug	11 11 4 8 0	Baug	/7
+Cbdim	11 11 3 6 0	Bdim	/7
+Cbm11	11 11 3 7 10	Bm7	/
+Cbm13	11 11 3 7 10	Bm7	/
+Cbm69	11 11 3 7 9	Bm6	/
+Cbm7b	.	.	5
+Cbmad	.	.	d
+Cbmaj	11 11 4 7 0	B	/179
+Cbmin	11 11 3 7 0	Bm	/7
+Cbmma	.	.	j
+Cbsus	11 11 5 7 0	Bsus4	/24
+Cdim/	.	.	ABCDEFG
+Cdim7	0 0 3 6 9	Cdim7	/
+Cm/A#	0 10 3 7 0	Cm/Bb	.
+Cm/Ab	0 8 3 7 0	Cm/G#	.
+Cm/B#	0 0 3 7 0	Cm	.
+Cm/Bb	0 10 3 7 0	Cm/Bb	.
+Cm/C#	0 1 3 7 0	Cm/Db	.
+Cm/Cb	0 11 3 7 0	Cm/B	.
+Cm/D#	0 3 3 7 0	Cm/Eb	.
+Cm/Db	0 1 3 7 0	Cm/Db	.
+Cm/E#	0 5 3 7 0	Cm/F	.
+Cm/Eb	0 3 3 7 0	Cm/Eb	.
+Cm/F#	0 6 3 7 0	Cm/Gb	.
+Cm/Fb	0 4 3 7 0	Cm/E	.
+Cm/G#	0 8 3 7 0	Cm/G#	.
+Cm/Gb	0 6 3 7 0	Cm/Gb	.
+Cm11/	.	.	ABCDEFG
+Cm13/	.	.	ABCDEFG
+Cm6/A	0 9 3 7 9	Cm6/A	#b
+Cm6/B	0 11 3 7 9	Cm6/B	#b
+Cm6/C	0 0 3 7 9	Cm6	#b
+Cm6/D	0 2 3 7 9	Cm6/D	#b
+Cm6/E	0 4 3 7 9	Cm6/E	#b
+Cm6/F	0 5 3 7 9	Cm6/F	#b
+Cm6/G	0 7 3 7 9	Cm6/G	#b
+Cm69/	.	.	ABCDEFG
+Cm7/A	0 9 3 7 10	Cm7/A	#b
+Cm7/B	0 11 3 7 10	Cm7/B	#b
+Cm7/C	0 0 3 7 10	Cm7	#b
+Cm7/D	0 2 3 7 10	Cm7/D	#b
+Cm7/E	0 4 3 7 10	Cm7/E	#b
+Cm7/F	0 5 3 7 10	Cm7/F	#b
+Cm7/G	0 7 3 7 10	Cm7/G	#b
+Cm7b5	0 0 3 6 10	Cm7b5	/
+Cm9/A	0 9 3 7 10	Cm7/A	#b
+Cm9/B	0 11 3 7 10	Cm7/B	#b
+Cm9/C	0 0 3 7 10	Cm7	#b
+Cm9/D	0 2 3 7 10	Cm7/D	#b
+Cm9/E	0 4 3 7 10	Cm7/E	#b
+Cm9/F	0 5 3 7 10	Cm7/F	#b
+Cm9/G	0 7 3 7 10	Cm7/G	#b
+Cmadd	.	.	9
+Cmaj/	.	.	ABCDEFG
+Cmaj1	.	.	3
+Cmaj7	0 0 4 7 11	Cmaj7	#/
+Cmaj9	0 0 4 7 11	Cmaj7	/
+Cmin/	.	.	ABCDEFG
+Cmin7	0 0 3 7 10	Cm7	/
+Cmmaj	.	.	7
+Csus/	.	.	ABCDEFG
+Csus2	0 0 2 7 0	Csus2	/
+Csus4	0 0 5 7 0	Csus4	/
+D#6su	.	.	s
+D#7#1	.	.	1
+D#7#5	3 3 4 8 10	Eb7#5	/
+D#7#9	3 3 4 7 10	Eb7	/
+D#7b5	3 3 4 6 10	Eb7b5	/
+D#7b9	3 3 4 7 10	Eb7	/
+D#7no	.	.	3
+D#7su	.	.	s
+D#9su	.	.	s
+D#add	.	.	9
+D#aug	3 3 4 8 0	Ebaug	/7
+D#dim	3 3 3 6 0	Ebdim	/7
+D#m11	3 3 3 7 10	Ebm7	/
+D#m13	3 3 3 7 10	Ebm7	/
+D#m69	3 3 3 7 9	Ebm6	/
+D#m7b	.	.	5
+D#mad	.	.	d
+D#maj	3 3 4 7 0	Eb	/179
+D#min	3 3 3 7 0	Ebm	/7
+D#mma	.	.	j
+D#sus	3 3 5 7 0	Ebsus4	/24
+D6sus	.	.	4
+D7#11	2 2 4 7 10	D7	/
+D7no3	2 2 0 7 10	D7no3	/
+D7sus	2 2 5 7 10	D7sus4	/24
+D9sus	.	.	4
+Dadd9	2 2 4 7 0	D	/
+Daug7	2 2 4 8 10	D7#5	/
+Db6su	.	.	s
+Db7#1	.	.	1
+Db7#5	1 1 4 8 10	Db7#5	/
+Db7#9	1 1 4 7 10	Db7	/
+Db7b5	1 1 4 6 10	Db7b5	/
+Db7b9	1 1 4 7 10	Db7	/
+Db7no	.	.	3
+Db7su	.	.	s
+Db9su	.	.	s
+Dbadd	.	.	9
+Dbaug	1 1 4 8 0	Dbaug	/7
+Dbdim	1 1 3 6 0	C#dim	/7
+Dbm11	1 1 3 7 10	C#m7	/
+Dbm13	1 1 3 7 10	C#m7	/
+Dbm69	1 1 3 7 9	C#m6	/
+Dbm7b	.	.	5
+Dbmad	.	.	d
+Dbmaj	1 1 4 7 0	Db	/179
+Dbmin	1 1 3 7 0	C#m	/7
+Dbmma	.	.	j
+Dbsus	1 1 5 7 0	Dbsus4	/24
+Ddim7	2 2 3 6 9	Ddim7	/
+Dm7b5	2 2 3 6 10	Dm7b5	/
+Dmadd	.	.	9
+Dmaj1	.	.	3
+Dmaj7	2 2 4 7 11	Dmaj7	#/
+Dmaj9	2 2 4 7 11	Dmaj7	/
+Dmin7	2 2 3 7 10	Dm7	/
+Dmmaj	.	.	7
+Dsus2	2 2 2 7 0	Dsus2	/
+Dsus4	2 2 5 7 0	Dsus4	/
+E#6su	.	.	s
+E#7#1	.	.	1
+E#7#5	5 5 4 8 10	F7#5	/
+E#7#9	5 5 4 7 10	F7	/
+E#7b5	5 5 4 6 10	F7b5	/
+E#7b9	5 5 4 7 10	F7	/
+E#7no	.	.	3
+E#7su	.	.	s
+E#9su	.	.	s
+E#add	.	.	9
+E#aug	5 5 4 8 0	Faug	/7
+E#dim	5 5 3 6 0	Fdim	/7
+E#m11	5 5 3 7 10	Fm7	/
+E#m13	5 5 3 7 10	Fm7	/
+E#m69	5 5 3 7 9	Fm6	/
+E#m7b	.	.	5
+E#mad	.	.	d
+E#maj	5 5 4 7 0	F	/179
+E#min	5 5 3 7 0	Fm	/7
+E#mma	.	.	j
+E#sus	5 5 5 7 0	Fsus4	/24
+E6sus	.	.	4
+E7#11	4 4 4 7 10	E7	/
+E7no3	4 4 0 7 10	E7no3	/
+E7sus	4 4 5 7 10	E7sus4	/24
+E9sus	.	.	4
+Eadd9	4 4 4 7 0	E	/
+Eaug7	4 4 4 8 10	E7#5	/
+Eb6su	.	.	s
+Eb7#1	.	.	1
+Eb7#5	3 3 4 8 10	Eb7#5	/
+Eb7#9	3 3 4 7 10	Eb7	/
+Eb7b5	3 3 4 6 10	Eb7b5	/
+Eb7b9	3 3 4 7 10	Eb7	/
+Eb7no	.	.	3
+Eb7su	.	.	s
+Eb9su	.	.	s
+Ebadd	.	.	9
+Ebaug	3 3 4 8 0	Ebaug	/7
+Ebdim	3 3 3 6 0	Ebdim	/7
+Ebm11	3 3 3 7 10	Ebm7	/
+Ebm13	3 3 3 7 10	Ebm7	/
+Ebm69	3 3 3 7 9	Ebm6	/
+Ebm7b	.	.	5
+Ebmad	.	.	d
+Ebmaj	3 3 4 7 0	Eb	/179
+Ebmin	3 3 3 7 0	Ebm	/7
+Ebmma	.	.	j
+Ebsus	3 3 5 7 0	Ebsus4	/24
+Edim7	4 4 3 6 9	Edim7	/
+Em7b5	4 4 3 6 10	Em7b5	/
+Emadd	.	.	9
+Emaj1	.	.	3
+Emaj7	4 4 4 7 11	Emaj7	#/
+Emaj9	4 4 4 7 11	Emaj7	/
+Emin7	4 4 3 7 10	Em7	/
+Emmaj	.	.	7
+Esus2	4 4 2 7 0	Esus2	/
+Esus4	4 4 5 7 0	Esus4	/
+F#6su	.	.	s
+F#7#1	.	.	1
+F#7#5	6 6 4 8 10	F#7#5	/
+F#7#9	6 6 4 7 10	F#7	/
+F#7b5	6 6 4 6 10	F#7b5	/
+F#7b9	6 6 4 7 10	F#7	/
+F#7no	.	.	3
+F#7su	.	.	s
+F#9su	.	.	s
+F#add	.	.	9
+F#aug	6 6 4 8 0	F#aug	/7
+F#dim	6 6 3 6 0	F#dim	/7
+F#m11	6 6 3 7 10	F#m7	/
+F#m13	6 6 3 7 10	F#m7	/
+F#m69	6 6 3 7 9	F#m6	/
+F#m7b	.	.	5
+F#mad	.	.	d
+F#maj	6 6 4 7 0	F#	/179
+F#min	6 6 3 7 0	F#m	/7
+F#mma	.	.	j
+F#sus	6 6 5 7 0	F#sus4	/24
+F6sus	.	.	4
+F7#11	5 5 4 7 10	F7	/
+F7no3	5 5 0 7 10	F7no3	/
+F7sus	5 5 5 7 10	F7sus4	/24
+F9sus	.	.	4
+Fadd9	5 5 4 7 0	F	/
+Faug7	5 5 4 8 10	F7#5	/
+Fb6su	.	.	s
+Fb7#1	.	.	1
+Fb7#5	4 4 4 8 10	E7#5	/
+Fb7#9	4 4 4 7 10	E7	/
+Fb7b5	4 4 4 6 10	E7b5	/
+Fb7b9	4 4 4 7 10	E7	/
+Fb7no	.	.	3
+Fb7su	.	.	s
+Fb9su	.	.	s
+Fbadd	.	.	9
+Fbaug	4 4 4 8 0	Eaug	/7
+Fbdim	4 4 3 6 0	Edim	/7
+Fbm11	4 4 3 7 10	Em7	/
+Fbm13	4 4 3 7 10	Em7	/
+Fbm69	4 4 3 7 9	Em6	/
+Fbm7b	.	.	5
+Fbmad	.	.	d
+Fbmaj	4 4 4 7 0	E	/179
+Fbmin	4 4 3 7 0	Em	/7
+Fbmma	.	.	j
+Fbsus	4 4 5 7 0	Esus4	/24
+Fdim7	5 5 3 6 9	Fdim7	/
+Fm7b5	5 5 3 6 10	Fm7b5	/
+Fmadd	.	.	9
+Fmaj1	.	.	3
+Fmaj7	5 5 4 7 11	Fmaj7	#/
+Fmaj9	5 5 4 7 11	Fmaj7	/
+Fmin7	5 5 3 7 10	Fm7	/
+Fmmaj	.	.	7
+Fsus2	5 5 2 7 0	Fsus2	/
+Fsus4	5 5 5 7 0	Fsus4	/
+G#6su	.	.	s
+G#7#1	.	.	1
+G#7#5	8 8 4 8 10	Ab7#5	/
+G#7#9	8 8 4 7 10	Ab7	/
+G#7b5	8 8 4 6 10	Ab7b5	/
+G#7b9	8 8 4 7 10	Ab7	/
+G#7no	.	.	3
+G#7su	.	.	s
+G#9su	.	.	s
+G#add	.	.	9
+G#aug	8 8 4 8 0	Abaug	/7
+G#dim	8 8 3 6 0	G#dim	/7
+G#m11	8 8 3 7 10	G#m7	/
+G#m13	8 8 3 7 10	G#m7	/
+G#m69	8 8 3 7 9	G#m6	/
+G#m7b	.	.	5
+G#mad	.	.	d
+G#maj	8 8 4 7 0	Ab	/179
+G#min	8 8 3 7 0	G#m	/7
+G#mma	.	.	j
+G#sus	8 8 5 7 0	Absus4	/24
+G6sus	.	.	4
+G7#11	7 7 4 7 10	G7	/
+G7no3	7 7 0 7 10	G7no3	/
+G7sus	7 7 5 7 10	G7sus4	/24
+G9sus	.	.	4
+Gadd9	7 7 4 7 0	G	/
+Gaug7	7 7 4 8 10	G7#5	/
+Gb6su	.	.	s
+Gb7#1	.	.	1
+Gb7#5	6 6 4 8 10	F#7#5	/
+Gb7#9	6 6 4 7 10	F#7	/
+Gb7b5	6 6 4 6 10	F#7b5	/
+Gb7b9	6 6 4 7 10	F#7	/
+Gb7no	.	.	3
+Gb7su	.	.	s
+Gb9su	.	.	s
+Gbadd	.	.	9
+Gbaug	6 6 4 8 0	F#aug	/7
+Gbdim	6 6 3 6 0	F#dim	/7
+Gbm11	6 6 3 7 10	F#m7	/
+Gbm13	6 6 3 7 10	F#m7	/
+Gbm69	6 6 3 7 9	F#m6	/
+Gbm7b	.	.	5
+Gbmad	.	.	d
+Gbmaj	6 6 4 7 0	F#	/179
+Gbmin	6 6 3 7 0	F#m	/7
+Gbmma	.	.	j
+Gbsus	6 6 5 7 0	F#sus4	/24
+Gdim7	7 7 3 6 9	Gdim7	/
+Gm7b5	7 7 3 6 10	Gm7b5	/
+Gmadd	.	.	9
+Gmaj1	.	.	3
+Gmaj7	7 7 4 7 11	Gmaj7	#/
+Gmaj9	7 7 4 7 11	Gmaj7	/
+Gmin7	7 7 3 7 10	Gm7	/
+Gmmaj	.	.	7
+Gsus2	7 7 2 7 0	Gsus2	/
+Gsus4	7 7 5 7 0	Gsus4	/
+A#6sus	.	.	4
+A#7#11	10 10 4 7 10	Bb7	/
+A#7no3	10 10 0 7 10	Bb7no3	/
+A#7sus	10 10 5 7 10	Bb7sus4	/24
+A#9sus	.	.	4
+A#add9	10 10 4 7 0	Bb	/
+A#aug7	10 10 4 8 10	Bb7#5	/
+A#dim7	10 10 3 6 9	Bbdim7	/
+A#m7b5	10 10 3 6 10	Bbm7b5	/
+A#madd	.	.	9
+A#maj1	.	.	3
+A#maj7	10 10 4 7 11	Bbmaj7	#/
+A#maj9	10 10 4 7 11	Bbmaj7	/
+A#min7	10 10 3 7 10	Bbm7	/
+A#mmaj	.	.	7
+A#sus2	10 10 2 7 0	Bbsus2	/
+A#sus4	10 10 5 7 0	Bbsus4	/
+A6sus4	9 9 5 7 9	A6sus4	/
+A7sus2	9 9 2 7 10	A7sus2	/
+A7sus4	9 9 5 7 10	A7sus4	/
+A9sus4	9 9 5 7 10	A7sus4	/
+Ab6sus	.	.	4
+Ab7#11	8 8 4 7 10	Ab7	/
+Ab7no3	8 8 0 7 10	G#7no3	/
+Ab7sus	8 8 5 7 10	Ab7sus4	/24
+Ab9sus	.	.	4
+Abadd9	8 8 4 7 0	Ab	/
+Abaug7	8 8 4 8 10	Ab7#5	/
+Abdim7	8 8 3 6 9	G#dim7	/
+Abm7b5	8 8 3 6 10	G#m7b5	/
+Abmadd	.	.	9
+Abmaj1	.	.	3
+Abmaj7	8 8 4 7 11	Abmaj7	#/
+Abmaj9	8 8 4 7 11	Abmaj7	/
+Abmin7	8 8 3 7 10	G#m7	/
+Abmmaj	.	.	7
+Absus2	8 8 2 7 0	G#sus2	/
+Absus4	8 8 5 7 0	Absus4	/
+Amadd9	9 9 3 7 0	Am	/
+Amaj13	9 9 4 7 11	Amaj7	/
+Amaj7#	.	.	15
+Ammaj7	9 9 3 7 11	Ammaj7	/
+B#6sus	.	.	4
+B#7#11	0 0 4 7 10	C7	/
+B#7no3	0 0 0 7 10	C7no3	/
+B#7sus	0 0 5 7 10	C7sus4	/24
+B#9sus	.	.	4
+B#add9	0 0 4 7 0	C	/
+B#aug7	0 0 4 8 10	C7#5	/
+B#dim7	0 0 3 6 9	Cdim7	/
+B#m7b5	0 0 3 6 10	Cm7b5	/
+B#madd	.	.	9
+B#maj1	.	.	3
+B#maj7	0 0 4 7 11	Cmaj7	#/
+B#maj9	0 0 4 7 11	Cmaj7	/
+B#min7	0 0 3 7 10	Cm7	/
+B#mmaj	.	.	7
+B#sus2	0 0 2 7 0	Csus2	/
+B#sus4	0 0 5 7 0	Csus4	/
+B6sus4	11 11 5 7 9	B6sus4	/
+B7sus2	11 11 2 7 10	B7sus2	/
+B7sus4	11 11 5 7 10	B7sus4	/
+B9sus4	11 11 5 7 10	B7sus4	/
+Bb6sus	.	.	4
+Bb7#11	10 10 4 7 10	Bb7	/
+Bb7no3	10 10 0 7 10	Bb7no3	/
+Bb7sus	10 10 5 7 10	Bb7sus4	/24
+Bb9sus	.	.	4
+Bbadd9	10 10 4 7 0	Bb	/
+Bbaug7	10 10 4 8 10	Bb7#5	/
+Bbdim7	10 10 3 6 9	Bbdim7	/
+Bbm7b5	10 10 3 6 10	Bbm7b5	/
+Bbmadd	.	.	9
+Bbmaj1	.	.	3
+Bbmaj7	10 10 4 7 11	Bbmaj7	#/
+Bbmaj9	10 10 4 7 11	Bbmaj7	/
+Bbmin7	10 10 3 7 10	Bbm7	/
+Bbmmaj	.	.	7
+Bbsus2	10 10 2 7 0	Bbsus2	/
+Bbsus4	10 10 5 7 0	Bbsus4	/
+Bmadd9	11 11 3 7 0	Bm	/
+Bmaj13	11 11 4 7 11	Bmaj7	/
+Bmaj7#	.	.	15
+Bmmaj7	11 11 3 7 11	Bmmaj7	/
+C#6sus	.	.	4
+C#7#11	1 1 4 7 10	Db7	/
+C#7no3	1 1 0 7 10	C#7no3	/
+C#7sus	1 1 5 7 10	Db7sus4	/24
+C#9sus	.	.	4
+C#add9	1 1 4 7 0	Db	/
+C#aug7	1 1 4 8 10	Db7#5	/
+C#dim7	1 1 3 6 9	C#dim7	/
+C#m7b5	1 1 3 6 10	C#m7b5	/
+C#madd	.	.	9
+C#maj1	.	.	3
+C#maj7	1 1 4 7 11	Dbmaj7	#/
+C#maj9	1 1 4 7 11	Dbmaj7	/
+C#min7	1 1 3 7 10	C#m7	/
+C#mmaj	.	.	7
+C#sus2	1 1 2 7 0	C#sus2	/
+C#sus4	1 1 5 7 0	Dbsus4	/
+C11/A#	0 10 4 7 10	C7/Bb	.
+C11/Ab	0 8 4 7 10	C7/G#	.
+C11/B#	0 0 4 7 10	C7	.
+C11/Bb	0 10 4 7 10	C7/Bb	.
+C11/C#	0 1 4 7 10	C7/Db	.
+C11/Cb	0 11 4 7 10	C7/B	.
+C11/D#	0 3 4 7 10	C7/Eb	.
+C11/Db	0 1 4 7 10	C7/Db	.
+C11/E#	0 5 4 7 10	C7/F	.
+C11/Eb	0 3 4 7 10	C7/Eb	.
+C11/F#	0 6 4 7 10	C7/Gb	.
+C11/Fb	0 4 4 7 10	C7/E	.
+C11/G#	0 8 4 7 10	C7/G#	.
+C11/Gb	0 6 4 7 10	C7/Gb	.
+C13/A#	0 10 4 7 10	C7/Bb	.
+C13/Ab	0 8 4 7 10	C7/G#	.
+C13/B#	0 0 4 7 10	C7	.
+C13/Bb	0 10 4 7 10	C7/Bb	.
+C13/C#	0 1 4 7 10	C7/Db	.
+C13/Cb	0 11 4 7 10	C7/B	.
+C13/D#	0 3 4 7 10	C7/Eb	.
+C13/Db	0 1 4 7 10	C7/Db	.
+C13/E#	0 5 4 7 10	C7/F	.
+C13/Eb	0 3 4 7 10	C7/Eb	.
+C13/F#	0 6 4 7 10	C7/Gb	.
+C13/Fb	0 4 4 7 10	C7/E	.
+C13/G#	0 8 4 7 10	C7/G#	.
+C13/Gb	0 6 4 7 10	C7/Gb	.
+C69/A#	0 10 4 7 9	C6/Bb	.
+C69/Ab	0 8 4 7 9	C6/G#	.
+C69/B#	0 0 4 7 9	C6	.
+C69/Bb	0 10 4 7 9	C6/Bb	.
+C69/C#	0 1 4 7 9	C6/Db	.
+C69/Cb	0 11 4 7 9	C6/B	.
+C69/D#	0 3 4 7 9	C6/Eb	.
+C69/Db	0 1 4 7 9	C6/Db	.
+C69/E#	0 5 4 7 9	C6/F	.
+C69/Eb	0 3 4 7 9	C6/Eb	.
+C69/F#	0 6 4 7 9	C6/Gb	.
+C69/Fb	0 4 4 7 9	C6/E	.
+C69/G#	0 8 4 7 9	C6/G#	.
+C69/Gb	0 6 4 7 9	C6/Gb	.
+C6sus4	0 0 5 7 9	C6sus4	/
+C7#11/	.	.	ABCDEFG
+C7#5/A	0 9 4 8 10	C7#5/A	#b
+C7#5/B	0 11 4 8 10	C7#5/B	#b
+C7#5/C	0 0 4 8 10	C7#5	#b
+C7#5/D	0 2 4 8 10	C7#5/D	#b
+C7#5/E	0 4 4 8 10	C7#5/E	#b
+C7#5/F	0 5 4 8 10	C7#5/F	#b
+C7#5/G	0 7 4 8 10	C7#5/G	#b
+C7#9/A	0 9 4 7 10	C7/A	#b
+C7#9/B	0 11 4 7 10	C7/B	#b
+C7#9/C	0 0 4 7 10	C7	#b
+C7#9/D	0 2 4 7 10	C7/D	#b
+C7#9/E	0 4 4 7 10	C7/E	#b
+C7#9/F	0 5 4 7 10	C7/F	#b
+C7#9/G	0 7 4 7 10	C7/G	#b
+C7b5/A	0 9 4 6 10	C7b5/A	#b
+C7b5/B	0 11 4 6 10	C7b5/B	#b
+C7b5/C	0 0 4 6 10	C7b5	#b
+C7b5/D	0 2 4 6 10	C7b5/D	#b
+C7b5/E	0 4 4 6 10	C7b5/E	#b
+C7b5/F	0 5 4 6 10	C7b5/F	#b
+C7b5/G	0 7 4 6 10	C7b5/G	#b
+C7b9/A	0 9 4 7 10	C7/A	#b
+C7b9/B	0 11 4 7 10	C7/B	#b
+C7b9/C	0 0 4 7 10	C7	#b
+C7b9/D	0 2 4 7 10	C7/D	#b
+C7b9/E	0 4 4 7 10	C7/E	#b
+C7b9/F	0 5 4 7 10	C7/F	#b
+C7b9/G	0 7 4 7 10	C7/G	#b
+C7no3/	.	.	ABCDEFG
+C7sus/	.	.	ABCDEFG
+C7sus2	0 0 2 7 10	C7sus2	/
+C7sus4	0 0 5 7 10	C7sus4	/
+C9sus4	0 0 5 7 10	C7sus4	/
+CM7/A#	0 10 4 7 11	Cmaj7/Bb	.
+CM7/Ab	0 8 4 7 11	Cmaj7/G#	.
+CM7/B#	0 0 4 7 11	Cmaj7	.
+CM7/Bb	0 10 4 7 11	Cmaj7/Bb	.
+CM7/C#	0 1 4 7 11	Cmaj7/Db	.
+CM7/Cb	0 11 4 7 11	Cmaj7/B	.
+CM7/D#	0 3 4 7 11	Cmaj7/Eb	.
+CM7/Db	0 1 4 7 11	Cmaj7/Db	.
+CM7/E#	0 5 4 7 11	Cmaj7/F	.
+CM7/Eb	0 3 4 7 11	Cmaj7/Eb	.
+CM7/F#	0 6 4 7 11	Cmaj7/Gb	.
+CM7/Fb	0 4 4 7 11	Cmaj7/E	.
+CM7/G#	0 8 4 7 11	Cmaj7/G#	.
+CM7/Gb	0 6 4 7 11	Cmaj7/Gb	.
+Cadd9/	.	.	ABCDEFG
+Caug/A	0 9 4 8 0	Caug/A	#b
+Caug/B	0 11 4 8 0	Caug/B	#b
+Caug/C	0 0 4 8 0	Caug	#b
+Caug/D	0 2 4 8 0	Caug/D	#b
+Caug/E	0 4 4 8 0	Caug/E	#b
+Caug/F	0 5 4 8 0	Caug/F	#b
+Caug/G	0 7 4 8 0	Caug/G	#b
+Caug7/	.	.	ABCDEFG
+Cb6sus	.	.	4
+Cb7#11	11 11 4 7 10	B7	/
+Cb7no3	11 11 0 7 10	B7no3	/
+Cb7sus	11 11 5 7 10	B7sus4	/24
+Cb9sus	.	.	4
+Cbadd9	11 11 4 7 0	B	/
+Cbaug7	11 11 4 8 10	B7#5	/
+Cbdim7	11 11 3 6 9	Bdim7	/
+Cbm7b5	11 11 3 6 10	Bm7b5	/
+Cbmadd	.	.	9
+Cbmaj1	.	.	3
+Cbmaj7	11 11 4 7 11	Bmaj7	#/
+Cbmaj9	11 11 4 7 11	Bmaj7	/
+Cbmin7	11 11 3 7 10	Bm7	/
+Cbmmaj	.	.	7
+Cbsus2	11 11 2 7 0	Bsus2	/
+Cbsus4	11 11 5 7 0	Bsus4	/
+Cdim/A	0 9 3 6 0	Cdim/A	#b
+Cdim/B	0 11 3 6 0	Cdim/B	#b
+Cdim/C	0 0 3 6 0	Cdim	#b
+Cdim/D	0 2 3 6 0	Cdim/D	#b
+Cdim/E	0 4 3 6 0	Cdim/E	#b
+Cdim/F	0 5 3 6 0	Cdim/F	#b
+Cdim/G	0 7 3 6 0	Cdim/G	#b
+Cdim7/	.	.	ABCDEFG
+Cm11/A	0 9 3 7 10	Cm7/A	#b
+Cm11/B	0 11 3 7 10	Cm7/B	#b
+Cm11/C	0 0 3 7 10	Cm7	#b
+Cm11/D	0 2 3 7 10	Cm7/D	#b
+Cm11/E	0 4 3 7 10	Cm7/E	#b
+Cm11/F	0 5 3 7 10	Cm7/F	#b
+Cm11/G	0 7 3 7 10	Cm7/G	#b
+Cm13/A	0 9 3 7 10	Cm7/A	#b
+Cm13/B	0 11 3 7 10	Cm7/B	#b
+Cm13/C	0 0 3 7 10	Cm7	#b
+Cm13/D	0 2 3 7 10	Cm7/D	#b
+Cm13/E	0 4 3 7 10	Cm7/E	#b
+Cm13/F	0 5 3 7 10	Cm7/F	#b
+Cm13/G	0 7 3 7 10	Cm7/G	#b
+Cm6/A#	0 10 3 7 9	Cm6/Bb	.
+Cm6/Ab	0 8 3 7 9	Cm6/G#	.
+Cm6/B#	0 0 3 7 9	Cm6	.
+Cm6/Bb	0 10 3 7 9	Cm6/Bb	.
+Cm6/C#	0 1 3 7 9	Cm6/Db	.
+Cm6/Cb	0 11 3 7 9	Cm6/B	.
+Cm6/D#	0 3 3 7 9	Cm6/Eb	.
+Cm6/Db	0 1 3 7 9	Cm6/Db	.
+Cm6/E#	0 5 3 7 9	Cm6/F	.
+Cm6/Eb	0 3 3 7 9	Cm6/Eb	.
+Cm6/F#	0 6 3 7 9	Cm6/Gb	.
+Cm6/Fb	0 4 3 7 9	Cm6/E	.
+Cm6/G#	0 8 3 7 9	Cm6/G#	.
+Cm6/Gb	0 6 3 7 9	Cm6/Gb	.
+Cm69/A	0 9 3 7 9	Cm6/A	#b
+Cm69/B	0 11 3 7 9	Cm6/B	#b
+Cm69/C	0 0 3 7 9	Cm6	#b
+Cm69/D	0 2 3 7 9	Cm6/D	#b
+Cm69/E	0 4 3 7 9	Cm6/E	#b
+Cm69/F	0 5 3 7 9	Cm6/F	#b
+Cm69/G	0 7 3 7 9	Cm6/G	#b
+Cm7/A#	0 10 3 7 10	Cm7/Bb	.
+Cm7/Ab	0 8 3 7 10	Cm7/G#	.
+Cm7/B#	0 0 3 7 10	Cm7	.
+Cm7/Bb	0 10 3 7 10	Cm7/Bb	.
+Cm7/C#	0 1 3 7 10	Cm7/Db	.
+Cm7/Cb	0 11 3 7 10	Cm7/B	.
+Cm7/D#	0 3 3 7 10	Cm7/Eb	.
+Cm7/Db	0 1 3 7 10	Cm7/Db	.
+Cm7/E#	0 5 3 7 10	Cm7/F	.
+Cm7/Eb	0 3 3 7 10	Cm7/Eb	.
+Cm7/F#	0 6 3 7 10	Cm7/Gb	.
+Cm7/Fb	0 4 3 7 10	Cm7/E	.
+Cm7/G#	0 8 3 7 10	Cm7/G#	.
+Cm7/Gb	0 6 3 7 10	Cm7/Gb	.
+Cm7b5/	.	.	ABCDEFG
+Cm9/A#	0 10 3 7 10	Cm7/Bb	.
+Cm9/Ab	0 8 3 7 10	Cm7/G#	.
+Cm9/B#	0 0 3 7 10	Cm7	.
+Cm9/Bb	0 10 3 7 10	Cm7/Bb	.
+Cm9/C#	0 1 3 7 10	Cm7/Db	.
+Cm9/Cb	0 11 3 7 10	Cm7/B	.
+Cm9/D#	0 3 3 7 10	Cm7/Eb	.
+Cm9/Db	0 1 3 7 10	Cm7/Db	.
+Cm9/E#	0 5 3 7 10	Cm7/F	.
+Cm9/Eb	0 3 3 7 10	Cm7/Eb	.
+Cm9/F#	0 6 3 7 10	Cm7/Gb	.
+Cm9/Fb	0 4 3 7 10	Cm7/E	.
+Cm9/G#	0 8 3 7 10	Cm7/G#	.
+Cm9/Gb	0 6 3 7 10	Cm7/Gb	.
+Cmadd9	0 0 3 7 0	Cm	/
+Cmaj/A	0 9 4 7 0	C/A	#b
+Cmaj/B	0 11 4 7 0	C/B	#b
+Cmaj/C	0 0 4 7 0	C	#b
+Cmaj/D	0 2 4 7 0	C/D	#b
+Cmaj/E	0 4 4 7 0	C/E	#b
+Cmaj/F	0 5 4 7 0	C/F	#b
+Cmaj/G	0 7 4 7 0	C/G	#b
+Cmaj13	0 0 4 7 11	Cmaj7	/
+Cmaj7#	.	.	15
+Cmaj7/	.	.	ABCDEFG
+Cmaj9/	.	.	ABCDEFG
+Cmin/A	0 9 3 7 0	Cm/A	#b
+Cmin/B	0 11 3 7 0	Cm/B	#b
+Cmin/C	0 0 3 7 0	Cm	#b
+Cmin/D	0 2 3 7 0	Cm/D	#b
+Cmin/E	0 4 3 7 0	Cm/E	#b
+Cmin/F	0 5 3 7 0	Cm/F	#b
+Cmin/G	0 7 3 7 0	Cm/G	#b
+Cmin7/	.	.	ABCDEFG
+Cmmaj7	0 0 3 7 11	Cmmaj7	/
+Csus/A	0 9 5 7 0	Csus4/A	#b
+Csus/B	0 11 5 7 0	Csus4/B	#b
+Csus/C	0 0 5 7 0	Csus4	#b
+Csus/D	0 2 5 7 0	Csus4/D	#b
+Csus/E	0 4 5 7 0	Csus4/E	#b
+Csus/F	0 5 5 7 0	Csus4/F	#b
+Csus/G	0 7 5 7 0	Csus4/G	#b
+Csus2/	.	.	ABCDEFG
+Csus4/	.	.	ABCDEFG
+D#6sus	.	.	4
+D#7#11	3 3 4 7 10	Eb7	/
+D#7no3	3 3 0 7 10	Eb7no3	/
+D#7sus	3 3 5 7 10	Eb7sus4	/24
+D#9sus	.	.	4
+D#add9	3 3 4 7 0	Eb	/
+D#aug7	3 3 4 8 10	Eb7#5	/
+D#dim7	3 3 3 6 9	Ebdim7	/
+D#m7b5	3 3 3 6 10	Ebm7b5	/
+D#madd	.	.	9
+D#maj1	.	.	3
+D#maj7	3 3 4 7 11	Ebmaj7	#/
+D#maj9	3 3 4 7 11	Ebmaj7	/
+D#min7	3 3 3 7 10	Ebm7	/
+D#mmaj	.	.	7
+D#sus2	3 3 2 7 0	Ebsus2	/
+D#sus4	3 3 5 7 0	Ebsus4	/
+D6sus4	2 2 5 7 9	D6sus4	/
+D7sus2	2 2 2 7 10	D7sus2	/
+D7sus4	2 2 5 7 10	D7sus4	/
+D9sus4	2 2 5 7 10	D7sus4	/
+Db6sus	.	.	4
+Db7#11	1 1 4 7 10	Db7	/
+Db7no3	1 1 0 7 10	C#7no3	/
+Db7sus	1 1 5 7 10	Db7sus4	/24
+Db9sus	.	.	4
+Dbadd9	1 1 4 7 0	Db	/
+Dbaug7	1 1 4 8 10	Db7#5	/
+Dbdim7	1 1 3 6 9	C#dim7	/
+Dbm7b5	1 1 3 6 10	C#m7b5	/
+Dbmadd	.	.	9
+Dbmaj1	.	.	3
+Dbmaj7	1 1 4 7 11	Dbmaj7	#/
+Dbmaj9	1 1 4 7 11	Dbmaj7	/
+Dbmin7	1 1 3 7 10	C#m7	/
+Dbmmaj	.	.	7
+Dbsus2	1 1 2 7 0	C#sus2	/
+Dbsus4	1 1 5 7 0	Dbsus4	/
+Dmadd9	2 2 3 7 0	Dm	/
+Dmaj13	2 2 4 7 11	Dmaj7	/
+Dmaj7#	.	.	15
+Dmmaj7	2 2 3 7 11	Dmmaj7	/
+E#6sus	.	.	4
+E#7#11	5 5 4 7 10	F7	/
+E#7no3	5 5 0 7 10	F7no3	/
+E#7sus	5 5 5 7 10	F7sus4	/24
+E#9sus	.	.	4
+E#add9	5 5 4 7 0	F	/
+E#aug7	5 5 4 8 10	F7#5	/
+E#dim7	5 5 3 6 9	Fdim7	/
+E#m7b5	5 5 3 6 10	Fm7b5	/
+E#madd	.	.	9
+E#maj1	.	.	3
+E#maj7	5 5 4 7 11	Fmaj7	#/
+E#maj9	5 5 4 7 11	Fmaj7	/
+E#min7	5 5 3 7 10	Fm7	/
+E#mmaj	.	.	7
+E#sus2	5 5 2 7 0	Fsus2	/
+E#sus4	5 5 5 7 0	Fsus4	/
+E6sus4	4 4 5 7 9	E6sus4	/
+E7sus2	4 4 2 7 10	E7sus2	/
+E7sus4	4 4 5 7 10	E7sus4	/
+E9sus4	4 4 5 7 10	E7sus4	/
+Eb6sus	.	.	4
+Eb7#11	3 3 4 7 10	Eb7	/
+Eb7no3	3 3 0 7 10	Eb7no3	/
+Eb7sus	3 3 5 7 10	Eb7sus4	/24
+Eb9sus	.	.	4
+Ebadd9	3 3 4 7 0	Eb	/
+Ebaug7	3 3 4 8 10	Eb7#5	/
+Ebdim7	3 3 3 6 9	Ebdim7	/
+Ebm7b5	3 3 3 6 10	Ebm7b5	/
+Ebmadd	.	.	9
+Ebmaj1	.	.	3
+Ebmaj7	3 3 4 7 11	Ebmaj7	#/
+Ebmaj9	3 3 4 7 11	Ebmaj7	/
+Ebmin7	3 3 3 7 10	Ebm7	/
+Ebmmaj	.	.	7
+Ebsus2	3 3 2 7 0	Ebsus2	/
+Ebsus4	3 3 5 7 0	Ebsus4	/
+Emadd9	4 4 3 7 0	Em	/
+Emaj13	4 4 4 7 11	Emaj7	/
+Emaj7#	.	.	15
+Emmaj7	4 4 3 7 11	Emmaj7	/
+F#6sus	.	.	4
+F#7#11	6 6 4 7 10	F#7	/
+F#7no3	6 6 0 7 10	F#7no3	/
+F#7sus	6 6 5 7 10	F#7sus4	/24
+F#9sus	.	.	4
+F#add9	6 6 4 7 0	F#	/
+F#aug7	6 6 4 8 10	F#7#5	/
+F#dim7	6 6 3 6 9	F#dim7	/
+F#m7b5	6 6 3 6 10	F#m7b5	/
+F#madd	.	.	9
+F#maj1	.	.	3
+F#maj7	6 6 4 7 11	F#maj7	#/
+F#maj9	6 6 4 7 11	F#maj7	/
+F#min7	6 6 3 7 10	F#m7	/
+F#mmaj	.	.	7
+F#sus2	6 6 2 7 0	F#sus2	/
+F#sus4	6 6 5 7 0	F#sus4	/
+F6sus4	5 5 5 7 9	F6sus4	/
+F7sus2	5 5 2 7 10	F7sus2	/
+F7sus4	5 5 5 7 10	F7sus4	/
+F9sus4	5 5 5 7 10	F7sus4	/
+Fb6sus	.	.	4
+Fb7#11	4 4 4 7 10	E7	/
+Fb7no3	4 4 0 7 10	E7no3	/
+Fb7sus	4 4 5 7 10	E7sus4	/24
+Fb9sus	.	.	4
+Fbadd9	4 4 4 7 0	E	/
+Fbaug7	4 4 4 8 10	E7#5	/
+Fbdim7	4 4 3 6 9	Edim7	/
+Fbm7b5	4 4 3 6 10	Em7b5	/
+Fbmadd	.	.	9
+Fbmaj1	.	.	3
+Fbmaj7	4 4 4 7 11	Emaj7	#/
+Fbmaj9	4 4 4 7 11	Emaj7	/
+Fbmin7	4 4 3 7 10	Em7	/
+Fbmmaj	.	.	7
+Fbsus2	4 4 2 7 0	Esus2	/
+Fbsus4	4 4 5 7 0	Esus4	/
+Fmadd9	5 5 3 7 0	Fm	/
+Fmaj13	5 5 4 7 11	Fmaj7	/
+Fmaj7#	.	.	15
+Fmmaj7	5 5 3 7 11	Fmmaj7	/
+G#6sus	.	.	4
+G#7#11	8 8 4 7 10	Ab7	/
+G#7no3	8 8 0 7 10	G#7no3	/
+G#7sus	8 8 5 7 10	Ab7sus4	/24
+G#9sus	.	.	4
+G#add9	8 8 4 7 0	Ab	/
+G#aug7	8 8 4 8 10	Ab7#5	/
+G#dim7	8 8 3 6 9	G#dim7	/
+G#m7b5	8 8 3 6 10	G#m7b5	/
+G#madd	.	.	9
+G#maj1	.	.	3
+G#maj7	8 8 4 7 11	Abmaj7	#/
+G#maj9	8 8 4 7 11	Abmaj7	/
+G#min7	8 8 3 7 10	G#m7	/
+G#mmaj	.	.	7
+G#sus2	8 8 2 7 0	G#sus2	/
+G#sus4	8 8 5 7 0	Absus4	/
+G6sus4	7 7 5 7 9	G6sus4	/
+G7sus2	7 7 2 7 10	G7sus2	/
+G7sus4	7 7 5 7 10	G7sus4	/
+G9sus4	7 7 5 7 10	G7sus4	/
+Gb6sus	.	.	4
+Gb7#11	6 6 4 7 10	F#7	/
+Gb7no3	6 6 0 7 10	F#7no3	/
+Gb7sus	6 6 5 7 10	F#7sus4	/24
+Gb9sus	.	.	4
+Gbadd9	6 6 4 7 0	F#	/
+Gbaug7	6 6 4 8 10	F#7#5	/
+Gbdim7	6 6 3 6 9	F#dim7	/
+Gbm7b5	6 6 3 6 10	F#m7b5	/
+Gbmadd	.	.	9
+Gbmaj1	.	.	3
+Gbmaj7	6 6 4 7 11	F#maj7	#/
+Gbmaj9	6 6 4 7 11	F#maj7	/
+Gbmin7	6 6 3 7 10	F#m7	/
+Gbmmaj	.	.	7
+Gbsus2	6 6 2 7 0	F#sus2	/
+Gbsus4	6 6 5 7 0	F#sus4	/
+Gmadd9	7 7 3 7 0	Gm	/
+Gmaj13	7 7 4 7 11	Gmaj7	/
+Gmaj7#	.	.	15
+Gmmaj7	7 7 3 7 11	Gmmaj7	/
+A#6sus4	10 10 5 7 9	Bb6sus4	/
+A#7sus2	10 10 2 7 10	Bb7sus2	/
+A#7sus4	10 10 5 7 10	Bb7sus4	/
+A#9sus4	10 10 5 7 10	Bb7sus4	/
+A#madd9	10 10 3 7 0	Bbm	/
+A#maj13	10 10 4 7 11	Bbmaj7	/
+A#maj7#	.	.	15
+A#mmaj7	10 10 3 7 11	Bbmmaj7	/
+Ab6sus4	8 8 5 7 9	Ab6sus4	/
+Ab7sus2	8 8 2 7 10	G#7sus2	/
+Ab7sus4	8 8 5 7 10	Ab7sus4	/
+Ab9sus4	8 8 5 7 10	Ab7sus4	/
+Abmadd9	8 8 3 7 0	G#m	/
+Abmaj13	8 8 4 7 11	Abmaj7	/
+Abmaj7#	.	.	15
+Abmmaj7	8 8 3 7 11	G#mmaj7	/
+Amaj7#1	.	.	1
+Amaj7#5	9 9 4 8 11	Amaj7#5	/
+B#6sus4	0 0 5 7 9	C6sus4	/
+B#7sus2	0 0 2 7 10	C7sus2	/
+B#7sus4	0 0 5 7 10	C7sus4	/
+B#9sus4	0 0 5 7 10	C7sus4	/
+B#madd9	0 0 3 7 0	Cm	/
+B#maj13	0 0 4 7 11	Cmaj7	/
+B#maj7#	.	.	15
+B#mmaj7	0 0 3 7 11	Cmmaj7	/
+Bb6sus4	10 10 5 7 9	Bb6sus4	/
+Bb7sus2	10 10 2 7 10	Bb7sus2	/
+Bb7sus4	10 10 5 7 10	Bb7sus4	/
+Bb9sus4	10 10 5 7 10	Bb7sus4	/
+Bbmadd9	10 10 3 7 0	Bbm	/
+Bbmaj13	10 10 4 7 11	Bbmaj7	/
+Bbmaj7#	.	.	15
+Bbmmaj7	10 10 3 7 11	Bbmmaj7	/
+Bmaj7#1	.	.	1
+Bmaj7#5	11 11 4 8 11	Bmaj7#5	/
+C#6sus4	1 1 5 7 9	Db6sus4	/
+C#7sus2	1 1 2 7 10	C#7sus2	/
+C#7sus4	1 1 5 7 10	Db7sus4	/
+C#9sus4	1 1 5 7 10	Db7sus4	/
+C#madd9	1 1 3 7 0	C#m	/
+C#maj13	1 1 4 7 11	Dbmaj7	/
+C#maj7#	.	.	15
+C#mmaj7	1 1 3 7 11	C#mmaj7	/
+C6sus4/	.	.	ABCDEFG
+C7#11/A	0 9 4 7 10	C7/A	#b
+C7#11/B	0 11 4 7 10	C7/B	#b
+C7#11/C	0 0 4 7 10	C7	#b
+C7#11/D	0 2 4 7 10	C7/D	#b
+C7#11/E	0 4 4 7 10	C7/E	#b
+C7#11/F	0 5 4 7 10	C7/F	#b
+C7#11/G	0 7 4 7 10	C7/G	#b
+C7#5/A#	0 10 4 8 10	C7#5/Bb	.
+C7#5/Ab	0 8 4 8 10	C7#5/G#	.
+C7#5/B#	0 0 4 8 10	C7#5	.
+C7#5/Bb	0 10 4 8 10	C7#5/Bb	.
+C7#5/C#	0 1 4 8 10	C7#5/Db	.
+C7#5/Cb	0 11 4 8 10	C7#5/B	.
+C7#5/D#	0 3 4 8 10	C7#5/Eb	.
+C7#5/Db	0 1 4 8 10	C7#5/Db	.
+C7#5/E#	0 5 4 8 10	C7#5/F	.
+C7#5/Eb	0 3 4 8 10	C7#5/Eb	.
+C7#5/F#	0 6 4 8 10	C7#5/Gb	.
+C7#5/Fb	0 4 4 8 10	C7#5/E	.
+C7#5/G#	0 8 4 8 10	C7#5/G#	.
+C7#5/Gb	0 6 4 8 10	C7#5/Gb	.
+C7#9/A#	0 10 4 7 10	C7/Bb	.
+C7#9/Ab	0 8 4 7 10	C7/G#	.
+C7#9/B#	0 0 4 7 10	C7	.
+C7#9/Bb	0 10 4 7 10	C7/Bb	.
+C7#9/C#	0 1 4 7 10	C7/Db	.
+C7#9/Cb	0 11 4 7 10	C7/B	.
+C7#9/D#	0 3 4 7 10	C7/Eb	.
+C7#9/Db	0 1 4 7 10	C7/Db	.
+C7#9/E#	0 5 4 7 10	C7/F	.
+C7#9/Eb	0 3 4 7 10	C7/Eb	.
+C7#9/F#	0 6 4 7 10	C7/Gb	.
+C7#9/Fb	0 4 4 7 10	C7/E	.
+C7#9/G#	0 8 4 7 10	C7/G#	.
+C7#9/Gb	0 6 4 7 10	C7/Gb	.
+C7b5/A#	0 10 4 6 10	C7b5/Bb	.
+C7b5/Ab	0 8 4 6 10	C7b5/G#	.
+C7b5/B#	0 0 4 6 10	C7b5	.
+C7b5/Bb	0 10 4 6 10	C7b5/Bb	.
+C7b5/C#	0 1 4 6 10	C7b5/Db	.
+C7b5/Cb	0 11 4 6 10	C7b5/B	.
+C7b5/D#	0 3 4 6 10	C7b5/Eb	.
+C7b5/Db	0 1 4 6 10	C7b5/Db	.
+C7b5/E#	0 5 4 6 10	C7b5/F	.
+C7b5/Eb	0 3 4 6 10	C7b5/Eb	.
+C7b5/F#	0 6 4 6 10	C7b5/Gb	.
+C7b5/Fb	0 4 4 6 10	C7b5/E	.
+C7b5/G#	0 8 4 6 10	C7b5/G#	.
+C7b5/Gb	0 6 4 6 10	C7b5/Gb	.
+C7b9/A#	0 10 4 7 10	C7/Bb	.
+C7b9/Ab	0 8 4 7 10	C7/G#	.
+C7b9/B#	0 0 4 7 10	C7	.
+C7b9/Bb	0 10 4 7 10	C7/Bb	.
+C7b9/C#	0 1 4 7 10	C7/Db	.
+C7b9/Cb	0 11 4 7 10	C7/B	.
+C7b9/D#	0 3 4 7 10	C7/Eb	.
+C7b9/Db	0 1 4 7 10	C7/Db	.
+C7b9/E#	0 5 4 7 10	C7/F	.
+C7b9/Eb	0 3 4 7 10	C7/Eb	.
+C7b9/F#	0 6 4 7 10	C7/Gb	.
+C7b9/Fb	0 4 4 7 10	C7/E	.
+C7b9/G#	0 8 4 7 10	C7/G#	.
+C7b9/Gb	0 6 4 7 10	C7/Gb	.
+C7no3/A	0 9 0 7 10	C7no3/A	#b
+C7no3/B	0 11 0 7 10	C7no3/B	#b
+C7no3/C	0 0 0 7 10	C7no3	#b
+C7no3/D	0 2 0 7 10	C7no3/D	#b
+C7no3/E	0 4 0 7 10	C7no3/E	#b
+C7no3/F	0 5 0 7 10	C7no3/F	#b
+C7no3/G	0 7 0 7 10	C7no3/G	#b
+C7sus/A	0 9 5 7 10	C7sus4/A	#b
+C7sus/B	0 11 5 7 10	C7sus4/B	#b
+C7sus/C	0 0 5 7 10	C7sus4	#b
+C7sus/D	0 2 5 7 10	C7sus4/D	#b
+C7sus/E	0 4 5 7 10	C7sus4/E	#b
+C7sus/F	0 5 5 7 10	C7sus4/F	#b
+C7sus/G	0 7 5 7 10	C7sus4/G	#b
+C7sus2/	.	.	ABCDEFG
+C7sus4/	.	.	ABCDEFG
+C9sus4/	.	.	ABCDEFG
+Cadd9/A	0 9 4 7 0	C/A	#b
+Cadd9/B	0 11 4 7 0	C/B	#b
+Cadd9/C	0 0 4 7 0	C	#b
+Cadd9/D	0 2 4 7 0	C/D	#b
+Cadd9/E	0 4 4 7 0	C/E	#b
+Cadd9/F	0 5 4 7 0	C/F	#b
+Cadd9/G	0 7 4 7 0	C/G	#b
+Caug/A#	0 10 4 8 0	Caug/Bb	.
+Caug/Ab	0 8 4 8 0	Caug/G#	.
+Caug/B#	0 0 4 8 0	Caug	.
+Caug/Bb	0 10 4 8 0	Caug/Bb	.
+Caug/C#	0 1 4 8 0	Caug/Db	.
+Caug/Cb	0 11 4 8 0	Caug/B	.
+Caug/D#	0 3 4 8 0	Caug/Eb	.
+Caug/Db	0 1 4 8 0	Caug/Db	.
+Caug/E#	0 5 4 8 0	Caug/F	.
+Caug/Eb	0 3 4 8 0	Caug/Eb	.
+Caug/F#	0 6 4 8 0	Caug/Gb	.
+Caug/Fb	0 4 4 8 0	Caug/E	.
+Caug/G#	0 8 4 8 0	Caug/G#	.
+Caug/Gb	0 6 4 8 0	Caug/Gb	.
+Caug7/A	0 9 4 8 10	C7#5/A	#b
+Caug7/B	0 11 4 8 10	C7#5/B	#b
+Caug7/C	0 0 4 8 10	C7#5	#b
+Caug7/D	0 2 4 8 10	C7#5/D	#b
+Caug7/E	0 4 4 8 10	C7#5/E	#b
+Caug7/F	0 5 4 8 10	C7#5/F	#b
+Caug7/G	0 7 4 8 10	C7#5/G	#b
+Cb6sus4	11 11 5 7 9	B6sus4	/
+Cb7sus2	11 11 2 7 10	B7sus2	/
+Cb7sus4	11 11 5 7 10	B7sus4	/
+Cb9sus4	11 11 5 7 10	B7sus4	/
+Cbmadd9	11 11 3 7 0	Bm	/
+Cbmaj13	11 11 4 7 11	Bmaj7	/
+Cbmaj7#	.	.	15
+Cbmmaj7	11 11 3 7 11	Bmmaj7	/
+Cdim/A#	0 10 3 6 0	Cdim/Bb	.
+Cdim/Ab	0 8 3 6 0	Cdim/G#	.
+Cdim/B#	0 0 3 6 0	Cdim	.
+Cdim/Bb	0 10 3 6 0	Cdim/Bb	.
+Cdim/C#	0 1 3 6 0	Cdim/Db	.
+Cdim/Cb	0 11 3 6 0	Cdim/B	.
+Cdim/D#	0 3 3 6 0	Cdim/Eb	.
+Cdim/Db	0 1 3 6 0	Cdim/Db	.
+Cdim/E#	0 5 3 6 0	Cdim/F	.
+Cdim/Eb	0 3 3 6 0	Cdim/Eb	.
+Cdim/F#	0 6 3 6 0	Cdim/Gb	.
+Cdim/Fb	0 4 3 6 0	Cdim/E	.
+Cdim/G#	0 8 3 6 0	Cdim/G#	.
+Cdim/Gb	0 6 3 6 0	Cdim/Gb	.
+Cdim7/A	0 9 3 6 9	Cdim7/A	#b
+Cdim7/B	0 11 3 6 9	Cdim7/B	#b
+Cdim7/C	0 0 3 6 9	Cdim7	#b
+Cdim7/D	0 2 3 6 9	Cdim7/D	#b
+Cdim7/E	0 4 3 6 9	Cdim7/E	#b
+Cdim7/F	0 5 3 6 9	Cdim7/F	#b
+Cdim7/G	0 7 3 6 9	Cdim7/G	#b
+Cm11/A#	0 10 3 7 10	Cm7/Bb	.
+Cm11/Ab	0 8 3 7 10	Cm7/G#	.
+Cm11/B#	0 0 3 7 10	Cm7	.
+Cm11/Bb	0 10 3 7 10	Cm7/Bb	.
+Cm11/C#	0 1 3 7 10	Cm7/Db	.
+Cm11/Cb	0 11 3 7 10	Cm7/B	.
+Cm11/D#	0 3 3 7 10	Cm7/Eb	.
+Cm11/Db	0 1 3 7 10	Cm7/Db	.
+Cm11/E#	0 5 3 7 10	Cm7/F	.
+Cm11/Eb	0 3 3 7 10	Cm7/Eb	.
+Cm11/F#	0 6 3 7 10	Cm7/Gb	.
+Cm11/Fb	0 4 3 7 10	Cm7/E	.
+Cm11/G#	0 8 3 7 10	Cm7/G#	.
+Cm11/Gb	0 6 3 7 10	Cm7/Gb	.
+Cm13/A#	0 10 3 7 10	Cm7/Bb	.
+Cm13/Ab	0 8 3 7 10	Cm7/G#	.
+Cm13/B#	0 0 3 7 10	Cm7	.
+Cm13/Bb	0 10 3 7 10	Cm7/Bb	.
+Cm13/C#	0 1 3 7 10	Cm7/Db	.
+Cm13/Cb	0 11 3 7 10	Cm7/B	.
+Cm13/D#	0 3 3 7 10	Cm7/Eb	.
+Cm13/Db	0 1 3 7 10	Cm7/Db	.
+Cm13/E#	0 5 3 7 10	Cm7/F	.
+Cm13/Eb	0 3 3 7 10	Cm7/Eb	.
+Cm13/F#	0 6 3 7 10	Cm7/Gb	.
+Cm13/Fb	0 4 3 7 10	Cm7/E	.
+Cm13/G#	0 8 3 7 10	Cm7/G#	.
+Cm13/Gb	0 6 3 7 10	Cm7/Gb	.
+Cm69/A#	0 10 3 7 9	Cm6/Bb	.
+Cm69/Ab	0 8 3 7 9	Cm6/G#	.
+Cm69/B#	0 0 3 7 9	Cm6	.
+Cm69/Bb	0 10 3 7 9	Cm6/Bb	.
+Cm69/C#	0 1 3 7 9	Cm6/Db	.
+Cm69/Cb	0 11 3 7 9	Cm6/B	.
+Cm69/D#	0 3 3 7 9	Cm6/Eb	.
+Cm69/Db	0 1 3 7 9	Cm6/Db	.
+Cm69/E#	0 5 3 7 9	Cm6/F	.
+Cm69/Eb	0 3 3 7 9	Cm6/Eb	.
+Cm69/F#	0 6 3 7 9	Cm6/Gb	.
+Cm69/Fb	0 4 3 7 9	Cm6/E	.
+Cm69/G#	0 8 3 7 9	Cm6/G#	.
+Cm69/Gb	0 6 3 7 9	Cm6/Gb	.
+Cm7b5/A	0 9 3 6 10	Cm7b5/A	#b
+Cm7b5/B	0 11 3 6 10	Cm7b5/B	#b
+Cm7b5/C	0 0 3 6 10	Cm7b5	#b
+Cm7b5/D	0 2 3 6 10	Cm7b5/D	#b
+Cm7b5/E	0 4 3 6 10	Cm7b5/E	#b
+Cm7b5/F	0 5 3 6 10	Cm7b5/F	#b
+Cm7b5/G	0 7 3 6 10	Cm7b5/G	#b
+Cmadd9/	.	.	ABCDEFG
+Cmaj/A#	0 10 4 7 0	C/Bb	.
+Cmaj/Ab	0 8 4 7 0	C/G#	.
+Cmaj/B#	0 0 4 7 0	C	.
+Cmaj/Bb	0 10 4 7 0	C/Bb	.
+Cmaj/C#	0 1 4 7 0	C/Db	.
+Cmaj/Cb	0 11 4 7 0	C/B	.
+Cmaj/D#	0 3 4 7 0	C/Eb	.
+Cmaj/Db	0 1 4 7 0	C/Db	.
+Cmaj/E#	0 5 4 7 0	C/F	.
+Cmaj/Eb	0 3 4 7 0	C/Eb	.
+Cmaj/F#	0 6 4 7 0	C/Gb	.
+Cmaj/Fb	0 4 4 7 0	C/E	.
+Cmaj/G#	0 8 4 7 0	C/G#	.
+Cmaj/Gb	0 6 4 7 0	C/Gb	.
+Cmaj13/	.	.	ABCDEFG
+Cmaj7#1	.	.	1
+Cmaj7#5	0 0 4 8 11	Cmaj7#5	/
+Cmaj7/A	0 9 4 7 11	Cmaj7/A	#b
+Cmaj7/B	0 11 4 7 11	Cmaj7/B	#b
+Cmaj7/C	0 0 4 7 11	Cmaj7	#b
+Cmaj7/D	0 2 4 7 11	Cmaj7/D	#b
+Cmaj7/E	0 4 4 7 11	Cmaj7/E	#b
+Cmaj7/F	0 5 4 7 11	Cmaj7/F	#b
+Cmaj7/G	0 7 4 7 11	Cmaj7/G	#b
+Cmaj9/A	0 9 4 7 11	Cmaj7/A	#b
+Cmaj9/B	0 11 4 7 11	Cmaj7/B	#b
+Cmaj9/C	0 0 4 7 11	Cmaj7	#b
+Cmaj9/D	0 2 4 7 11	Cmaj7/D	#b
+Cmaj9/E	0 4 4 7 11	Cmaj7/E	#b
+Cmaj9/F	0 5 4 7 11	Cmaj7/F	#b
+Cmaj9/G	0 7 4 7 11	Cmaj7/G	#b
+Cmin/A#	0 10 3 7 0	Cm/Bb	.
+Cmin/Ab	0 8 3 7 0	Cm/G#	.
+Cmin/B#	0 0 3 7 0	Cm	.
+Cmin/Bb	0 10 3 7 0	Cm/Bb	.
+Cmin/C#	0 1 3 7 0	Cm/Db	.
+Cmin/Cb	0 11 3 7 0	Cm/B	.
+Cmin/D#	0 3 3 7 0	Cm/Eb	.
+Cmin/Db	0 1 3 7 0	Cm/Db	.
+Cmin/E#	0 5 3 7 0	Cm/F	.
+Cmin/Eb	0 3 3 7 0	Cm/Eb	.
+Cmin/F#	0 6 3 7 0	Cm/Gb	.
+Cmin/Fb	0 4 3 7 0	Cm/E	.
+Cmin/G#	0 8 3 7 0	Cm/G#	.
+Cmin/Gb	0 6 3 7 0	Cm/Gb	.
+Cmin7/A	0 9 3 7 10	Cm7/A	#b
+Cmin7/B	0 11 3 7 10	Cm7/B	#b
+Cmin7/C	0 0 3 7 10	Cm7	#b
+Cmin7/D	0 2 3 7 10	Cm7/D	#b
+Cmin7/E	0 4 3 7 10	Cm7/E	#b
+Cmin7/F	0 5 3 7 10	Cm7/F	#b
+Cmin7/G	0 7 3 7 10	Cm7/G	#b
+Cmmaj7/	.	.	ABCDEFG
+Csus/A#	0 10 5 7 0	Csus4/Bb	.
+Csus/Ab	0 8 5 7 0	Csus4/G#	.
+Csus/B#	0 0 5 7 0	Csus4	.
+Csus/Bb	0 10 5 7 0	Csus4/Bb	.
+Csus/C#	0 1 5 7 0	Csus4/Db	.
+Csus/Cb	0 11 5 7 0	Csus4/B	.
+Csus/D#	0 3 5 7 0	Csus4/Eb	.
+Csus/Db	0 1 5 7 0	Csus4/Db	.
+Csus/E#	0 5 5 7 0	Csus4/F	.
+Csus/Eb	0 3 5 7 0	Csus4/Eb	.
+Csus/F#	0 6 5 7 0	Csus4/Gb	.
+Csus/Fb	0 4 5 7 0	Csus4/E	.
+Csus/G#	0 8 5 7 0	Csus4/G#	.
+Csus/Gb	0 6 5 7 0	Csus4/Gb	.
+Csus2/A	0 9 2 7 0	Csus2/A	#b
+Csus2/B	0 11 2 7 0	Csus2/B	#b
+Csus2/C	0 0 2 7 0	Csus2	#b
+Csus2/D	0 2 2 7 0	Csus2/D	#b
+Csus2/E	0 4 2 7 0	Csus2/E	#b
+Csus2/F	0 5 2 7 0	Csus2/F	#b
+Csus2/G	0 7 2 7 0	Csus2/G	#b
+Csus4/A	0 9 5 7 0	Csus4/A	#b
+Csus4/B	0 11 5 7 0	Csus4/B	#b
+Csus4/C	0 0 5 7 0	Csus4	#b
+Csus4/D	0 2 5 7 0	Csus4/D	#b
+Csus4/E	0 4 5 7 0	Csus4/E	#b
+Csus4/F	0 5 5 7 0	Csus4/F	#b
+Csus4/G	0 7 5 7 0	Csus4/G	#b
+D#6sus4	3 3 5 7 9	Eb6sus4	/
+D#7sus2	3 3 2 7 10	Eb7sus2	/
+D#7sus4	3 3 5 7 10	Eb7sus4	/
+D#9sus4	3 3 5 7 10	Eb7sus4	/
+D#madd9	3 3 3 7 0	Ebm	/
+D#maj13	3 3 4 7 11	Ebmaj7	/
+D#maj7#	.	.	15
+D#mmaj7	3 3 3 7 11	Ebmmaj7	/
+Db6sus4	1 1 5 7 9	Db6sus4	/
+Db7sus2	1 1 2 7 10	C#7sus2	/
+Db7sus4	1 1 5 7 10	Db7sus4	/
+Db9sus4	1 1 5 7 10	Db7sus4	/
+Dbmadd9	1 1 3 7 0	C#m	/
+Dbmaj13	1 1 4 7 11	Dbmaj7	/
+Dbmaj7#	.	.	15
+Dbmmaj7	1 1 3 7 11	C#mmaj7	/
+Dmaj7#1	.	.	1
+Dmaj7#5	2 2 4 8 11	Dmaj7#5	/
+E#6sus4	5 5 5 7 9	F6sus4	/
+E#7sus2	5 5 2 7 10	F7sus2	/
+E#7sus4	5 5 5 7 10	F7sus4	/
+E#9sus4	5 5 5 7 10	F7sus4	/
+E#madd9	5 5 3 7 0	Fm	/
+E#maj13	5 5 4 7 11	Fmaj7	/
+E#maj7#	.	.	15
+E#mmaj7	5 5 3 7 11	Fmmaj7	/
+Eb6sus4	3 3 5 7 9	Eb6sus4	/
+Eb7sus2	3 3 2 7 10	Eb7sus2	/
+Eb7sus4	3 3 5 7 10	Eb7sus4	/
+Eb9sus4	3 3 5 7 10	Eb7sus4	/
+Ebmadd9	3 3 3 7 0	Ebm	/
+Ebmaj13	3 3 4 7 11	Ebmaj7	/
+Ebmaj7#	.	.	15
+Ebmmaj7	3 3 3 7 11	Ebmmaj7	/
+Emaj7#1	.	.	1
+Emaj7#5	4 4 4 8 11	Emaj7#5	/
+F#6sus4	6 6 5 7 9	F#6sus4	/
+F#7sus2	6 6 2 7 10	F#7sus2	/
+F#7sus4	6 6 5 7 10	F#7sus4	/
+F#9sus4	6 6 5 7 10	F#7sus4	/
+F#madd9	6 6 3 7 0	F#m	/
+F#maj13	6 6 4 7 11	F#maj7	/
+F#maj7#	.	.	15
+F#mmaj7	6 6 3 7 11	F#mmaj7	/
+Fb6sus4	4 4 5 7 9	E6sus4	/
+Fb7sus2	4 4 2 7 10	E7sus2	/
+Fb7sus4	4 4 5 7 10	E7sus4	/
+Fb9sus4	4 4 5 7 10	E7sus4	/
+Fbmadd9	4 4 3 7 0	Em	/
+Fbmaj13	4 4 4 7 11	Emaj7	/
+Fbmaj7#	.	.	15
+Fbmmaj7	4 4 3 7 11	Emmaj7	/
+Fmaj7#1	.	.	1
+Fmaj7#5	5 5 4 8 11	Fmaj7#5	/
+G#6sus4	8 8 5 7 9	Ab6sus4	/
+G#7sus2	8 8 2 7 10	G#7sus2	/
+G#7sus4	8 8 5 7 10	Ab7sus4	/
+G#9sus4	8 8 5 7 10	Ab7sus4	/
+G#madd9	8 8 3 7 0	G#m	/
+G#maj13	8 8 4 7 11	Abmaj7	/
+G#maj7#	.	.	15
+G#mmaj7	8 8 3 7 11	G#mmaj7	/
+Gb6sus4	6 6 5 7 9	F#6sus4	/
+Gb7sus2	6 6 2 7 10	F#7sus2	/
+Gb7sus4	6 6 5 7 10	F#7sus4	/
+Gb9sus4	6 6 5 7 10	F#7sus4	/
+Gbmadd9	6 6 3 7 0	F#m	/
+Gbmaj13	6 6 4 7 11	F#maj7	/
+Gbmaj7#	.	.	15
+Gbmmaj7	6 6 3 7 11	F#mmaj7	/
+Gmaj7#1	.	.	1
+Gmaj7#5	7 7 4 8 11	Gmaj7#5	/
+A#maj7#1	.	.	1
+A#maj7#5	10 10 4 8 11	Bbmaj7#5	/
+Abmaj7#1	.	.	1
+Abmaj7#5	8 8 4 8 11	Abmaj7#5	/
+Amaj7#11	9 9 4 7 11	Amaj7	/
+B#maj7#1	.	.	1
+B#maj7#5	0 0 4 8 11	Cmaj7#5	/
+Bbmaj7#1	.	.	1
+Bbmaj7#5	10 10 4 8 11	Bbmaj7#5	/
+Bmaj7#11	11 11 4 7 11	Bmaj7	/
+C#maj7#1	.	.	1
+C#maj7#5	1 1 4 8 11	Dbmaj7#5	/
+C6sus4/A	0 9 5 7 9	C6sus4/A	#b
+C6sus4/B	0 11 5 7 9	C6sus4/B	#b
+C6sus4/C	0 0 5 7 9	C6sus4	#b
+C6sus4/D	0 2 5 7 9	C6sus4/D	#b
+C6sus4/E	0 4 5 7 9	C6sus4/E	#b
+C6sus4/F	0 5 5 7 9	C6sus4/F	#b
+C6sus4/G	0 7 5 7 9	C6sus4/G	#b
+C7#11/A#	0 10 4 7 10	C7/Bb	.
+C7#11/Ab	0 8 4 7 10	C7/G#	.
+C7#11/B#	0 0 4 7 10	C7	.
+C7#11/Bb	0 10 4 7 10	C7/Bb	.
+C7#11/C#	0 1 4 7 10	C7/Db	.
+C7#11/Cb	0 11 4 7 10	C7/B	.
+C7#11/D#	0 3 4 7 10	C7/Eb	.
+C7#11/Db	0 1 4 7 10	C7/Db	.
+C7#11/E#	0 5 4 7 10	C7/F	.
+C7#11/Eb	0 3 4 7 10	C7/Eb	.
+C7#11/F#	0 6 4 7 10	C7/Gb	.
+C7#11/Fb	0 4 4 7 10	C7/E	.
+C7#11/G#	0 8 4 7 10	C7/G#	.
+C7#11/Gb	0 6 4 7 10	C7/Gb	.
+C7no3/A#	0 10 0 7 10	C7no3/Bb	.
+C7no3/Ab	0 8 0 7 10	C7no3/G#	.
+C7no3/B#	0 0 0 7 10	C7no3	.
+C7no3/Bb	0 10 0 7 10	C7no3/Bb	.
+C7no3/C#	0 1 0 7 10	C7no3/Db	.
+C7no3/Cb	0 11 0 7 10	C7no3/B	.
+C7no3/D#	0 3 0 7 10	C7no3/Eb	.
+C7no3/Db	0 1 0 7 10	C7no3/Db	.
+C7no3/E#	0 5 0 7 10	C7no3/F	.
+C7no3/Eb	0 3 0 7 10	C7no3/Eb	.
+C7no3/F#	0 6 0 7 10	C7no3/Gb	.
+C7no3/Fb	0 4 0 7 10	C7no3/E	.
+C7no3/G#	0 8 0 7 10	C7no3/G#	.
+C7no3/Gb	0 6 0 7 10	C7no3/Gb	.
+C7sus/A#	0 10 5 7 10	C7sus4/Bb	.
+C7sus/Ab	0 8 5 7 10	C7sus4/G#	.
+C7sus/B#	0 0 5 7 10	C7sus4	.
+C7sus/Bb	0 10 5 7 10	C7sus4/Bb	.
+C7sus/C#	0 1 5 7 10	C7sus4/Db	.
+C7sus/Cb	0 11 5 7 10	C7sus4/B	.
+C7sus/D#	0 3 5 7 10	C7sus4/Eb	.
+C7sus/Db	0 1 5 7 10	C7sus4/Db	.
+C7sus/E#	0 5 5 7 10	C7sus4/F	.
+C7sus/Eb	0 3 5 7 10	C7sus4/Eb	.
+C7sus/F#	0 6 5 7 10	C7sus4/Gb	.
+C7sus/Fb	0 4 5 7 10	C7sus4/E	.
+C7sus/G#	0 8 5 7 10	C7sus4/G#	.
+C7sus/Gb	0 6 5 7 10	C7sus4/Gb	.
+C7sus2/A	0 9 2 7 10	C7sus2/A	#b
+C7sus2/B	0 11 2 7 10	C7sus2/B	#b
+C7sus2/C	0 0 2 7 10	C7sus2	#b
+C7sus2/D	0 2 2 7 10	C7sus2/D	#b
+C7sus2/E	0 4 2 7 10	C7sus2/E	#b
+C7sus2/F	0 5 2 7 10	C7sus2/F	#b
+C7sus2/G	0 7 2 7 10	C7sus2/G	#b
+C7sus4/A	0 9 5 7 10	C7sus4/A	#b
+C7sus4/B	0 11 5 7 10	C7sus4/B	#b
+C7sus4/C	0 0 5 7 10	C7sus4	#b
+C7sus4/D	0 2 5 7 10	C7sus4/D	#b
+C7sus4/E	0 4 5 7 10	C7sus4/E	#b
+C7sus4/F	0 5 5 7 10	C7sus4/F	#b
+C7sus4/G	0 7 5 7 10	C7sus4/G	#b
+C9sus4/A	0 9 5 7 10	C7sus4/A	#b
+C9sus4/B	0 11 5 7 10	C7sus4/B	#b
+C9sus4/C	0 0 5 7 10	C7sus4	#b
+C9sus4/D	0 2 5 7 10	C7sus4/D	#b
+C9sus4/E	0 4 5 7 10	C7sus4/E	#b
+C9sus4/F	0 5 5 7 10	C7sus4/F	#b
+C9sus4/G	0 7 5 7 10	C7sus4/G	#b
+Cadd9/A#	0 10 4 7 0	C/Bb	.
+Cadd9/Ab	0 8 4 7 0	C/G#	.
+Cadd9/B#	0 0 4 7 0	C	.
+Cadd9/Bb	0 10 4 7 0	C/Bb	.
+Cadd9/C#	0 1 4 7 0	C/Db	.
+Cadd9/Cb	0 11 4 7 0	C/B	.
+Cadd9/D#	0 3 4 7 0	C/Eb	.
+Cadd9/Db	0 1 4 7 0	C/Db	.
+Cadd9/E#	0 5 4 7 0	C/F	.
+Cadd9/Eb	0 3 4 7 0	C/Eb	.
+Cadd9/F#	0 6 4 7 0	C/Gb	.
+Cadd9/Fb	0 4 4 7 0	C/E	.
+Cadd9/G#	0 8 4 7 0	C/G#	.
+Cadd9/Gb	0 6 4 7 0	C/Gb	.
+Caug7/A#	0 10 4 8 10	C7#5/Bb	.
+Caug7/Ab	0 8 4 8 10	C7#5/G#	.
+Caug7/B#	0 0 4 8 10	C7#5	.
+Caug7/Bb	0 10 4 8 10	C7#5/Bb	.
+Caug7/C#	0 1 4 8 10	C7#5/Db	.
+Caug7/Cb	0 11 4 8 10	C7#5/B	.
+Caug7/D#	0 3 4 8 10	C7#5/Eb	.
+Caug7/Db	0 1 4 8 10	C7#5/Db	.
+Caug7/E#	0 5 4 8 10	C7#5/F	.
+Caug7/Eb	0 3 4 8 10	C7#5/Eb	.
+Caug7/F#	0 6 4 8 10	C7#5/Gb	.
+Caug7/Fb	0 4 4 8 10	C7#5/E	.
+Caug7/G#	0 8 4 8 10	C7#5/G#	.
+Caug7/Gb	0 6 4 8 10	C7#5/Gb	.
+Cbmaj7#1	.	.	1
+Cbmaj7#5	11 11 4 8 11	Bmaj7#5	/
+Cdim7/A#	0 10 3 6 9	Cdim7/Bb	.
+Cdim7/Ab	0 8 3 6 9	Cdim7/G#	.
+Cdim7/B#	0 0 3 6 9	Cdim7	.
+Cdim7/Bb	0 10 3 6 9	Cdim7/Bb	.
+Cdim7/C#	0 1 3 6 9	Cdim7/Db	.
+Cdim7/Cb	0 11 3 6 9	Cdim7/B	.
+Cdim7/D#	0 3 3 6 9	Cdim7/Eb	.
+Cdim7/Db	0 1 3 6 9	Cdim7/Db	.
+Cdim7/E#	0 5 3 6 9	Cdim7/F	.
+Cdim7/Eb	0 3 3 6 9	Cdim7/Eb	.
+Cdim7/F#	0 6 3 6 9	Cdim7/Gb	.
+Cdim7/Fb	0 4 3 6 9	Cdim7/E	.
+Cdim7/G#	0 8 3 6 9	Cdim7/G#	.
+Cdim7/Gb	0 6 3 6 9	Cdim7/Gb	.
+Cm7b5/A#	0 10 3 6 10	Cm7b5/Bb	.
+Cm7b5/Ab	0 8 3 6 10	Cm7b5/G#	.
+Cm7b5/B#	0 0 3 6 10	Cm7b5	.
+Cm7b5/Bb	0 10 3 6 10	Cm7b5/Bb	.
+Cm7b5/C#	0 1 3 6 10	Cm7b5/Db	.
+Cm7b5/Cb	0 11 3 6 10	Cm7b5/B	.
+Cm7b5/D#	0 3 3 6 10	Cm7b5/Eb	.
+Cm7b5/Db	0 1 3 6 10	Cm7b5/Db	.
+Cm7b5/E#	0 5 3 6 10	Cm7b5/F	.
+Cm7b5/Eb	0 3 3 6 10	Cm7b5/Eb	.
+Cm7b5/F#	0 6 3 6 10	Cm7b5/Gb	.
+Cm7b5/Fb	0 4 3 6 10	Cm7b5/E	.
+Cm7b5/G#	0 8 3 6 10	Cm7b5/G#	.
+Cm7b5/Gb	0 6 3 6 10	Cm7b5/Gb	.
+Cmadd9/A	0 9 3 7 0	Cm/A	#b
+Cmadd9/B	0 11 3 7 0	Cm/B	#b
+Cmadd9/C	0 0 3 7 0	Cm	#b
+Cmadd9/D	0 2 3 7 0	Cm/D	#b
+Cmadd9/E	0 4 3 7 0	Cm/E	#b
+Cmadd9/F	0 5 3 7 0	Cm/F	#b
+Cmadd9/G	0 7 3 7 0	Cm/G	#b
+Cmaj13/A	0 9 4 7 11	Cmaj7/A	#b
+Cmaj13/B	0 11 4 7 11	Cmaj7/B	#b
+Cmaj13/C	0 0 4 7 11	Cmaj7	#b
+Cmaj13/D	0 2 4 7 11	Cmaj7/D	#b
+Cmaj13/E	0 4 4 7 11	Cmaj7/E	#b
+Cmaj13/F	0 5 4 7 11	Cmaj7/F	#b
+Cmaj13/G	0 7 4 7 11	Cmaj7/G	#b
+Cmaj7#11	0 0 4 7 11	Cmaj7	/
+Cmaj7#5/	.	.	ABCDEFG
+Cmaj7/A#	0 10 4 7 11	Cmaj7/Bb	.
+Cmaj7/Ab	0 8 4 7 11	Cmaj7/G#	.
+Cmaj7/B#	0 0 4 7 11	Cmaj7	.
+Cmaj7/Bb	0 10 4 7 11	Cmaj7/Bb	.
+Cmaj7/C#	0 1 4 7 11	Cmaj7/Db	.
+Cmaj7/Cb	0 11 4 7 11	Cmaj7/B	.
+Cmaj7/D#	0 3 4 7 11	Cmaj7/Eb	.
+Cmaj7/Db	0 1 4 7 11	Cmaj7/Db	.
+Cmaj7/E#	0 5 4 7 11	Cmaj7/F	.
+Cmaj7/Eb	0 3 4 7 11	Cmaj7/Eb	.
+Cmaj7/F#	0 6 4 7 11	Cmaj7/Gb	.
+Cmaj7/Fb	0 4 4 7 11	Cmaj7/E	.
+Cmaj7/G#	0 8 4 7 11	Cmaj7/G#	.
+Cmaj7/Gb	0 6 4 7 11	Cmaj7/Gb	.
+Cmaj9/A#	0 10 4 7 11	Cmaj7/Bb	.
+Cmaj9/Ab	0 8 4 7 11	Cmaj7/G#	.
+Cmaj9/B#	0 0 4 7 11	Cmaj7	.
+Cmaj9/Bb	0 10 4 7 11	Cmaj7/Bb	.
+Cmaj9/C#	0 1 4 7 11	Cmaj7/Db	.
+Cmaj9/Cb	0 11 4 7 11	Cmaj7/B	.
+Cmaj9/D#	0 3 4 7 11	Cmaj7/Eb	.
+Cmaj9/Db	0 1 4 7 11	Cmaj7/Db	.
+Cmaj9/E#	0 5 4 7 11	Cmaj7/F	.
+Cmaj9/Eb	0 3 4 7 11	Cmaj7/Eb	.
+Cmaj9/F#	0 6 4 7 11	Cmaj7/Gb	.
+Cmaj9/Fb	0 4 4 7 11	Cmaj7/E	.
+Cmaj9/G#	0 8 4 7 11	Cmaj7/G#	.
+Cmaj9/Gb	0 6 4 7 11	Cmaj7/Gb	.
+Cmin7/A#	0 10 3 7 10	Cm7/Bb	.
+Cmin7/Ab	0 8 3 7 10	Cm7/G#	.
+Cmin7/B#	0 0 3 7 10	Cm7	.
+Cmin7/Bb	0 10 3 7 10	Cm7/Bb	.
+Cmin7/C#	0 1 3 7 10	Cm7/Db	.
+Cmin7/Cb	0 11 3 7 10	Cm7/B	.
+Cmin7/D#	0 3 3 7 10	Cm7/Eb	.
+Cmin7/Db	0 1 3 7 10	Cm7/Db	.
+Cmin7/E#	0 5 3 7 10	Cm7/F	.
+Cmin7/Eb	0 3 3 7 10	Cm7/Eb	.
+Cmin7/F#	0 6 3 7 10	Cm7/Gb	.
+Cmin7/Fb	0 4 3 7 10	Cm7/E	.
+Cmin7/G#	0 8 3 7 10	Cm7/G#	.
+Cmin7/Gb	0 6 3 7 10	Cm7/Gb	.
+Cmmaj7/A	0 9 3 7 11	Cmmaj7/A	#b
+Cmmaj7/B	0 11 3 7 11	Cmmaj7/B	#b
+Cmmaj7/C	0 0 3 7 11	Cmmaj7	#b
+Cmmaj7/D	0 2 3 7 11	Cmmaj7/D	#b
+Cmmaj7/E	0 4 3 7 11	Cmmaj7/E	#b
+Cmmaj7/F	0 5 3 7 11	Cmmaj7/F	#b
+Cmmaj7/G	0 7 3 7 11	Cmmaj7/G	#b
+Csus2/A#	0 10 2 7 0	Csus2/Bb	.
+Csus2/Ab	0 8 2 7 0	Csus2/G#	.
+Csus2/B#	0 0 2 7 0	Csus2	.
+Csus2/Bb	0 10 2 7 0	Csus2/Bb	.
+Csus2/C#	0 1 2 7 0	Csus2/Db	.
+Csus2/Cb	0 11 2 7 0	Csus2/B	.
+Csus2/D#	0 3 2 7 0	Csus2/Eb	.
+Csus2/Db	0 1 2 7 0	Csus2/Db	.
+Csus2/E#	0 5 2 7 0	Csus2/F	.
+Csus2/Eb	0 3 2 7 0	Csus2/Eb	.
+Csus2/F#	0 6 2 7 0	Csus2/Gb	.
+Csus2/Fb	0 4 2 7 0	Csus2/E	.
+Csus2/G#	0 8 2 7 0	Csus2/G#	.
+Csus2/Gb	0 6 2 7 0	Csus2/Gb	.
+Csus4/A#	0 10 5 7 0	Csus4/Bb	.
+Csus4/Ab	0 8 5 7 0	Csus4/G#	.
+Csus4/B#	0 0 5 7 0	Csus4	.
+Csus4/Bb	0 10 5 7 0	Csus4/Bb	.
+Csus4/C#	0 1 5 7 0	Csus4/Db	.
+Csus4/Cb	0 11 5 7 0	Csus4/B	.
+Csus4/D#	0 3 5 7 0	Csus4/Eb	.
+Csus4/Db	0 1 5 7 0	Csus4/Db	.
+Csus4/E#	0 5 5 7 0	Csus4/F	.
+Csus4/Eb	0 3 5 7 0	Csus4/Eb	.
+Csus4/F#	0 6 5 7 0	Csus4/Gb	.
+Csus4/Fb	0 4 5 7 0	Csus4/E	.
+Csus4/G#	0 8 5 7 0	Csus4/G#	.
+Csus4/Gb	0 6 5 7 0	Csus4/Gb	.
+D#maj7#1	.	.	1
+D#maj7#5	3 3 4 8 11	Ebmaj7#5	/
+Dbmaj7#1	.	.	1
+Dbmaj7#5	1 1 4 8 11	Dbmaj7#5	/
+Dmaj7#11	2 2 4 7 11	Dmaj7	/
+E#maj7#1	.	.	1
+E#maj7#5	5 5 4 8 11	Fmaj7#5	/
+Ebmaj7#1	.	.	1
+Ebmaj7#5	3 3 4 8 11	Ebmaj7#5	/
+Emaj7#11	4 4 4 7 11	Emaj7	/
+F#maj7#1	.	.	1
+F#maj7#5	6 6 4 8 11	F#maj7#5	/
+Fbmaj7#1	.	.	1
+Fbmaj7#5	4 4 4 8 11	Emaj7#5	/
+Fmaj7#11	5 5 4 7 11	Fmaj7	/
+G#maj7#1	.	.	1
+G#maj7#5	8 8 4 8 11	Abmaj7#5	/
+Gbmaj7#1	.	.	1
+Gbmaj7#5	6 6 4 8 11	F#maj7#5	/
+Gmaj7#11	7 7 4 7 11	Gmaj7	/
+A#maj7#11	10 10 4 7 11	Bbmaj7	/
+Abmaj7#11	8 8 4 7 11	Abmaj7	/
+B#maj7#11	0 0 4 7 11	Cmaj7	/
+Bbmaj7#11	10 10 4 7 11	Bbmaj7	/
+C#maj7#11	1 1 4 7 11	Dbmaj7	/
+C6sus4/A#	0 10 5 7 9	C6sus4/Bb	.
+C6sus4/Ab	0 8 5 7 9	C6sus4/G#	.
+C6sus4/B#	0 0 5 7 9	C6sus4	.
+C6sus4/Bb	0 10 5 7 9	C6sus4/Bb	.
+C6sus4/C#	0 1 5 7 9	C6sus4/Db	.
+C6sus4/Cb	0 11 5 7 9	C6sus4/B	.
+C6sus4/D#	0 3 5 7 9	C6sus4/Eb	.
+C6sus4/Db	0 1 5 7 9	C6sus4/Db	.
+C6sus4/E#	0 5 5 7 9	C6sus4/F	.
+C6sus4/Eb	0 3 5 7 9	C6sus4/Eb	.
+C6sus4/F#	0 6 5 7 9	C6sus4/Gb	.
+C6sus4/Fb	0 4 5 7 9	C6sus4/E	.
+C6sus4/G#	0 8 5 7 9	C6sus4/G#	.
+C6sus4/Gb	0 6 5 7 9	C6sus4/Gb	.
+C7sus2/A#	0 10 2 7 10	C7sus2/Bb	.
+C7sus2/Ab	0 8 2 7 10	C7sus2/G#	.
+C7sus2/B#	0 0 2 7 10	C7sus2	.
+C7sus2/Bb	0 10 2 7 10	C7sus2/Bb	.
+C7sus2/C#	0 1 2 7 10	C7sus2/Db	.
+C7sus2/Cb	0 11 2 7 10	C7sus2/B	.
+C7sus2/D#	0 3 2 7 10	C7sus2/Eb	.
+C7sus2/Db	0 1 2 7 10	C7sus2/Db	.
+C7sus2/E#	0 5 2 7 10	C7sus2/F	.
+C7sus2/Eb	0 3 2 7 10	C7sus2/Eb	.
+C7sus2/F#	0 6 2 7 10	C7sus2/Gb	.
+C7sus2/Fb	0 4 2 7 10	C7sus2/E	.
+C7sus2/G#	0 8 2 7 10	C7sus2/G#	.
+C7sus2/Gb	0 6 2 7 10	C7sus2/Gb	.
+C7sus4/A#	0 10 5 7 10	C7sus4/Bb	.
+C7sus4/Ab	0 8 5 7 10	C7sus4/G#	.
+C7sus4/B#	0 0 5 7 10	C7sus4	.
+C7sus4/Bb	0 10 5 7 10	C7sus4/Bb	.
+C7sus4/C#	0 1 5 7 10	C7sus4/Db	.
+C7sus4/Cb	0 11 5 7 10	C7sus4/B	.
+C7sus4/D#	0 3 5 7 10	C7sus4/Eb	.
+C7sus4/Db	0 1 5 7 10	C7sus4/Db	.
+C7sus4/E#	0 5 5 7 10	C7sus4/F	.
+C7sus4/Eb	0 3 5 7 10	C7sus4/Eb	.
+C7sus4/F#	0 6 5 7 10	C7sus4/Gb	.
+C7sus4/Fb	0 4 5 7 10	C7sus4/E	.
+C7sus4/G#	0 8 5 7 10	C7sus4/G#	.
+C7sus4/Gb	0 6 5 7 10	C7sus4/Gb	.
+C9sus4/A#	0 10 5 7 10	C7sus4/Bb	.
+C9sus4/Ab	0 8 5 7 10	C7sus4/G#	.
+C9sus4/B#	0 0 5 7 10	C7sus4	.
+C9sus4/Bb	0 10 5 7 10	C7sus4/Bb	.
+C9sus4/C#	0 1 5 7 10	C7sus4/Db	.
+C9sus4/Cb	0 11 5 7 10	C7sus4/B	.
+C9sus4/D#	0 3 5 7 10	C7sus4/Eb	.
+C9sus4/Db	0 1 5 7 10	C7sus4/Db	.
+C9sus4/E#	0 5 5 7 10	C7sus4/F	.
+C9sus4/Eb	0 3 5 7 10	C7sus4/Eb	.
+C9sus4/F#	0 6 5 7 10	C7sus4/Gb	.
+C9sus4/Fb	0 4 5 7 10	C7sus4/E	.
+C9sus4/G#	0 8 5 7 10	C7sus4/G#	.
+C9sus4/Gb	0 6 5 7 10	C7sus4/Gb	.
+Cbmaj7#11	11 11 4 7 11	Bmaj7	/
+Cmadd9/A#	0 10 3 7 0	Cm/Bb	.
+Cmadd9/Ab	0 8 3 7 0	Cm/G#	.
+Cmadd9/B#	0 0 3 7 0	Cm	.
+Cmadd9/Bb	0 10 3 7 0	Cm/Bb	.
+Cmadd9/C#	0 1 3 7 0	Cm/Db	.
+Cmadd9/Cb	0 11 3 7 0	Cm/B	.
+Cmadd9/D#	0 3 3 7 0	Cm/Eb	.
+Cmadd9/Db	0 1 3 7 0	Cm/Db	.
+Cmadd9/E#	0 5 3 7 0	Cm/F	.
+Cmadd9/Eb	0 3 3 7 0	Cm/Eb	.
+Cmadd9/F#	0 6 3 7 0	Cm/Gb	.
+Cmadd9/Fb	0 4 3 7 0	Cm/E	.
+Cmadd9/G#	0 8 3 7 0	Cm/G#	.
+Cmadd9/Gb	0 6 3 7 0	Cm/Gb	.
+Cmaj13/A#	0 10 4 7 11	Cmaj7/Bb	.
+Cmaj13/Ab	0 8 4 7 11	Cmaj7/G#	.
+Cmaj13/B#	0 0 4 7 11	Cmaj7	.
+Cmaj13/Bb	0 10 4 7 11	Cmaj7/Bb	.
+Cmaj13/C#	0 1 4 7 11	Cmaj7/Db	.
+Cmaj13/Cb	0 11 4 7 11	Cmaj7/B	.
+Cmaj13/D#	0 3 4 7 11	Cmaj7/Eb	.
+Cmaj13/Db	0 1 4 7 11	Cmaj7/Db	.
+Cmaj13/E#	0 5 4 7 11	Cmaj7/F	.
+Cmaj13/Eb	0 3 4 7 11	Cmaj7/Eb	.
+Cmaj13/F#	0 6 4 7 11	Cmaj7/Gb	.
+Cmaj13/Fb	0 4 4 7 11	Cmaj7/E	.
+Cmaj13/G#	0 8 4 7 11	Cmaj7/G#	.
+Cmaj13/Gb	0 6 4 7 11	Cmaj7/Gb	.
+Cmaj7#11/	.	.	ABCDEFG
+Cmaj7#5/A	0 9 4 8 11	Cmaj7#5/A	#b
+Cmaj7#5/B	0 11 4 8 11	Cmaj7#5/B	#b
+Cmaj7#5/C	0 0 4 8 11	Cmaj7#5	#b
+Cmaj7#5/D	0 2 4 8 11	Cmaj7#5/D	#b
+Cmaj7#5/E	0 4 4 8 11	Cmaj7#5/E	#b
+Cmaj7#5/F	0 5 4 8 11	Cmaj7#5/F	#b
+Cmaj7#5/G	0 7 4 8 11	Cmaj7#5/G	#b
+Cmmaj7/A#	0 10 3 7 11	Cmmaj7/Bb	.
+Cmmaj7/Ab	0 8 3 7 11	Cmmaj7/G#	.
+Cmmaj7/B#	0 0 3 7 11	Cmmaj7	.
+Cmmaj7/Bb	0 10 3 7 11	Cmmaj7/Bb	.
+Cmmaj7/C#	0 1 3 7 11	Cmmaj7/Db	.
+Cmmaj7/Cb	0 11 3 7 11	Cmmaj7/B	.
+Cmmaj7/D#	0 3 3 7 11	Cmmaj7/Eb	.
+Cmmaj7/Db	0 1 3 7 11	Cmmaj7/Db	.
+Cmmaj7/E#	0 5 3 7 11	Cmmaj7/F	.
+Cmmaj7/Eb	0 3 3 7 11	Cmmaj7/Eb	.
+Cmmaj7/F#	0 6 3 7 11	Cmmaj7/Gb	.
+Cmmaj7/Fb	0 4 3 7 11	Cmmaj7/E	.
+Cmmaj7/G#	0 8 3 7 11	Cmmaj7/G#	.
+Cmmaj7/Gb	0 6 3 7 11	Cmmaj7/Gb	.
+D#maj7#11	3 3 4 7 11	Ebmaj7	/
+Dbmaj7#11	1 1 4 7 11	Dbmaj7	/
+E#maj7#11	5 5 4 7 11	Fmaj7	/
+Ebmaj7#11	3 3 4 7 11	Ebmaj7	/
+F#maj7#11	6 6 4 7 11	F#maj7	/
+Fbmaj7#11	4 4 4 7 11	Emaj7	/
+G#maj7#11	8 8 4 7 11	Abmaj7	/
+Gbmaj7#11	6 6 4 7 11	F#maj7	/
+Cmaj7#11/A	0 9 4 7 11	Cmaj7/A	#b
+Cmaj7#11/B	0 11 4 7 11	Cmaj7/B	#b
+Cmaj7#11/C	0 0 4 7 11	Cmaj7	#b
+Cmaj7#11/D	0 2 4 7 11	Cmaj7/D	#b
+Cmaj7#11/E	0 4 4 7 11	Cmaj7/E	#b
+Cmaj7#11/F	0 5 4 7 11	Cmaj7/F	#b
+Cmaj7#11/G	0 7 4 7 11	Cmaj7/G	#b
+Cmaj7#5/A#	0 10 4 8 11	Cmaj7#5/Bb	.
+Cmaj7#5/Ab	0 8 4 8 11	Cmaj7#5/G#	.
+Cmaj7#5/B#	0 0 4 8 11	Cmaj7#5	.
+Cmaj7#5/Bb	0 10 4 8 11	Cmaj7#5/Bb	.
+Cmaj7#5/C#	0 1 4 8 11	Cmaj7#5/Db	.
+Cmaj7#5/Cb	0 11 4 8 11	Cmaj7#5/B	.
+Cmaj7#5/D#	0 3 4 8 11	Cmaj7#5/Eb	.
+Cmaj7#5/Db	0 1 4 8 11	Cmaj7#5/Db	.
+Cmaj7#5/E#	0 5 4 8 11	Cmaj7#5/F	.
+Cmaj7#5/Eb	0 3 4 8 11	Cmaj7#5/Eb	.
+Cmaj7#5/F#	0 6 4 8 11	Cmaj7#5/Gb	.
+Cmaj7#5/Fb	0 4 4 8 11	Cmaj7#5/E	.
+Cmaj7#5/G#	0 8 4 8 11	Cmaj7#5/G#	.
+Cmaj7#5/Gb	0 6 4 8 11	Cmaj7#5/Gb	.
+Cmaj7#11/A#	0 10 4 7 11	Cmaj7/Bb	.
+Cmaj7#11/Ab	0 8 4 7 11	Cmaj7/G#	.
+Cmaj7#11/B#	0 0 4 7 11	Cmaj7	.
+Cmaj7#11/Bb	0 10 4 7 11	Cmaj7/Bb	.
+Cmaj7#11/C#	0 1 4 7 11	Cmaj7/Db	.
+Cmaj7#11/Cb	0 11 4 7 11	Cmaj7/B	.
+Cmaj7#11/D#	0 3 4 7 11	Cmaj7/Eb	.
+Cmaj7#11/Db	0 1 4 7 11	Cmaj7/Db	.
+Cmaj7#11/E#	0 5 4 7 11	Cmaj7/F	.
+Cmaj7#11/Eb	0 3 4 7 11	Cmaj7/Eb	.
+Cmaj7#11/F#	0 6 4 7 11	Cmaj7/Gb	.
+Cmaj7#11/Fb	0 4 4 7 11	Cmaj7/E	.
+Cmaj7#11/G#	0 8 4 7 11	Cmaj7/G#	.
+Cmaj7#11/Gb	0 6 4 7 11	Cmaj7/Gb	.
