@@ -54,7 +54,8 @@ async fn an_outage_of_half_a_second() {
     }
     room.api.put::<Song>(song("c"));
     room.api.recover();
-    after(seconds(1)).await;
+    // The watch asks again up to 1.6 seconds after the break.
+    after(seconds(2)).await;
     assert_eq!(room.watch.seen(), Seen::There);
     assert_eq!(room.names(), ["a", "b", "c"]);
 }
