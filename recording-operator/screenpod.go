@@ -65,8 +65,9 @@ const (
 	windowGraceVariable = "IDLE_WINDOW_GRACE_SECONDS"
 	windowGrace         = "15"
 
-	// screenGrace is how long the pod has to end. Neither program has
-	// anything to save.
+	// screenGrace is how long the pod has to end. control ends a session that
+	// somebody just stopped, and waits 4 seconds for that (LAST_REQUESTS in
+	// control/src/control/mod.rs).
 	screenGrace = 5
 
 	// tokenLifetime is what the kubelet uses for the tokens that it mounts

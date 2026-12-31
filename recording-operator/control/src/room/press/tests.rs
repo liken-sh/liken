@@ -86,7 +86,9 @@ impl Room {
     }
 
     async fn press(&self, watched: Option<&Sight>, last: &Answer) -> Answer {
-        self.presser.act(self.desk.clock.now(), watched, last).await
+        let now = self.desk.clock.now();
+        let ended = std::future::pending::<()>();
+        self.presser.act(now, watched, last, ended).await
     }
 
     fn is_armed(&self, name: &str) -> bool {

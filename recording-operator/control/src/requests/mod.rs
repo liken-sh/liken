@@ -83,10 +83,14 @@ impl Underway {
         let _ = self.ended.subscribe().wait_for(|ended| *ended).await;
     }
 
-    /// Ends every wait, and returns when no task is left. A task that has sent something can
-    /// still wait for the answer.
-    pub async fn end(&self) {
+    /// Ends every wait. A task that has sent something can still wait for the answer.
+    pub fn close(&self) {
         self.ended.send_replace(true);
+    }
+
+    /// Ends every wait, and returns when no task is left.
+    pub async fn end(&self) {
+        self.close();
         let mut tasks =
             std::mem::take(&mut *self.tasks.lock().unwrap_or_else(PoisonError::into_inner));
         while tasks.join_next().await.is_some() {}

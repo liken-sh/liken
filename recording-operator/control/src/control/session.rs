@@ -321,9 +321,13 @@ impl Control {
         });
         held.last_press = now;
         let presser = held.presser.clone();
-        self.request(
-            async move { Outcome::Press(presser.act(now, sight.as_ref(), &before).await) },
-        );
+        let (underway, outcomes) = (Arc::clone(&self.underway), self.outcomes.clone());
+        self.underway.spawn(async move {
+            let ended = underway.ended();
+            let answer = presser.act(now, sight.as_ref(), &before, ended).await;
+            // Without a loop, nobody needs it.
+            let _ = outcomes.send(Outcome::Press(answer));
+        });
     }
 
     pub(super) fn receive_press(&mut self, answer: Answer) {

@@ -49,6 +49,22 @@ impl Control {
         self.find_sounds();
     }
 
+    /// Takes the keys that still wait when `control` ends. Only the space bar of the live view
+    /// counts then, because it can be the end of a session. The [`Presser`] starts none any
+    /// more.
+    ///
+    /// [`Presser`]: crate::room::press::Presser
+    pub(super) fn press_last(&mut self) {
+        while let Some(key) = self.keys.next() {
+            let facts = self.facts(self.now.now());
+            let effects = self.pages.press(&facts, &key);
+            let is_space = |effect: &Effect| matches!(effect, Effect::PressRoom);
+            if effects.iter().any(is_space) {
+                self.press();
+            }
+        }
+    }
+
     fn hear_mutes(&mut self, now: Time) {
         let faults = self.mixers.mutes.as_ref().map(|mutes| mutes.take());
         for fault in faults.into_iter().flatten() {

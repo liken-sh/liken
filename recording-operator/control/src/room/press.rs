@@ -135,11 +135,29 @@ impl Presser {
     /// behind although it looks healthy, and a Recording that is created during a session waits
     /// for that one to end. It would then start by itself, when nobody expects it. So this reads
     /// the API server before it creates one.
-    pub async fn act(&self, at: Time, watched: Option<&Sight>, last: &Answer) -> Answer {
-        self.within(PRESS_TIME).decide(at, watched, last).await
+    ///
+    /// `ended` returns when `control` ends. The end of a session still goes out then, because
+    /// nobody else would end it. A create doesn't, because its people don't see it any more. One
+    /// that went out before can still arrive, and nobody waits for its answer. The next `control`
+    /// shows that session.
+    pub async fn act(
+        &self,
+        at: Time,
+        watched: Option<&Sight>,
+        last: &Answer,
+        ended: impl Future,
+    ) -> Answer {
+        let presser = self.within(PRESS_TIME);
+        presser.decide(at, watched, last, ended).await
     }
 
-    async fn decide(&self, at: Time, watched: Option<&Sight>, last: &Answer) -> Answer {
+    async fn decide(
+        &self,
+        at: Time,
+        watched: Option<&Sight>,
+        last: &Answer,
+        ended: impl Future,
+    ) -> Answer {
         let read;
         let now = if let Some(watched) = watched.filter(|watched| watched.shown.is_some()) {
             watched
@@ -221,7 +239,11 @@ impl Presser {
             recorder: recorder.metadata.name.clone(),
             ..BackingOf::default()
         });
-        self.create(&wanted).await
+        tokio::select! {
+            biased;
+            _ = ended => Answer::default(),
+            answer = self.create(&wanted) => answer,
+        }
     }
 
     fn note(&self, line: String) {

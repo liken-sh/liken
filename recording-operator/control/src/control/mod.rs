@@ -25,7 +25,8 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use tokio::sync::{Notify, mpsc};
-use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep_until};
+use tokio::task::yield_now;
+use tokio::time::{Instant, MissedTickBehavior, interval_at, sleep_until, timeout};
 
 use crate::cluster::{Cluster, Watch};
 use crate::feeds::http::{Client, Task};
@@ -43,6 +44,10 @@ pub use served::Served;
 /// also when nothing changes. The loop also has to look at the time and at the watches then,
 /// because a watch that waits for an answer of the API server tells nobody.
 const HEARTBEAT: Duration = Duration::from_secs(1);
+
+/// How long the requests that are under way at the end can take, such as the end of a session.
+/// The pod has 5 seconds to end (`screenGrace` in `screenpod.go`).
+const LAST_REQUESTS: Duration = Duration::from_secs(4);
 
 /// Opens each input node that has a space bar.
 pub type OpenKeyboard = Arc<dyn Fn() -> BoxFuture<'static, Vec<Box<dyn Node>>> + Send + Sync>;
@@ -209,7 +214,12 @@ pub async fn run(
         control.turn_pages(key.as_ref());
         control.show(is_beat);
     }
-    control.underway.end().await;
+    control.underway.close();
+    // The key can have come with the signal, and then the reader hasn't seen it yet.
+    yield_now().await;
+    control.press_last();
+    // It fails when something is still under way then.
+    let _ = timeout(LAST_REQUESTS, control.underway.end()).await;
 }
 
 async fn reached(at: Option<Instant>) {
