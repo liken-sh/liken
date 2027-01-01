@@ -1,10 +1,12 @@
 //! Somebody who types fast: the key that opens a field and the first letters come before control
 //! has it open.
 
-use recording::{Layer, Learn, Loop, Recorder, Song};
+use recording::{Layer, Recorder, Song};
 use serde_json::{from_value, json};
 
 use super::*;
+use crate::chords::{HeardChords, SongChords};
+use crate::clock::Going;
 use crate::effects::Effect;
 use crate::facts::Facts;
 use crate::keys::{ESC, LEFT, N, RIGHT};
@@ -12,6 +14,7 @@ use crate::pages::Pages;
 
 const A: u16 = 30;
 const B: u16 = 48;
+const L: u16 = 38;
 const M: u16 = 50;
 const UP: u16 = 103;
 
@@ -235,17 +238,19 @@ async fn n_opens_nothing_right_after_a_field_closed_by_itself() {
     assert_eq!(typist.mask(), before);
 }
 
-/// The arrows change the length of the loop then, and a letter is for the live view.
+/// The arrows do nothing then, and a letter is for the live view.
 #[tokio::test(start_paused = true)]
 async fn an_arrow_opens_no_bar_while_somebody_teaches_the_loop() {
     let mut typist = typist_of_chords().await;
-    typist.facts.clock.wanted.as_mut().unwrap().chord_loop = Some(Loop {
-        learn: Some(Learn {
-            length: 4,
-            ..Learn::default()
-        }),
-        ..Loop::default()
-    });
+    typist.facts.clock.ready.status = "True".into();
+    typist.facts.clock.conductor.state = Going::Stopped;
+    typist.facts.chords = Some(HeardChords(vec![SongChords {
+        heard_at: typist.facts.now,
+        ..SongChords::default()
+    }]));
+    typist.rig.fake.hit(L).await;
+    let effects = format!("{:?}", typist.turn());
+    assert!(effects.contains("listen"), "{effects}");
     typist.want();
     settle().await;
     let before = typist.mask();

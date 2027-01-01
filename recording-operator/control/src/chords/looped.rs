@@ -121,6 +121,7 @@ impl Pages {
             ("bars", Value::Null),
             ("begins", Value::Null),
             ("learn", Value::Null),
+            ("listen", Value::Null),
             ("off", Value::Null),
         ]);
         if !chords.bars.is_empty() {
@@ -138,10 +139,14 @@ impl Pages {
             let learn = json!({ "startAt": learn.start_at, "bar": learn.bar, "length": learn.length, "heard": heard });
             written.insert("learn".into(), learn);
         }
+        if let Some(listen) = &chords.listen {
+            let listen = json!({ "startAt": listen.start_at, "enterAt": listen.enter_at });
+            written.insert("listen".into(), listen);
+        }
         if chords.off {
             written.insert("off".into(), json!(true));
         }
-        let is_empty = chords.bars.is_empty() && chords.learn.is_none();
+        let is_empty = chords.bars.is_empty() && chords.learn.is_none() && chords.listen.is_none();
         let value = if is_empty {
             Value::Null
         } else {
@@ -163,8 +168,8 @@ impl Pages {
     /// sounds is what people play along to, and not the loop of before.
     pub(crate) fn draw_loop(&self, f: &Facts) -> Option<DrawnLoop> {
         let chords = self.loop_now(f);
-        if let Some(learn) = &chords.learn {
-            return Some(self.draw_teaching(f, learn));
+        if self.is_teaching() {
+            return Some(self.draw_teaching(f));
         }
         if self.chords.is_none()
             && (chords.bars.is_empty() || !self.clock_goes(f))
@@ -208,13 +213,9 @@ impl Pages {
     /// Adds the keys of the loop.
     pub(crate) fn loop_actions(&self, f: &Facts, actions: &mut Actions) {
         let chords = self.loop_now(f);
-        if let Some(learn) = &chords.learn {
-            if self.can_end_teaching(f, learn) {
-                actions.insert("l", action(Self::end_teaching));
-                actions.insert("backspace", action(Self::end_teaching));
-            }
-            actions.insert("left", action(|p, f, _| p.change_length(f, -1)));
-            actions.insert("right", action(|p, f, _| p.change_length(f, 1)));
+        if self.is_teaching() {
+            actions.insert("l", action(Self::end_teaching));
+            actions.insert("backspace", action(Self::end_teaching));
             if !self.help {
                 actions.insert("esc", action(|p, f, _| p.give_up(f)));
             }
@@ -242,7 +243,7 @@ impl Pages {
     /// Whether L begins a loop. While the clock stops, only shift L does something.
     pub(crate) fn can_teach(&self, f: &Facts) -> bool {
         let stops = self.clock.waits() && self.clock.stops;
-        f.clock.heard().state != Going::Stopping && !stops
+        f.clock.heard().state != Going::Stopping && !stops && self.listening.is_none()
     }
 
     /// Turns the loop off, or on again.
@@ -255,11 +256,13 @@ impl Pages {
     /// Backspace does the same as L, for the usual pads. Its pad is beside the L.
     pub(crate) fn loop_help(&self, f: &Facts) -> Vec<KeyWords> {
         let chords = self.loop_now(f);
-        if chords.learn.is_some() {
-            return vec![
-                words("l", "l", "end the loop with this bar"),
-                words("left", "← →", "a shorter or a longer loop"),
-            ];
+        if self.is_teaching() {
+            let does = if self.has_first_chord() {
+                "end the loop with this bar"
+            } else {
+                "stop listening"
+            };
+            return vec![words("l", "l", does)];
         }
         let mut list = Vec::new();
         if self.can_teach(f) {

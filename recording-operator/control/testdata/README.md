@@ -9,8 +9,13 @@ Since the port, some answers are no longer the ones of Go. The foot, the keys, a
 don't have `l` and `backspace` when the loop that somebody teaches ends with this bar anyway, `f`
 near a section while the song plays, `f` in a song without sound, and the digits after somebody
 deleted the only layer or while nobody hears the layers. The help of the live view has no
-`backspace`, and no `l` while the clock stops. In the evenings, the `l` of the last bar goes in the
-middle of the first beat, with a line of its own.
+`backspace`, and no `l` while the clock stops.
+
+In Go, somebody who taught a loop chose its length first. Now the loop is as long as they play
+(`../plans/completed/26-a-loop-as-long-as-somebody-plays.md`). So a case of `pages-1.jsonl.gz` and
+`pages-2.jsonl.gz` ends before its first teaching, and the evenings with one are gone, except
+`a-loop`, whose writes the tests of the operator need. The tests of the new way are in
+`src/chords/teaching/tests.rs`.
 
 The files are JSON lines, and the large ones are packed with gzip. To look at one:
 

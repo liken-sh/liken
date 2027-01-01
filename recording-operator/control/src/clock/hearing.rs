@@ -44,6 +44,15 @@ pub struct ClockLine {
     #[serde(flatten)]
     pub tempo: Tempo,
     pub bar: Option<ClockBar>,
+    /// It's there while the count-in has no end.
+    #[serde(default)]
+    pub listening: Option<ClockListens>,
+}
+
+/// The beat of a count-in without an end, from 1.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub struct ClockListens {
+    pub beat: i64,
 }
 
 /// The bar that plays. 0 is the count-in.
@@ -80,6 +89,9 @@ pub struct ClockHearing {
     /// bar.
     pub beats: f64,
     pub beats_at: Time,
+    /// The beat of a count-in without an end, from 1, and 0 in any other bar. Each of these beats
+    /// is a bar of its own.
+    pub listening: i64,
     /// When a clock that goes was heard last. It's missing while somebody hears it.
     pub lost_at: Time,
     /// The program beside the conductor has no connection to it, so it can't pass on a stop
@@ -147,9 +159,13 @@ impl ClockHearing {
         };
         if let Some(bar) = line.bar.filter(|_| next.goes()) {
             next.bar = bar.number;
+            next.listening = line.listening.map_or(0, |listens| listens.beat);
             if self.state == Going::Unknown || !self.lost_at.is_never() {
                 // The bar began at some time before this line.
-            } else if self.run != next.run || self.bar != next.bar {
+            } else if self.run != next.run
+                || self.bar != next.bar
+                || self.listening != next.listening
+            {
                 next.beats_at = now;
             } else if !self.beats_at.is_never() {
                 (next.beats, next.beats_at) = (self.over(now), now);
@@ -170,6 +186,21 @@ impl ClockHearing {
     pub fn over(&self, now: Time) -> f64 {
         self.beats
             + (now - self.beats_at).as_seconds().max(0.0) * self.tempo.beats_per_minute / 60.0
+    }
+
+    /// How many beats of this start were over at a time, and nothing while nobody knows it. Bar 1
+    /// begins at 0, and so does a count-in without an end.
+    pub fn place_at(&self, at: Time) -> Option<f64> {
+        if !self.counts() || self.bar < 0 {
+            return None;
+        }
+        let before = if self.listening > 0 {
+            self.listening - 1
+        } else {
+            (self.bar - 1) * self.tempo.beats
+        };
+        let since = (at - self.beats_at).as_seconds() * self.tempo.beats_per_minute / 60.0;
+        Some(real(before) + self.beats + since)
     }
 
     /// Whether somebody can count the beats.

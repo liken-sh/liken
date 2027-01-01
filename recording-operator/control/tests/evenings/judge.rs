@@ -29,7 +29,18 @@ fn plain(text: &str) -> Value {
     for id in ids_in(&text.clone()) {
         text = text.replace(id, "ID");
     }
-    serde_json::from_str(&text).unwrap_or(Value::String(text))
+    let mut value = serde_json::from_str(&text).unwrap_or(Value::String(text));
+    without_listen(&mut value);
+    value
+}
+
+/// The program in Go knew no `listen`, so it never took one away.
+fn without_listen(body: &mut Value) {
+    if let Some(Value::Object(chords)) = body.pointer_mut("/spec/clock/loop")
+        && chords.get("listen").is_some_and(Value::is_null)
+    {
+        chords.remove("listen");
+    }
 }
 
 fn sorted(query: &str) -> Vec<&str> {

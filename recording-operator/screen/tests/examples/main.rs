@@ -131,6 +131,7 @@ fn only_a_session_that_is_saved_has_a_closed_frame() {
         ("page-main-clock-loop-ready", Edge::None),
         ("page-main-clock-loop-taught", Edge::None),
         ("page-main-clock-loop-taught-first", Edge::None),
+        ("page-main-clock-loop-taught-last", Edge::None),
         ("page-main-clock-loop-typing", Edge::None),
         ("page-main-clock-loop-wrong", Edge::None),
         ("page-main-clock-no-pattern", Edge::None),

@@ -17,7 +17,7 @@ pub(crate) use idle::SOMEBODY_THERE;
 pub(crate) use actions::{Actions, action};
 pub(crate) use picture::{KeyWords, empty_page, explain, hint, text, words};
 
-use crate::chords::{ChordField, LateChords, LoopSaving, Taught};
+use crate::chords::{ChordField, LateChords, Listening, LoopSaving};
 use crate::clock::RoomClock;
 use crate::effects::Effect;
 use crate::facts::Facts;
@@ -86,7 +86,7 @@ pub struct Pages {
     /// The bar of the chord loop that somebody chose.
     pub(crate) chords: Option<ChordField>,
     /// The loop that they teach, and when L works again.
-    pub(crate) taught: Option<Taught>,
+    pub(crate) listening: Option<Listening>,
     pub(crate) teaches_at: Time,
     /// When the last input went away from somebody who teaches.
     pub(crate) deaf_since: Time,

@@ -111,15 +111,9 @@ impl Replay {
     }
 }
 
-/// The line at which the first half beat is over in the last bar of a loop that somebody teaches.
-const MIDDLE_OF_THE_LAST_BAR: (&str, usize) =
-    ("TestControlBeginsAgainWhileTheRecorderMissesBars-0010", 3);
-
 /// Moments in the middle of a case at which the program in Go named a key that did nothing. The
 /// pages at the ends of the cases don't have all of them.
-const IDLE_IN_GO: [(&str, usize, &str); 8] = [
-    // The loop that somebody teaches ends with this bar already.
-    (MIDDLE_OF_THE_LAST_BAR.0, MIDDLE_OF_THE_LAST_BAR.1, "l"),
+const IDLE_IN_GO: [(&str, usize, &str); 7] = [
     // Somebody pressed J, so the clock stops at the end of the bar, and only shift L does something.
     ("evening-110-0001", 356, "l"),
     ("evening-177-0001", 3220, "l"),
@@ -212,24 +206,6 @@ fn shift_with_the_right_arrow_does_not_go_to_the_end_while_the_song_plays() {
         ..KeyPress::default()
     };
     assert_eq!(page.after(press).0, "[]");
-}
-
-/// A hit takes a moment to get here. The first half beat of the last bar can be over by then, and
-/// L is not on the page any more.
-#[test]
-fn a_late_pad_does_what_the_page_said_when_somebody_hit_it() {
-    let mut page = moment(MIDDLE_OF_THE_LAST_BAR.0, MIDDLE_OF_THE_LAST_BAR.1 - 1);
-    let hit = KeyPress {
-        code: code_of("l"),
-        pad: true,
-        at: page.facts.now,
-        ..KeyPress::default()
-    };
-    let (at_once, _) = page.after(hit.clone());
-    page.facts.now = page.facts.now + Span::millis(60);
-    let (late, _) = page.after(hit);
-    assert!(at_once.contains(r#""length": Number(3)"#), "{at_once}");
-    assert_eq!(late, at_once);
 }
 
 /// The song plays on until the hit is here.

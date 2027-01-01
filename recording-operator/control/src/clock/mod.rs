@@ -11,6 +11,8 @@ mod patterns;
 mod sequencer;
 mod writes;
 
+#[cfg(test)]
+pub(crate) use hearing::{ClockBar, ClockListens};
 pub use hearing::{ClockHearing, ClockLine, Going};
 pub use meter::{
     FASTEST, SLOWEST, TAPS_APART, TAPS_COUNT, length_of_bar, meter_of, next_meter, tempo_of_keys,

@@ -83,7 +83,6 @@ impl Pages {
 
     /// Ends the teaching of a loop for good, whatever becomes of the write.
     pub(super) fn end_teaching_with(&mut self, f: &Facts, of: LoopBegin, chords: Loop) {
-        self.taught = None;
         self.saving.ended = Some(EndedTeaching {
             of,
             chords: chords.clone(),

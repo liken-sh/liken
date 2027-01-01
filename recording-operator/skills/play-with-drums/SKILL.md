@@ -206,27 +206,39 @@ Play it on any input that `spec.chords.inputs` names, such as a guitar or a synt
 keyboard. [Show the chords](https://liken.sh/recording/docs/guides/show-the-chords/) says how to name one, and when the chords of
 an instrument come from its notes.
 
-1. Press `L`, or hit pad 7. If the beat stands, the same press starts it, and you have one
-   bar of count-in. If it runs, you begin with the next bar. Until then, the line shows the
-   numbers of four bars.
-2. Hold a chord in each bar, or one in each half of a bar. When a half is over, its chord is
-   on the line. From the sound of a guitar, that takes up to a second longer. Drums and click
-   play, and the bass rests.
-3. After the fourth bar, the loop goes around by itself, and the bass plays it. You can take
-   the guitar now.
+1. Press `L`, or hit pad 7. The screen says `listening`, and waits for you as long as you need.
+   If the beat stands, the same press starts the click and nothing else. Change the tempo with
+   `−` and `=` until it suits you. If drums and bass play already, they go on.
+2. Play your chords. The first one begins bar 1. From then on, hold a chord in each bar, or one in
+   each half of a bar. When a half is over, its chord is on the line. From the sound of a guitar,
+   that takes up to a second longer. The bass rests meanwhile.
+3. Stop when you are done. After two bars without a strum, the loop begins again at bar 1, with
+   drums and bass, and without the two bars. You can take the guitar now.
 
 | Key | While you teach |
 | --- | --- |
-| `L`, or pad 7 | The bar that plays is the last one of the loop. In the first half beat of a bar, that's the bar before. Before the first bar, it gives up. When the loop ends with this bar anyway, the key does nothing, and the screen doesn't name it |
-| `←` `→`, or pads 1 and 2 | One bar less, or one more, up to 32 |
-| `esc` | Gives up. The old loop stays |
+| `L`, or pad 7 | Ends the loop now, and the bar that plays is the last one. In the first half beat of a bar, that's the bar before. Before your first chord, it gives up |
+| `esc` | Gives up. The old loop stays, and a beat that `L` started stops |
 
 To do it again, press `L` again. While the beat stops at the end of its bar, only `shift`
-with `L` works, which [turns the loop off or on](#play-without-it-for-a-while). The new loop has as many bars as the old one, and the old
-one stays until the new one is complete. When nobody played a chord, when the beat stopped
+with `L` works, which [turns the loop off or on](#play-without-it-for-a-while). The old loop stays
+until the new one is complete. When nobody played a chord, when the beat stopped
 too early, or when nobody could hear any of the inputs for more than 2 seconds, the screen says so, and the
 old loop stays. A loop that you turned off stays off until then too.
 
+- **The click ticks on every beat** while the screen listens, also with a pattern that usually
+  plays only a count-in. Muted, it stays silent, and you can go by the large number on the screen.
+  Beside drums that play already, it keeps its pattern.
+- **Bar 1 begins with the beat nearest to your first strum.** When the band plays already, it
+  begins at the nearest bar line, so strum on beat 1.
+- **A chord that rings on doesn't keep the loop open.** Only a new strum does. One empty bar in the
+  middle belongs to the loop.
+- **The last upstroke of a bar starts no new bar,** unless it has another chord. In a fast 2/4, the
+  loop waits for a third empty bar, because two are over so soon.
+- **One strum at the end is no bar of its own.** When you go back to the first chord and let
+  it ring, the loop has 4, 8, 12, or 16 bars without it. With two strums, or with another number of
+  bars, it stays in the loop.
+- **A loop has at most 32 bars.** Then it goes around by itself.
 - **You can be early.** A chord that you strike up to an eighth before a half counts for that
   half. In 2/4 and 3/4, that is a sixteenth. The chord that you hold longest in a half gets it.
 - **When you play nothing, the chord before goes on.**
@@ -236,8 +248,7 @@ old loop stays. A loop that you turned off stays off until then too.
 - **If the API server doesn't take the loop,** the screen says so. It goes on with your chords,
   and tries again after 1 second, then 2, and at last every 30. The bass can only play them when
   that worked. Until then, only the screen's pod has these bars. If it starts again, they
-  are lost, and the screen says so at the end of the loop. The bars from before that stay,
-  and you can type the others.
+  are lost, and the old loop stays.
 - **When several inputs have a chord in the same half,** the first one in `spec.chords.inputs` counts.
 - **Look at the names when you teach with a guitar.** The chord finder can be wrong, or not sure
   of a chord. Then the chord before goes on, and you can type the right one. A name of the last bar can
@@ -317,6 +328,7 @@ runs without a token and without privileges.
 | `The clock starts, but nothing plays on it.` | Declare a `Sequencer` whose `clock` is the name of the `MidiClock`, in the namespace of the `Recorder`. |
 | `The Recorder has no inputs for chords` after `L` | Set [`spec.chords.inputs`](https://liken.sh/recording/docs/guides/show-the-chords/). Or press `→` and type the chords. |
 | `Nobody hears` and your inputs, after `L` | The chord finder doesn't run or can't be reached, and no MIDI keyboard is connected. The condition [`ChordsReady`](https://liken.sh/recording/docs/guides/troubleshoot/#no-chords-are-found) says more. Or press `→` and type the chords. |
+| `The screen listens from now on` | The screen's pod started again while you taught a loop, and the chords from before are lost. Play the loop from its first chord, or press `esc`. |
 | `nobody can teach a loop` after `L` | The operator can't reach the program that sends the beat. The condition `ClockReady` says why. Typing works. |
 | `The screen doesn't know yet whether the clock runs` after `L` | Press `L` again after some seconds. The screen is connecting to the program that sends the beat. |
 | `The loop isn't saved yet` | The API server refused the loop or didn't answer, and the reason follows. The screen tries again until it works, also with what you change meanwhile. While you still teach, `esc` gives the loop up. |

@@ -47,6 +47,8 @@ pub struct SongChords {
     pub form: Option<SongForm>,
     /// The sure chord that sounded last, until the finder has it among those it heard.
     pub held: PastChord,
+    /// When somebody struck the strings in the last seconds, oldest first.
+    pub strikes: Vec<Time>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -123,7 +125,7 @@ impl SongChords {
 
 /// Whether two names can be one chord. The third of a chord is often known after its root, or
 /// not any more when the strings fade, and A5 is Am or A then.
-fn is_same(one: &str, other: &str) -> bool {
+pub(super) fn is_same(one: &str, other: &str) -> bool {
     if one == other {
         return true;
     }

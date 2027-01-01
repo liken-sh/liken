@@ -165,12 +165,12 @@ impl Pages {
     }
 
     /// Returns the bar that ← and → open now on the computer keyboard. While somebody teaches the
-    /// loop, they change its length.
+    /// loop, they do nothing.
     pub(crate) fn next_bar(&self, f: &Facts) -> Option<NextField> {
         let opens = self.is_live_view()
             && f.clock.wanted.is_some()
             && !f.keyboard_lost
-            && self.loop_now(f).learn.is_none();
+            && !self.is_teaching();
         opens.then(|| NextField {
             by: &[LEFT, RIGHT],
             page: PAGE_CHORDS.into(),
@@ -181,7 +181,7 @@ impl Pages {
     /// Whether ← and → open a bar only on the computer keyboard. While the clock runs, somebody
     /// who hits a pad by mistake would have their next chord in the loop.
     pub(crate) fn pad_opens_no_bar(&self, f: &Facts) -> bool {
-        self.is_live_view() && self.clock_goes(f) && self.loop_now(f).learn.is_none()
+        self.is_live_view() && self.clock_goes(f) && !self.is_teaching()
     }
 
     fn choose_at(&mut self, f: &Facts, bar: usize) {

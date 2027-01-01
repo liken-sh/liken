@@ -132,7 +132,7 @@ impl Pages {
         };
         actions.insert("-", step(-1.0));
         actions.insert("=", step(1.0));
-        if self.loop_now(f).learn.is_none() {
+        if !self.is_teaching() {
             // Another meter or another tempo would leave nothing of the chords that somebody
             // holds now.
             actions.insert("b", action(Self::tap_clock));
@@ -293,7 +293,7 @@ impl Pages {
         }
         self.saving.failed(f.now);
         let reason = why.strip_suffix(" Try again").unwrap_or(why);
-        if self.saving.ended.is_none() && self.loop_now(f).learn.is_none() {
+        if self.saving.ended.is_none() && self.listening.is_none() {
             self.complain(f, why);
         } else if let Some(start) = pressed {
             // The page writes only the loop again, and says so after this.
@@ -316,7 +316,7 @@ impl Pages {
         self.saving.says.clear();
     }
 
-    fn stop_clock_now(&mut self) {
+    pub(crate) fn stop_clock_now(&mut self) {
         self.clock.until = Time::NEVER;
         self.write_clock(
             fields([("startAt", Value::Null), ("stopImmediately", json!(true))]),
@@ -407,6 +407,11 @@ impl Pages {
         };
         if !heard.goes() || heard.state == Going::Starting {
             drawn.place = "starting".into();
+            return Some(drawn);
+        }
+        if let Some((place, count_in, beat)) = self.place_of_teaching(f) {
+            (drawn.place, drawn.count_in) = (place, count_in);
+            drawn.beat = u32::try_from(beat).ok();
             return Some(drawn);
         }
         if heard.state == Going::Stopping {

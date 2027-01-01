@@ -190,8 +190,8 @@ impl Pages {
             return Some(page);
         }
         hint(&mut page, works("enter"), "enter", "songs");
-        if let Some(learn) = &self.loop_now(f).learn {
-            teaching_foot(&mut page, learn, &actions);
+        if self.is_teaching() {
+            teaching_foot(&mut page, self.has_first_chord(), &actions);
         } else {
             self.main_foot(f, &mut page, &actions);
         }

@@ -280,6 +280,13 @@ impl Replay {
                 muted,
             } => json!({"do": "muteInputs", "Mixer": mixer, "Inputs": inputs, "Muted": muted}),
             Effect::WriteClock { fields, quiet } => {
+                let mut fields = fields.clone();
+                // The program in Go knew no `listen`, so it never took one away.
+                if let Some(Value::Object(chords)) = fields.get_mut("loop")
+                    && chords.get("listen").is_some_and(Value::is_null)
+                {
+                    chords.remove("listen");
+                }
                 json!({"do": "writeClock", "Fields": fields, "Quiet": quiet.as_nanoseconds()})
             }
             Effect::WriteSequencer { name, uid, fields } => {

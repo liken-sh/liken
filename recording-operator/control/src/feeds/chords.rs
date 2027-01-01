@@ -47,6 +47,7 @@ struct Input {
     heard: Vec<Over>,
     beat: i64,
     form: Option<Form>,
+    strikes: Vec<i64>,
 }
 
 #[derive(Default, Deserialize)]
@@ -112,6 +113,7 @@ impl Input {
             input: self.name,
             heard_at: arrival,
             sounded_at: before.map_or(Time::NEVER, |before| before.sounded_at),
+            strikes: self.strikes.iter().copied().map(&local).collect(),
             ..SongChords::default()
         };
         if let Some(now) = self.now {
