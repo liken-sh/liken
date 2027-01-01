@@ -134,8 +134,8 @@ func prepareHost(settled settledBoot) *preparedHost {
 	purgeLeaderLeftovers(role, boot.ClusterManifestSource, k3sServerDB)
 	// The clock is set before k3s starts, because TLS fails with a clock
 	// that runs behind: every certificate looks like it was issued in
-	// the future. init steps the clock only here, and slews it after
-	// that (time.go).
+	// the future. When no source answers here, the discipline loop steps
+	// the clock at its first answer (time.go).
 	clk := newClock(timeSources(clusterDoc, role, machine.MachineManifestDir))
 	firstSync := stepClockAtBoot(clk.sources)
 	clk.record(firstSync)

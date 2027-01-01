@@ -117,6 +117,16 @@ which is more error than a slew can correct. The condition does not
 count toward `Ready`, because an outage of the upstream time source
 affects every leader at once.
 
+`init` steps the clock at the first measurement of a boot when the
+error is 128 ms or more. That is normally before k3s starts. When no
+time source responds by then, for example because an access point is
+still starting, k3s starts on the hardware clock, and `init` steps the
+clock when a source first responds. That takes up to about a minute
+after the network returns, or two when the leaders lost their time
+source too. Log timestamps can jump at that moment. After the
+first measurement `init` only slews the clock, at about half a
+millisecond each second, so the time never jumps again in that boot.
+
 The machine operator posts an `Event` after the API server accepts
 a change to the condition's status or reason. If a write conflicts,
 the operator checks the latest condition before reporting a transition.

@@ -113,8 +113,9 @@ func WriteClockReading(dir string, r ClockReading) error {
 }
 
 // ReadClockReading reads the reading file under dir. When the file
-// does not exist, because no poll has had a reply since boot, it
-// returns the zero reading with no error.
+// does not exist, because no poll has measured the clock since the boot
+// or since the step of the clock, it returns the zero reading with no
+// error.
 func ReadClockReading(dir string) (ClockReading, error) {
 	path := filepath.Join(dir, "reading")
 	record, err := FactsTree{Dir: dir}.readRecordFact("reading")

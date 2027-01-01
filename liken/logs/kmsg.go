@@ -229,10 +229,12 @@ func (r *kmsgRelay) run() error {
 // is then anchor plus its since-boot stamp. This file samples the
 // clocks for every record. The two reads are vDSO calls, so they
 // cost almost nothing. Sampling on every record means the conversion
-// always uses the clock as it stands now. Because of this, even
-// records from before init's one boot-time clock step land on the
-// corrected timeline: the step moved CLOCK_REALTIME, and the stamps
-// stay monotonic.
+// always uses the clock as it stands now. Because of this, records
+// that are read after init's one clock step land on the corrected
+// timeline, even those from before it: the step moved CLOCK_REALTIME,
+// and the stamps stay monotonic. When the network comes up late, the
+// step can come while this relay runs, and the records that it has
+// already sent keep the earlier timeline.
 func wallAnchor() time.Time {
 	var ts unix.Timespec
 	if err := unix.ClockGettime(unix.CLOCK_MONOTONIC, &ts); err != nil {

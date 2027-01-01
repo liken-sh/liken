@@ -19,8 +19,8 @@ const clockSynchronizedCondition = "ClockSynchronized"
 // is False when the time sources stopped answering, or when the bound
 // on the offset is past the step threshold, where the clock's error
 // grows faster than a slew can remove it. It is True on a cluster that
-// declares no upstreams, and after the step at boot before the first
-// poll, when the clock has no bound yet.
+// declares no upstreams, and after a step until the next poll, when the
+// clock has no bound yet.
 func clockCondition(t machine.TimeStatus) api.Condition {
 	c := api.Condition{Type: clockSynchronizedCondition}
 	switch t.State {

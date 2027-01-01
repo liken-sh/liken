@@ -11,7 +11,7 @@ import (
 
 var (
 	clockOffsetDesc = prometheus.NewDesc(metrics.Prefix+"time_offset_seconds",
-		"How far this machine's clock is from its time source, after the clock filter. Positive means the clock is behind. Absent before the first answered poll and once the last answer is three polls old.",
+		"How far this machine's clock is from its time source, after the clock filter. Positive means the clock is behind. Absent before the first answered poll, until the poll after a step of the clock, and once the last answer is three polls old.",
 		nil, nil)
 	clockLastSyncDesc = prometheus.NewDesc(metrics.Prefix+"time_last_sync_timestamp_seconds",
 		"When a time source last answered this machine's poll, in seconds since the epoch.",

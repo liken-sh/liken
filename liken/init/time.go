@@ -33,9 +33,12 @@ package main
 // A correction is either a step or a slew. At boot, before k3s
 // starts, init steps the clock to the measured time with
 // clock_settime, because nothing is running yet that a jump could
-// disturb. After that, init only slews with adjtimex: the kernel runs
-// the clock slightly fast or slow until the error is gone, so the time
-// never jumps or runs backward under lease renewals and container logs.
+// disturb. When no source answers in time, such as on a machine whose
+// access point is still starting, the discipline loop applies the same
+// rule to the first answer of the boot. After that first measurement,
+// init only slews with adjtimex: the kernel runs the clock slightly
+// fast or slow until the error is gone, so the time never jumps or runs
+// backward under lease renewals and container logs.
 
 import (
 	"context"
@@ -60,8 +63,8 @@ import (
 // machine/clock.go gives the reason for the value.
 const timePollInterval = machine.ClockPollInterval
 
-// stepThreshold is the offset below which a boot slews instead of
-// stepping the clock. ntpd draws the same line, at 128ms.
+// stepThreshold is the offset below which the first measurement of a
+// boot slews the clock instead of stepping it. ntpd draws the same line, at 128ms.
 const stepThreshold = 128 * time.Millisecond
 
 // The stratum that status reports for a machine that has no time
@@ -76,7 +79,7 @@ const (
 )
 
 // timeSync records one successful measurement. A measurement that
-// stepped the clock at boot is marked, because its offset is the
+// stepped the clock is marked, because its offset is the
 // error from before the step.
 type timeSync struct {
 	source string
@@ -184,8 +187,8 @@ func declaredNodeAddress(clusterDoc *cluster.Cluster, manifestDir, name string) 
 // stratum 16, and a machine with no sources is FreeRunning at stratum
 // 10. Only a measurement makes the state Synchronized.
 //
-// The offset is a bound such as "±5ms" (clockbound.go). After a step at
-// boot the offset is empty, because the measurement is the error from
+// The offset is a bound such as "±5ms" (clockbound.go). After a step
+// the offset is empty, because the measurement is the error from
 // before the step. The first poll after it publishes a bound.
 func timeStatus(sync *timeSync, sources []string) machine.TimeStatus {
 	if sync == nil {
@@ -243,7 +246,7 @@ func querySources(sources []string) (*timeSync, error) {
 	return nil, lastErr
 }
 
-// stepClockAtBoot is the only code that steps the clock. It tries the
+// stepClockAtBoot steps the clock before k3s starts. It tries the
 // sources up to 3 times and waits 1, 2, and then 3 seconds after each
 // failure, so a network that never answers delays boot by 6 seconds at
 // most. Then boot continues on the hardware clock and the discipline
@@ -265,20 +268,37 @@ func stepClockAtBoot(sources []string) *timeSync {
 				sync.offset.Round(10*time.Microsecond), sync.source, sync.stratum)
 			return sync
 		}
-		corrected := time.Now().Add(sync.offset)
-		if err := setSystemClock(corrected); err != nil {
-			fmt.Fprintf(os.Stderr, "liken: time: stepping the clock with clock_settime: %v\n", err)
-			return sync
-		}
-		fmt.Printf("liken: time: stepped the clock by %s using %s (stratum %d), now %s\n",
-			sync.offset.Round(time.Millisecond), sync.source, sync.stratum,
-			corrected.Format(time.RFC3339))
-		sync.at = time.Now()
-		sync.stepped = true
+		stepClock(sync)
 		return sync
 	}
 	fmt.Fprintln(os.Stderr, "liken: time: no time source answered after 3 attempts, so boot continues on the hardware clock and the discipline loop keeps querying")
 	return nil
+}
+
+// surelyOffBy reports whether the clock's error is at least the limit
+// even when the measurement is as wrong as its round trip allows, which
+// is half of it. On a link that has just come up, a request can wait a
+// second for address resolution, and its answer then shows a correct
+// clock as half a second off.
+func surelyOffBy(sync *timeSync, limit time.Duration) bool {
+	return sync.offset.Abs()-sync.delay/2 >= limit
+}
+
+// stepClock steps the clock by the offset of a measurement and marks
+// the measurement as stepped. It reports whether the step succeeded.
+// Only the first measurement of a boot may step the clock.
+func stepClock(sync *timeSync) bool {
+	corrected := time.Now().Add(sync.offset)
+	if err := setSystemClock(corrected); err != nil {
+		fmt.Fprintf(os.Stderr, "liken: time: stepping the clock with clock_settime: %v\n", err)
+		return false
+	}
+	fmt.Printf("liken: time: stepped the clock by %s using %s (stratum %d), now %s\n",
+		sync.offset.Round(time.Millisecond), sync.source, sync.stratum,
+		corrected.Format(time.RFC3339))
+	sync.at = time.Now()
+	sync.stepped = true
+	return true
 }
 
 // These variables let a test replace the network query and the clock
@@ -397,6 +417,11 @@ func writeRTC() {
 // (state, source, stratum, and offset bound) to the facts tree only
 // when the status changes, so a steady clock causes no status writes.
 //
+// When no source answered the boot step, the loop's first answer is the
+// first measurement of the boot, and the loop steps the clock by an
+// offset that is surely stepThreshold or more (surelyOffBy). A slew
+// would take more than half an hour for each second of that error.
+//
 // The loop is the only writer of the time status, so it keeps a copy of
 // what it last published and needs no lock. It prints a line when sync
 // is gained or lost, when the bound changes, and when the offset passes
@@ -441,6 +466,18 @@ func disciplineClock(clk *clock, tree machine.FactsTree, readingDir string, init
 					publish(lost)
 					streak.reset()
 				}
+				continue
+			}
+
+			// The stepped sample stays out of the filter, because its
+			// offset is the error from before the step. No slew is
+			// pending, because nothing has measured the clock yet.
+			if lastGood.IsZero() && surelyOffBy(sync, stepThreshold) && stepClock(sync) {
+				lastGood = sync.at
+				clk.record(sync)
+				saveHardwareClock()
+				rtcWritten = true
+				publish(timeStatus(sync, clk.sources))
 				continue
 			}
 

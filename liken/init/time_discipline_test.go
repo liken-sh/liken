@@ -94,6 +94,111 @@ func TestDisciplineClockPublishesTheFirstSync(t *testing.T) {
 	})
 }
 
+// A machine whose network comes up after k3s starts steps its clock at
+// the first answer, and writes the corrected time to the hardware clock.
+// It publishes Synchronized with no bound, and the next poll publishes
+// the bound of the clock after the step. A later large offset is slewed,
+// because only the first measurement of a boot may step the clock.
+func TestDisciplineClockStepsAtALateFirstSync(t *testing.T) {
+	for _, offset := range []time.Duration{3558 * time.Millisecond, -1500 * time.Millisecond, stepThreshold + time.Millisecond} {
+		t.Run(offset.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := installFakeClock(t, noTimeAnswer, timeAnswer(offset), timeAnswer(time.Millisecond), timeAnswer(2*time.Second))
+				tree, _, stop := runDiscipline(t, timeStatus(nil, []string{"10.10.0.1"}))
+				defer stop()
+				start := time.Now()
+
+				time.Sleep(2*timePollInterval + time.Second)
+				synctest.Wait()
+				_, steps, slews, rtcWrites := f.recorded()
+				if want := start.Add(2*timePollInterval + offset); !slices.Equal(steps, []time.Time{want}) {
+					t.Errorf("the clock steps are %v, want one step to %v", steps, want)
+				}
+				if len(slews) != 0 || rtcWrites != 1 {
+					t.Errorf("the slews are %v with %d hardware clock writes, want none and 1", slews, rtcWrites)
+				}
+				if got := publishedTime(t, tree); got.State != machine.TimeSynchronized || got.Offset != "" {
+					t.Errorf("the published time is %+v after the step, want Synchronized with no offset", got)
+				}
+
+				time.Sleep(timePollInterval)
+				synctest.Wait()
+				if got := publishedTime(t, tree).Offset; got != "±1ms" {
+					t.Errorf("the published offset is %q at the poll after the step, want ±1ms", got)
+				}
+
+				time.Sleep(timePollInterval)
+				synctest.Wait()
+				if _, steps, slews, _ := f.recorded(); len(steps) != 1 || len(slews) != 2 {
+					t.Errorf("there are %d steps and slews %v after a later 2s offset, want 1 step and 2 slews", len(steps), slews)
+				}
+			})
+		})
+	}
+}
+
+// A slow first answer can show an error that is only the delay of the
+// link, so the loop slews by it and does not step. The next answer then
+// corrects the slew.
+func TestDisciplineClockDoesNotStepByTheDelayOfASlowLink(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := installFakeClock(t, timeAnswerOver(500*time.Millisecond, time.Second))
+		_, _, stop := runDiscipline(t, timeStatus(nil, []string{"10.10.0.1"}))
+		defer stop()
+
+		time.Sleep(timePollInterval + time.Second)
+		synctest.Wait()
+
+		if _, steps, slews, _ := f.recorded(); len(steps) != 0 || !slices.Equal(slews, []time.Duration{500 * time.Millisecond}) {
+			t.Errorf("the clock steps are %v and the slews %v, want no step and one slew of 500ms", steps, slews)
+		}
+	})
+}
+
+// When the loop restarts after its step, a second large offset is
+// slewed, because the clock keeps the record of the first measurement.
+// A leader serves its time from the same record.
+func TestDisciplineClockStepsOnceAcrossARestart(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := installFakeClock(t, timeAnswer(2*time.Second), timeAnswer(2*time.Second))
+		clk := newClock([]string{"10.10.0.1"})
+		loop := disciplineClock(clk, machine.FactsTree{Dir: t.TempDir()}, t.TempDir(), timeStatus(nil, clk.sources))
+		for range 2 {
+			ctx, cancel := context.WithTimeout(t.Context(), timePollInterval+time.Second)
+			if err := loop(ctx); err != nil {
+				t.Errorf("the loop returned %v, want nil", err)
+			}
+			cancel()
+			if stratum, leap, _ := clk.advertise(); stratum != 3 || leap != leapNone {
+				t.Errorf("the clock advertises stratum %d and leap %d, want 3 and %d", stratum, leap, leapNone)
+			}
+		}
+		if _, steps, slews, _ := f.recorded(); len(steps) != 1 || len(slews) != 1 {
+			t.Errorf("the clock steps are %v and the slews %v, want one of each", steps, slews)
+		}
+	})
+}
+
+// A late first answer whose step fails is slewed.
+func TestDisciplineClockSlewsWhenTheLateStepFails(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := installFakeClock(t, timeAnswer(2*time.Second))
+		f.stepErr = unix.EPERM
+		tree, _, stop := runDiscipline(t, timeStatus(nil, []string{"10.10.0.1"}))
+		defer stop()
+
+		time.Sleep(timePollInterval + time.Second)
+		synctest.Wait()
+
+		if _, _, slews, _ := f.recorded(); !slices.Equal(slews, []time.Duration{2 * time.Second}) {
+			t.Errorf("the slews are %v, want one of 2s", slews)
+		}
+		if got := publishedTime(t, tree).Offset; got != ">1s" {
+			t.Errorf("the published offset is %q, want >1s", got)
+		}
+	})
+}
+
 // A failed slew does not stop the loop from publishing the
 // measurement.
 func TestDisciplineClockPublishesDespiteAFailedSlew(t *testing.T) {
