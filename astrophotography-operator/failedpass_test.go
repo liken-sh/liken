@@ -13,7 +13,9 @@ func TestALoopThatFailsForAnHourIsLoggedOnce(t *testing.T) {
 		w := startWorkloads(t, nil)
 		w.api.refuse(true)
 		w.api.put(solversPath, solverObject("lab", nil))
-		time.Sleep(55 * time.Minute)
+		// A retry runs at this instant. It finishes before the refusal ends, or
+		// one of its two writes succeeds and the other is a new cause.
+		synctest.Sleep(55 * time.Minute)
 		w.api.refuse(false)
 		time.Sleep(5 * time.Minute)
 		if log := w.logs.String(); strings.Count(log, "the Solver loop: ") != 2 {
