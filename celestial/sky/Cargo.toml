@@ -19,14 +19,13 @@ path = "src/main.rs"
 
 [dependencies]
 # The astronomy, from the same commit of the Celestial fork as plate-solver.
-# The sampled noise change in the fork is in celestial-solver.
 # Give each of these crates the same `rev`.
 # The tests in tests/ compare them with ERFA and with JPL's DE440s
 # ephemeris, so run the tests before you keep a new commit.
-celestial-coords = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25" }
-celestial-core = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25" }
-celestial-ephemeris = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25" }
-celestial-time = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25" }
+celestial-coords = { git = "https://github.com/chrisguidry/celestial", rev = "c778119d8abf539dcab0f2daded4065e2b4d2f00" }
+celestial-core = { git = "https://github.com/chrisguidry/celestial", rev = "c778119d8abf539dcab0f2daded4065e2b4d2f00" }
+celestial-ephemeris = { git = "https://github.com/chrisguidry/celestial", rev = "c778119d8abf539dcab0f2daded4065e2b4d2f00" }
+celestial-time = { git = "https://github.com/chrisguidry/celestial", rev = "c778119d8abf539dcab0f2daded4065e2b4d2f00" }
 # The table of the Earth's orientation. celestial-coords accepts any
 # 0.1 release. This line pins the one whose data the image has. A new
 # release comes out about once a week, and each one moves the end of the

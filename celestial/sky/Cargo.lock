@@ -50,7 +50,7 @@ dependencies = [
 [[package]]
 name = "celestial-coords"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
+source = "git+https://github.com/chrisguidry/celestial?rev=c778119d8abf539dcab0f2daded4065e2b4d2f00#c778119d8abf539dcab0f2daded4065e2b4d2f00"
 dependencies = [
  "celestial-core",
  "celestial-eop-data",
@@ -62,7 +62,7 @@ dependencies = [
 [[package]]
 name = "celestial-core"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
+source = "git+https://github.com/chrisguidry/celestial?rev=c778119d8abf539dcab0f2daded4065e2b4d2f00#c778119d8abf539dcab0f2daded4065e2b4d2f00"
 dependencies = [
  "libm",
  "once_cell",
@@ -82,7 +82,7 @@ dependencies = [
 [[package]]
 name = "celestial-ephemeris"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
+source = "git+https://github.com/chrisguidry/celestial?rev=c778119d8abf539dcab0f2daded4065e2b4d2f00#c778119d8abf539dcab0f2daded4065e2b4d2f00"
 dependencies = [
  "celestial-core",
  "celestial-time",
@@ -94,7 +94,7 @@ dependencies = [
 [[package]]
 name = "celestial-time"
 version = "0.5.0"
-source = "git+https://github.com/chrisguidry/celestial?rev=31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25#31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25"
+source = "git+https://github.com/chrisguidry/celestial?rev=c778119d8abf539dcab0f2daded4065e2b4d2f00#c778119d8abf539dcab0f2daded4065e2b4d2f00"
 dependencies = [
  "celestial-core",
  "libm",

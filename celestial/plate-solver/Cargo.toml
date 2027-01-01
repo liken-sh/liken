@@ -18,14 +18,14 @@ name = "plate-solver"
 path = "src/main.rs"
 
 [dependencies]
-# The detector and the solver, from upstream main with the sampled noise
-# change in plans/00-design.md. Give every celestial crate the same `rev`,
-# including the crates that sky uses.
-celestial-catalog = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25" }
-celestial-coords = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25" }
-celestial-core = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25" }
-celestial-solver = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25" }
-celestial-time = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25" }
+# The detector and the solver, from a fork synced with upstream main until
+# a release includes the changes in plans/00-design.md. Give every celestial
+# crate the same `rev`, including the crates that sky uses.
+celestial-catalog = { git = "https://github.com/chrisguidry/celestial", rev = "c778119d8abf539dcab0f2daded4065e2b4d2f00" }
+celestial-coords = { git = "https://github.com/chrisguidry/celestial", rev = "c778119d8abf539dcab0f2daded4065e2b4d2f00" }
+celestial-core = { git = "https://github.com/chrisguidry/celestial", rev = "c778119d8abf539dcab0f2daded4065e2b4d2f00" }
+celestial-solver = { git = "https://github.com/chrisguidry/celestial", rev = "c778119d8abf539dcab0f2daded4065e2b4d2f00" }
+celestial-time = { git = "https://github.com/chrisguidry/celestial", rev = "c778119d8abf539dcab0f2daded4065e2b4d2f00" }
 # celestial-solver runs its searches on rayon's threads, and the cones
 # around a hint share them.
 rayon = "=1.12.0"
@@ -52,7 +52,7 @@ tokio = { version = "=1.55.0", default-features = false, features = ["io-util", 
 
 [dev-dependencies]
 # Writes the small catalogs of the tests.
-celestial-catalog = { git = "https://github.com/chrisguidry/celestial", rev = "31e2a38ffc0dff22516d492b1d4fe2ed0bafdb25", features = ["test-support"] }
+celestial-catalog = { git = "https://github.com/chrisguidry/celestial", rev = "c778119d8abf539dcab0f2daded4065e2b4d2f00", features = ["test-support"] }
 tempfile = "=3.27.0"
 
 # The crate is its own workspace, so cargo doesn't look for one in a
