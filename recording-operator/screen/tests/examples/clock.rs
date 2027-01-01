@@ -81,6 +81,33 @@ fn a_clock_that_starts_moves_no_row() {
     assert!(changed.iter().all(|y| *y < LINE[1] + LINE[3]));
 }
 
+/// The tempo, the bar, and the chords of a loop stay on the page while the list of all keys is
+/// open. On a page with many rows, all of them are higher.
+#[test]
+fn the_list_of_all_keys_is_below_everything_about_the_clock() {
+    for name in ["page-main-clock-help", "page-main-clock-loop-help"] {
+        let line = read(name);
+        let mut stands = line.clone();
+        let page = stands["page"].as_object_mut().unwrap();
+        page.remove("loop");
+        page.remove("clock");
+        let list = drawn("help-alone", &stands);
+        stands["page"]["tempo"] = json!("120 bpm · 4/4");
+        // The keys of the list are the first thing at the left edge below the header.
+        let ground = *list.get_pixel(50, 200);
+        let is_ink = |y: &u32| (60..160).any(|x| *list.get_pixel(x, *y) != ground);
+        let top = (110..980).find(is_ink).unwrap();
+        for (what, line) in [("a clock", &line), ("a tempo", &stands)] {
+            let rows = changed(&list, &drawn("help-and-clock", line));
+            assert!(!rows.is_empty(), "{name}: {what} isn't there");
+            assert!(
+                rows.iter().all(|y| *y + 8 < top),
+                "{name}: {what} is on the rows {rows:?}, and the list begins at {top}"
+            );
+        }
+    }
+}
+
 /// The pad stands beside the key that does the same.
 #[test]
 fn a_pad_is_beside_its_key() {

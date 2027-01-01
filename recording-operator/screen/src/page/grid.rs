@@ -90,6 +90,11 @@ pub struct Grid {
 }
 
 impl Grid {
+    /// Where the rows begin.
+    pub fn top(&self) -> f32 {
+        self.tuner.0 + self.tuner.1 + if self.dense { BELOW } else { 0. }
+    }
+
     /// The size of the name in this row.
     pub fn size(&self, row: &Row) -> f32 {
         if row.child {

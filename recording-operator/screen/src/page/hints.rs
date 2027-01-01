@@ -194,7 +194,13 @@ impl Sheet<'_> {
         let Some(help) = help else {
             return;
         };
-        let top = grid.tuner.0 + grid.tuner.1 + 40.;
+        // Only the live view has rows, and the line of the clock is above them.
+        let above = if grid.rows.is_empty() {
+            grid.tuner.0 + grid.tuner.1
+        } else {
+            grid.top()
+        };
+        let top = above + 40.;
         let bottom = base(&self.layout) - 72.;
         // A short list has one column with more air.
         let (rows, most) = if help.len() <= COLUMN - 2 {
