@@ -13,16 +13,20 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"k8s.io/client-go/dynamic"
 
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 	"github.com/liken-sh/liken/kubernetes/events/eventstest"
+	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
 const (
@@ -98,8 +102,33 @@ func startFakeAPI(t *testing.T) *fakeAPI {
 	api.server = apiservertest.Start(t, api.recorded.Around(api))
 	// After a failed list, the reflector waits out its backoff without
 	// checking its context, so the test waits past it (apiservertest).
-	t.Cleanup(func() { time.Sleep(time.Minute) })
+	// A failurelog's timer can fire at the end of the same minute, and
+	// its line goes to the test's log, so the test waits for it too.
+	t.Cleanup(func() {
+		time.Sleep(time.Minute)
+		synctest.Wait()
+	})
 	return api
+}
+
+func TestTheFakeAPIWaitsForATimerThatFiresAtTheEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var finished atomic.Bool
+		// The first cleanup registered runs last.
+		t.Cleanup(func() {
+			if !finished.Load() {
+				t.Error("the test ended while a timer's function was running")
+			}
+		})
+		startFakeAPI(t)
+		time.AfterFunc(failurelog.Steady, func() {
+			// Without the wait, the yields let the test end first.
+			for range 100000 {
+				runtime.Gosched()
+			}
+			finished.Store(true)
+		})
+	})
 }
 
 // watcher returns a client for the watches, like the one that
