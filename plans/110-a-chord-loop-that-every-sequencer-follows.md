@@ -53,7 +53,9 @@ Each step is a release that is useful without the next:
    with or without a loop or a clock. This shows every day how good the chord finder is with a
    guitar, before anything depends on it.
 4. **The loop from the guitar,** with the same key.
-5. **Drums that react:** a fill in the last bar, and a crash where the loop begins again.
+5. **Drums that react:** a fill in the last bar, and a crash where the loop begins again. [`midi-operator` plan
+   07](../midi-operator/plans/07-forms-for-the-drums-and-the-bass.md) has the design, for the drums
+   and the bass.
 
 ## What we set aside
 
