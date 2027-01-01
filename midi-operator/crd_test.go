@@ -175,9 +175,14 @@ func TestTheSchemasKeepWhatTheOperatorWrites(t *testing.T) {
 			connectionsCRD:  clone(w.connection(t, "busy")),
 		}
 		s := withBass(t, nil)
-		s.runPod(t, "drums", pattern{Name: "rock", Style: "rock", Program: 1, meter: meter{4, 4}, QuarterNotesPerMinute: 104})
+		s.mustPrepare(t, s.schedule(t, "drums"))
+		message, _ := playlist{
+			[]pattern{{Name: "rock", Style: "rock", Program: 1, meter: meter{4, 4}, QuarterNotesPerMinute: 104, Form: "signpost"}},
+			[]form{{Name: "signpost", Number: 2, meter: meter{4, 4}, DefaultFor: []string{"rock"}}},
+		}.pack(longestTermination)
+		s.setPodStatus("drums", runs(0, up, message))
 		s.startEngine(t).play(2)
-		s.respec(t, func(spec *sequencerSpec) { spec.Pattern, spec.Muted = "rock", true })
+		s.respec(t, func(spec *sequencerSpec) { spec.Pattern, spec.Form, spec.Muted = "rock", "signpost", true })
 		drums := s.sequencer(t)
 		drums.Status.Pattern = "rock"
 		written[sequencersCRD] = clone(drums)
@@ -269,6 +274,22 @@ func TestTheSynthesizerPrinterColumns(t *testing.T) {
 	})
 }
 
+// The form that plays is in the table while spec.form is empty, because it
+// differs from one pattern to the next.
+func TestTheSequencerPrinterColumns(t *testing.T) {
+	var columns []string
+	for _, col := range loadCRD(t, sequencersCRD).Spec.Versions[0].AdditionalPrinterColumns {
+		if col.Priority == 0 {
+			columns = append(columns, col.Name+" "+col.JSONPath)
+		}
+	}
+	expectSame(t, "kubectl get sequencers", columns, []string{
+		"Clock .spec.clock", "Channel .spec.plays.channel", "Pattern .spec.pattern", "Form .status.form", "Muted .spec.muted",
+		`Ready .status.conditions[?(@.type=="Ready")].status`, `Reason .status.conditions[?(@.type=="Ready")].reason`,
+		"Age .metadata.creationTimestamp",
+	})
+}
+
 func TestTheMidiClockAndSequencerSchemas(t *testing.T) {
 	const image, clock = "image: drums, clock: band, ", "plays: {synthesizer: rack, channel: 10}"
 	long := strings.Repeat("a", 64)
@@ -288,6 +309,8 @@ func TestTheMidiClockAndSequencerSchemas(t *testing.T) {
 		{sequencersCRD, "no clock", "drums", "{image: drums, " + clock + "}", "clock"},
 		{sequencersCRD, "a long name", long, "{" + image + clock + "}", "63"},
 		{sequencersCRD, "what it hears", "bass", "{" + image + clock + ", hears: [{name: chords, selector: 'true', channel: 1}, {name: kick, selector: 'true'}]}", ""},
+		{sequencersCRD, "a form", "drums", "{" + image + clock + ", form: signpost}", ""},
+		{sequencersCRD, "a form with a long name", "drums", "{" + image + clock + ", form: " + long + "}", "form"},
 		{sequencersCRD, "files in a ConfigMap", "songs", "{" + image + clock + ", files: {configMap: {name: songs}}}", ""},
 		{sequencersCRD, "files on a claim", "songs", "{" + image + clock + ", files: {persistentVolumeClaim: {claimName: songs}}}", ""},
 		{sequencersCRD, "files in two places", "songs", "{" + image + clock + ", files: {configMap: {name: songs}, persistentVolumeClaim: {claimName: songs}}}", "one place"},

@@ -64,7 +64,8 @@ func TestABassHearsTheKeyboard(t *testing.T) {
 		expectSame(t, "the pod's own variables", channels, []string{"MIDI_CHANNEL_OUT=2", "MIDI_CHANNEL_CHORDS=1"})
 		expectSame(t, "the requests of the container", requests, []string{"clock", "out", "chords"})
 		w.expectConnected(t, keysToSynth, keysToBass, bassToSynth)
-		w.expectReady(t, conditions.True, reasonCablesConnected, keysPort, "chords", synthPort)
+		w.expectReady(t, conditions.True, reasonCablesConnected, synthPort)
+		w.expectHearing(t, "drums", conditions.True, reasonPortsFound, keysPort+" as chords")
 		if got := w.sequencer(t).Status.Hears; !slices.Equal(got, []heardPort{{Name: "chords", Port: keysPort}}) {
 			t.Errorf("status.hears is %+v, want the keyboard as chords", got)
 		}
@@ -249,7 +250,8 @@ func TestABassOutlivesItsKeyboard(t *testing.T) {
 		w.router.take()
 		w.router.unplug(t, 1)
 		settle()
-		w.expectReady(t, conditions.False, reasonNoMatch, "spec.hears[chords].selector")
+		w.expectReady(t, conditions.True, reasonCablesConnected)
+		w.expectHearing(t, "drums", conditions.False, reasonNoMatch, "spec.hears[chords].selector")
 		w.expectDone(t, "silence 45:0", "silence 24:0")
 		w.expectConnected(t, bassToSynth)
 		if status := w.sequencer(t).Status; status.Port != drumsPort || len(status.Hears) != 1 {
@@ -257,7 +259,7 @@ func TestABassOutlivesItsKeyboard(t *testing.T) {
 		}
 		w.router.plug(t, 1, "3-9", keyboard)
 		settle()
-		w.expectReady(t, conditions.True, reasonCablesConnected)
+		w.expectHearing(t, "drums", conditions.True, reasonPortsFound)
 		w.expectConnected(t, keysToSynth, keysToBass, bassToSynth)
 		if w.pod(t, "drums").UID != uid {
 			t.Error("the pod was replaced")
@@ -265,27 +267,38 @@ func TestABassOutlivesItsKeyboard(t *testing.T) {
 	})
 }
 
-// A claim keeps the device that it got, so the program gets another one for another keyboard
-// that the selector matches too. Nobody may have seen the time without a keyboard.
-func TestABassHearsTheKeyboardThatTookThePlaceOfTheFirst(t *testing.T) {
+// The keyboard comes back in another USB port, as card 3. The bass plays on, and
+// the cable that it has open brings the notes of the new port. Nobody may have
+// seen the time without a keyboard.
+func TestABassHearsTheKeyboardInAnotherPort(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := withBass(t, nil)
 		w.runPod(t, "drums")
-		claim := w.uidOf("drums")
+		pod, claim := w.pod(t, "drums").UID, w.uidOf("drums")
+		w.router.take()
 		w.router.unplug(t, 1)
-		w.router.plug(t, 1, "1-1", keyboard)
+		w.router.plug(t, 3, "1-1", keyboard)
 		settle()
-		if w.uidOf("drums") == claim {
-			t.Error("the bass still has the claim for the keyboard that is gone")
+		if w.pod(t, "drums").UID != pod || w.uidOf("drums") != claim {
+			t.Error("the pod or the claim was replaced")
 		}
-		if got := w.sequencer(t).Status.Hears; len(got) != 1 || got[0].Port == keysPort {
-			t.Errorf("status.hears is %+v, want the other keyboard", got)
+		moved := "stage-usb-09e8-0049-1-1-port-1-source"
+		if got := w.sequencer(t).Status.Hears; !slices.Equal(got, []heardPort{{Name: "chords", Port: moved}}) {
+			t.Errorf("status.hears is %+v, want the keyboard in the other port", got)
+		}
+		w.expectConnected(t, "28:0 24:0", "28:0 45:0", bassToSynth)
+		if done := w.router.take(); !slices.Contains(done, "silence 45:0") {
+			t.Errorf("the operator did %q, want the end of the notes of the old port", done)
+		}
+		if got := w.offered(t); slices.ContainsFunc(got, func(each string) bool { return strings.HasPrefix(each, keysDevice) }) {
+			t.Errorf("the slice offers %q, want nothing of the old port, which no claim has", got)
+		}
+		if got := w.port(t, drumsPort).Hears; !slices.Equal(got, []portConnection{{Port: moved, Connected: true}}) {
+			t.Errorf("the port hears %+v, want the keyboard in the other port", got)
 		}
 	})
 }
 
-// Ready says what the program hears, so it can't be True while the kernel
-// refuses that.
 func TestTheKernelRefusesAKeyboardThatReturns(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := withBass(t, nil)
@@ -295,10 +308,11 @@ func TestTheKernelRefusesAKeyboardThatReturns(t *testing.T) {
 		w.router.setBusy(cableAt(7, 1), true)
 		w.router.plug(t, 1, "3-9", keyboard)
 		settle()
-		w.expectReady(t, conditions.False, reasonConnectFailed, keysPort+" to the program", sequencer.ErrBusy.Error())
+		w.expectReady(t, conditions.True, reasonCablesConnected)
+		w.expectHearing(t, "drums", conditions.False, reasonConnectFailed, keysPort+" in spec.hears[chords] to the program", sequencer.ErrBusy.Error())
 		w.router.setBusy(cableAt(7, 1), false)
 		time.Sleep(time.Hour) // The operator tries again.
-		w.expectReady(t, conditions.True, reasonCablesConnected)
+		w.expectHearing(t, "drums", conditions.True, reasonPortsFound)
 		if got := w.port(t, drumsPort).Hears; !slices.Equal(got, []portConnection{{Port: keysPort, Connected: true}}) {
 			t.Errorf("the port hears %+v, want the keyboard", got)
 		}
@@ -356,14 +370,28 @@ func TestASecondKeyboardDoesNotTakeOver(t *testing.T) {
 		pod := w.pod(t, "drums").UID
 		w.router.plug(t, 3, "1-1", keyboard) // Its name comes first in the list.
 		settle()
-		w.expectReady(t, conditions.True, reasonCablesConnected, keysPort)
+		w.expectHearing(t, "drums", conditions.True, reasonPortsFound, keysPort)
 		if w.pod(t, "drums").UID != pod {
 			t.Error("the pod was replaced")
 		}
 	})
 }
 
-func TestWhatABassWaitsFor(t *testing.T) {
+// connectedEver returns the connections that the operator made from an address,
+// also the ones that it has ended.
+func (r *fakeRouter) connectedEver(from sequencer.Address) []string {
+	var made []string
+	for _, each := range r.take() {
+		if link, is := strings.CutPrefix(each, "connect "); is && strings.HasPrefix(link, from.String()+" ") {
+			made = append(made, link)
+		}
+	}
+	return made
+}
+
+// The program starts without the port, and hears nothing. The clock, which the
+// claim asks for in its place, never reaches that cable.
+func TestABassPlaysWithoutWhatItHears(t *testing.T) {
 	hear := func(selector string) func(*world, *sequencerSpec) {
 		return func(_ *world, s *sequencerSpec) { s.Hears[0].Selector = selector }
 	}
@@ -383,13 +411,25 @@ func TestWhatABassWaitsFor(t *testing.T) {
 			w.api.put(clocksPath, "band", midiClock{Metadata: metadata{Name: "band"}, Spec: midiClockSpec{NodeName: stage}})
 			s.Hears[0].Selector = `device.attributes["midi.liken.sh"].vendor == "0582"`
 		}, reasonDifferentMachines, "booth-keys"},
+		{"a mistake and another machine", func(w *world, s *sequencerSpec) {
+			s.Hears[0].Selector = "false"
+			s.Hears = append(s.Hears, hears{Name: "melody", Selector: "device."})
+		}, reasonInvalidSelector, "spec.hears[chords].selector"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				w := withBass(t, c.change)
-				w.expectReady(t, conditions.False, c.reason, c.word)
-				expectSame(t, "the pods", w.api.names(podsIn), []string{"midi-operator-0"})
+				w.expectHearing(t, "drums", conditions.False, c.reason, c.word)
+				e := w.startEngine(t)
+				w.runPod(t, "drums")
+				e.play(1)
+				w.expectReady(t, conditions.True, reasonCablesConnected)
+				w.expectHearing(t, "drums", conditions.False, c.reason, c.word)
+				expectSame(t, "what the clock's sender reaches", w.router.connectedEver(e.at), []string{"44:0 45:0"})
+				if got := w.sequencer(t).Status.Hears; got != nil {
+					t.Errorf("status.hears is %+v, want none", got)
+				}
 			})
 		})
 	}
@@ -399,30 +439,17 @@ func TestWhatABassWaitsFor(t *testing.T) {
 func TestABassNeverHearsItself(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := withBass(t, nil)
-		w.runPod(t, "drums")
+		claim := w.runPod(t, "drums")
 		w.respec(t, func(s *sequencerSpec) {
 			s.Hears[0].Selector = `device.attributes["midi.liken.sh"].sequencer == "drums"`
 		})
-		w.expectReady(t, conditions.False, reasonNoMatch)
-		expectSame(t, "the pods", w.api.names(podsIn), []string{"midi-operator-0"})
-	})
-}
-
-// The bass hears the drums through their port, also while they're muted.
-func TestASequencerHearsAnotherOne(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		w := cast(t, func(w *world, s *sequencerObject) {
-			w.api.put(sequencersIn, "bass", sequencerObject{
-				Metadata: metadata{Name: "bass", Namespace: "studio"},
-				Spec: sequencerSpec{Image: "bass:1", Clock: "band", Plays: plays{Synthesizer: rack, Channel: 2},
-					Hears: []hears{{Name: "kick", Selector: `device.attributes["midi.liken.sh"].sequencer == "drums"`}}},
-			})
-			s.Spec.Muted = true
-		})
-		settle()
+		w.unprepare(t, claim)
+		w.expectHearing(t, "drums", conditions.False, reasonNoMatch)
+		if got := w.sequencer(t).Status.Hears; got != nil {
+			t.Errorf("status.hears is %+v, want none for the new selector", got)
+		}
 		w.runPod(t, "drums")
-		w.runPod(t, "bass")
-		w.expectConnected(t, "44:0 46:0", "45:0 24:0")
+		w.expectConnected(t, keysToSynth, bassToSynth)
 	})
 }
 
@@ -476,4 +503,71 @@ func TestTheKernelRefusesWhatABassHears(t *testing.T) {
 		w.setPodStatus("drums", corev1.PodStatus{Phase: corev1.PodPending})
 		w.expectReady(t, conditions.False, reasonStarting)
 	})
+}
+
+// A keyboard comes back while the instrument is unplugged. The operator
+// connects nothing for the program then.
+func TestHearingIsUnknownWithoutAnInstrument(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := withBass(t, func(w *world, _ *sequencerSpec) { w.router.unplug(t, 1) })
+		w.runPod(t, "drums")
+		w.router.unplug(t, 2)
+		settle()
+		w.expectHearing(t, "drums", conditions.False, reasonNoMatch, "spec.hears[chords].selector")
+		w.router.plug(t, 1, "3-9", keyboard)
+		settle()
+		w.expectReady(t, conditions.False, reasonNoMatch)
+		w.expectHearing(t, "drums", conditions.Unknown, reasonNoMatch, "rack")
+		w.router.plug(t, 2, "3-10", synthesizer)
+		settle()
+		w.expectHearing(t, "drums", conditions.True, reasonPortsFound, keysPort)
+		w.expectConnected(t, keysToSynth, keysToBass, bassToSynth)
+	})
+}
+
+// The bass has its keyboard already, and only the instrument goes.
+func TestHearingStaysTrueWithoutAnInstrument(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := withBass(t, nil)
+		w.runPod(t, "drums")
+		w.router.unplug(t, 2)
+		settle()
+		w.expectConnected(t, keysToBass)
+		w.expectHearing(t, "drums", conditions.True, reasonPortsFound, keysPort)
+	})
+}
+
+func TestTheEventsOfHearing(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := withBass(t, nil)
+		w.runPod(t, "drums")
+		w.router.unplug(t, 1)
+		settle()
+		w.router.plug(t, 1, "3-9", keyboard)
+		settle()
+		var got []string
+		for _, each := range w.api.recorded.About(sequencerKind, "drums") {
+			if strings.Contains(each.Message, "spec.hears") {
+				got = append(got, each.Type+" "+each.Reason)
+			}
+		}
+		slices.Sort(got)
+		expectSame(t, "the Events", got, []string{"Normal PortsFound", "Warning NoMatch"})
+	})
+}
+
+// expectHearing checks the condition Hearing of a Sequencer.
+func (w *world) expectHearing(t *testing.T, name string, status conditions.Status, reason string, words ...string) {
+	t.Helper()
+	item := stored[sequencerObject](t, w.api, sequencersIn, name)
+	got, _ := conditions.Find(item.Status.Conditions, conditionHearing)
+	if got.Status != status || got.Reason != reason || got.ObservedGeneration != item.Metadata.Generation {
+		t.Errorf("Hearing of %s is %q with the reason %q at generation %d, want %s with %s. The message is %q",
+			name, got.Status, got.Reason, got.ObservedGeneration, status, reason, got.Message)
+	}
+	for _, word := range words {
+		if !strings.Contains(got.Message, word) {
+			t.Errorf("the message is %q, want it to contain %q", got.Message, word)
+		}
+	}
 }

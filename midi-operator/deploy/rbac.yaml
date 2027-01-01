@@ -43,7 +43,8 @@ rules:
     resources: [sequencers/status]
     verbs: [update]
   # The pod and the claim of a Sequencer are in its namespace, which can be
-  # any. The matcher deletes only the ones that it created, by their UID.
+  # any. The matcher deletes only the ones that it created, by their UID. It
+  # patches the annotation of a claim when its program hears another port.
   # The pods of a MidiClock with spec.internal are in the operator's own
   # namespace, and the matcher reads its image from its own pod there.
   - apiGroups: [""]
@@ -51,7 +52,7 @@ rules:
     verbs: [get, list, watch, create, delete]
   - apiGroups: [resource.k8s.io]
     resources: [resourceclaims]
-    verbs: [get, list, watch, create, delete]
+    verbs: [get, list, watch, create, patch, delete]
   # A slice says how many virtual cables its machine has left.
   - apiGroups: [resource.k8s.io]
     resources: [resourceslices]

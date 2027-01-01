@@ -36,9 +36,14 @@ type hold struct {
 	ShareID string `json:"shareID,omitempty"`
 	Cable   cable  `json:"cable"`
 
-	// Port is the MidiPort as it was at the preparation. The ResourceSlice
-	// still describes the port from it when the instrument is unplugged.
+	// Port is the MidiPort that the cable is connected to, as it was at the
+	// preparation. For an entry of spec.hears, it's the one that the entry
+	// found last.
 	Port midiPort `json:"port"`
+
+	// Allocated is the port that Device stands for, when it isn't Port.
+	// Without it, they are the same.
+	Allocated *midiPort `json:"allocated,omitempty"`
 
 	// Claim is empty in a file of the release 2026.12.29-001 or an earlier
 	// one. Such a claim is known only by its UID.
@@ -78,6 +83,26 @@ type claimName struct {
 	Name      string `json:"name"`
 }
 
+// device returns the port that the claim's device stands for. The
+// ResourceSlice still describes the port from it when the instrument is
+// unplugged.
+func (h hold) device() midiPort {
+	if h.Allocated != nil {
+		return *h.Allocated
+	}
+	return h.Port
+}
+
+// sequencerOf returns the namespace and the name of the Sequencer that has the
+// claim, if one does. Only the hold of the instrument has the name.
+func sequencerOf(holds []hold) (claimName, bool) {
+	at := slices.IndexFunc(holds, func(h hold) bool { return h.Sequencer != "" })
+	if at < 0 {
+		return claimName{}, false
+	}
+	return claimName{holds[at].Claim.Namespace, holds[at].Sequencer}, true
+}
+
 // sendsOn returns the port of the MidiClock or the Sequencer that the
 // hold's cable sends on.
 func (h hold) sendsOn(machine string) (midiPort, bool) {
@@ -97,11 +122,14 @@ func (h hold) sendsOn(machine string) (midiPort, bool) {
 }
 
 // connection returns the one that the hold asks for. The program that
-// sends a clock asks for none, because each follower asks for its own.
+// sends a clock asks for none, because each follower asks for its own. An
+// entry of spec.hears asks for none until it has a port.
 func (h hold) connection(machine string) (connection, bool) {
 	name := h.Port.Metadata.Name
 	port, sends := h.sendsOn(machine)
 	switch {
+	case name == nothingHeard(machine).Metadata.Name:
+		return connection{}, false
 	case h.Port.Status.Direction == source:
 		return connection{name, h.Cable.String()}, true
 	case !sends:
@@ -156,10 +184,16 @@ func (n *node) prepare(ctx context.Context, claim *drav1.Claim, asked allocated)
 			holds = append(holds, held[index])
 		} else {
 			port, known := n.portOf(device.Device, found, programs, held)
-			if !known {
+			made := hold{Request: device.Request, Pool: device.Pool, Device: device.Device, ShareID: device.ShareID, Port: port, Prepared: time.Now()}
+			switch entry := owner != nil && ofHears(device.Request); {
+			case entry:
+				made.Port = n.heardAtFirst(device.Request, owner, port, known, found, programs)
+				if known && made.Port.Metadata.Name != port.Metadata.Name {
+					made.Allocated = &port
+				}
+			case !known:
 				return nil, fmt.Errorf("the MIDI port %s isn't plugged in, or its MidiClock or Sequencer is gone", device.Device)
 			}
-			made := hold{Request: device.Request, Pool: device.Pool, Device: device.Device, ShareID: device.ShareID, Port: port, Prepared: time.Now()}
 			if owner != nil && port.Status.Direction == destination {
 				made.Sequencer, made.Channel, made.Restarts = owner.Metadata.Name, asked.channel, owner.Status.Restarts
 			}
@@ -274,18 +308,23 @@ func sharing(holds []hold, ofSequencer bool) []int {
 // portOf finds the port that a device of the ResourceSlice stands for. A
 // claim that was prepared before can have a port that is unplugged now.
 func (n *node) portOf(device string, found inventory, programs map[string]midiPort, held []hold) (midiPort, bool) {
-	name := slug(n.machine) + "-" + device
-	if at, plugged := found.jacks[name]; plugged {
-		return midiPort{Metadata: metadata{Name: name}, Status: at.status}, true
-	}
-	if port, declared := programs[name]; declared {
+	if port, there := portNamed(slug(n.machine)+"-"+device, found, programs); there {
 		return port, true
 	}
 	index := slices.IndexFunc(held, func(h hold) bool { return h.Device == device })
 	if index < 0 {
 		return midiPort{}, false
 	}
-	return held[index].Port, true
+	return held[index].device(), true
+}
+
+// portNamed finds a port that the machine has now, by the name of its MidiPort.
+func portNamed(name string, found inventory, programs map[string]midiPort) (midiPort, bool) {
+	if at, plugged := found.jacks[name]; plugged {
+		return midiPort{Metadata: metadata{Name: name}, Status: at.status}, true
+	}
+	port, declared := programs[name]
+	return port, declared
 }
 
 // release ends a claim. The file goes last, so that a release that was

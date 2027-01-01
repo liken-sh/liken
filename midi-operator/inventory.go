@@ -29,7 +29,8 @@ type router interface {
 	// Silence ends the notes of a destination on the given channels, from
 	// 1 to 16, or on every channel when none is given.
 	Silence(ctx context.Context, destination sequencer.Address, channels ...int) error
-	// Send sends a System Real-Time message or a Program Change.
+	// Send sends a System Real-Time message, a Program Change, or a Control
+	// Change.
 	Send(ctx context.Context, destination sequencer.Address, message []byte) error
 
 	// The private port takes only System Exclusive messages. Its

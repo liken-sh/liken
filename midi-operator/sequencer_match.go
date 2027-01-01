@@ -68,21 +68,24 @@ type part struct {
 	clock       *midiClock
 	synthesizer *synthesizerObject
 	to          midiPort
-	// hears has a port for each entry of spec.hears.
-	hears []midiPort
 }
 
-// cast finds the clock and the ports that a Sequencer names.
-func (s *studio) cast(ctx context.Context, item *sequencerObject) (part, *problem) {
+// place finds the clock that a Sequencer names, and its machine.
+func (s *studio) place(item *sequencerObject) (*midiClock, *problem) {
 	clock := s.clocks[item.Spec.Clock]
 	if clock == nil {
-		return part{}, &problem{reasonClockNotFound, fmt.Sprintf("No MidiClock has the name %q in spec.clock", item.Spec.Clock)}
+		return nil, &problem{reasonClockNotFound, fmt.Sprintf("No MidiClock has the name %q in spec.clock", item.Spec.Clock)}
 	}
-	found := part{node: clock.Status.Node, clock: clock}
-	if found.node == "" {
+	if clock.Status.Node == "" {
 		ready, _ := conditions.Find(clock.Status.Conditions, conditionReady)
-		return part{}, &problem{reasonClockNotReady, fmt.Sprintf("The MidiClock %q has no machine: %s", item.Spec.Clock, ready.Message)}
+		return nil, &problem{reasonClockNotReady, fmt.Sprintf("The MidiClock %q has no machine: %s", item.Spec.Clock, ready.Message)}
 	}
+	return clock, nil
+}
+
+// cast finds the instrument that a Sequencer plays on the clock.
+func (s *studio) cast(ctx context.Context, item *sequencerObject, clock *midiClock) (part, *problem) {
+	found := part{node: clock.Status.Node, clock: clock}
 	if name := item.Spec.Plays.Synthesizer; name != "" {
 		found.synthesizer = s.synthesizers[name]
 		if found.synthesizer == nil {
@@ -105,10 +108,6 @@ func (s *studio) cast(ctx context.Context, item *sequencerObject) (part, *proble
 		return part{}, &problem{reasonDifferentMachines, fmt.Sprintf(
 			"The MidiClock %q is on the machine %s and the MidiPort %s is on %s, and both must be on one machine", item.Spec.Clock, found.node, found.to.Metadata.Name, other)}
 	}
-	var trouble *problem
-	if found.hears, trouble = s.heard(ctx, item, found.node); trouble != nil {
-		return part{}, trouble
-	}
 	return found, nil
 }
 
@@ -117,10 +116,24 @@ func firstOf(reasons ...string) string {
 }
 
 func (m *matcher) settleSequencer(ctx context.Context, item *sequencerObject, here *studio) error {
-	next := sequencerStatus{Patterns: item.Status.Patterns, Pattern: item.Status.Pattern}
+	next := sequencerStatus{Patterns: item.Status.Patterns, Pattern: item.Status.Pattern, Forms: item.Status.Forms, Form: item.Status.Form}
 	meta := item.Metadata
 	owner := ownerOf(sequencerKind, meta)
-	found, trouble := here.cast(ctx, item)
+	claim, err := m.claims.get(meta.Namespace, meta.Name)
+	if err != nil {
+		return err
+	}
+	var found part
+	var heard []heardPort
+	var unheard []problem
+	clock, unplaced := here.place(item)
+	trouble := unplaced
+	if unplaced == nil {
+		found, trouble = here.cast(ctx, item, clock)
+		// The names of another spec would be the wrong ones to keep.
+		heard, unheard = here.heard(ctx, item, clock.Status.Node, claim.comesFrom(owner.UID, item.wish()))
+	}
+	missing := trouble
 	var running *pod
 	var failure error
 	var refusedList string
@@ -136,8 +149,8 @@ func (m *matcher) settleSequencer(ctx context.Context, item *sequencerObject, he
 		}
 	} else {
 		next.Node, next.Port, next.Destination = found.node, item.port(found.node), found.to.Metadata.Name
-		next.Hears = item.heardPorts(found.hears)
-		running, trouble, failure = m.runProgram(item, found)
+		next.Hears = heard
+		running, trouble, failure = m.runProgram(item, found, heard, item.lastHeard(claim))
 	}
 	if failure != nil {
 		// Nobody knows how the program is, so the status stays as it was.
@@ -145,13 +158,13 @@ func (m *matcher) settleSequencer(ctx context.Context, item *sequencerObject, he
 	}
 	if running != nil {
 		next.Restarts = restartsOf(running)
-		patterns, refused, known := patternsOf(running)
+		played, refused, known := playsOf(running)
 		if item.Spec.Files != nil {
 			files = listOf(running)
-			patterns, refused, known = files.patterns, files.refused, files.known
+			played, refused, known = files.playlist, files.refused, files.known
 		}
 		if known {
-			next.Patterns, refusedList = patterns, refused
+			next.Patterns, next.Forms, refusedList = played.patterns, played.forms, refused
 		}
 	}
 	if item.Spec.Files == nil || item.Spec.Pattern != "" {
@@ -159,9 +172,13 @@ func (m *matcher) settleSequencer(ctx context.Context, item *sequencerObject, he
 	} else if files.known && found.node != "" { // Without a node, nobody knows the clock's meter.
 		next.Pattern = firstThatFits(files.patterns, found.clock.nextMeter())
 	}
+	var instead string
+	if clock != nil { // Without a clock, nobody knows its meter.
+		next.Form, instead = item.formIn(next, clock.nextMeter())
+	}
 	if trouble == nil {
 		trouble = item.filesTrouble(here.performance(item, &next, found), files, found.clock.nextMeter())
-		if refusedList != "" && (trouble == nil || trouble.reason == reasonPatternNotFound || trouble.reason == reasonNothingToPlay) {
+		if refusedList != "" && (trouble == nil || slices.Contains([]string{reasonPatternNotFound, reasonFormNotFound, reasonNothingToPlay}, trouble.reason)) {
 			trouble = &problem{reasonPatternsRefused, fmt.Sprintf(
 				"The program plays its own default, because the operator can't read the list /sequencer.yaml of the image %s: %s", item.Spec.Image, refusedList)}
 		}
@@ -172,7 +189,7 @@ func (m *matcher) settleSequencer(ctx context.Context, item *sequencerObject, he
 	}
 
 	ready := conditions.Condition{Type: conditionReady, Status: conditions.True, Reason: reasonCablesConnected, ObservedGeneration: meta.Generation,
-		Message: fmt.Sprintf("The program follows the MidiClock %q and plays %s on channel %d", item.Spec.Clock, next.Destination, item.Spec.Plays.Channel) + hearing(next.Hears)}
+		Message: fmt.Sprintf("The program follows the MidiClock %q and plays %s on channel %d", item.Spec.Clock, next.Destination, item.Spec.Plays.Channel)}
 	switch muted := here.muted(next.Port); {
 	case muted && item.Spec.Muted:
 		ready.Message += ". It's muted, so no instrument gets its notes"
@@ -181,7 +198,7 @@ func (m *matcher) settleSequencer(ctx context.Context, item *sequencerObject, he
 	case item.Spec.Muted:
 		ready.Message += ". It's muted from the next bar on"
 	}
-	for _, words := range []string{files.unplayable, files.failing} {
+	for _, words := range []string{instead, files.unplayable, files.failing} {
 		if words != "" {
 			ready.Message += ". " + words
 		}
@@ -195,12 +212,17 @@ func (m *matcher) settleSequencer(ctx context.Context, item *sequencerObject, he
 		running != nil && running.Annotations[triesAnnotation] != "" {
 		ready.Reason, ready.Message = held.Reason, held.Message
 	}
-	return m.writeSequencer(item, next, ready)
+	if unplaced == nil && slices.Equal(heard, next.Hears) {
+		missing = nil // The program hears these ports already.
+	}
+	return m.writeSequencer(item, next, ready, item.hearing(heard, here.refusedToHear(next, unheard), missing))
 }
 
-func (m *matcher) writeSequencer(item *sequencerObject, next sequencerStatus, ready conditions.Condition) error {
+// writeSequencer writes the status. hearing is nil for a Sequencer that hears
+// only its clock.
+func (m *matcher) writeSequencer(item *sequencerObject, next sequencerStatus, ready conditions.Condition, hearing *conditions.Condition) error {
 	meta := item.Metadata
-	var transitioned bool
+	var transitioned, hears bool
 	written, err := informer.SettleStatus[sequencerObject](m.client, m.sequencerWritten, sequencerPath(meta.Namespace, meta.Name), item, func(held *sequencerObject) bool {
 		if held.Metadata.UID != meta.UID {
 			return false
@@ -208,16 +230,23 @@ func (m *matcher) writeSequencer(item *sequencerObject, next sequencerStatus, re
 		status := next
 		status.Conditions = slices.Clone(held.Status.Conditions)
 		transitioned = conditions.Set(&status.Conditions, ready)
+		if hearing != nil {
+			hears = conditions.Set(&status.Conditions, *hearing)
+		} else {
+			status.Conditions = slices.DeleteFunc(status.Conditions, func(each conditions.Condition) bool { return each.Type == conditionHearing })
+		}
 		if reflect.DeepEqual(held.Status, status) {
 			return false
 		}
 		held.APIVersion, held.Kind, held.Status = apiVersion, sequencerKind, status
 		return true
 	})
+	object := events.ObjectReference{APIVersion: apiVersion, Kind: sequencerKind, Namespace: meta.Namespace, Name: meta.Name, UID: meta.UID}
 	if written && transitioned {
-		m.recorder.Transition(events.ObjectReference{
-			APIVersion: apiVersion, Kind: sequencerKind, Namespace: meta.Namespace, Name: meta.Name, UID: meta.UID,
-		}, ready, badUnlessStarting(ready))
+		m.recorder.Transition(object, ready, badUnlessStarting(ready))
+	}
+	if written && hears {
+		m.recorder.Transition(object, *hearing, conditions.False)
 	}
 	return err
 }
@@ -227,8 +256,9 @@ func (s *sequencerObject) wish() string {
 	return digestOf(s.withHeard([]any{s.Spec.Clock, s.Spec.Plays}))
 }
 
-// runProgram gives the program its claim and its pod.
-func (m *matcher) runProgram(item *sequencerObject, found part) (*pod, *problem, error) {
+// runProgram gives the program its claim and its pod. heard has the ports of
+// spec.hears, and last the ones until now. A change of them replaces neither.
+func (m *matcher) runProgram(item *sequencerObject, found part, heard, last []heardPort) (*pod, *problem, error) {
 	image, err := m.ownImage()
 	if err != nil {
 		return nil, nil, err
@@ -239,8 +269,9 @@ func (m *matcher) runProgram(item *sequencerObject, found part) (*pod, *problem,
 		Status:   midiPortStatus{Node: found.node, Direction: source, Port: 1, Clock: item.Spec.Clock},
 	}
 	requests := []resourceapi.DeviceRequest{deviceRequest(clockRequest, clock), deviceRequest(outRequest, found.to)}
-	for index, port := range found.hears {
-		requests = append(requests, deviceRequest(item.Spec.Hears[index].Name, port))
+	for _, entry := range item.Spec.Hears {
+		// The node connects the cable to the port of the entry.
+		requests = append(requests, deviceRequest(entry.Name, clock))
 	}
 	program := programPod(corev1.Container{
 		Image: item.Spec.Image, Env: append([]corev1.EnvVar{{Name: "MIDI_CHANNEL_OUT", Value: channel}}, item.heardChannels()...),
@@ -253,11 +284,12 @@ func (m *matcher) runProgram(item *sequencerObject, found part) (*pod, *problem,
 	}
 	running, trouble, err := m.ensure(workload{
 		owner: ownerOf(sequencerKind, meta), namespace: meta.Namespace, name: meta.Name,
-		wish:         item.wish(),
-		claimVersion: digestOf(item.withHeard([]any{found.node, item.Spec.Clock, found.to.Metadata.Name, item.Spec.Plays.Channel}, item.heardPorts(found.hears))),
-		podVersion:   item.podVersion(),
-		claim:        resourceapi.ResourceClaimSpec{Devices: resourceapi.DeviceClaim{Requests: requests}},
-		annotations:  map[string]string{channelAnnotation: channel}, pod: program,
+		wish:             item.wish(),
+		claimVersion:     item.claimVersion(found.node, found.to.Metadata.Name, heard),
+		lastClaimVersion: item.claimVersion(found.node, found.to.Metadata.Name, last),
+		podVersion:       item.podVersion(),
+		claim:            resourceapi.ResourceClaimSpec{Devices: resourceapi.DeviceClaim{Requests: requests}},
+		annotations:      item.claimAnnotations(heard), pod: program,
 	})
 	if trouble == nil && running != nil {
 		trouble = podTrouble(running)
@@ -295,11 +327,6 @@ func (s *studio) performance(item *sequencerObject, next *sequencerStatus, found
 	case link < 0 && !port.Muted:
 		return &problem{reasonStarting, fmt.Sprintf("The operator's pod on the machine %s hasn't reported the connection from %s to %s", next.Node, next.Port, next.Destination)}
 	}
-	for _, heard := range port.Hears {
-		if !heard.Connected {
-			return &problem{reasonConnectFailed, fmt.Sprintf("The kernel on the machine %s refused to connect %s to the program: %s", next.Node, heard.Port, heard.Error)}
-		}
-	}
 	if found.synthesizer != nil {
 		if heard := receivedChannels(*found.synthesizer); len(heard) > 0 && !slices.Contains(heard, channel) {
 			return &problem{reasonChannelNotReceived, fmt.Sprintf(
@@ -307,7 +334,10 @@ func (s *studio) performance(item *sequencerObject, next *sequencerStatus, found
 				found.synthesizer.Metadata.Name, channel, found.synthesizer.Status.Mode, channelList(heard), channel)}
 		}
 	}
-	return patternTrouble(item, next.Patterns, found.clock.nextMeter())
+	if trouble := patternTrouble(item, next.Patterns, found.clock.nextMeter()); trouble != nil {
+		return trouble
+	}
+	return formTrouble(item, next, found.clock.nextMeter())
 }
 
 // receivedChannels returns the channels that something in a synthesizer

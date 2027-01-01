@@ -284,12 +284,27 @@ func alsoMatching(field string, end choice) string {
 	return fmt.Sprintf(". spec.%s.selector also matches %s, and the operator keeps the current port", field, list(end.others))
 }
 
-// severity orders the reasons, so that when both ends have a problem,
+// severity orders the reasons, so that when several ports have a problem,
 // the condition has the reason of the one that a person must fix first.
-var severity = []string{reasonInvalidSelector, reasonSeveralMatches, reasonNoMatch, reasonDifferentMachines, reasonNodeNotReady}
+var severity = []string{reasonInvalidSelector, reasonSeveralMatches, reasonNoMatch, reasonDifferentMachines, reasonNodeNotReady, reasonConnectFailed}
 
-// worst returns the most severe problem of the two ends, with the
-// messages of all of them, or nil.
+// mostSevere returns the most severe problem, with the messages of all of
+// them, or nil.
+func mostSevere(problems []problem) *problem {
+	if len(problems) == 0 {
+		return nil
+	}
+	slices.SortStableFunc(problems, func(a, b problem) int {
+		return slices.Index(severity, a.reason) - slices.Index(severity, b.reason)
+	})
+	var messages []string
+	for _, each := range problems {
+		messages = append(messages, each.message)
+	}
+	return &problem{problems[0].reason, strings.Join(messages, ". ")}
+}
+
+// worst returns the most severe problem of the two ends, or nil.
 func worst(from, to choice) *problem {
 	var problems []problem
 	for _, end := range []choice{from, to} {
@@ -302,17 +317,7 @@ func worst(from, to choice) *problem {
 			"The MidiPort %s is on the machine %s and %s is on %s, and both ports must be on one machine",
 			from.port.Metadata.Name, from.port.Status.Node, to.port.Metadata.Name, to.port.Status.Node)})
 	}
-	if len(problems) == 0 {
-		return nil
-	}
-	slices.SortStableFunc(problems, func(a, b problem) int {
-		return slices.Index(severity, a.reason) - slices.Index(severity, b.reason)
-	})
-	var messages []string
-	for _, each := range problems {
-		messages = append(messages, each.message)
-	}
-	return &problem{problems[0].reason, strings.Join(messages, ". ")}
+	return mostSevere(problems)
 }
 
 // reported returns what the pod on the machine reports about the

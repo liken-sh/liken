@@ -33,6 +33,9 @@ spec:
         - name: Pattern
           type: string
           jsonPath: .spec.pattern
+        - name: Form
+          type: string
+          jsonPath: .status.form
         - name: Muted
           type: boolean
           jsonPath: .spec.muted
@@ -45,6 +48,10 @@ spec:
         - name: Age
           type: date
           jsonPath: .metadata.creationTimestamp
+        - name: Hearing
+          type: string
+          jsonPath: .status.conditions[?(@.type=="Hearing")].status
+          priority: 1
         - name: Destination
           type: string
           jsonPath: .status.destination
@@ -84,8 +91,8 @@ spec:
               description: >-
                 The program, the clock that it follows, and what it plays. A
                 change of `image` or `files` replaces the pod, and a change of `clock`,
-                `plays`, or `hears` replaces the pod and its claim. A change of `pattern` or
-                `muted` replaces nothing.
+                `plays`, or `hears` replaces the pod and its claim. A change of `pattern`,
+                `form`, or `muted` replaces nothing.
               required: [image, clock, plays]
               properties:
                 image:
@@ -148,9 +155,11 @@ spec:
                   type: array
                   description: >-
                     What the program hears beside the clock, such as the
-                    keyboard that a bass follows. Each entry takes one more
-                    virtual cable. The keyboard still plays what it plays
-                    without the program.
+                    keyboard that a bass follows, or another `Sequencer`. Each
+                    entry takes one more virtual cable. The keyboard still plays
+                    what it plays without the program. The program starts
+                    without a port that isn't there, and hears it as soon as it
+                    is. The condition `Hearing` says what is missing.
                   maxItems: 4
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [name]
@@ -180,7 +189,8 @@ spec:
                           on the machine of the clock. It reads the same
                           attributes as `spec.from.selector` of a
                           `MidiConnection`. To hear another `Sequencer`, use its
-                          `sequencer` and `sequencerNamespace`.
+                          `sequencer` and `sequencerNamespace`. Two of them can
+                          hear each other.
                       channel:
                         type: integer
                         minimum: 1
@@ -242,14 +252,26 @@ spec:
                   maxLength: 63
                   description: >-
                     The name of a pattern from `status.patterns`. A change is
-                    heard from the next bar on. When you omit it, the program
-                    plays its own default.
+                    heard from the next bar on. When you omit it and the image
+                    has forms, as the drums and the bass of this project do, the
+                    pattern with the lowest `program` plays. A program without
+                    forms starts with its own default. When you take the name out
+                    while it runs, it goes on with the pattern that it has.
+                form:
+                  type: string
+                  maxLength: 63
+                  description: >-
+                    The name of a form from `status.forms`. A form says what the
+                    program does with its pattern in larger circles, such as a
+                    fill every 8 bars. It works without a `pattern` too. When you
+                    omit it, the program plays the default of its pattern, which
+                    is in `status.form`.
                 muted:
                   type: boolean
                   default: false
                   description: >-
-                    `true` keeps the program's notes from every instrument, from
-                    the next bar on, after 4 seconds without a new bar, or at once
+                    `true` keeps the program's notes from every instrument and
+                    from every other `Sequencer` that hears it, from the next bar on, after 4 seconds without a new bar, or at once
                     while the clock stands. The
                     program plays on, so it's in the right place when you set it
                     back to `false`. A pod that claimed the program's port, such
@@ -281,7 +303,9 @@ spec:
                   description: >-
                     The `MidiPort` that each entry of `spec.hears` chose. It
                     stays the choice while it matches, also when somebody plugs
-                    in a second one that does.
+                    in a second one that does. When it's gone, the entry keeps
+                    its name, and the program hears it again when it's back. An
+                    entry that never found a port isn't in the list.
                   maxItems: 4
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [name]
@@ -360,6 +384,67 @@ spec:
                         description: >-
                           The tempo that the pattern was written for. The program
                           plays at the clock's tempo.
+                      form:
+                        type: string
+                        maxLength: 63
+                        description: >-
+                          The form that the pattern has by default. Without one,
+                          it's the form with the pattern's style in
+                          `defaultFor`.
+                form:
+                  type: string
+                  maxLength: 63
+                  description: >-
+                    The name of the form that plays. That's `spec.form`, or else
+                    the default of the pattern, or else `plain`. It's also
+                    `plain` when the chosen form is in another meter than the
+                    clock. A program whose image has no forms has none.
+                forms:
+                  type: array
+                  description: >-
+                    The forms that the program can play, from the file
+                    `/sequencer.yaml` of its image. The list is empty when the
+                    image has none, and then `spec.form` does nothing.
+                  maxItems: 127
+                  x-kubernetes-list-type: map
+                  x-kubernetes-list-map-keys: [name]
+                  items:
+                    type: object
+                    required: [name, number]
+                    properties:
+                      name:
+                        type: string
+                        maxLength: 63
+                        description: >-
+                          The name to write in `spec.form`.
+                      number:
+                        type: integer
+                        minimum: 1
+                        maximum: 127
+                        description: >-
+                          The number that selects the form, from 1 to 127. The
+                          operator sends it to the program as the value of a MIDI
+                          Control Change 3.
+                      beats:
+                        type: integer
+                        description: >-
+                          The beats in a bar of the form. Without a meter, the
+                          form goes with patterns in every one.
+                      unit:
+                        type: integer
+                        description: >-
+                          The note that is one beat, such as 4 for a quarter
+                          note.
+                      defaultFor:
+                        type: array
+                        description: >-
+                          The styles whose patterns play this form while
+                          `spec.form` is empty, such as `rock`.
+                        maxItems: 32
+                        x-kubernetes-list-type: atomic
+                        items:
+                          type: string
+                          maxLength: 63
                 conditions:
                   type: array
                   description: >-
@@ -372,8 +457,8 @@ spec:
 
                     `ClockNotFound` and `SynthesizerNotFound`: nothing has the
                     name. `ClockNotReady`: the clock has no machine.
-                    `DifferentMachines`: the clock, the instrument, and what the
-                    program hears aren't on one machine. A selector or a `Synthesizer` can also have the
+                    `DifferentMachines`: the clock and the instrument aren't on
+                    one machine. A selector or a `Synthesizer` can also have the
                     reasons of a `MidiConnection`: `InvalidSelector`, `NoMatch`,
                     `SeveralMatches`, and `NodeNotReady`.
 
@@ -387,7 +472,7 @@ spec:
                     `NameTaken`: a `Pod` or a `ResourceClaim` of somebody else
                     has the name of the `Sequencer`, and the operator doesn't
                     touch it. `ConnectFailed`: the kernel refused the connection
-                    to the instrument, or from a port in `status.hears`.
+                    to the instrument.
 
 
                     `ChannelNotReceived`: the `Synthesizer` reports that nothing
@@ -395,11 +480,27 @@ spec:
                     `PatternsRefused`: the image's `/sequencer.yaml` can't be
                     read, and the program plays its default.
                     `PatternNotFound`: the image has no pattern with the name.
-                    `MeterNotPlayed`: the pattern is in another meter than the
-                    clock. `NothingToPlay`: the program found no file in
+                    `FormNotFound`: the image has no form with the name, and the
+                    program plays its default.
+                    `MeterNotPlayed`: the pattern or the form is in another meter
+                    than the clock. In place of such a form, the program plays
+                    `plain`. `NothingToPlay`: the program found no file in
                     `spec.files` that it can play. When it can't play some of
                     them, the message names those and says why, also while the
                     others play.
+
+
+                    `Hearing` is about `spec.hears`, and a `Sequencer` without it
+                    has no such condition. It's `True` with the reason
+                    `PortsFound` when each entry has a port. When it's `False`,
+                    the program plays without what it doesn't hear, and the
+                    message names the entry. The reasons are those of a
+                    selector: `InvalidSelector`, `NoMatch`, `SeveralMatches`,
+                    `DifferentMachines`, and `NodeNotReady`. `ConnectFailed`: the
+                    kernel refused the connection from the port. It's `Unknown`
+                    with the reason of `Ready` while the clock has no machine, and
+                    when a port comes while the instrument is missing.
+                    The mute of another `Sequencer` changes nothing in it.
                   x-kubernetes-list-type: map
                   x-kubernetes-list-map-keys: [type]
                   items:

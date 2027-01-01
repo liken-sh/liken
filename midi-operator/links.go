@@ -51,7 +51,8 @@ type wiring struct {
 	// endings has what a destination needs when it loses one of these
 	// cables. For any other end, it's silence on every channel.
 	endings map[end]ending
-	// muted has the ports whose notes reach no instrument.
+	// muted has the ports whose notes reach no instrument and no other
+	// Sequencer.
 	muted map[string]bool
 }
 
@@ -62,12 +63,11 @@ func wiringOf(machine string, holds map[string][]hold, muted map[string]bool) wi
 	// The order by UID decides when the times are equal, or missing in the
 	// file of an earlier release.
 	for _, claim := range slices.Sorted(maps.Keys(holds)) {
-		// Only the hold of the instrument has the name.
-		owner := slices.IndexFunc(holds[claim], func(h hold) bool { return h.Sequencer != "" })
+		owner, owned := sequencerOf(holds[claim])
 		for _, h := range holds[claim] {
-			if owner >= 0 && h.Port.Status.Direction == source {
-				name := sequencerPort(machine, h.Claim.Namespace, holds[claim][owner].Sequencer)
-				if h.Request != clockRequest {
+			if owned && h.Port.Status.Direction == source {
+				name := sequencerPort(machine, owner.Namespace, owner.Name)
+				if ofHears(h.Request) {
 					w.listeners[h.Cable.end()] = name
 				} else if !h.Prepared.Before(read[name]) {
 					w.readers[name], read[name] = h.Cable.end(), h.Prepared
@@ -98,9 +98,10 @@ func (w wiring) linkOf(c connection) (link, bool) {
 	if cable, sent := w.senders[c.from]; sent {
 		l.from = cable
 	}
-	// A pod that claimed the port, such as a recorder, hears a muted
-	// Sequencer.
-	muted := w.muted[c.from] && !l.to.isCable()
+	// A pod that claimed the port, such as a recorder, hears a muted Sequencer.
+	// Another Sequencer doesn't, because it would play to notes that nobody
+	// else hears.
+	muted := w.muted[c.from] && (!l.to.isCable() || w.listeners[l.to] != "")
 	return l, !muted && l.from != l.to
 }
 

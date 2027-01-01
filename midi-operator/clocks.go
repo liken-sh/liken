@@ -50,8 +50,8 @@ type hearers struct {
 // player is a Sequencer that follows a clock.
 type player struct {
 	cable sequencer.Address
-	// change is the Program Change that selects its pattern, or nil.
-	change []byte
+	// selections has the messages that select its pattern and its form.
+	selections []selectionMessage
 	// plays has the instruments that its cable feeds.
 	plays []sequencer.Address
 }
@@ -139,7 +139,7 @@ func (r *routed) hearers(clock, machine string, mutes map[string]bool) hearers {
 		h.muting = h.muting || mutes[name] != each.Spec.Muted
 		cable, held := r.wired.readers[name]
 		if at, there := r.found.ends[destination][cable]; held && there {
-			h.players = append(h.players, player{at, each.programChange(), r.fedBy(r.wired.senders[name])})
+			h.players = append(h.players, player{at, each.selections(), r.fedBy(r.wired.senders[name])})
 		}
 	}
 	return h
@@ -223,11 +223,11 @@ func (n *node) hear(ctx context.Context, tick sequencer.Tick) {
 		n.wake.signal()
 	}
 	if told.middle {
-		// A program can miss the change of its pattern, such as one that
-		// just started. So each bar repeats it, far from both of its lines.
+		// A program can miss the change of its pattern or its form, such as one
+		// that just started. So each bar repeats it, far from both of its lines.
 		for _, each := range hears.players {
-			if each.change != nil {
-				n.tell(ctx, each.cable, each.change)
+			for _, selected := range each.selections {
+				n.tell(ctx, each.cable, selected.message)
 			}
 		}
 	}

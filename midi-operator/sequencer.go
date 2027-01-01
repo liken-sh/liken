@@ -35,6 +35,7 @@ type sequencerSpec struct {
 	// Files are for a program that plays files. Without them, it's nil.
 	Files   *sequencerFiles `json:"files,omitempty"`
 	Pattern string          `json:"pattern,omitempty"`
+	Form    string          `json:"form,omitempty"`
 	Muted   bool            `json:"muted,omitempty"`
 }
 
@@ -46,20 +47,25 @@ type plays struct {
 }
 
 // sequencerStatus is written only by the matcher. The pod on Node makes
-// the cables of the program, and follows Restarts and Patterns.
+// the cables of the program, and follows Hears, Restarts, Patterns, and Forms.
 type sequencerStatus struct {
 	Node string `json:"node,omitempty"`
 	// Port is the MidiPort of the output, and Destination the one that it
 	// plays.
 	Port        string `json:"port,omitempty"`
 	Destination string `json:"destination,omitempty"`
-	// Hears has the port of each entry of the spec.
+	// Hears has the port of each entry of the spec that ever found one. It
+	// keeps a port that is gone.
 	Hears []heardPort `json:"hears,omitempty"`
 
 	Restarts int       `json:"restarts"`
 	Patterns []pattern `json:"patterns,omitempty"`
 	// Pattern is what a program with files plays while the spec has no pattern.
 	Pattern string `json:"pattern,omitempty"`
+
+	Forms []form `json:"forms,omitempty"`
+	// Form is the one that plays, also while the spec has none.
+	Form string `json:"form,omitempty"`
 
 	Conditions []conditions.Condition `json:"conditions,omitempty"`
 }
@@ -72,12 +78,15 @@ type pattern struct {
 	Program int    `json:"program"`
 	meter
 	QuarterNotesPerMinute float64 `json:"quarterNotesPerMinute,omitempty"`
+	// Form is the name of the pattern's default form.
+	Form string `json:"form,omitempty"`
 }
 
-// fits reports whether the pattern plays in a clock's meter. A clock that
-// never ran has none, and then nobody knows yet.
-func (p pattern) fits(clock meter) bool {
-	return p.meter == (meter{}) || clock == (meter{}) || p.meter == clock
+// fits reports whether something in this meter plays in a clock's. Without a
+// meter, it plays in each one. A clock that never ran has none, and then
+// nobody knows yet.
+func (m meter) fits(clock meter) bool {
+	return m == (meter{}) || clock == (meter{}) || m == clock
 }
 
 // patternNamed returns the pattern that the spec selects.

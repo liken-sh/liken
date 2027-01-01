@@ -180,7 +180,7 @@ func TestTheClusterRolesAllowExactlyTheRequests(t *testing.T) {
 			"midi.liken.sh/sequencers/status update",
 			"/pods get", "/pods list", "/pods watch", "/pods create", "/pods delete",
 			"resource.k8s.io/resourceclaims get", "resource.k8s.io/resourceclaims list", "resource.k8s.io/resourceclaims watch",
-			"resource.k8s.io/resourceclaims create", "resource.k8s.io/resourceclaims delete",
+			"resource.k8s.io/resourceclaims create", "resource.k8s.io/resourceclaims delete", "resource.k8s.io/resourceclaims patch",
 			"resource.k8s.io/resourceslices list", "resource.k8s.io/resourceslices watch",
 		}},
 		{"midi-operator-node", []string{

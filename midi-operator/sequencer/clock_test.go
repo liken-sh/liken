@@ -109,6 +109,9 @@ func TestSendDeliversOneShortMessage(t *testing.T) {
 		{name: "Program Change", message: []byte{0xc9, 5}, kind: 11, data: [12]byte{0: 9, 8: 5}},
 		{name: "a note", message: []byte{0x90, 60, 100}, refused: true},
 		{name: "a program over 127", message: []byte{0xc9, 0x80}, refused: true},
+		{name: "Control Change", message: []byte{0xb9, 3, 127}, kind: 10, data: [12]byte{0: 9, 4: 3, 8: 127}},
+		{name: "a controller over 127", message: []byte{0xb9, 0x80, 1}, refused: true},
+		{name: "a value over 127", message: []byte{0xb9, 3, 0x80}, refused: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -137,7 +137,9 @@ program reads it.
   is simpler, and as good. One that waits for only 500 ms can stop while
   the sender still goes on, and is silent until the next Bar Marker.
 - A `Sequencer` also gets Program Change messages here, for its
-  [pattern](/docs/guides/write-a-sequencer/#list-its-patterns).
+  [pattern](/docs/guides/write-a-sequencer/#list-its-patterns). When its image
+  lists forms, it gets Control Change 3 for its
+  [form](/docs/guides/write-a-sequencer/#list-its-forms) too.
 
 ## What the operator reads
 

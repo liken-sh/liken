@@ -108,6 +108,30 @@ and the port is made from the declared object and never from the cable.
   `claims.go` keeps the clock and the notes on one cable. A keyboard on
   the clock's cable could select a pattern or send ticks. Only the
   program knows what the name of an entry means.
+- **What a program hears can come and go without a new pod.** The request of an
+  entry asks for the clock's source, which is always there. `status.hears`
+  says which port the cable has now, and `followHeard` in `hears.go`
+  writes it to the `hold` before the router changes. So each release connects
+  the cable from `port` in the `hold`, and finds the right one after a
+  rollback. An entry without a port has the name from `nothingHeard` there, and
+  never the clock. The condition `Hearing` is about these ports, and `Ready`
+  about the clock and the instrument alone.
+- **The version of a claim has the heard ports in it,** because it had them in
+  the release 2027.01.01-001. When only they differ, the matcher patches the
+  version on the claim and keeps it. The same patch writes those ports to
+  `midi.liken.sh/heard`, and the next pass works out from them whether the claim
+  still fits. A claim of that release has no such annotation, so the
+  ports come from `status.hears`. That's why the patch comes before the status.
+- **Another `Sequencer` doesn't hear a muted one, and a recorder does.** `linkOf`
+  tells their cables apart with `listeners`.
+- **A form is a Control Change 3 beside the Program Change.** `forms.go` works
+  out `status.form` by the rule that the program has too, so change both
+  together. An image that lists no forms gets no message. One with forms also gets
+  the Program Change of the lowest pattern while `spec.pattern` is empty.
+  Otherwise it goes on with its last one, and `status.form` is wrong.
+- **The list of an image travels as a list of patterns,** with the forms in the
+  first one. The release 2027.01.01-001 reads only that shape, and ignores a
+  field that it doesn't know. See `packedPattern` in `patterns.go`.
 - **A muted program stays silent until its claim ends,** also when its
   `Sequencer` is gone. `mute` in `programs.go` goes through the holds for
   that. It writes each change to the `hold` before the router changes. The
@@ -184,8 +208,9 @@ and the port is made from the declared object and never from the cable.
   kernel, and the step from one to the other.
 - `foreignreaders.go` reports programs that read a cable through the router.
 - `clocks.go` and `programs.go` are the node's part of a clock and of a
-  `Sequencer`. `clock_match.go`, `sequencer_match.go`, `hears.go`, and
-  `workload.go` are the matcher's. `patterns.go` reads an image's list.
+  `Sequencer`. `clock_match.go`, `sequencer_match.go`, and `workload.go` are
+  the matcher's. `hears.go` has both parts of what a `Sequencer` hears.
+  `patterns.go` reads an image's list, and `forms.go` says which form plays.
 - `instruments.go` holds private SysEx subscriptions outside the list
   of connections. `instrument.go` and `select.go` pace requests and
   commands. `roland/` speaks the JV-2080 protocol.

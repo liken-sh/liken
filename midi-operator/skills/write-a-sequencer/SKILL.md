@@ -1,6 +1,6 @@
 ---
 name: write-a-sequencer
-description: "Write a program that follows a MidiClock and plays an instrument, step by step around the click of midi-operator: open the cable, find the bar, count the ticks, end every note, list the patterns in /sequencer.yaml, and build the image that a Sequencer runs. Use when writing or debugging an image that follows a MIDI clock, or when a Sequencer reports PatternsRefused."
+description: "Write a program that follows a MidiClock and plays an instrument, step by step around the click of midi-operator: open the cable, find the bar, count the ticks, end every note, list the patterns and the forms in /sequencer.yaml, hear a keyboard or another Sequencer, and build the image that a Sequencer runs. Use when writing or debugging an image that follows a MIDI clock, or when a Sequencer reports PatternsRefused."
 ---
 
 This skill is the guide at https://liken.sh/midi/docs/guides/write-a-sequencer/, emitted for agents. Before the first command that reaches a cluster, run `kubectl config current-context` and confirm that it names the cluster the person means. A `liken` command that takes a deployment directory reaches that directory's cluster, whatever the context is.
@@ -36,11 +36,21 @@ of them, with the name of each entry in capitals. For the entry `chords`:
 | `MIDI_DEVICE_CHORDS` | the MIDI device to read those notes from. It's never the clock's |
 | `MIDI_CHANNEL_CHORDS` | the channel to listen to. Without a `channel` in the entry, the variable isn't there |
 
-The device brings every channel of the port, so ignore the others. When
-the keyboard is unplugged, it brings "all notes off" (controller 123) on
-each channel, and no note off for the keys that were down. Say in your
+The device brings every channel of the port, so ignore the others. Say in your
 documentation which names your program knows, and end with an error when
 one is missing that it can't play without.
+
+The device is there from the start, and the port behind it can come and go while
+your program runs. It can be a keyboard or another `Sequencer`:
+
+- **Before the port is there, the device brings nothing.** So play without it, and
+  don't wait for the first note.
+- **When a keyboard is unplugged, or is in another USB port now,** the device
+  brings "all notes off" (controller 123) on each channel, and no note off for
+  the keys that were down.
+- **When another `Sequencer` leaves or is muted,** the device brings "all notes off"
+  on its channel, and then nothing until it plays again. It can also just
+  have a rest, so silence doesn't say that it's gone.
 
 The container runs as the user of its image, with no privileges, no
 Linux capabilities, and no token for the API server. It can use 256 MiB
@@ -210,7 +220,52 @@ message counts from 0. Play the new pattern from the next bar on:
 
 The kernel leaves out a first byte that repeats, so the click keeps that one.
 
-The file can have at most 64 KiB and 128 patterns. The operator refuses a
+When `spec.pattern` is empty or isn't in the list, the message depends on your
+[forms](#list-its-forms):
+
+- **With forms,** the operator sends the lowest `program` of the list. So start
+  with that pattern.
+- **Without forms,** no message comes. Your program starts with a default of its
+  own, and goes on with the last pattern when somebody takes `spec.pattern` out.
+
+## List its forms
+
+A form says what your program does with a pattern in larger circles, such as a
+fill every 8 bars. If it has forms, list them in the same file:
+
+```yaml
+patterns:
+  - { name: backbeat, style: rock, program: 1, beats: 4, unit: 4 }
+  - { name: one-big-fill, style: rock, program: 2, beats: 4, unit: 4, form: plain }
+forms:
+  - { name: plain, number: 1 }
+  - { name: signpost, number: 2, beats: 4, unit: 4, defaultFor: [rock] }
+```
+
+| Field | Meaning |
+|---|---|
+| `name` | What a person writes in `spec.form`. Have one that is called `plain`, which adds nothing to the pattern |
+| `number` | What the operator sends, from 1 to 127 |
+| `beats` and `unit` | The meter. Without it, the form goes with patterns in every meter |
+| `defaultFor` | The styles whose patterns play this form while `spec.form` is empty |
+| `form` of a pattern | The default of this pattern, which wins over the one of its style |
+
+The operator sends Control Change 3 on your channel, with the number as the
+value. It comes in the cable of the clock, when `spec.form` changes and once in
+each bar, as the Program Change does. So `B9 03 02` is form 2 on channel 10.
+
+- **The value 0 is the default.** Your program finds it: the `form` of the
+  pattern, or else the form of its style, or else `plain`.
+- **Play the new form from the next bar on.**
+- **Play `plain` in place of a form that is in another meter than the clock.**
+  `status.form` says the same.
+- **The message comes without `spec.pattern` too.** A program whose image lists
+  no forms never gets it.
+
+## The limits of the file
+
+The file can have at most 64 KiB, 128 patterns, and 127 forms. A list of forms
+needs at least one pattern beside it. The operator refuses a
 larger file, or one that isn't YAML, with the reason `PatternsRefused`.
 Your program still runs. Without a file, `spec.pattern` has nothing to
 select.
@@ -222,7 +277,7 @@ A `Sequencer` with `files` gives your program somebody's own files, such as
 
 - `/files` has the files, and your program can only read them.
 - `/list` is empty. Write what you can play to `/list/sequencer.yaml`, in the
-  form above. The operator ignores the list of the image then.
+  form above, with the forms if you have some. The operator ignores the list of the image then.
 
 Write the list again when the files change. Write it under another name
 first, and then rename it, so that nobody reads half of it. A file keeps its

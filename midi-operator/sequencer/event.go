@@ -64,14 +64,17 @@ func controlChange(from, to Address, channel uint8, controller uint32, value int
 	return e
 }
 
-// shortMessage is a System Real-Time message or a Program Change, as MIDI
-// writes them, to one port and past every queue.
+// shortMessage is a System Real-Time message, a Program Change, or a Control
+// Change, as MIDI writes them, to one port and past every queue.
 func shortMessage(from, to Address, message []byte) (event, bool) {
 	e := event{queue: queueDirect, source: from, destination: to}
 	if len(message) == 2 && message[0]&0xf0 == 0xc0 && message[1] < 0x80 {
 		e.kind, e.data[0] = eventProgramChange, message[0]&0x0f
 		binary.NativeEndian.PutUint32(e.data[8:], uint32(message[1]))
 		return e, true
+	}
+	if len(message) == 3 && message[0]&0xf0 == 0xb0 && message[1] < 0x80 && message[2] < 0x80 {
+		return controlChange(from, to, message[0]&0x0f, uint32(message[1]), int32(message[2])), true
 	}
 	for kind, status := range realTime {
 		if len(message) == 1 && message[0] == status[0] {

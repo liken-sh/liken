@@ -131,8 +131,7 @@ func (w *world) runPod(t *testing.T, name string, patterns ...pattern) *drav1.Cl
 	t.Helper()
 	claim := w.schedule(t, name)
 	w.mustPrepare(t, claim)
-	message, _ := packPatterns(patterns)
-	w.setPodStatus(name, runs(0, up, message))
+	w.setPodStatus(name, runs(0, up, packed(patterns...)))
 	return claim
 }
 
@@ -204,7 +203,7 @@ func TestAProgramHasItsShareOfABusyMachine(t *testing.T) {
 // The operator and the image of a Sequencer change at the same time, and the
 // last operator makes the pod. The next one replaces it only before it plays.
 func TestAnUpgradeReplacesAProgramOnlyBeforeItStarts(t *testing.T) {
-	list, _ := packPatterns([]pattern{{Name: "rock", Program: 1}})
+	list := packed(pattern{Name: "rock", Program: 1})
 	starting := corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "PodInitializing"}}
 	unread := func(program corev1.ContainerStatus) corev1.PodStatus {
 		program.Name = programContainer
@@ -486,6 +485,7 @@ func TestWhatAChangeOfTheSpecReplaces(t *testing.T) {
 		pod, claim bool
 	}{
 		{"pattern", func(s *sequencerSpec) { s.Pattern = "rock" }, false, false},
+		{"form", func(s *sequencerSpec) { s.Form = "signpost" }, false, false},
 		{"muted", func(s *sequencerSpec) { s.Muted = true }, false, false},
 		{"image", func(s *sequencerSpec) { s.Image = "drums:2" }, true, false},
 		{"channel", func(s *sequencerSpec) { s.Plays.Channel = 9 }, true, true},

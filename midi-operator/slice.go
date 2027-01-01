@@ -60,7 +60,11 @@ func (n *node) sliceDevices(now *routed) []resourceapi.Device {
 			Taints:                   taints,
 		}
 	}
+	nothing := nothingHeard(n.machine).Metadata.Name
 	for _, port := range now.held {
+		if port.Metadata.Name == nothing {
+			continue
+		}
 		add(port, resourceapi.DeviceTaint{Key: disconnectedTaint, Effect: resourceapi.DeviceTaintEffectNoSchedule})
 	}
 	for name, at := range now.found.jacks {

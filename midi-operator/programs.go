@@ -87,18 +87,37 @@ func (s *sequencerObject) port(machine string) string {
 	return sequencerPort(machine, s.Metadata.Namespace, s.Metadata.Name)
 }
 
-// programChange returns the message that selects the pattern of the spec,
-// or nil when the image doesn't have it.
-func (s *sequencerObject) programChange() []byte {
+// selectionMessage is a message that selects what a program plays.
+type selectionMessage struct {
+	// what is the word for the log.
+	what    string
+	message []byte
+}
+
+// selections returns the messages that select the pattern and the form of a
+// Sequencer.
+func (s *sequencerObject) selections() []selectionMessage {
 	if s.Spec.Files != nil {
 		// The next pod can give its files other numbers. Until its list is known,
-		// status.patterns is the one of the last pod.
+		// the status has the one of the last pod.
 		ready, _ := conditions.Find(s.Status.Conditions, conditionReady)
 		if ready.Reason == reasonStarting || ready.Reason == reasonContainerRestarting {
 			return nil
 		}
 	}
+	return slices.DeleteFunc([]selectionMessage{{"pattern", s.programChange()}, {"form", s.formChange()}},
+		func(each selectionMessage) bool { return each.message == nil })
+}
+
+// programChange returns the message that selects the pattern of the spec. When
+// the image doesn't have it, the message is for the pattern that status.form
+// counts on, or nil for an image without forms.
+func (s *sequencerObject) programChange() []byte {
 	selected, found := s.patternNamed()
+	if !found && len(s.Status.Forms) > 0 {
+		// Otherwise a program goes on with the pattern of an earlier choice.
+		selected, found = s.playing(s.Status), true
+	}
 	if !found || selected.Program < 1 || selected.Program > 128 {
 		return nil
 	}
@@ -256,30 +275,35 @@ func (n *node) endOfRestarted(here programs, current map[link]bool) error {
 	return errors.Join(problems...)
 }
 
-// tellPatterns selects the pattern of each Sequencer when it changed, or
-// when the program is new. The message goes into the cable of its clock
-// and nowhere else, so the synthesizer keeps its own sounds. The caller
+// telling is one kind of message to the program of one port.
+type telling struct{ port, what string }
+
+// tellSelections selects the pattern and the form of each Sequencer when one
+// changed, or when the program is new. The messages go into the cable of its
+// clock and nowhere else, so the synthesizer keeps its own sounds. The caller
 // holds mu.
-func (n *node) tellPatterns(ctx context.Context, now *routed) error {
+func (n *node) tellSelections(ctx context.Context, now *routed) error {
 	told := maps.Clone(n.told)
-	n.told = map[string]string{}
+	n.told = map[telling]string{}
 	var problems []error
 	for _, each := range now.programs.sequencers {
-		name, message := each.port(n.machine), each.programChange()
+		name := each.port(n.machine)
 		cable := now.wired.readers[name]
 		at, there := now.found.ends[destination][cable]
-		if message == nil || !there {
+		if !there {
 			continue
 		}
 		ready, _ := conditions.Find(each.Status.Conditions, conditionReady)
-		mark := fmt.Sprintf("%x %s %d %s", message, cable, each.Status.Restarts, ready.Status)
-		if told[name] != mark {
-			if err := n.router.Send(ctx, at, message); err != nil {
-				problems = append(problems, fmt.Errorf("selecting the pattern of the Sequencer %s/%s: %w", each.Metadata.Namespace, each.Metadata.Name, err))
-				continue
+		for _, selected := range each.selections() {
+			key, mark := telling{name, selected.what}, fmt.Sprintf("%x %s %d %s", selected.message, cable, each.Status.Restarts, ready.Status)
+			if told[key] != mark {
+				if err := n.router.Send(ctx, at, selected.message); err != nil {
+					problems = append(problems, fmt.Errorf("selecting the %s of the Sequencer %s/%s: %w", selected.what, each.Metadata.Namespace, each.Metadata.Name, err))
+					continue
+				}
 			}
+			n.told[key] = mark
 		}
-		n.told[name] = mark
 	}
 	return errors.Join(problems...)
 }

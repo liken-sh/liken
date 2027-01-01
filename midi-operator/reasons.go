@@ -24,6 +24,11 @@ const (
 // conditionReady is of MidiClock and Sequencer.
 const conditionReady = "Ready"
 
+// conditionHearing is of a Sequencer with spec.hears. Its reasons are those of
+// a selector, ConnectFailed, and PortsFound. It's apart from Ready, because a
+// program plays without what it hears.
+const conditionHearing = "Hearing"
+
 const (
 	// The machine of a MidiClock.
 	reasonClockPublished  = "ClockPublished"
@@ -49,6 +54,7 @@ const (
 	reasonChannelNotReceived = "ChannelNotReceived"
 	reasonPatternsRefused    = "PatternsRefused"
 	reasonPatternNotFound    = "PatternNotFound"
+	reasonFormNotFound       = "FormNotFound"
 	reasonMeterNotPlayed     = "MeterNotPlayed"
 	reasonNothingToPlay      = "NothingToPlay"
 

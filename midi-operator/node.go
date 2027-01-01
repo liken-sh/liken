@@ -109,8 +109,8 @@ type node struct {
 	// kubelet can ask for a claim before the watches have started.
 	here programs
 
-	// told has the last Program Change that each Sequencer got.
-	told map[string]string
+	// told has the last message of each kind that each Sequencer got.
+	told map[telling]string
 
 	// clocks has the beat of each clock, and its own lock. clocksChanged
 	// says that a pass changed them.
@@ -138,7 +138,7 @@ func newNode(client *apiclient.Client, r router, machine, sysfs, cdi string, rep
 	return &node{
 		client: client, router: r, machine: machine, sysfs: sysfs, cdi: cdi, report: report, wake: newWaker(),
 		reset: resetCable, inventories: make(chan inventory, 1), written: memo.New(), clockWritten: memo.New(), holds: holds,
-		ringing: map[end]ending{}, mutes: map[string]bool{}, publishedMutes: map[string]bool{}, told: map[string]string{}, clocksChanged: newWaker(),
+		ringing: map[end]ending{}, mutes: map[string]bool{}, publishedMutes: map[string]bool{}, told: map[telling]string{}, clocksChanged: newWaker(),
 	}, nil
 }
 
@@ -197,7 +197,8 @@ func placedMark(c midiClock) string { return c.Metadata.UID + " " + c.Status.Nod
 
 func playedMark(s sequencerObject) string {
 	ready, _ := conditions.Find(s.Status.Conditions, conditionReady)
-	return fmt.Sprintf("%s %d %q %q %d %+v %s", s.Metadata.UID, s.Metadata.Generation, s.Status.Node, s.Status.Port, s.Status.Restarts, s.Status.Patterns, ready.Status)
+	return fmt.Sprintf("%s %d %q %q %d %+v %+v %+v %s", s.Metadata.UID, s.Metadata.Generation, s.Status.Node, s.Status.Port, s.Status.Restarts,
+		s.Status.Patterns, s.Status.Forms, s.Status.Hears, ready.Status)
 }
 
 // pass works on the router first, so that a slow API server doesn't keep
@@ -270,13 +271,15 @@ func (n *node) remember() error {
 	}
 	// The status names no cable of a pod, but the holds do. A port of a
 	// program that nobody runs feeds nothing.
+	wired = wiringOf(n.machine, n.holds, n.mutes)
 	for _, holds := range n.holds {
 		for _, h := range holds {
 			_, sent := wired.senders[h.Port.Metadata.Name]
-			if h.Port.Status.Direction != source || h.Port.Status.ofProgram() && !sent {
+			c, asks := h.connection(n.machine)
+			if !asks || h.Port.Status.Direction != source || h.Port.Status.ofProgram() && !sent {
 				continue
 			}
-			if l, needed := wired.linkOf(connection{h.Port.Metadata.Name, h.Cable.String()}); needed {
+			if l, needed := wired.linkOf(c); needed {
 				fed[l] = endingOf(h.Port.Status)
 			}
 		}
@@ -299,7 +302,7 @@ type routed struct {
 	asked map[connection]link
 	// failed has the kernel's error for each link that it refused.
 	failed map[link]string
-	// held has the port of each hold.
+	// held has the port that the device of each hold stands for.
 	held []midiPort
 	// free is how many cables a claim for a jack can get, and programFree
 	// how many a claim for a MidiClock or a Sequencer can.
@@ -336,7 +339,7 @@ func (n *node) route(ctx context.Context, bar string) (*routed, error) {
 		return nil, err
 	}
 	n.here = n.programs()
-	unrecorded := n.mute(n.here, bar)
+	unrecorded := errors.Join(n.mute(n.here, bar), n.followHeard(n.here, found))
 	now := &routed{
 		machine: n.machine, found: found, programs: n.here, wired: wiringOf(n.machine, n.holds, n.mutes),
 		asked: map[connection]link{}, failed: map[link]string{},
@@ -360,7 +363,7 @@ func (n *node) route(ctx context.Context, bar string) (*routed, error) {
 	}
 	for _, holds := range n.holds {
 		for _, h := range holds {
-			now.held = append(now.held, h.Port)
+			now.held = append(now.held, h.device())
 			if c, asks := h.connection(n.machine); asks {
 				ask(c)
 			}
@@ -415,7 +418,7 @@ func (n *node) route(ctx context.Context, bar string) (*routed, error) {
 		}
 	}
 	n.failed, now.links = now.failed, current
-	return now, errors.Join(errors.Join(problems...), n.listen(now), n.tellPatterns(ctx, now))
+	return now, errors.Join(errors.Join(problems...), n.listen(now), n.tellSelections(ctx, now))
 }
 
 // silence ends the notes of each destination that lost a source. A cable

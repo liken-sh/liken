@@ -1,7 +1,7 @@
 ---
 title: Run a sequencer
 weight: 50
-description: "Declare a Sequencer, a container that plays a synthesizer on a MidiClock, such as a click, drums, or a bass that follows your chords or a chord loop: run the ones of midi-operator, choose a pattern, mute it, record it, let it hear a keyboard, send it to a second instrument, and decide who may run them. Use when a pod should play drums, a click, or a bass in time, when a Sequencer isn't Ready or can't be heard, or when a pattern isn't found."
+description: "Declare a Sequencer, a container that plays a synthesizer on a MidiClock, such as a click, drums, or a bass that follows your chords or a chord loop: run the ones of midi-operator, choose a pattern and a form, mute it, record it, let it hear a keyboard or another Sequencer, send it to a second instrument, and decide who may run them. Use when a pod should play drums, a click, or a bass in time, when a Sequencer isn't Ready or can't be heard, when its condition Hearing is False, or when a pattern or a form isn't found."
 ---
 
 # Run a sequencer
@@ -75,8 +75,8 @@ So a chord that you hold on a keyboard, on another channel, sounds on.
 
 ```
 $ kubectl -n music get sequencers
-NAME    CLOCK   CHANNEL   PATTERN         MUTED   READY   REASON            AGE
-drums   band    10        texas-shuffle   false   True    CablesConnected   1m
+NAME    CLOCK   CHANNEL   PATTERN         FORM    MUTED   READY   REASON            AGE
+drums   band    10        texas-shuffle   plain   false   True    CablesConnected   1m
 ```
 
 The program plays when the clock runs. If the clock runs already, it
@@ -96,6 +96,43 @@ The new pattern begins with the next bar. A pattern that is written in
 3/4 doesn't play on a clock in 4/4, and `Ready` then lists the ones that
 fit.
 
+What plays without `spec.pattern`, or with a name that isn't in the list, depends
+on the image:
+
+- **An image with [forms](#choose-a-form),** such as our drums and our bass, plays
+  the pattern with the lowest `program` in the list. It also goes back to that one
+  when you take `spec.pattern` out.
+- **An image without forms,** such as the click, starts with its own default. When
+  you take `spec.pattern` out while it runs, it goes on with the pattern that it
+  has until its pod is replaced.
+- **With [`files`](/docs/guides/play-a-midi-file/),** `status.pattern` names what
+  plays.
+
+## Choose a form
+
+A pattern is the groove, a few bars that go around. A *form* says what the
+program does with it in larger circles, such as a short fill every 8 bars and a
+big one after 32. So whoever plays along hears where they are. Our drums and our
+bass have forms, and list them beside their patterns:
+
+```sh
+kubectl -n music get sequencer drums -o jsonpath='{range .status.forms[*]}{.name}{"\t"}{.defaultFor}{"\n"}{end}'
+kubectl -n music patch sequencer drums --type merge -p '{"spec":{"form":"plain"}}'
+```
+
+- **`status.form` names the one that plays,** and so does the column `FORM`.
+  Without `spec.form`, that's the default of the pattern or of its style, and
+  `plain` when neither has one. So with a rock pattern, the drums play `signpost`,
+  and with `texas-shuffle`, which is a blues, they play `plain`.
+- **`plain` is the pattern and nothing else.** Choose it when you want no form.
+- **To go back to the default,** remove `spec.form`.
+- **A form in another meter than the clock doesn't play.** The program then plays
+  `plain`, and `Ready` says so.
+- **A change comes with the next bar,** and replaces nothing.
+
+When `FORM` is empty, the image has no forms, as the click has none. It plays as
+its pattern says.
+
 ## Let it hear a keyboard
 
 Some programs also listen, such as one that follows the chords that you
@@ -110,12 +147,11 @@ spec:
 ```
 
 - `name` says what the notes are for. The program decides which names it
-  knows, so look in its own documentation. Our bass knows `chords`, and the
-  click and the drums know none.
+  knows, so look in its own documentation. Our bass knows `chords` and
+  `drums`, and the click and the drums know none.
 - `selector` picks one `Source`, as in a `MidiConnection`. It has to be on
-  the clock's machine. To hear another `Sequencer`, use its
-  [attributes](#record-it-or-play-a-second-instrument). A muted one is
-  still heard.
+  the clock's machine. It can also be
+  [another `Sequencer`](#let-two-sequencers-hear-each-other).
 - `channel` is optional. Set it when the keyboard sends its pads or a
   second sound on another channel.
 
@@ -124,15 +160,47 @@ The keyboard still plays the synthesizer as its
 and no doubled note. The program only listens. Give the program a channel
 of its own in `plays`, because the operator ends the notes on it.
 
-When you unplug the keyboard, `Ready` becomes `False` with the reason
-`NoMatch`, and the program plays on. It hears the keyboard again when you
-plug it in. A keyboard with no serial number has to go back into the same
-USB port. In another one, the operator replaces the pod, so the program
-stops and comes back at a later bar. A program that starts without its
-keyboard waits for it.
+**The program plays with or without the keyboard.** It starts without one, and
+hears it as soon as you plug it in, also in another USB port. When you unplug
+it, the program plays on. None of this replaces the pod. The condition
+`Hearing` says which port each entry has, or why one has none:
+
+```sh
+kubectl -n music get sequencer bass -o jsonpath='{.status.conditions[?(@.type=="Hearing")].message}{"\n"}'
+```
 
 Each entry takes one more
 [virtual cable](/docs/guides/claim-a-port/#the-number-of-cables).
+
+## Let two sequencers hear each other
+
+The port of a `Sequencer` has the
+[attributes](#record-it-or-play-a-second-instrument) `sequencer` and
+`sequencerNamespace`, and an entry of `hears` can select it. Our bass listens to
+the drums with the entry `drums`:
+
+```yaml
+spec:
+  hears:
+    - name: drums
+      selector: >-
+        device.attributes["midi.liken.sh"].sequencer == "drums" &&
+        device.attributes["midi.liken.sh"].sequencerNamespace == "music"
+```
+
+Our drums know no entry for the bass yet, so only the bass listens. An entry that
+a program doesn't know takes a cable and does nothing.
+
+- **Declare them in any order.** The first one plays alone until the second one is
+  there. Two programs that both know an entry for the other can hear each other.
+- **Either one can leave.** When you delete one or change its image, the other
+  plays on, and hears it again when it's back.
+- **A muted one is silent for the other too.** `Hearing` stays `True`, because
+  the port is still there.
+- **Each entry takes one more cable,** so two that hear each other take two more.
+  Our drums take one, and a bass that hears a keyboard and the drums takes three.
+  With the one of the program that sends the clock, that's more than one card
+  has, so [add a card](/docs/guides/claim-a-port/#the-number-of-cables).
 
 ## A bass that follows your chords
 
@@ -223,7 +291,8 @@ does. The bass then plays those chords, and ignores the keyboard:
 kubectl -n music patch sequencer drums --type merge -p '{"spec":{"muted":true}}'
 ```
 
-The instruments stop getting its notes at the next bar, or after 4
+The instruments, and the sequencers that
+[hear it](#let-two-sequencers-hear-each-other), stop getting its notes at the next bar, or after 4
 seconds if no bar begins before that. While the clock stands, that's at
 once. `Ready` says in its message when it has happened. If you delete a
 muted `Sequencer`, it stays silent until its program has ended. The program plays on unheard, so it's in the
@@ -258,9 +327,10 @@ expression, and record the notes.
 
 | Change | What happens |
 |---|---|
-| `pattern` or `muted` | The program runs on, and the change comes with the next bar. |
+| `pattern`, `form`, or `muted` | The program runs on, and the change comes with the next bar. |
 | `image` or `files` | A new pod replaces the old one, and joins at the next bar. |
 | `clock`, `plays`, or `hears` | A new pod and a new claim replace the old ones. |
+| A port that `hears` selects comes, goes, or is another one | Nothing. The program plays on, and hears what is there. |
 | An upgrade or a restart of the operator | Nothing. The program plays on. After an upgrade, a pod that hasn't started its program yet is replaced once. |
 
 The program's pod has the priority class `midi-program`, which is below
@@ -274,20 +344,34 @@ every pod that has none. On a full machine, a recording takes its place.
 |---|---|---|
 | `ClockNotFound`, `SynthesizerNotFound` | Nothing has the name in the spec. | Correct the name, or declare the object. |
 | `ClockNotReady` | The clock has no machine. | See [the clock's reasons](/docs/guides/share-a-beat/#when-it-isnt-ready). |
-| `DifferentMachines` | The clock, the instrument, and what the program hears aren't on one machine. | Plug the instruments into the clock's machine, or use another clock. |
-| `NoMatch`, `SeveralMatches`, `InvalidSelector`, `NodeNotReady` | A port isn't found. The message says whether it's the instrument's or one in `hears`. A program never hears itself. | See [Check the connection](/docs/guides/connect-instruments/#check-the-connection). |
+| `DifferentMachines` | The clock and the instrument aren't on one machine. | Plug the instrument into the clock's machine, or use another clock. |
+| `NoMatch`, `SeveralMatches`, `InvalidSelector`, `NodeNotReady` | The instrument's port isn't found. | See [Check the connection](/docs/guides/connect-instruments/#check-the-connection). |
 | `NoFreeCable` | Fewer cables are free for programs than this one needs: one, and one more for each entry of `hears`. | Delete a program, or [add a card](/docs/guides/claim-a-port/#the-number-of-cables). |
 | `Starting` | The pod is starting, or the one before it is ending. | Wait. If it stays, look at the pod, which has the name of the `Sequencer`. |
 | `ImagePullFailed` | The kubelet can't pull the image. | Check the image's name and the registry. |
 | `ContainerRestarting` | The program ended, and the kubelet starts it again. The message says when it's the operator's own container `patterns` or `list`, which reads the list. | Read `kubectl logs --previous`. |
 | `PodRefused` | The API server, the scheduler, or the kubelet refused the pod. | The message has their answer. |
 | `NameTaken` | Somebody else's `Pod` or `ResourceClaim` has this name. The operator never touches it. | Give the `Sequencer` another name. |
-| `ConnectFailed` | The kernel refused the connection to the instrument, or from a port in `hears`. | The message has its error. |
+| `ConnectFailed` | The kernel refused the connection to the instrument. | The message has its error. |
 | `ChannelNotReceived` | Nothing in the synthesizer receives the channel. | Select a Performance with a part on it, as [Connect a synthesizer](/docs/guides/connect-a-synthesizer/) shows. |
 | `PatternsRefused` | The operator can't read the image's `/sequencer.yaml`, which can have at most 64 KiB. The program plays its default. | The message has the reason. [Correct the file](/docs/guides/write-a-sequencer/#list-its-patterns). |
-| `PatternNotFound` | The image has no pattern with this name. | Choose one from the message. |
-| `MeterNotPlayed` | The pattern is in another meter than the clock. | Choose one that fits, or change the clock. |
+| `PatternNotFound` | The image has no pattern with this name. [Choose a pattern](#choose-a-pattern) says what plays then. | Choose one from the message. |
+| `FormNotFound` | The image has no form with this name, and the program plays its default. | Choose one from the message, or remove `form`. |
+| `MeterNotPlayed` | The pattern or the form is in another meter than the clock. In place of such a form, the program plays `plain`. | Choose one that fits, or change the clock. |
 | `NothingToPlay` | The program found no file in `files` that it can play. | [Play a MIDI file](/docs/guides/play-a-midi-file/#when-a-file-doesnt-play) says what to check. |
+
+A `Sequencer` with `hears` also has the condition `Hearing`. While it's `False`,
+the program plays without what it doesn't hear. The message names the entry:
+
+| Reason | What it means | What to do |
+|---|---|---|
+| `NoMatch`, `SeveralMatches`, `InvalidSelector`, `NodeNotReady` | The entry has no port. A program never hears itself. | See [Check the connection](/docs/guides/connect-instruments/#check-the-connection). |
+| `DifferentMachines` | The port is on another machine than the clock. | Plug the keyboard into the clock's machine, or use another clock. |
+| `ConnectFailed` | The kernel refused the connection from the port. | The message has its error. |
+
+It's `Unknown`, with the reason of `Ready`, while the clock has no machine. It's
+also `Unknown` when a port comes while the instrument is missing, because the
+operator connects it only when the instrument is back.
 
 If `Ready` is `True` and you hear nothing, check that the clock runs
 (`kubectl get midiclocks`), that `muted` isn't set, and that the
@@ -302,7 +386,7 @@ A bass is also silent until it has a chord. Its log says what it waits for:
 
 | Line in the log | What to do |
 |---|---|
-| `Silent until somebody plays a chord` | Play one. After each Stop of the clock, the bass needs a new one, unless the keys are still down. If the line comes while you play, compare the `channel` of the entry in `hears` with the one that the keyboard sends on. |
+| `Silent until somebody plays a chord` | Play one. After each Stop of the clock, the bass needs a new one, unless the keys are still down. If the line comes while you play, look at the condition `Hearing`, and compare the `channel` of the entry in `hears` with the one that the keyboard sends on. |
 | `Silent until the clock has a chord loop, because no keyboard is in spec.hears` | Give the clock [a chord loop](#a-bass-on-a-chord-loop), or [let the bass hear a keyboard](#a-bass-that-follows-your-chords). |
 | `Silent while somebody teaches the chord loop` | The clock says that nobody knows its loop yet. Take `learn` out of `spec.clock.loop` of the [`Recorder`](https://liken.sh/recording/docs/reference/recorders/#specclocklooplearn). |
 
@@ -337,5 +421,5 @@ rules:
 ```
 
 For this, the operator's `Deployment` may create and delete pods and
-`ResourceClaim`s in every namespace. It deletes only the ones that it
-created for a `Sequencer` or a `MidiClock`.
+`ResourceClaim`s in every namespace, and change `ResourceClaim`s. It changes and
+deletes only the ones that it created for a `Sequencer` or a `MidiClock`.

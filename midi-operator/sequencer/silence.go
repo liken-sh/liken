@@ -49,12 +49,12 @@ func (s *Sequencer) Silence(ctx context.Context, destination Address, of ...int)
 	return nil
 }
 
-// Send sends one System Real-Time message or Program Change to a
-// destination. It opens and closes the port as Silence does.
+// Send sends one System Real-Time message, Program Change, or Control Change
+// to a destination. It opens and closes the port as Silence does.
 func (s *Sequencer) Send(ctx context.Context, destination Address, message []byte) error {
 	e, known := shortMessage(s.own, destination, message)
 	if !known {
-		return fmt.Errorf("sending %x to MIDI port %s: want a System Real-Time message or a Program Change", message, destination)
+		return fmt.Errorf("sending %x to MIDI port %s: want a System Real-Time message, a Program Change, or a Control Change", message, destination)
 	}
 	if err := s.deliver(ctx, destination, e.append(nil)); err != nil {
 		return fmt.Errorf("sending %x to MIDI port %s: %w", message, destination, err)

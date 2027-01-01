@@ -1,0 +1,404 @@
+{
+  "cdi": {
+    "cdiVersion": "0.6.0",
+    "kind": "midi.liken.sh/port",
+    "devices": [
+      {
+        "name": "uid-drums-25-1",
+        "annotations": {
+          "midi.liken.sh/hold": "{\"request\":\"clock\",\"pool\":\"stage\",\"device\":\"clock-band-source\",\"cable\":{\"card\":7,\"device\":0},\"port\":{\"metadata\":{\"name\":\"stage-clock-band-source\"},\"status\":{\"node\":\"stage\",\"direction\":\"Source\",\"port\":1,\"portName\":\"band\",\"deviceName\":\"band\",\"vendor\":\"\",\"product\":\"\",\"serial\":\"\",\"location\":\"\",\"clock\":\"band\"}},\"claim\":{\"namespace\":\"studio\",\"name\":\"drums\"},\"prepared\":\"2000-01-01T00:00:06Z\"}"
+        },
+        "containerEdits": {
+          "env": [
+            "MIDI_DEVICE_CLOCK_1=/dev/snd/midiC7D0",
+            "MIDI_DEVICE_CLOCK=/dev/snd/midiC7D0"
+          ],
+          "deviceNodes": [
+            {
+              "path": "/dev/snd/midiC7D0",
+              "fileMode": 438
+            },
+            {
+              "path": "/dev/snd/controlC7",
+              "fileMode": 438
+            }
+          ]
+        }
+      },
+      {
+        "name": "uid-drums-25-2",
+        "annotations": {
+          "midi.liken.sh/hold": "{\"request\":\"out\",\"pool\":\"stage\",\"device\":\"usb-1397-00d4-0123-port-1-destination\",\"cable\":{\"card\":7,\"device\":0},\"port\":{\"metadata\":{\"name\":\"stage-usb-1397-00d4-0123-port-1-destination\"},\"status\":{\"node\":\"stage\",\"direction\":\"Destination\",\"port\":1,\"portName\":\"XR18 MIDI 1\",\"deviceName\":\"XR18\",\"vendor\":\"1397\",\"product\":\"00d4\",\"serial\":\"0123\",\"location\":\"3-10\"}},\"claim\":{\"namespace\":\"studio\",\"name\":\"drums\"},\"sequencer\":\"drums\",\"channel\":2,\"prepared\":\"2000-01-01T00:00:06Z\"}"
+        },
+        "containerEdits": {
+          "env": [
+            "MIDI_DEVICE_OUT_1=/dev/snd/midiC7D0",
+            "MIDI_DEVICE_OUT=/dev/snd/midiC7D0"
+          ]
+        }
+      },
+      {
+        "name": "uid-drums-25-3",
+        "annotations": {
+          "midi.liken.sh/hold": "{\"request\":\"chords\",\"pool\":\"stage\",\"device\":\"usb-09e8-0049-3-9-port-1-source\",\"cable\":{\"card\":7,\"device\":1},\"port\":{\"metadata\":{\"name\":\"stage-usb-09e8-0049-3-9-port-1-source\"},\"status\":{\"node\":\"stage\",\"direction\":\"Source\",\"port\":1,\"portName\":\"MPK mini 3 MIDI 1\",\"deviceName\":\"MPK mini 3\",\"vendor\":\"09e8\",\"product\":\"0049\",\"serial\":\"\",\"location\":\"3-9\"}},\"claim\":{\"namespace\":\"studio\",\"name\":\"drums\"},\"prepared\":\"2000-01-01T00:00:06Z\"}"
+        },
+        "containerEdits": {
+          "env": [
+            "MIDI_DEVICE_CHORDS_1=/dev/snd/midiC7D1",
+            "MIDI_DEVICE_CHORDS=/dev/snd/midiC7D1"
+          ],
+          "deviceNodes": [
+            {
+              "path": "/dev/snd/midiC7D1",
+              "fileMode": 438
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "claim": {
+    "apiVersion": "resource.k8s.io/v1",
+    "kind": "ResourceClaim",
+    "metadata": {
+      "annotations": {
+        "midi.liken.sh/channel": "2",
+        "midi.liken.sh/spec": "bbd4134b77f506c1",
+        "midi.liken.sh/wish": "1aead1f25d01218f"
+      },
+      "creationTimestamp": "2000-01-01T00:00:02Z",
+      "generation": 1,
+      "labels": {
+        "app.kubernetes.io/managed-by": "midi-operator"
+      },
+      "name": "drums",
+      "namespace": "studio",
+      "ownerReferences": [
+        {
+          "apiVersion": "midi.liken.sh/v1alpha1",
+          "controller": true,
+          "kind": "Sequencer",
+          "name": "drums",
+          "uid": "uid-drums-5"
+        }
+      ],
+      "resourceVersion": "36",
+      "uid": "uid-drums-25"
+    },
+    "spec": {
+      "devices": {
+        "requests": [
+          {
+            "exactly": {
+              "allocationMode": "ExactCount",
+              "count": 1,
+              "deviceClassName": "midi-program",
+              "selectors": [
+                {
+                  "cel": {
+                    "expression": "device.driver == \"midi.liken.sh\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].node == \"stage\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].device == \"stage-clock-band\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].direction == \"Source\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].clock == \"band\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].port == 1"
+                  }
+                }
+              ]
+            },
+            "name": "clock"
+          },
+          {
+            "exactly": {
+              "allocationMode": "ExactCount",
+              "count": 1,
+              "deviceClassName": "midi-program",
+              "selectors": [
+                {
+                  "cel": {
+                    "expression": "device.driver == \"midi.liken.sh\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].node == \"stage\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].device == \"stage-usb-1397-00d4-0123\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].direction == \"Destination\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].clock == \"\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].port == 1"
+                  }
+                }
+              ]
+            },
+            "name": "out"
+          },
+          {
+            "exactly": {
+              "allocationMode": "ExactCount",
+              "count": 1,
+              "deviceClassName": "midi-program",
+              "selectors": [
+                {
+                  "cel": {
+                    "expression": "device.driver == \"midi.liken.sh\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].node == \"stage\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].device == \"stage-usb-09e8-0049-3-9\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].direction == \"Source\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].clock == \"\" \u0026\u0026\ndevice.attributes[\"midi.liken.sh\"].port == 1"
+                  }
+                }
+              ]
+            },
+            "name": "chords"
+          }
+        ]
+      }
+    },
+    "status": {
+      "allocation": {
+        "devices": {
+          "results": [
+            {
+              "device": "clock-band-source",
+              "driver": "midi.liken.sh",
+              "pool": "stage",
+              "request": "clock"
+            },
+            {
+              "device": "usb-1397-00d4-0123-port-1-destination",
+              "driver": "midi.liken.sh",
+              "pool": "stage",
+              "request": "out"
+            },
+            {
+              "device": "usb-09e8-0049-3-9-port-1-source",
+              "driver": "midi.liken.sh",
+              "pool": "stage",
+              "request": "chords"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "pod": {
+    "apiVersion": "v1",
+    "kind": "Pod",
+    "metadata": {
+      "annotations": {
+        "midi.liken.sh/patterns-image": "midi-operator:1",
+        "midi.liken.sh/spec": "994bc49f79f9eabe"
+      },
+      "creationTimestamp": "2000-01-01T00:00:02Z",
+      "generation": 1,
+      "labels": {
+        "app.kubernetes.io/managed-by": "midi-operator"
+      },
+      "name": "drums",
+      "namespace": "studio",
+      "ownerReferences": [
+        {
+          "apiVersion": "midi.liken.sh/v1alpha1",
+          "controller": true,
+          "kind": "Sequencer",
+          "name": "drums",
+          "uid": "uid-drums-5"
+        }
+      ],
+      "resourceVersion": "39",
+      "uid": "uid-drums-28"
+    },
+    "spec": {
+      "automountServiceAccountToken": false,
+      "containers": [
+        {
+          "env": [
+            {
+              "name": "MIDI_CHANNEL_OUT",
+              "value": "2"
+            },
+            {
+              "name": "MIDI_CHANNEL_CHORDS",
+              "value": "1"
+            }
+          ],
+          "image": "bass:1",
+          "name": "program",
+          "resources": {
+            "claims": [
+              {
+                "name": "midi",
+                "request": "clock"
+              },
+              {
+                "name": "midi",
+                "request": "out"
+              },
+              {
+                "name": "midi",
+                "request": "chords"
+              }
+            ],
+            "limits": {
+              "memory": "256Mi"
+            },
+            "requests": {
+              "cpu": "100m",
+              "memory": "32Mi"
+            }
+          },
+          "securityContext": {
+            "allowPrivilegeEscalation": false,
+            "capabilities": {
+              "drop": [
+                "ALL"
+              ]
+            }
+          }
+        }
+      ],
+      "enableServiceLinks": false,
+      "initContainers": [
+        {
+          "args": [
+            "read-patterns"
+          ],
+          "image": "midi-operator:1",
+          "imagePullPolicy": "IfNotPresent",
+          "name": "patterns",
+          "resources": {
+            "limits": {
+              "memory": "64Mi"
+            },
+            "requests": {
+              "cpu": "5m",
+              "memory": "16Mi"
+            }
+          },
+          "securityContext": {
+            "allowPrivilegeEscalation": false,
+            "capabilities": {
+              "drop": [
+                "ALL"
+              ]
+            },
+            "readOnlyRootFilesystem": true,
+            "runAsNonRoot": true,
+            "runAsUser": 65534
+          },
+          "volumeMounts": [
+            {
+              "mountPath": "/sequencer",
+              "name": "image",
+              "readOnly": true
+            }
+          ]
+        }
+      ],
+      "priorityClassName": "midi-program",
+      "resourceClaims": [
+        {
+          "name": "midi",
+          "resourceClaimName": "drums"
+        }
+      ],
+      "restartPolicy": "Always",
+      "securityContext": {
+        "seccompProfile": {
+          "type": "RuntimeDefault"
+        }
+      },
+      "terminationGracePeriodSeconds": 5,
+      "tolerations": [
+        {
+          "effect": "NoSchedule",
+          "key": "media.liken.sh/player",
+          "operator": "Exists"
+        },
+        {
+          "effect": "NoExecute",
+          "key": "node.kubernetes.io/not-ready",
+          "operator": "Exists"
+        },
+        {
+          "effect": "NoExecute",
+          "key": "node.kubernetes.io/unreachable",
+          "operator": "Exists"
+        }
+      ],
+      "volumes": [
+        {
+          "image": {
+            "reference": "bass:1"
+          },
+          "name": "image"
+        }
+      ]
+    },
+    "status": {
+      "containerStatuses": [
+        {
+          "image": "",
+          "imageID": "",
+          "lastState": {},
+          "name": "program",
+          "ready": false,
+          "restartCount": 0,
+          "state": {
+            "running": {
+              "startedAt": null
+            }
+          }
+        }
+      ],
+      "initContainerStatuses": [
+        {
+          "image": "",
+          "imageID": "",
+          "lastState": {},
+          "name": "patterns",
+          "ready": false,
+          "restartCount": 0,
+          "state": {
+            "terminated": {
+              "exitCode": 0,
+              "finishedAt": null,
+              "startedAt": null
+            }
+          }
+        }
+      ],
+      "phase": "Running"
+    }
+  },
+  "sequencer": {
+    "apiVersion": "midi.liken.sh/v1alpha1",
+    "kind": "Sequencer",
+    "metadata": {
+      "generation": 1,
+      "name": "drums",
+      "namespace": "studio",
+      "resourceVersion": "40",
+      "uid": "uid-drums-5"
+    },
+    "spec": {
+      "clock": "band",
+      "hears": [
+        {
+          "channel": 1,
+          "name": "chords",
+          "selector": "device.attributes[\"midi.liken.sh\"].vendor == \"09e8\""
+        }
+      ],
+      "image": "bass:1",
+      "plays": {
+        "channel": 2,
+        "synthesizer": "rack"
+      }
+    },
+    "status": {
+      "conditions": [
+        {
+          "lastTransitionTime": "2000-01-01T00:00:08Z",
+          "message": "The program follows the MidiClock \"band\" and plays stage-usb-1397-00d4-0123-port-1-destination on channel 2. It hears stage-usb-09e8-0049-3-9-port-1-source as chords",
+          "observedGeneration": 1,
+          "reason": "CablesConnected",
+          "status": "True",
+          "type": "Ready"
+        }
+      ],
+      "destination": "stage-usb-1397-00d4-0123-port-1-destination",
+      "hears": [
+        {
+          "name": "chords",
+          "port": "stage-usb-09e8-0049-3-9-port-1-source"
+        }
+      ],
+      "node": "stage",
+      "port": "stage-sequencer-studio-drums-ef483afb-source",
+      "restarts": 0
+    }
+  }
+}

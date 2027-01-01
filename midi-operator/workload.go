@@ -44,6 +44,10 @@ const (
 	// that it came from. It says whether the claim is still the right one
 	// while its clock or its synthesizer can't be found.
 	wishAnnotation = domain + "/wish"
+	// heardAnnotation is on the claim of a Sequencer with spec.hears, with the
+	// ports that the version in specAnnotation has. One patch writes both. The
+	// status can't say it, because its write can fail after the patch.
+	heardAnnotation = domain + "/heard"
 	// triesAnnotation counts the pods before this one that the kubelet
 	// ended, for kubernetes/endedpods.
 	triesAnnotation = domain + "/tries"
@@ -126,6 +130,20 @@ func (c children[T, P]) remove(meta metav1.ObjectMeta) error {
 	return err
 }
 
+// annotate changes annotations of the object with this UID, and of no other
+// one that has its name by now.
+func (c children[T, P]) annotate(meta metav1.ObjectMeta, annotations map[string]string) error {
+	body, err := json.Marshal(map[string]any{"metadata": map[string]any{"uid": meta.UID, "annotations": annotations}})
+	if err != nil {
+		return err
+	}
+	_, err = memo.Written[T, P](c.versions, memo.Key(&meta), func() (*T, error) {
+		changed := new(T)
+		return changed, c.client.Request(http.MethodPatch, c.collection(meta.Namespace)+"/"+meta.Name, "application/merge-patch+json", body, changed)
+	})
+	return err
+}
+
 // workload is what one owner needs: a claim, and the pod that has it.
 type workload struct {
 	owner           metav1.OwnerReference
@@ -135,9 +153,18 @@ type workload struct {
 	// They come from names and not from the objects that we make of them, so
 	// that an upgrade of the operator replaces no program.
 	wish, claimVersion, podVersion string
-	claim                          resourceapi.ResourceClaimSpec
-	annotations                    map[string]string
-	pod                            corev1.PodSpec
+	// lastClaimVersion is for the ports that the program heard until now. A claim
+	// that has it still fits, and gets claimVersion.
+	lastClaimVersion string
+	claim            resourceapi.ResourceClaimSpec
+	annotations      map[string]string
+	pod              corev1.PodSpec
+}
+
+// fits reports whether a claim is still the right one.
+func (w workload) fits(claim *resourceClaimObject) bool {
+	version := claim.Annotations[specAnnotation]
+	return version == w.claimVersion || w.lastClaimVersion != "" && version == w.lastClaimVersion
 }
 
 func digestOf(content any) string {
@@ -211,7 +238,7 @@ func (m *matcher) ensure(w workload) (*pod, *problem, error) {
 		return nil, m.taken("Pod", w), nil
 	}
 	switch {
-	case claim != nil && claim.Annotations[specAnnotation] != w.claimVersion:
+	case claim != nil && !w.fits(claim):
 		// The kubelet releases the claim after the pod ended, so both go.
 		return nil, endingPod(w), m.removeBoth(claim, running)
 	case claim != nil && claim.DeletionTimestamp != nil:
@@ -225,6 +252,15 @@ func (m *matcher) ensure(w workload) (*pod, *problem, error) {
 		}
 		if err != nil {
 			return nil, m.refused("ResourceClaim", w, err), nil
+		}
+	}
+
+	if claim != nil && claim.Annotations[specAnnotation] != w.claimVersion {
+		// This comes before the status. A claim of the release 2027.01.01-001 has
+		// no heardAnnotation until this patch, and then the next pass takes the
+		// last ports from the status.
+		if err := m.claims.annotate(claim.ObjectMeta, w.claimObject().Annotations); err != nil {
+			return nil, nil, fmt.Errorf("writing the version of the ResourceClaim %s/%s: %w", w.namespace, w.name, err)
 		}
 	}
 
@@ -284,7 +320,7 @@ func readsWithAnotherImage(p *pod, next corev1.PodSpec) bool {
 	if has == "" || wants == "" || has == wants {
 		return false
 	}
-	_, _, read := patternsOf(p)
+	_, _, read := playsOf(p)
 	program, _ := programStatus(p)
 	return !read && program.State.Running == nil && restartsOf(p) == 0 && !endedpods.Ended(string(p.Status.Phase))
 }
@@ -344,6 +380,12 @@ func (m *matcher) removeBoth(claim *resourceClaimObject, running *pod) error {
 	return errors.Join(problems...)
 }
 
+// comesFrom reports whether a claim is the one of this owner and this wish,
+// and stays.
+func (c *resourceClaimObject) comesFrom(owner types.UID, wish string) bool {
+	return c != nil && controls(owner, c.ObjectMeta) && c.DeletionTimestamp == nil && c.Annotations[wishAnnotation] == wish
+}
+
 // withdraw removes the claim and the pod of an owner that needs none now.
 // With keep, it leaves the ones that came from this wish.
 func (m *matcher) withdraw(owner types.UID, namespace, name, keep string) (left *pod, kept bool, err error) {
@@ -361,7 +403,7 @@ func (m *matcher) withdraw(owner types.UID, namespace, name, keep string) (left 
 	if running != nil && !controls(owner, running.ObjectMeta) {
 		running = nil
 	}
-	if keep != "" && claim != nil && claim.DeletionTimestamp == nil && claim.Annotations[wishAnnotation] == keep {
+	if keep != "" && claim.comesFrom(owner, keep) {
 		return running, true, nil
 	}
 	return nil, false, m.removeBoth(claim, running)

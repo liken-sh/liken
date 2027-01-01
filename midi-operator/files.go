@@ -151,16 +151,16 @@ func leaveList(directory, to string, report func(string)) (news string, err erro
 	return news, os.WriteFile(to, []byte(listMessage(body, err, report)), 0o644)
 }
 
-// listMessage packs the patterns into one line, and says in the next one which files
+// listMessage packs the patterns and the forms into one line, and says in the next one which files
 // can't play.
 func listMessage(body []byte, err error, report func(string)) string {
 	var list struct {
 		Refused []struct{ File, Why string } `json:"refused"`
 	}
-	var patterns []pattern
+	var found playlist
 	var skipped []string
 	if err == nil {
-		if patterns, skipped, err = parsePatterns(body); err == nil {
+		if found, skipped, err = parsePlaylist(body); err == nil {
 			err = yaml.Unmarshal(body, &list)
 		}
 	}
@@ -169,7 +169,7 @@ func listMessage(body []byte, err error, report func(string)) string {
 		return refusedList + truncate(err.Error(), longestTermination/4)
 	}
 	for _, each := range skipped {
-		report("leaving out a pattern: " + each)
+		report("leaving out an entry: " + each)
 	}
 	var refusals []string
 	for _, each := range list.Refused {
@@ -184,18 +184,18 @@ func listMessage(body []byte, err error, report func(string)) string {
 		words = fmt.Sprintf("%d files can't play: %s", len(refusals), strings.Join(refusals, "; "))
 	}
 	words = truncate(words, longestRefusals)
-	message, left := packInto(patterns, longestTermination-len(words)-1)
-	if left < len(patterns) {
-		report(fmt.Sprintf("leaving out the last %d patterns, because the list is too long for the pod's status", len(patterns)-left))
+	message, lost := found.pack(longestTermination - len(words) - 1)
+	if lost != "" {
+		report(lost)
 	}
 	return message + "\n" + words
 }
 
 // A fileList is what the container list of a pod reported last.
 type fileList struct {
-	known    bool // false until it reported
-	patterns []pattern
-	refused  string // why nobody can read the list, or ""
+	known bool // false until it reported
+	playlist
+	refused string // why nobody can read the list, or ""
 	// unplayable says which files can't play, or is "".
 	unplayable string
 	// failing says that the container ends without a new list, or is "".
@@ -226,7 +226,7 @@ func listOf(p *pod) (l fileList) {
 		}
 		var list string
 		list, l.unplayable, _ = strings.Cut(over.Message, "\n")
-		l.patterns, _ = unpackPatterns(list)
+		l.playlist, _ = unpackPlaylist(list)
 		return l
 	}
 	return l
@@ -235,7 +235,7 @@ func listOf(p *pod) (l fileList) {
 // filesTrouble adds to the trouble of a program what its files say. It leaves any
 // trouble that comes before them, such as a missing connection. in is the clock's meter.
 func (s *sequencerObject) filesTrouble(trouble *problem, l fileList, in meter) *problem {
-	if s.Spec.Files == nil || trouble != nil && trouble.reason != reasonPatternNotFound && trouble.reason != reasonMeterNotPlayed {
+	if s.Spec.Files == nil || trouble != nil && !slices.Contains([]string{reasonPatternNotFound, reasonFormNotFound, reasonMeterNotPlayed}, trouble.reason) {
 		return trouble
 	}
 	switch {

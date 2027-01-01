@@ -138,7 +138,7 @@ func TestAFileIsSelectedOnlyByTheListOfThisPod(t *testing.T) {
 		e := w.startEngine(t)
 		e.play(2)
 		w.expectSelected(t)
-		message, _ := packPatterns([]pattern{{Name: "minuet", Program: 2}})
+		message := packed(pattern{Name: "minuet", Program: 2})
 		w.setList(message)
 		w.expectReady(t, conditions.True, reasonCablesConnected)
 		w.expectSelected(t, "send c901 44:0")
@@ -181,7 +181,7 @@ func TestTheStatusNamesTheFileThatPlaysWithoutAChoice(t *testing.T) {
 					s.Spec.Files, s.Spec.Pattern = c.files, c.chosen
 				})
 				w.mustPrepare(t, w.schedule(t, "drums"))
-				message, _ := packPatterns(files)
+				message := packed(files...)
 				w.setList(message)
 				settle()
 				if got := w.sequencer(t).Status.Pattern; got != c.want {
@@ -194,7 +194,7 @@ func TestTheStatusNamesTheFileThatPlaysWithoutAChoice(t *testing.T) {
 
 // list's own end says how the list got lost, or that it never comes.
 func TestAContainerListThatEndsBadly(t *testing.T) {
-	message, _ := packPatterns([]pattern{{Name: "riff", Program: 1}})
+	message := packed(pattern{Name: "riff", Program: 1})
 	waits := corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: "CrashLoopBackOff"}}
 	cases := []struct {
 		name   string
@@ -238,10 +238,10 @@ func TestTheListIsReportedOnceForEachChange(t *testing.T) {
 			t.Fatal(err)
 		}
 		list, _, _ := strings.Cut(string(message), "\n")
-		patterns, err := unpackPatterns(list)
+		found, err := unpackPlaylist(list)
 		must(t, err)
 		var names []string
-		for _, each := range patterns {
+		for _, each := range found.patterns {
 			names = append(names, each.Name)
 		}
 		return strings.Join(names, " ")
@@ -309,7 +309,7 @@ func TestTheFileOfAClockThatStandsIsInTheMeterOfItsNextStart(t *testing.T) {
 			s.Spec.Files = &songs
 		})
 		w.mustPrepare(t, w.schedule(t, "drums"))
-		message, _ := packPatterns(files)
+		message := packed(files...)
 		w.setList(message)
 		settle()
 		if got := w.sequencer(t).Status.Pattern; got != "minuet" {

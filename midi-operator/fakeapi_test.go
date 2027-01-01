@@ -82,6 +82,13 @@ type fakeAPI struct {
 	// noCreate has the collections whose new objects a quota refuses.
 	noCreate map[string]bool
 
+	// noPatch refuses to patch any object, as a ClusterRole of an earlier release
+	// does.
+	noPatch bool
+
+	// noStatusIn is the collection whose status writes return 503, or "".
+	noStatusIn string
+
 	// forbidden has the collections that RBAC doesn't let anyone read.
 	forbidden map[string]bool
 
@@ -222,6 +229,8 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.writeStatus(w, r, collection, object)
 	case r.Method == http.MethodPut:
 		a.replace(w, r, collection, object)
+	case r.Method == http.MethodPatch:
+		a.patch(w, r, collection, object)
 	case r.Method == http.MethodGet:
 		_ = json.NewEncoder(w).Encode(object)
 	case r.Method == http.MethodDelete && !allowsDelete(r, object):
@@ -364,9 +373,39 @@ func (a *fakeAPI) replace(w http.ResponseWriter, r *http.Request, collection str
 	_ = json.NewEncoder(w).Encode(a.store(collection, name, next))
 }
 
+// patch merges a patch into an object and not into its status. It returns 409
+// for the UID of another object, as the API server does. The caller holds mu.
+func (a *fakeAPI) patch(w http.ResponseWriter, r *http.Request, collection string, current map[string]any) {
+	if a.noPatch {
+		w.WriteHeader(http.StatusForbidden)
+		return
+	}
+	before, _ := json.Marshal(current)
+	body, _ := io.ReadAll(r.Body)
+	merged, err := jsonpatch.MergePatch(before, body)
+	if err != nil || r.Header.Get("Content-Type") != "application/merge-patch+json" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	var next map[string]any
+	_ = json.Unmarshal(merged, &next)
+	if meta(next)["uid"] != meta(current)["uid"] {
+		w.WriteHeader(http.StatusConflict)
+		return
+	}
+	next["status"] = current["status"]
+	name := meta(current)["name"].(string)
+	a.writes = append(a.writes, "PATCH "+name)
+	_ = json.NewEncoder(w).Encode(a.store(collection, name, next))
+}
+
 // writeStatus replaces an object's status, and returns 409 when the
 // request has an old resourceVersion. The caller holds mu.
 func (a *fakeAPI) writeStatus(w http.ResponseWriter, r *http.Request, collection string, current map[string]any) {
+	if a.noStatusIn == collection {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	if a.refuseStatus > 0 {
 		a.refuseStatus--
 		w.WriteHeader(http.StatusServiceUnavailable)
