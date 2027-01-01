@@ -54,7 +54,7 @@ Each step is a release that is useful without the next:
    guitar, before anything depends on it.
 4. **The loop from the guitar,** with the same key.
 5. **Drums that react:** a fill in the last bar, and a crash where the loop begins again. [`midi-operator` plan
-   07](../midi-operator/plans/07-forms-for-the-drums-and-the-bass.md) has the design, for the drums
+   07](../midi-operator/plans/completed/07-forms-for-the-drums-and-the-bass.md) has the design, for the drums
    and the bass.
 
 ## What we set aside

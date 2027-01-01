@@ -1,11 +1,21 @@
 # 07, Forms for the drums and the bass
 
-Proposed on 2027-01-01. Steps 1, 2, and 3 of "The order" were built on the same day, without the key
-`\` of the recorder. Steps 4 and 5 aren't built. The format of the files got two things that this
-plan doesn't have: `part walk for punk-rock`, which gives some patterns a part of their own, and the
-step `next-root` of the bass. This plan takes over step 5 of [root plan
-110](../../plans/110-a-chord-loop-that-every-sequencer-follows.md), the drums that react to a loop,
-and the fills and crashes in [plan 04](completed/04-a-clock-that-says-the-chords.md).
+Proposed on 2027-01-01. Steps 1, 2, and 3 of "The order" were built on the same day. The key `\` is
+part of [plan
+27](../../../recording-operator/plans/completed/27-a-picture-of-the-pads-and-a-key-for-the-form.md) of
+`recording-operator`. Steps 4 and 5 moved to [plan
+08](../08-drums-that-hear-the-bass-and-forms-from-a-configmap.md). The format of the files got two
+things that this plan doesn't have: `part walk for punk-rock`, which gives some patterns a part of
+their own, and the step `next-root` of the bass. This plan takes over step 5 of [root plan
+110](../../../plans/110-a-chord-loop-that-every-sequencer-follows.md), the drums that react to a
+loop, and the fills and crashes in [plan 04](04-a-clock-that-says-the-chords.md).
+
+On a real machine, with the outputs muted, the two programs played 36 bars each of `signpost`,
+`hold-the-one`, and `trading` at 180 beats per minute. Every turn came in its bar, and no beat 1 was
+missing. The bass had the form `trading` twice, and left out the end of bar 8 only when the drums
+played a fill there. When the pod of one program was deleted, the pod of the other stayed, and
+both were `Ready` again after a few seconds. Two `Sequencer`s that name each other haven't run on a
+real machine, and nobody has played to the forms on an instrument yet.
 
 Somebody teaches the band a chord loop and improvises over it. The drums and the bass then play the
 same four bars until the person stops. Real players keep the groove and mark the time in larger
