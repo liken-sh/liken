@@ -203,10 +203,10 @@ func TestPublishBootFactsWritesTheBootFacts(t *testing.T) {
 	const cmdline = "console=ttyS0 rdinit=/liken liken.machine=node-1 liken.slot=A panic=10"
 	fakeCmdline(t, cmdline+"\n")
 
+	tree.WriteNetwork(networkFacts(labCluster(), []*connection{fullConn(t, "eth1", "10.10.0.2/24", machine.MethodStatic)}))
 	publishBootFacts(tree, bootFacts{
 		clusterDoc: labCluster(),
 		role:       api.RoleLeader,
-		conns:      []*connection{fullConn(t, "eth1", "10.10.0.2/24", machine.MethodStatic)},
 		storage:    machine.AllRolesInMemory(),
 		boot:       machine.BootStatus{Slot: "A"},
 		modules:    []machine.ModuleStatus{{Name: "overlay", State: machine.ModuleLoaded}},

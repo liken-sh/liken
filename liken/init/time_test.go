@@ -5,6 +5,7 @@ package main
 // tests the real syscalls.
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -221,7 +222,7 @@ func TestStepClockAtBootWithNoSourcesFreeRuns(t *testing.T) {
 
 func TestQuerySourcesReturnsTheFirstAnswer(t *testing.T) {
 	addr := startResponder(t, syncedClock())
-	sync, err := querySources([]string{addr})
+	sync, err := querySources(context.Background(), []string{addr})
 	if err != nil {
 		t.Fatalf("querying the responder at %s: %v", addr, err)
 	}
@@ -234,7 +235,7 @@ func TestQuerySourcesReturnsTheFirstAnswer(t *testing.T) {
 }
 
 func TestQuerySourcesReportsTheLastFailure(t *testing.T) {
-	if _, err := querySources([]string{"not::a::valid::address::"}); err == nil {
+	if _, err := querySources(context.Background(), []string{"not::a::valid::address::"}); err == nil {
 		t.Error("querySources returned no error for an invalid address, want one")
 	}
 }
@@ -276,14 +277,15 @@ var errNoTimeAnswer = errors.New("no time source answered")
 // Each query returns the next scripted answer, then no answer when the
 // script is used up. It records each step, slew, and RTC write.
 type fakeClockActions struct {
-	mu        sync.Mutex
-	polls     []pollAnswer
-	queries   int
-	steps     []time.Time
-	slews     []time.Duration
-	rtcWrites int
-	stepErr   error
-	slewErr   error
+	mu          sync.Mutex
+	polls       []pollAnswer
+	queries     int
+	steps       []time.Time
+	slews       []time.Duration
+	rtcWrites   int
+	rtcFailures int
+	stepErr     error
+	slewErr     error
 }
 
 func installFakeClock(t *testing.T, polls ...pollAnswer) *fakeClockActions {
@@ -299,7 +301,7 @@ func installFakeClock(t *testing.T, polls ...pollAnswer) *fakeClockActions {
 	return f
 }
 
-func (f *fakeClockActions) query(sources []string) (*timeSync, error) {
+func (f *fakeClockActions) query(_ context.Context, sources []string) (*timeSync, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.queries++
@@ -327,10 +329,15 @@ func (f *fakeClockActions) slew(offset time.Duration) error {
 	return f.slewErr
 }
 
-func (f *fakeClockActions) writeRTC() {
+func (f *fakeClockActions) writeRTC() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.rtcWrites++
+	if f.rtcFailures > 0 {
+		f.rtcFailures--
+		return false
+	}
+	return true
 }
 
 func (f *fakeClockActions) recorded() (queries int, steps []time.Time, slews []time.Duration, rtcWrites int) {

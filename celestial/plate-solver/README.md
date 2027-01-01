@@ -10,12 +10,11 @@ same pod, and asks over a Unix socket. The server keeps no state and
 reaches no network. The caller has to know about where the telescope points
 and what its plate scale is. The server has no search of the whole sky.
 
-The detector and the solver are
-[`celestial-solver`](https://github.com/gaker/celestial) by Greg Aker,
-which matches patterns of four stars against a catalog of Gaia's stars.
-`plate-solver` adds a small memory for a frame of any size, the width of the
-stars, the search around a hint, and checks that reject a wrong match. It
-builds the crate from a fork that adds noise sampling to upstream `main`.
+The server uses Greg Aker's [celestial crates](https://github.com/gaker/celestial).
+`celestial-images` finds stars, and `celestial-solver` exposes the detector
+and matches patterns of four stars against a catalog of Gaia's stars.
+`plate-solver` limits memory use as frames grow, measures the width of
+stars, searches around a hint, and checks for wrong matches.
 [The design](plans/00-design.md) has the reasons and the measurements.
 
 `astrophotography-operator` runs `plate-solver` as a sidecar. `plate-solver`

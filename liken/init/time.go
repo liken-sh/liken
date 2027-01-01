@@ -19,8 +19,8 @@ package main
 //
 // github.com/beevik/ntp does this calculation and the protocol's
 // checks: leap-second flags, kiss-of-death codes, and stratum bounds.
-// This file decides which source to query, when to step the clock, and
-// how fast to slew it.
+// clockquery.go tries the sources in order. clockboot.go sets the
+// clock before k3s starts. This file keeps it in sync afterward.
 //
 // Sources come from the Cluster and the Machine manifests, not from
 // discovery. Leaders query the upstreams in the Cluster's
@@ -48,7 +48,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/beevik/ntp"
 	"golang.org/x/sys/unix"
 
 	"github.com/liken-sh/liken/liken/api"
@@ -83,12 +82,13 @@ type timeSync struct {
 	// address is the address that answered, which differs from source
 	// when source is a hostname. The responder sends it as its
 	// reference ID.
-	address net.IP
-	stratum int
-	offset  time.Duration
-	delay   time.Duration
-	at      time.Time
-	stepped bool
+	address    net.IP
+	stratum    int
+	offset     time.Duration
+	delay      time.Duration
+	at         time.Time
+	stepped    bool
+	stepFailed bool
 }
 
 // clock holds the machine's timekeeping state. The discipline loop
@@ -99,6 +99,9 @@ type clock struct {
 	mu      sync.Mutex
 	sources []string
 	last    *timeSync
+	// The boot and then the discipline loop own the RTC state.
+	rtcSaved           bool
+	lastFilteredOffset time.Duration
 }
 
 func newClock(sources []string) *clock {
@@ -111,15 +114,12 @@ func (c *clock) record(measured *timeSync) {
 	c.last = measured
 }
 
-// lastSyncAt returns the time of the last measurement, or the zero time
-// before the first one.
-func (c *clock) lastSyncAt() time.Time {
+// latestMeasurement returns the last completed measurement. It may be
+// nil on a boot that has received no valid answer.
+func (c *clock) latestMeasurement() *timeSync {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.last == nil {
-		return time.Time{}
-	}
-	return c.last.at
+	return c.last
 }
 
 // timeSources returns the sources this machine queries for the time. A
@@ -205,114 +205,6 @@ func timeStatus(sync *timeSync, sources []string) machine.TimeStatus {
 	return status
 }
 
-// querySources queries each source in turn and returns the first valid
-// reply. A full NTP daemon polls every source and combines the ones
-// that pass its checks. init does not, because a person declared each
-// source, and none comes from a public pool.
-func querySources(sources []string) (*timeSync, error) {
-	var lastErr error
-	for _, source := range sources {
-		var address net.IP
-		dial := func(local, remote string) (net.Conn, error) {
-			conn, err := dialTimeSource(local, remote)
-			if err != nil {
-				return nil, err
-			}
-			if udp, ok := conn.RemoteAddr().(*net.UDPAddr); ok {
-				address = udp.IP
-			}
-			return conn, nil
-		}
-		response, err := ntp.QueryWithOptions(source, ntp.QueryOptions{Dialer: dial})
-		if err == nil {
-			err = response.Validate()
-		}
-		if err != nil {
-			lastErr = fmt.Errorf("%s: %w", source, err)
-			continue
-		}
-		return &timeSync{
-			source:  source,
-			address: address,
-			stratum: int(response.Stratum),
-			offset:  response.ClockOffset,
-			delay:   response.RTT,
-			at:      time.Now(),
-		}, nil
-	}
-	return nil, lastErr
-}
-
-// stepClockAtBoot is the only code that steps the clock. It tries the
-// sources up to 3 times and waits 1, 2, and then 3 seconds after each
-// failure, so a network that never answers delays boot by 6 seconds at
-// most. Then boot continues on the hardware clock and the discipline
-// loop keeps trying. It returns the measurement for status, or nil.
-func stepClockAtBoot(sources []string) *timeSync {
-	if len(sources) == 0 {
-		fmt.Println("liken: time: no time sources declared, so the clock runs on the hardware clock alone")
-		return nil
-	}
-	for attempt := range 3 {
-		sync, err := queryTimeSources(sources)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "liken: time: querying time sources: %v\n", err)
-			time.Sleep(time.Duration(attempt+1) * time.Second)
-			continue
-		}
-		if abs := sync.offset.Abs(); abs < stepThreshold {
-			fmt.Printf("liken: time: clock is %s from %s (stratum %d), under the step threshold, so the discipline loop will slew it\n",
-				sync.offset.Round(10*time.Microsecond), sync.source, sync.stratum)
-			return sync
-		}
-		corrected := time.Now().Add(sync.offset)
-		if err := setSystemClock(corrected); err != nil {
-			fmt.Fprintf(os.Stderr, "liken: time: stepping the clock with clock_settime: %v\n", err)
-			return sync
-		}
-		fmt.Printf("liken: time: stepped the clock by %s using %s (stratum %d), now %s\n",
-			sync.offset.Round(time.Millisecond), sync.source, sync.stratum,
-			corrected.Format(time.RFC3339))
-		sync.at = time.Now()
-		sync.stepped = true
-		return sync
-	}
-	fmt.Fprintln(os.Stderr, "liken: time: no time source answered after 3 attempts, so boot continues on the hardware clock and the discipline loop keeps querying")
-	return nil
-}
-
-// These variables let a test replace the network query and the clock
-// syscalls. A real query uses a socket, which stops a synctest
-// bubble's clock, and the syscalls need PID 1's privileges. Only tests
-// assign to them.
-var (
-	queryTimeSources  = querySources
-	dialTimeSource    = dialUDP
-	setSystemClock    = clockSettime
-	slewSystemClock   = slewClock
-	pendingSlew       = readPendingSlew
-	saveHardwareClock = writeRTC
-)
-
-// dialUDP opens the socket of one query. It resolves the address as
-// beevik/ntp's own dialer does, so the answering address is the one
-// that the library would use.
-func dialUDP(localAddress, remoteAddress string) (net.Conn, error) {
-	var laddr *net.UDPAddr
-	if localAddress != "" {
-		var err error
-		laddr, err = net.ResolveUDPAddr("udp", net.JoinHostPort(localAddress, "0"))
-		if err != nil {
-			return nil, err
-		}
-	}
-	raddr, err := net.ResolveUDPAddr("udp", remoteAddress)
-	if err != nil {
-		return nil, err
-	}
-	return net.DialUDP("udp", laddr, raddr)
-}
-
 func clockSettime(t time.Time) error {
 	ts := unix.NsecToTimespec(t.UnixNano())
 	return unix.ClockSettime(unix.CLOCK_REALTIME, &ts)
@@ -355,17 +247,25 @@ func readPendingSlew() time.Duration {
 // reporting Synchronized. machine/clock.go gives the reason.
 const syncStaleAfter = machine.ClockStaleAfter
 
-// writeRTC copies the system clock into the hardware clock (RTC), which
-// the next boot starts from. Linux does not do this by itself, and
-// there is no shutdown script, so init writes it after the first
-// measurement of a boot and at a clean shutdown. The first write lets a
-// machine that loses power boot with close to the right time. The RTC
-// holds UTC, so every machine of a fleet uses one convention.
-func writeRTC() {
+// saveRTCIfAccurate uses a fresh measurement to avoid copying an
+// offset that the system clock has not corrected yet. The first write
+// helps after a power cut, and a clean shutdown refreshes that copy.
+func (c *clock) saveRTCIfAccurate(sync *timeSync) {
+	if sync == nil || sync.stepFailed || time.Since(sync.at) > syncStaleAfter ||
+		(!sync.stepped && (sync.offset.Abs() > stepThreshold || c.lastFilteredOffset.Abs() > stepThreshold)) {
+		return
+	}
+	if saveHardwareClock() {
+		c.rtcSaved = true
+	}
+}
+
+// writeRTC copies the system clock to the RTC in UTC.
+func writeRTC() bool {
 	f, err := os.OpenFile("/dev/rtc0", os.O_WRONLY, 0)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "liken: time: opening the RTC: %v\n", err)
-		return
+		return false
 	}
 	defer f.Close()
 	now := time.Now().UTC()
@@ -381,9 +281,10 @@ func writeRTC() {
 	}
 	if err := unix.IoctlSetRTCTime(int(f.Fd()), &rt); err != nil {
 		fmt.Fprintf(os.Stderr, "liken: time: writing the hardware clock: %v\n", err)
-		return
+		return false
 	}
 	fmt.Printf("liken: time: hardware clock set to %s\n", now.Format(time.RFC3339))
+	return true
 }
 
 // disciplineClock returns the loop that polls the time sources every
@@ -400,39 +301,37 @@ func writeRTC() {
 // The loop is the only writer of the time status, so it keeps a copy of
 // what it last published and needs no lock. It prints a line when sync
 // is gained or lost, when the bound changes, and when the offset passes
-// stepThreshold, which means the clock drifts faster than the slew
-// corrects it.
+// stepThreshold, which means the clock still has a large offset to
+// correct by slewing.
 func disciplineClock(clk *clock, tree machine.FactsTree, readingDir string, initial machine.TimeStatus) func(context.Context) error {
+	// Retain correction history if the component supervisor restarts
+	// this loop. The kernel can still be applying its last slew.
+	filter := &clockFilter{}
 	return func(ctx context.Context) error {
 		// initial is the time status that the boot published.
 		published := initial
-		lastGood := clk.lastSyncAt()
-		filter := &clockFilter{}
+		latest := clk.latestMeasurement()
 		streak := &betterBoundStreak{}
 		publish := func(next machine.TimeStatus) {
 			tree.WriteTime(next)
 			published = next
 		}
-		// When the boot step measured the time, main.go has already
-		// written the RTC. Otherwise the loop writes it at its first
-		// measurement.
-		rtcWritten := published.State == machine.TimeSynchronized
 		for {
 			if !sleepUnlessCancelled(ctx, timePollInterval) {
-				// A clean shutdown writes the clock to the RTC, unless
-				// the clock was never measured during this boot.
-				if !lastGood.IsZero() {
-					saveHardwareClock()
-				}
+				clk.saveRTCIfAccurate(latest)
 				return nil
 			}
-			sync, err := queryTimeSources(clk.sources)
+			sync, err := queryTimeSources(ctx, clk.sources)
+			if ctx.Err() != nil {
+				clk.saveRTCIfAccurate(latest)
+				return nil
+			}
 			if err != nil {
 				// A failed poll changes the published state only after
 				// syncStaleAfter. Then the state becomes Unsynchronized
 				// and the offset bound is dropped, because the
 				// measurement it describes is too old.
-				if published.State == machine.TimeSynchronized && time.Since(lastGood) > syncStaleAfter {
+				if published.State == machine.TimeSynchronized && latest != nil && time.Since(latest.at) > syncStaleAfter {
 					fmt.Fprintf(os.Stderr, "liken: time: lost every source (%v); the clock is on its own\n", err)
 					lost := published
 					lost.State = machine.TimeUnsynchronized
@@ -461,11 +360,11 @@ func disciplineClock(clk *clock, tree machine.FactsTree, readingDir string, init
 				fmt.Printf("liken: time: offset %s from %s is more than one slew can correct, so the correction takes several polls\n",
 					selected.offset.Round(time.Millisecond), selected.source)
 			}
-			lastGood = sync.at
 			clk.record(sync)
-			if !rtcWritten {
-				saveHardwareClock()
-				rtcWritten = true
+			latest = sync
+			clk.lastFilteredOffset = selected.offset
+			if !clk.rtcSaved {
+				clk.saveRTCIfAccurate(sync)
 			}
 			if err := machine.WriteClockReading(readingDir, machine.ClockReading{
 				Offset: selected.offset, Delay: selected.delay, Source: selected.source, At: sync.at,

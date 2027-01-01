@@ -112,10 +112,10 @@ The limit is one of `±1ms`, `±5ms`, `±25ms`, `±128ms`, `±1s`, or
 `>1s`, and it is
 [`status.time.offset`](/docs/reference/machine/#statustime). The
 condition `ClockSynchronized` is `False` when no time source responded
-in the last three measurements, or when the limit is `±1s` or worse,
-which is more error than a slew can correct. The condition does not
-count toward `Ready`, because an outage of the upstream time source
-affects every leader at once.
+in the last three measurements, or when the limit is `±1s` or worse.
+A clock can still be [catching up after boot](/docs/guides/troubleshoot/#a-follower-waits-for-the-time-or-reports-clocksynchronized-false).
+The condition does not count toward `Ready`, because an outage of
+the upstream time source affects every leader at once.
 
 The machine operator posts an `Event` after the API server accepts
 a change to the condition's status or reason. If a write conflicts,

@@ -389,7 +389,8 @@ func TestTheRadioWatcherEndsAfterAStuckRaise(t *testing.T) {
 	}, labCluster())
 
 	done := make(chan error, 1)
-	go func() { done <- watchRadios(nil, pass, nil, tree, nil, nil)(context.Background()) }()
+	networkReady := make(chan struct{}, 1)
+	go func() { done <- watchRadios(nil, pass, nil, tree, nil, nil, networkReady)(context.Background()) }()
 	select {
 	case err := <-done:
 		if err != nil {
@@ -400,6 +401,11 @@ func TestTheRadioWatcherEndsAfterAStuckRaise(t *testing.T) {
 	}
 	if state := readFactFile(t, tree, "network/interfaces/wlan1/wireless/state"); state != string(machine.WirelessNoCarrier) {
 		t.Errorf("the facts tree has the skipped radio as %q, want NoCarrier", state)
+	}
+	select {
+	case <-networkReady:
+		t.Error("a failed background radio woke the clock without changing the network")
+	default:
 	}
 }
 
@@ -623,7 +629,7 @@ func TestALateRadioReachesTheFactsTreeAndResolvConf(t *testing.T) {
 	}
 	pass.settled <- withNameserver(joinedRadio("wlan0", "homenet", "192.168.1.20/24"), "192.168.1.1")
 
-	if err := watchRadios(nil, pass, nil, tree, nil, nil)(context.Background()); err != nil {
+	if err := watchRadios(nil, pass, nil, tree, nil, nil, nil)(context.Background()); err != nil {
 		t.Fatalf("running watchRadios: %v", err)
 	}
 

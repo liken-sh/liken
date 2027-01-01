@@ -61,12 +61,13 @@ fake for tests are in `client/`.
 
 ## Why the crate comes from a fork
 
-`Cargo.toml` takes the celestial crates from
-[a fork](https://github.com/chrisguidry/celestial/tree/for-liken) based
-on upstream main. Upstream has the first three changes below and the
-[Gaussian-windowed centroids](https://github.com/gaker/celestial/pull/22).
-The fork adds sampled noise. When a release has the needed changes,
-both servers can take the crates from that release.
+Upstream has merged all five changes below. `Cargo.toml` pins a commit on
+[the fork's main branch](https://github.com/chrisguidry/celestial/tree/main)
+that matches upstream. Both servers can switch to the published crates
+when a release newer than 0.5.0 includes these changes.
+
+[Upstream moved the detector to `celestial-images`](https://github.com/gaker/celestial/pull/27).
+`celestial-solver` still exposes it through its existing API.
 
 - **It solves a list of stars**
   ([gaker/celestial#19](https://github.com/gaker/celestial/pull/19)). The
@@ -92,12 +93,15 @@ both servers can take the crates from that release.
   stars are the same to the last bit.
 - **The noise of a large image comes from a sample** of its pixels
   ([gaker/celestial#21](https://github.com/gaker/celestial/pull/21)). The
-  fork picks one pixel from each successive interval using a fixed
-  pseudorandom sequence. Varying the offset reduces the risk of sampling the same
-  phase of a repeating pattern in the frame. Small frames and samples
+  detector picks one pixel from each successive interval using a fixed
+  pseudorandom sequence. Varying the offset reduces the risk of sampling
+  the same phase of a repeating pattern in the frame. Small frames and samples
   with too little information still use every finite residual. Sampling
   can change a star's position and signal in the last digits, and which
   of the faintest stars are found.
+- **The detector centers a star with a Gaussian window**
+  ([gaker/celestial#22](https://github.com/gaker/celestial/pull/22)).
+  Sizing the window to the star gives the solver a better starting position.
 
 ## The plates
 

@@ -38,14 +38,13 @@ tune it on.
 
 ## The celestial crates
 
-`Cargo.toml` takes the celestial crates from the fork's `for-liken`
-branch, which adds the sampled noise change to upstream main.
-[The design](plans/00-design.md#why-the-crate-comes-from-a-fork)
-describes the changes this server needs. Keep changes specific to
-this server in this repository.
+`Cargo.toml` takes the celestial crates from the fork's `main` branch,
+which is synced with upstream. All the changes listed in
+[the design](plans/00-design.md#why-the-crate-comes-from-a-fork) have merged.
+Use the published crates when a release newer than 0.5.0 includes them.
+Keep changes specific to this server in this repository.
 
 Every celestial crate has to come from the same commit, or their types don't
-match. So give all of them one `rev`, in `[dependencies]` and in
-`[dev-dependencies]`, and in [`sky`](../sky/). `latest.sh` reports a newer
-release than the one that the fork is based on. After a move to another commit, run `make answers` and
-read the diff.
+match. Give all of them one `rev`, in `[dependencies]` and
+`[dev-dependencies]`, and in [`sky`](../sky/). `latest.sh` reports the
+newest release. After a pin changes, run `make answers` and read the diff.

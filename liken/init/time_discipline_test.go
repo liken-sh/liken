@@ -309,3 +309,82 @@ func TestDisciplineClockLeavesTheRTCAloneWithoutGoodTime(t *testing.T) {
 		}
 	})
 }
+
+// An answered poll does not make the clock accurate while a large
+// correction is still pending. Save the RTC only once an accurate
+// measurement arrives.
+func TestDisciplineClockDefersTheRTCWriteUntilTheClockIsAccurate(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := installFakeClock(t, timeAnswer(2*time.Second), timeAnswer(128*time.Millisecond))
+		_, _, stop := runDiscipline(t, timeStatus(nil, []string{"10.10.0.1"}))
+
+		time.Sleep(timePollInterval + time.Second)
+		synctest.Wait()
+		expectRTCWrites(t, f, 0)
+
+		time.Sleep(timePollInterval)
+		synctest.Wait()
+		expectRTCWrites(t, f, 1)
+
+		stop()
+		expectRTCWrites(t, f, 2)
+	})
+}
+
+func expectRTCWrites(t *testing.T, f *fakeClockActions, want int) {
+	t.Helper()
+	if _, _, _, got := f.recorded(); got != want {
+		t.Errorf("the hardware clock was written %d times, want %d", got, want)
+	}
+}
+
+func TestDisciplineClockDoesNotWriteAStaleClockAtShutdown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := installFakeClock(t, timeAnswer(10*time.Millisecond))
+		_, _, stop := runDiscipline(t, timeStatus(nil, []string{"10.10.0.1"}))
+
+		time.Sleep(4*timePollInterval + time.Second)
+		stop()
+		expectRTCWrites(t, f, 1)
+	})
+}
+
+func TestDisciplineClockDoesNotSaveTheRTCFromANoisySample(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := installFakeClock(t,
+			timeAnswerOver(2*time.Second, time.Millisecond),
+			timeAnswerOver(10*time.Millisecond, 40*time.Millisecond))
+		_, _, stop := runDiscipline(t, timeStatus(nil, []string{"10.10.0.1"}))
+
+		time.Sleep(2*timePollInterval + time.Second)
+		synctest.Wait()
+		expectRTCWrites(t, f, 0)
+
+		stop()
+		expectRTCWrites(t, f, 0)
+	})
+}
+
+func TestDisciplineClockRetriesAFailedRTCWrite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := installFakeClock(t,
+			timeAnswer(10*time.Millisecond),
+			timeAnswer(10*time.Millisecond),
+			timeAnswer(10*time.Millisecond))
+		f.rtcFailures = 1
+		_, _, stop := runDiscipline(t, timeStatus(nil, []string{"10.10.0.1"}))
+		defer stop()
+
+		time.Sleep(timePollInterval + time.Second)
+		synctest.Wait()
+		expectRTCWrites(t, f, 1)
+
+		time.Sleep(timePollInterval)
+		synctest.Wait()
+		expectRTCWrites(t, f, 2)
+
+		time.Sleep(timePollInterval)
+		synctest.Wait()
+		expectRTCWrites(t, f, 2)
+	})
+}
