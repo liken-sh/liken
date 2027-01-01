@@ -420,10 +420,24 @@ tells you what clears the alert.
    with the `bump-components` skill. For a Debian package of a base
    image, the pin is the Debian snapshot, which `vulkan/latest.sh`
    moves for every base.
-7. **Is the pin current, with no fix upstream?** Do nothing. The
+7. **Is the finding in a program from k3s that does not link the flawed
+   code?** grype matches the module, and Go links only the functions
+   that a program can reach. Read the names in the program that the
+   release ships, because `go.mod` doesn't show them. `k3s --data-dir
+   <dir> ctr --version` writes the programs to
+   `<dir>/data/current/bin/`, and `strings -eS -n 4 <program>` lists
+   the function names that Go keeps for its stack traces. Find the
+   flawed functions in the advisory or in the fix's commit. When you
+   can't, leave the alert open. A small function that Go inlined can
+   leave no name, so search for the functions that call it too. When
+   neither they nor their callers are there, dismiss the alert as a
+   false positive. The comment says where the flaw is, what the
+   program links of the module, and the k3s version that you read. Check
+   it again when the k3s pin moves, because GitHub keeps the dismissal.
+8. **Is the pin current, with no fix upstream?** Do nothing. The
    alert stays open until upstream releases a fix, and no one
-   dismisses it. A module that k3s links is an example: `liken`
-   ships the k3s release as k3s built it.
+   dismisses it. An example is a flawed function that k3s links:
+   `liken` ships the k3s release as k3s built it.
 
 What else the project could do with a finding that no bump clears,
 such as a check that fails a build, is not decided.
@@ -482,8 +496,8 @@ by package first, and then answer each group with "Answer a finding".
    * **A module that a grype alert finds in `bin/k3s`, `bin/runc`, or
      another program that `liken` ships as upstream built it** clears
      only when upstream releases a build with the fix. Bump the pin
-     when it is behind. When it is current, step 7 of "Answer a
-     finding" applies.
+     when it is behind. When it is current, steps 7 and 8 of
+     "Answer a finding" apply.
 4. **Bump each pin** with the `bump-components` skill, in one pass,
    with one commit for each domain that moved. Run the builds and the
    checks that the skill gives for each bump.
