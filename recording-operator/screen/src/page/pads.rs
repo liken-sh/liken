@@ -270,6 +270,17 @@ fn colors(square: &Square, ground: Color) -> (Color, Color, Color) {
     }
 }
 
+/// The size of the words on a square, and whether its key has room beside them. The words say more
+/// than the key does, so they get its place before they get smaller.
+fn fit(does: &str, sizes: [f32; 4], room: f32, key: f32) -> (f32, bool) {
+    let fits = |size: f32| {
+        let wide = pen::width(does, size);
+        (wide <= room).then_some((size, wide + key <= room))
+    };
+    let found = sizes.into_iter().find_map(fits);
+    found.unwrap_or((sizes[3], false))
+}
+
 impl Sheet<'_> {
     /// The squares, and the keys beside them.
     pub fn pads(&self, f: &mut Canvas, shown: &Shown) {
@@ -321,18 +332,12 @@ impl Sheet<'_> {
         let key = KEY.min(most);
         let wide = caps::bare(&square.key, key);
         let sizes = WORDS.map(|size| size.min(most));
-        let fits = |room: f32| {
-            let mut sizes = sizes.into_iter();
-            sizes.find(|size| pen::width(&square.does, *size) <= room)
-        };
-        let size = fits(right - left - wide - inset).filter(|_| !square.key.is_empty());
-        if size.is_some() {
+        let (size, has_key) = fit(&square.does, sizes, right - left, wide + inset);
+        if has_key && !square.key.is_empty() {
             let base = look::centered(middle, key);
             self.bare_key(f, (right - wide, base), &square.key, key, soft);
             right -= wide + inset;
         }
-        // The words say more than the key does.
-        let size = size.or_else(|| fits(right - left)).unwrap_or(sizes[3]);
         let words = pen::cut(&square.does, size, right - left);
         self.text(
             f,

@@ -147,6 +147,17 @@ fn a_pad_has_a_square_while_somebody_hears_it() {
     assert!(label(&lost) > label(&pads) + 100);
 }
 
+/// Nobody can stop a session that stops already. `control` doesn't know what the corner says, so
+/// its square of the space bar is still the red one.
+#[test]
+fn a_session_that_stops_has_no_red_square() {
+    const SPACE: [u32; 4] = [60, 960, 322, 39];
+    let mut line = read("page-main-pads-recording");
+    assert!(colored(&drawn("stops", &line), SPACE, look::RED) > 9000);
+    line["state"] = json!("stopping");
+    assert_eq!(colored(&drawn("stopping", &line), SPACE, look::RED), 0);
+}
+
 /// The names of the places would look like titles of the squares.
 #[test]
 fn the_places_of_a_song_keep_away_from_the_squares() {

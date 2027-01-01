@@ -21,6 +21,7 @@ delete	bring it back
 delete	delete
 enter	listen
 enter	open
+enter	open, stop drums
 enter	songs
 enter	stop
 esc	cancel
@@ -57,6 +58,7 @@ n	name
 	pattern before
 [	pattern before
 	record
+	record, stop drums
 r	next meter
 	row above
 	row below
@@ -65,6 +67,7 @@ s	direct
 	songs
 space	cancel
 space	record
+space	record, stop drums
 space	stop
 s	solo
 s	split

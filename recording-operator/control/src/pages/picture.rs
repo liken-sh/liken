@@ -130,7 +130,7 @@ impl Pages {
         } else if self.song.is_some() {
             self.song_word(f, key)
         } else if self.open == Open::Songs {
-            songs_word(key)
+            songs_word(key, self.stops_for_a_song(f))
         } else {
             self.main_word(f, key)
         }

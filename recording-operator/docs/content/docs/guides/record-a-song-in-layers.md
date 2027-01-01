@@ -177,7 +177,8 @@ With [`spec.pads`](/docs/guides/start-and-stop-with-a-keyboard/#hit-a-pad-in-pla
 you can record a song without putting the guitar down. The usual pads have `space`, `enter`,
 `backspace`, `B`, and `esc`, and the picture at the foot of the screen says what each one does
 now. While the room is recorded, the square of `esc` says `stop saving` in red. A second hit
-closes the song. During a take, `esc` does nothing, so a hit beside `stop` can't end more than you
+closes the song. A song has its own click, so opening one stops the drums of the room. While they
+play, the squares of the list say `open, stop drums` and `record, stop drums`. During a take, `esc` does nothing, so a hit beside `stop` can't end more than you
 want.
 
 ### Takes

@@ -171,6 +171,7 @@ fn only_a_session_that_is_saved_has_a_closed_frame() {
         ("page-song-pads-name", Edge::Closed(Kind::Red)),
         ("page-song-pads-take", Edge::Closed(Kind::Red)),
         ("page-songs-pads", Edge::None),
+        ("page-songs-pads-drums", Edge::None),
         ("page-main-pads-lost", Edge::None),
         ("page-main-ready", Edge::None),
         ("page-main-recording", Edge::Closed(Kind::Red)),

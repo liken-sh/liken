@@ -172,6 +172,21 @@ fn the_pad_for_esc_does_only_what_its_square_says() {
     assert_eq!(squares(&mut pages, &f), before);
 }
 
+/// A song has its own click, so the clock stops for it. The foot of a page without pads has no
+/// room to say that.
+#[test]
+fn the_squares_of_the_list_say_that_the_drums_stop() {
+    let mut f = jam(&json!({}));
+    let mut pages = Pages::default();
+    press(&mut pages, &f, "enter", true);
+    let upper = "record, stop drums, open, stop drums, -, -";
+    assert_eq!(squares(&mut pages, &f)[0], upper);
+    let foot = pages.draw(&f).0.unwrap().foot;
+    assert_eq!((&*foot[0].keys, &*foot[0].does), ("enter", "open"));
+    f.clock.conductor.state = Going::Stopped;
+    assert_eq!(squares(&mut pages, &f)[0], "record, open, -, -");
+}
+
 /// Somebody types a name on the computer keyboard. A hit by accident changes none of it.
 #[test]
 fn only_the_pad_for_space_works_while_somebody_types_a_name() {

@@ -1,7 +1,13 @@
 //! What holds for the keys of every page. The pages are the ones at the end of the packed cases.
 
+use std::sync::Mutex;
+
+use screen_contract::Square;
+
 use super::*;
+use crate::effects::Effect;
 use crate::keys::NAMES;
+use crate::take::Run;
 
 /// Returns the keys that a hint shows, such as "b g v", "shift ← →", or "1 – 9".
 fn keys_of(shown: &str) -> Vec<KeyPress> {
@@ -323,6 +329,178 @@ fn only_a_pad_with_a_word_does_something() {
             }
         }
     }
+    assert!(wrong.is_empty(), "{} are wrong: {wrong:#?}", wrong.len());
+}
+
+/// What somebody at the pads notices of a hit: what begins or ends, and the page that opens.
+fn done(before: &Replay, after: &Replay, effects: &[Effect]) -> BTreeSet<&'static str> {
+    let run = |page: &Replay| page.pages.song.as_ref().and_then(|song| song.run.clone());
+    let (was, is) = (run(before), run(after));
+    let takes = |page: &Replay| {
+        page.pages
+            .song
+            .as_ref()
+            .is_some_and(|song| song.playing().is_some() || !song.begins.is_never())
+    };
+    let listens = |run: &Option<Run>| run.as_ref().is_some_and(|run| !run.take);
+    // The sound of a count-in is in no take.
+    let is_in_take = was
+        .as_ref()
+        .is_some_and(|run| run.take && (run.inside || run.has_played_early()));
+    let is_saved = before.facts.room.active().is_some();
+    let presses_room = effects.contains(&Effect::PressRoom);
+    let stops_saving = |effect: &Effect| matches!(effect, Effect::StopRecording { .. });
+    let mut starts = effects.iter().filter_map(|effect| match effect {
+        Effect::WriteClock { fields, .. } => fields.get("startAt").map(|at| !at.is_null()),
+        _ => None,
+    });
+    let starts = starts.next_back();
+    let page = |page: &Replay| page.pages.page_id();
+    let opens = |kind: &str| page(before) != page(after) && page(after).starts_with(kind);
+    let all = [
+        (
+            "ends a recording",
+            effects.iter().any(stops_saving)
+                || is_saved && presses_room
+                || is_in_take && !takes(after),
+        ),
+        (
+            "records",
+            !is_saved && presses_room || !takes(before) && takes(after),
+        ),
+        (
+            "ends a count-in",
+            takes(before) && !is_in_take && !takes(after),
+        ),
+        ("listens", !listens(&was) && listens(&is)),
+        ("ends listening", listens(&was) && !listens(&is)),
+        ("stops the drums", starts == Some(false)),
+        ("starts the drums", starts == Some(true)),
+        ("opens the live view", opens("main")),
+        ("opens the list", opens("songs")),
+        ("opens a song", opens("song ")),
+    ];
+    let happened = all.into_iter().filter(|(_, happened)| *happened);
+    happened.map(|(what, _)| what).collect()
+}
+
+/// What [`done`] has to have for the words of a square, and what it can have.
+fn promised(page: &str, square: &Square) -> (Vec<&'static str>, Vec<&'static str>) {
+    let (must, may) = match (page, &*square.does) {
+        ("songs", "record") => (vec!["opens a song", "records"], vec![]),
+        ("songs", "record, stop drums") => {
+            (vec!["opens a song", "records", "stops the drums"], vec![])
+        }
+        ("songs", "open") => (vec!["opens a song"], vec![]),
+        ("songs", "open, stop drums") => (vec!["opens a song", "stops the drums"], vec![]),
+        (_, "record") => (vec!["records"], vec![]),
+        (_, "stop") if square.ends => (vec!["ends a recording"], vec![]),
+        (_, "stop") => (vec!["ends listening"], vec![]),
+        (_, "stop saving") => (vec!["ends a recording"], vec!["ends listening"]),
+        ("song", "cancel") => (vec!["ends a count-in"], vec![]),
+        (_, "new take") => (vec!["records"], vec!["ends listening"]),
+        (_, "listen") => (vec!["listens"], vec![]),
+        (_, "leave the song") => (vec!["opens the live view"], vec!["ends listening"]),
+        (_, "live view") => (vec!["opens the live view"], vec![]),
+        (_, "songs") => (vec!["opens the list"], vec![]),
+        (_, "stop the drums") => (vec!["stops the drums"], vec![]),
+        // A clock that isn't ready says why. Somebody teaches a loop to drums that play, and the
+        // clock starts for that.
+        (_, "start the drums" | "teach loop") => (vec![], vec!["starts the drums"]),
+        _ => (vec![], vec![]),
+    };
+    (must, may)
+}
+
+/// What is wrong with the squares of a page. `seen` has the kinds of pages that somebody looked at.
+fn wrong_squares(mut page: Replay, help: bool, seen: &Mutex<BTreeSet<String>>) -> Vec<String> {
+    let keys = keys_of_pads();
+    page.hear_every_key();
+    page.pages.help = help;
+    with_pads(&mut page, &keys);
+    // Control does this before it draws. A case has the answer to a write only in its next line,
+    // and until then an open bar can be one that the loop doesn't have.
+    page.pages.tick(&page.facts);
+    let drawn = page.pages.draw(&page.facts).0;
+    let Some(pads) = drawn.and_then(|page| page.pads) else {
+        return Vec::new();
+    };
+    let id = page.pages.page_id();
+    let kind = id.split(' ').next().unwrap();
+    let run = page.pages.song.as_ref().and_then(|song| song.run.as_ref());
+    let state = (
+        run.map(|run| (run.take, run.inside)),
+        page.facts.room.active().is_some(),
+        page.pages.clock_goes(&page.facts),
+    );
+    if !seen
+        .lock()
+        .unwrap()
+        .insert(format!("{kind} {help} {state:?} {pads:?}"))
+    {
+        return Vec::new();
+    }
+    let wrong = |(key, square): (&&str, &Square)| {
+        let hit = KeyPress {
+            code: code_of(key),
+            pad: true,
+            at: page.facts.now,
+            page: page.pages.id(),
+            ..KeyPress::default()
+        };
+        let mut after = page.clone();
+        let effects = after.pages.press(&after.facts, &hit);
+        let done = done(&page, &after, &effects);
+        let (must, may) = promised(kind, square);
+        let is_right = must.iter().all(|what| done.contains(what))
+            && done
+                .iter()
+                .all(|what| must.contains(what) || may.contains(what))
+            && square.ends == done.contains("ends a recording")
+            && (!square.does.is_empty() || effects.is_empty());
+        (!is_right).then(|| format!("{kind}, {key}: {square:?} {done:?}"))
+    };
+    keys.iter().zip(&pads.rows[0]).filter_map(wrong).collect()
+}
+
+/// Somebody believes the squares from a few steps away, and red most of all. So this looks at
+/// every moment of every case.
+#[test]
+fn every_square_says_what_its_pad_begins_and_ends() {
+    let text = kept();
+    let cases = packed(&text);
+    let (next, seen, wrong) = (AtomicUsize::new(0), Mutex::default(), Mutex::default());
+    let look = || {
+        while let Some((name, lines)) = cases.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let mut replay = Replay::new();
+            for (index, line) in lines.lines().enumerate() {
+                let line: Object = serde_json::from_str(line).unwrap();
+                if line.contains_key("changed") {
+                    break;
+                }
+                replay.follow(line).unwrap();
+                if replay.facts.recorder.is_none() {
+                    continue;
+                }
+                for help in [false, true] {
+                    let found = wrong_squares(replay.clone(), help, &seen);
+                    let found = found.iter().map(|what| format!("{name}:{index} {what}"));
+                    Vec::extend(&mut wrong.lock().unwrap(), found);
+                }
+            }
+        }
+    };
+    std::thread::scope(|scope| {
+        for _ in 0..available_parallelism().map_or(1, NonZero::get) {
+            scope.spawn(look);
+        }
+    });
+    let (seen, wrong) = (seen.into_inner().unwrap(), wrong.into_inner().unwrap());
+    assert!(
+        seen.len() > 200,
+        "only {} kinds of pages were there",
+        seen.len()
+    );
     assert!(wrong.is_empty(), "{} are wrong: {wrong:#?}", wrong.len());
 }
 

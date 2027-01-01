@@ -71,10 +71,13 @@ fn layers_words(count: usize) -> String {
     }
 }
 
-/// What the keys of the list do.
-pub(crate) fn songs_word(key: &str) -> Word {
+/// What the keys of the list do. `drums` is whether the drums play. They stop for a song, and
+/// its square says so, because nobody expects that.
+pub(crate) fn songs_word(key: &str, drums: bool) -> Word {
     match key {
+        "enter" if drums => Word::two("open", "open, stop drums"),
         "enter" => "open".into(),
+        "space" if drums => Word::two("record", "record, stop drums"),
         "space" => "record".into(),
         "↑ ↓" => "choose".into(),
         "up" => "row above".into(),
@@ -270,7 +273,7 @@ impl Pages {
         });
         for key in ["enter", "↑ ↓", "n", "esc", "/"] {
             let works = key == "↑ ↓" || actions.contains_key(key);
-            hint(&mut page, works, key, &songs_word(key).foot);
+            hint(&mut page, works, key, &songs_word(key, false).foot);
         }
         if self.help {
             let words = [

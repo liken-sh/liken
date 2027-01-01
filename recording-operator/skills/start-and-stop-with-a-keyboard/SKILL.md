@@ -646,7 +646,7 @@ rows of 4 pads that send the notes 36 to 43 from the lower left:
 
 **The foot of the screen is a picture of the pads.** Each square lies where its pad
 lies, and says what a hit does now, such as `teach loop`, with the key that does the
-same at its right:
+same at its right when there is room for it:
 
 - **An empty outline** is a pad that does nothing now.
 - **A red square** ends a recording. No other square is red.

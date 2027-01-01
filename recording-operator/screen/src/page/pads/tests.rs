@@ -22,8 +22,13 @@ fn every_word_fits_its_square_at_its_usual_size() {
     assert!(words.lines().count() > 30);
     for line in words.lines() {
         let (key, does) = line.split_once('\t').unwrap();
-        let wide = pen::width(does, WORDS[0]) + caps::bare(key, KEY) + 3. * INSET;
-        assert!(wide <= SQUARE.width, "{does} {key}: {wide}");
+        let room = SQUARE.width - 2. * INSET;
+        let (size, has_key) = fit(does, WORDS, room, caps::bare(key, KEY) + INSET);
+        let has_key = has_key && !key.is_empty();
+        assert_eq!(size, WORDS[0], "{does}");
+        // These two need the place of the key, which the corner or the list of all keys has.
+        let is_long = does.ends_with(", stop drums");
+        assert_eq!(has_key, !key.is_empty() && !is_long, "{does}");
     }
 }
 

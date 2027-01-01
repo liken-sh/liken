@@ -288,10 +288,15 @@ impl Pages {
         });
     }
 
+    /// Whether the clock plays something that stops when somebody opens a song.
+    pub(crate) fn stops_for_a_song(&self, f: &Facts) -> bool {
+        self.clock_goes(f) || f.clock.wanted.is_some() && f.clock.stops_with_j()
+    }
+
     /// Stops the clock at once for a song that somebody opens, because the count-in of the
     /// song can follow right away.
     pub(crate) fn leave_clock(&mut self, f: &Facts) {
-        if self.clock_goes(f) || f.clock.wanted.is_some() && f.clock.stops_with_j() {
+        if self.stops_for_a_song(f) {
             self.stop_clock_now();
         }
     }

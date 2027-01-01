@@ -169,6 +169,31 @@ mod tests {
         pages
     }
 
+    /// The hits come late, each one by another time, because they go through the network.
+    #[test]
+    fn a_tap_on_a_pad_counts_at_the_time_of_the_hit() {
+        let mut f = Facts {
+            now: Time::from_nanoseconds(1_797_898_502_000_000_000),
+            ..Facts::default()
+        };
+        let mut pages = opened(&f);
+        let begin = f.now;
+        for (hit, late) in [(0, 20), (500, 180), (1000, 60), (1500, 240)] {
+            let at = begin + Span::millis(hit);
+            f.now = at + Span::millis(late);
+            let tap = KeyPress {
+                code: B,
+                pad: true,
+                at,
+                page: pages.id(),
+                ..KeyPress::default()
+            };
+            pages.press(&f, &tap);
+        }
+        let click = pages.opened().view().spec.click.clone().unwrap();
+        assert!((click.beats_per_minute - 120.0).abs() < 1e-9, "{click:?}");
+    }
+
     /// With pads alone, nobody could select the layer again, and the pad for a new take of it
     /// did nothing from then on.
     #[test]
