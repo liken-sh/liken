@@ -23,6 +23,7 @@ type leaseHost struct {
 	renewal, rebind      time.Time
 	renewals, rebindings chan *nclient4.Lease
 	acquisitions         chan *nclient4.Lease
+	networkReady         chan struct{}
 }
 
 func startLeaseHost(t *testing.T) *leaseHost {
@@ -39,6 +40,7 @@ func startHostWithLease(t *testing.T, lease *nclient4.Lease) *leaseHost {
 		renewals:        make(chan *nclient4.Lease, 1),
 		rebindings:      make(chan *nclient4.Lease, 1),
 		acquisitions:    make(chan *nclient4.Lease, 1),
+		networkReady:    make(chan struct{}, 1),
 	}
 	useFakeDHCP(t, lease, nil)
 	conns, _, err := bringUpNetwork(machine.NetworkSpec{}, nil)
@@ -80,7 +82,7 @@ func startHostWithLease(t *testing.T, lease *nclient4.Lease) *leaseHost {
 	}
 	done := make(chan error, 1)
 	go func() {
-		done <- watchRadios(conns, nil, nil, h.state.tree, h.state.clusterDoc, h.networkChanges)(t.Context())
+		done <- watchRadios(conns, nil, nil, h.state.tree, h.state.clusterDoc, h.networkChanges, h.networkReady)(t.Context())
 	}()
 	t.Cleanup(func() { <-done })
 	synctest.Wait()
@@ -107,6 +109,25 @@ func TestDHCPRenewalAcrossAK3sExit(t *testing.T) {
 	})
 }
 
+func TestDHCPRenewalWithTheSameNetworkKeepsTheClockQuery(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := startLeaseHost(t)
+		h.renewals <- labLease(t)
+		start := time.Now()
+		time.Sleep(30 * time.Minute)
+		synctest.Wait()
+
+		if got, want := h.state.conns[0].leaseExpires, start.Add(90*time.Minute); !got.Equal(want) {
+			t.Errorf("the supervisor has lease expiry %s, want %s", got, want)
+		}
+		select {
+		case <-h.networkReady:
+			t.Error("a renewal with the same address, gateway and DNS woke the boot clock")
+		default:
+		}
+	})
+}
+
 func TestDHCPRebindingChangesNodeIP(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := startLeaseHost(t)
@@ -128,6 +149,11 @@ func TestDHCPRebindingChangesNodeIP(t *testing.T) {
 		}
 		if got := readFile(t, h.resolv); got != "nameserver 192.168.1.2\n" {
 			t.Errorf("resolver %q", got)
+		}
+		select {
+		case <-h.networkReady:
+		default:
+			t.Error("the new address did not wake the boot clock")
 		}
 		if h.starts() != 2 || len(h.bootConfigs) != 1 || h.state.conns[0].addr.IP.String() != "192.168.1.30" {
 			t.Errorf("k3s did not follow the rebind")

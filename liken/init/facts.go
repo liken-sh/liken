@@ -44,7 +44,6 @@ func reportFactsError(err error) {
 type bootFacts struct {
 	clusterDoc   *cluster.Cluster
 	role         api.Role
-	conns        []*connection
 	storage      machine.StorageStatus
 	boot         machine.BootStatus
 	modules      []machine.ModuleStatus
@@ -57,8 +56,8 @@ type bootFacts struct {
 	lastFailStop *machine.FailStop
 }
 
-// publishBootFacts writes the first value of every fact in the tree.
-// Later components rewrite their own subtrees. The tree repeats what
+// publishBootFacts writes the boot facts after clock setup. The network
+// watch already owns the network subtree. The tree repeats what
 // the boot printed to the console, because a person who manages the
 // machine remotely cannot see its serial console. publishBootFacts
 // reads the version, firmware, CPU count, memory, and boot time itself.
@@ -74,7 +73,6 @@ func publishBootFacts(tree machine.FactsTree, in bootFacts) *time.Time {
 	tree.WriteLastCrash(in.lastCrash)
 	tree.WriteLastFailStop(in.lastFailStop)
 	tree.WriteVersion(versionFacts())
-	tree.WriteNetwork(networkFacts(in.clusterDoc, in.conns))
 	tree.WriteTime(in.time)
 	tree.WriteHardwareBasics(runtime.NumCPU(), memoryBytes)
 	tree.WriteBlockDevices(in.blockDevices)

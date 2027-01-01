@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/liken-sh/liken/liken/machine"
@@ -231,7 +232,7 @@ func TestTheRadioWatchPublishesTheBaselineAndEndsWhenTheStreamCloses(t *testing.
 	tree := machine.FactsTree{Dir: filepath.Join(t.TempDir(), "facts")}
 	conn.radio.control.close()
 
-	if err := watchRadios([]*connection{conn}, nil, nil, tree, nil, nil)(context.Background()); err != nil {
+	if err := watchRadios([]*connection{conn}, nil, nil, tree, nil, nil, nil)(context.Background()); err != nil {
 		t.Fatalf("running the radio watch: %v", err)
 	}
 
@@ -257,7 +258,7 @@ func TestTheRadioWatchPublishesTheBaselineAndEndsWhenTheStreamCloses(t *testing.
 // interface no address, with a watch that addresses through address.
 func lateRadio(t *testing.T, address func(machine.InterfaceSpec) (*connection, error)) *radioWatch {
 	t.Helper()
-	conn, s := watchedRadio(t, radio{state: machine.WirelessAssociating})
+	conn, s := watchedRadio(t, radio{state: machine.WirelessNoCarrier})
 	conn.addr = nil
 	s.Answer("STATUS", statusNear)
 	return &radioWatch{
@@ -267,15 +268,30 @@ func lateRadio(t *testing.T, address func(machine.InterfaceSpec) (*connection, e
 	}
 }
 
-func TestARadioThatJoinsLateGetsAnAddress(t *testing.T) {
+func TestARadioThatJoinsLateGetsAnAddressAndWakesTheClock(t *testing.T) {
 	resolv := useResolvConf(t)
 	w := lateRadio(t, func(ifc machine.InterfaceSpec) (*connection, error) {
 		return withNameserver(addressed(ifc.Name, "192.168.1.20/24"), "192.168.1.1"), nil
 	})
+	changes := make(chan []*connection, 1)
+	w.networkChanges = changes
+	networkReady := make(chan struct{}, 1)
+	w.networkReady = networkReady
 
 	w.apply(radioEvent{ifname: "wlan0", event: event(t, "<3>CTRL-EVENT-CONNECTED - Connection to "+nearAP+" completed")})
 
-	got := w.conns[0]
+	select {
+	case <-networkReady:
+	default:
+		t.Fatal("the newly addressed radio did not wake the boot clock")
+	}
+	var got *connection
+	select {
+	case conns := <-changes:
+		got = conns[0]
+	default:
+		t.Fatal("the supervisor did not receive the late address")
+	}
 	if got.addr == nil || got.addr.String() != "192.168.1.20/24" {
 		t.Errorf("the connection address is %v, want 192.168.1.20/24", got.addr)
 	}
@@ -306,6 +322,43 @@ func TestARadioThatJoinsLateAndFailsItsAddressingSaysWhy(t *testing.T) {
 	if got.radio.state != machine.WirelessConnected || got.radio.message != "no DHCP offer on wlan0 in 30s" {
 		t.Errorf("the radio is %+v, want Connected with the addressing error as its message", got.radio.wirelessStatus())
 	}
+}
+
+func TestLateRadioAddressWakesTheClockAfterWritingDNS(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		resolv := useResolvConf(t)
+		tree := machine.FactsTree{Dir: filepath.Join(t.TempDir(), "facts")}
+		radio := declaredRadio("wlan0", "homenet")
+		pass := &radioPass{
+			conns: []*connection{pendingRadio(radio)}, settled: make(chan *connection, 1), pending: 1,
+		}
+		changes := make(chan []*connection, 1)
+		networkReady := make(chan struct{}, 1)
+		done := make(chan error, 1)
+		go func() { done <- watchRadios(nil, pass, nil, tree, nil, changes, networkReady)(t.Context()) }()
+		t.Cleanup(func() { <-done })
+
+		time.Sleep(associationTimeout + time.Second)
+		pass.settled <- withNameserver(addressed("wlan0", "192.168.1.20/24"), "192.168.1.1")
+
+		select {
+		case <-networkReady:
+		case <-time.After(time.Second):
+			t.Fatal("the late address did not wake the boot clock")
+		}
+		written, err := os.ReadFile(resolv)
+		if err != nil || !strings.Contains(string(written), "nameserver 192.168.1.1") {
+			t.Fatalf("resolv.conf after the clock wake is %q with %v, want the late radio's nameserver", written, err)
+		}
+		select {
+		case conns := <-changes:
+			if len(conns) != 1 || conns[0].addr.String() != "192.168.1.20/24" {
+				t.Errorf("the supervisor received %v, want the late radio's address", conns)
+			}
+		case <-time.After(time.Second):
+			t.Error("the supervisor did not receive the late address")
+		}
+	})
 }
 
 // pendingRetries replaces time.AfterFunc in a watch. It records each

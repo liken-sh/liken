@@ -14,9 +14,9 @@ package main
 // supplicant restart, because the supplicant does not replay the events
 // that it sent while nothing was attached.
 //
-// After publishBootFacts, only the watch writes the network subtree. It
-// also applies the verdicts of the radios that join in the background,
-// so no two goroutines write those files at the same time.
+// After the boot writes the initial network facts, only the watch writes
+// the network subtree, including the verdicts of radios that join in
+// the background.
 //
 // The boot gives a radio an address only when its first join succeeds.
 // When the supplicant joins later, the watch gives the radio its
@@ -25,6 +25,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"slices"
 	"strconv"
@@ -74,6 +75,7 @@ type radioWatch struct {
 	leases         chan *connection
 	maintaining    map[string]bool
 	networkChanges chan []*connection
+	networkReady   chan<- struct{}
 	now            func() time.Time
 
 	// interfaces is the spec's list, which says how to address each
@@ -91,7 +93,8 @@ type radioWatch struct {
 // It stays alive for as long as any interface needs a lease, even on
 // a machine with no radios. The optional pass supplies late joins.
 func watchRadios(conns []*connection, pass *radioPass, interfaces []machine.InterfaceSpec,
-	tree machine.FactsTree, clusterDoc *cluster.Cluster, networkChanges chan []*connection) func(context.Context) error {
+	tree machine.FactsTree, clusterDoc *cluster.Cluster, networkChanges chan []*connection,
+	networkReady chan<- struct{}) func(context.Context) error {
 	return func(ctx context.Context) error {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
@@ -100,6 +103,7 @@ func watchRadios(conns []*connection, pass *radioPass, interfaces []machine.Inte
 			leases:         make(chan *connection),
 			maintaining:    make(map[string]bool),
 			networkChanges: networkChanges,
+			networkReady:   networkReady,
 			tree:           tree, clusterDoc: clusterDoc,
 			events:     make(chan radioEvent, 16),
 			now:        time.Now,
@@ -138,23 +142,23 @@ func watchRadios(conns []*connection, pass *radioPass, interfaces []machine.Inte
 			case change := <-w.leases:
 				next := *change
 				next.radio = w.conns[w.index(next.ifname)].radio
-				w.fold(&next)
+				networkChanged := w.fold(&next)
 				if err := writeResolvConfAtomic(resolvConfPath, []byte(resolvConf(w.conns))); err != nil {
 					fmt.Fprintf(os.Stderr, "liken: network: %v\n", err)
 				}
 				w.publish()
-				w.notifySupervisor()
+				w.notifyNetworkChange(networkChanged)
 			case conn := <-settled:
 				pending--
 				conn.report()
 				conn, _ = w.follow(conn)
-				w.fold(conn)
+				networkChanged := w.fold(conn)
 				w.startLease(conn)
 				w.publish()
-				w.notifySupervisor()
 				if err := writeResolvConf(w.conns); err != nil {
 					fmt.Fprintf(os.Stderr, "liken: network: %v\n", err)
 				}
+				w.notifyNetworkChange(networkChanged)
 			case e := <-w.events:
 				if e.closed {
 					w.following--
@@ -202,16 +206,19 @@ func (w *radioWatch) send(e radioEvent) bool {
 	}
 }
 
-// fold replaces the list entry that has the connection's interface
-// name, or appends the connection when there is none.
-func (w *radioWatch) fold(conn *connection) {
+// fold replaces the connection for this interface and reports whether
+// its address, gateway, or nameservers changed.
+func (w *radioWatch) fold(conn *connection) bool {
 	for i, existing := range w.conns {
 		if existing.ifname == conn.ifname {
 			w.conns[i] = conn
-			return
+			return existing.addr.String() != conn.addr.String() ||
+				!existing.gateway.Equal(conn.gateway) ||
+				!slices.EqualFunc(existing.nameservers, conn.nameservers, net.IP.Equal)
 		}
 	}
 	w.conns = append(w.conns, conn)
+	return conn.addr != nil
 }
 
 // publish writes the network subtree from the watch's list.
@@ -291,12 +298,12 @@ func (w *radioWatch) addressLate(conn *connection) *connection {
 	addressed.radio = conn.radio
 	// writeResolvConf orders the nameservers by interface and keeps at
 	// most three, the same as at boot.
-	w.fold(addressed)
+	networkChanged := w.fold(addressed)
 	w.startLease(addressed)
-	w.notifySupervisor()
 	if err := writeResolvConf(w.conns); err != nil {
 		fmt.Fprintf(os.Stderr, "liken: network: %v\n", err)
 	}
+	w.notifyNetworkChange(networkChanged)
 	return addressed
 }
 
@@ -448,15 +455,23 @@ func (w *radioWatch) startLease(c *connection) {
 	go keepLease(w.ctx, c, w.leases)
 }
 
-// Only the newest snapshot matters while k3s is stopping. The
-// network watch is the sole sender and the channel holds one entry.
-func (w *radioWatch) notifySupervisor() {
-	if w.networkChanges == nil {
-		return
+// notifyNetworkChange runs after the resolver update. Address, route,
+// or DNS changes can wake the boot clock when the machine has an
+// address. The supervisor also gets an updated snapshot for an
+// unchanged lease renewal or when the last address is withdrawn. The
+// watch is the only sender and the snapshot channel holds one entry.
+func (w *radioWatch) notifyNetworkChange(networkChanged bool) {
+	if w.networkChanges != nil {
+		select {
+		case <-w.networkChanges:
+		default:
+		}
+		w.networkChanges <- slices.Clone(w.conns)
 	}
-	select {
-	case <-w.networkChanges:
-	default:
+	if networkChanged && w.networkReady != nil && anyAddressed(w.conns) {
+		select {
+		case w.networkReady <- struct{}{}:
+		default:
+		}
 	}
-	w.networkChanges <- slices.Clone(w.conns)
 }

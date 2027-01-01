@@ -132,21 +132,23 @@ func prepareHost(settled settledBoot) *preparedHost {
 	// the old etcd datastore before k3s starts, because etcd refuses a
 	// removed member that rejoins over its old data (k3s.go).
 	purgeLeaderLeftovers(role, boot.ClusterManifestSource, k3sServerDB)
-	// The clock is set before k3s starts, because TLS fails with a clock
-	// that runs behind: every certificate looks like it was issued in
-	// the future. init steps the clock only here, and slews it after
-	// that (time.go).
-	clk := newClock(timeSources(clusterDoc, role, machine.MachineManifestDir))
-	firstSync := stepClockAtBoot(clk.sources)
-	clk.record(firstSync)
-	// The hardware clock gets the measured time at once, so a machine
-	// that loses power before a clean shutdown still boots with close to
-	// the right time (time.go).
-	if firstSync != nil {
-		writeRTC()
-	}
 	hostname, _ := os.Hostname()
 	configureNameResolution(hostname, m.Spec.Network.HostEntries)
+
+	// Seed the network facts before the watch takes ownership. A radio
+	// that joins during clock setup can then get an address and update DNS.
+	factsTree.WriteNetwork(networkFacts(clusterDoc, conns))
+	networkChanges := make(chan []*connection, 1)
+	networkReady := make(chan struct{}, 1)
+	if radios != nil || declaresRadio(conns) || hasLease(conns) {
+		plane.start("the network watch", watchRadios(conns, radios, m.Spec.Network.Interfaces,
+			factsTree, clusterDoc, networkChanges, networkReady))
+	}
+
+	// Set the clock before k3s starts, when a step cannot disturb a
+	// workload and a slow clock could make certificates appear invalid.
+	clk := newClock(timeSources(clusterDoc, role, machine.MachineManifestDir))
+	firstSync := bootClock(clk, role, networkReady)
 	prepareForK3s()
 	// bindPodLogs mounts podEphemeral at /var/log/pods, where kubelet
 	// writes pod logs. It runs after prepareForK3s, which creates
@@ -168,12 +170,11 @@ func prepareHost(settled settledBoot) *preparedHost {
 	unclaimed := discoverUnclaimed(loadHardwareCatalog(hardware.CatalogPath))
 	blockDevices := discoverBlockDevices()
 	initialTime := timeStatus(firstSync, clk.sources)
-	// The boot publishes all its facts in one call, so the operator's
-	// first read of the facts tree finds a complete tree.
+	// Publish the remaining facts after the clock step, so the boot time
+	// and the boot ID derived from it reflect the corrected clock.
 	boot.Time = publishBootFacts(factsTree, bootFacts{
 		clusterDoc:   clusterDoc,
 		role:         role,
-		conns:        conns,
 		storage:      storage,
 		boot:         boot,
 		modules:      moduleStatuses,
@@ -201,7 +202,7 @@ func prepareHost(settled settledBoot) *preparedHost {
 	restarter.flux = flux
 	return &preparedHost{
 		role: role, loader: loader, restarter: restarter, recovery: recovery,
-		radios: radios, clk: clk, initialTime: initialTime,
+		networkChanges: networkChanges, clk: clk, initialTime: initialTime,
 	}
 }
 

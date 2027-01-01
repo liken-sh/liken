@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/md5"
 	"net"
 	"testing"
@@ -51,12 +52,12 @@ func TestTheReferenceIDNamesTheUpstreamServer(t *testing.T) {
 func TestTheReferenceIDOfAHostnameSourceNamesTheAddressThatAnswered(t *testing.T) {
 	responder := startResponder(t, syncedClock())
 	orig := dialTimeSource
-	dialTimeSource = func(local, remote string) (net.Conn, error) {
-		return orig(local, responder)
+	dialTimeSource = func(ctx context.Context, local, remote string) (net.Conn, error) {
+		return orig(ctx, local, responder)
 	}
 	t.Cleanup(func() { dialTimeSource = orig })
 
-	sync, err := querySources([]string{"time.example.com"})
+	sync, err := querySources(context.Background(), []string{"time.example.com"})
 	if err != nil {
 		t.Fatalf("querying time.example.com through the responder at %s: %v", responder, err)
 	}

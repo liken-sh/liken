@@ -14,27 +14,17 @@ import (
 // The supervisor owns one set of watches and queues across child exits.
 // Each restart uses the current configuration held by restartState.
 type preparedHost struct {
-	role        api.Role
-	loader      *moduleLoader
-	restarter   *restartState
-	recovery    *trialRecovery
-	radios      *radioPass
-	clk         *clock
-	initialTime machine.TimeStatus
+	role           api.Role
+	loader         *moduleLoader
+	restarter      *restartState
+	recovery       *trialRecovery
+	networkChanges <-chan []*connection
+	clk            *clock
+	initialTime    machine.TimeStatus
 }
 
-func (h *preparedHost) startWatches(networkChanges chan []*connection) {
-	conns, radios := h.restarter.conns, h.radios
-	m, clusterDoc := h.restarter.m, h.restarter.clusterDoc
+func (h *preparedHost) startWatches() {
 	role, clk, initialTime := h.role, h.clk, h.initialTime
-	// The network watch renews DHCP leases, reports wireless joins,
-	// and then keeps each radio's access point current (radiowatch.go).
-	// It starts after publishBootFacts, because that call writes the
-	// whole network subtree and would overwrite an earlier result with
-	// the pending state.
-	if radios != nil || declaresRadio(conns) || hasLease(conns) {
-		plane.start("the network watch", watchRadios(conns, radios, m.Spec.Network.Interfaces, factsTree, clusterDoc, networkChanges))
-	}
 	// The disk links watch writes the /dev/disk/by-path, by-id, and
 	// by-uuid links that CSI drivers, mount tools, and people use to find
 	// a disk or a filesystem (disklinks.go). It runs on every machine,
@@ -64,8 +54,7 @@ func (h *preparedHost) startWatches(networkChanges chan []*connection) {
 
 func (h *preparedHost) supervise() {
 	profile.Start("/run/liken-profile")
-	networkChanges := make(chan []*connection, 1)
-	h.startWatches(networkChanges)
+	h.startWatches()
 	role, loader, restarter := h.role, h.loader, h.restarter
 	// machine-operator writes intent files into machine.OperatorRunDir,
 	// and the intent watch sends each one to the channel for it
@@ -119,5 +108,5 @@ func (h *preparedHost) supervise() {
 	}
 	h.recovery.supervise(rebootRequests)
 	superviseK3s(role, rebootRequests, restartRequests, ready, restarter,
-		factsTree, firstReady, networkChanges) // returns only when a one-shot boot fails to power off
+		factsTree, firstReady, h.networkChanges) // returns only when a one-shot boot fails to power off
 }

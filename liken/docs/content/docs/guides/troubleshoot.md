@@ -1,7 +1,7 @@
 ---
 title: Troubleshoot
 weight: 80
-description: "Diagnose a liken machine from its phase, conditions and status fields. Use when a machine is Lost, Blocked, crashed, on the old version, waits for a reboot turn, reports Draining, NodeObserved False or InventoryCurrent Unknown, does not finish a k3s restart, stays drained without a reboot, refuses a disk, cannot join its wifi network, or would run another Cluster document at its next boot. Also use when a pod with a device claim cannot start, Flux reports drift, or Flux removal or transfer stops."
+description: "Diagnose a liken machine from its phase, conditions and status fields. Use when a machine is Lost, Blocked, crashed, on the old version, waits for a reboot turn, reports ClockSynchronized False, Draining, NodeObserved False or InventoryCurrent Unknown, does not finish a k3s restart, stays drained without a reboot, refuses a disk, cannot join its wifi network, or would run another Cluster document at its next boot. Also use when a pod with a device claim cannot start, Flux reports drift, or Flux removal or transfer stops."
 ---
 
 # Troubleshoot
@@ -103,15 +103,46 @@ If the machine still does not appear in `kubectl get machines`,
 watch its console. Each step of the boot prints there, and a boot
 that fails leaves its reason on the screen.
 
+## A follower waits for the time or reports ClockSynchronized False
+
+After network setup, a follower gives its time sources up to 90
+seconds to answer. If wifi joins during that wait, the follower can
+use the new connection. The first valid reply ends the wait. Before
+it starts k3s, `init` can set the clock in one jump if it is off by
+128 ms or more. If no source answers in time, the follower starts
+k3s on its hardware clock.
+
+Check the console for `liken: time:` messages. If no source answers,
+check that the follower can reach a leader on UDP port 123. A leader
+with upstream time sources must hear from one before it can serve
+time. Check the leader's `status.time` with
+`kubectl describe machine <name>`.
+
+Once k3s starts, `init` corrects the clock gradually, even across a
+restart of k3s. Graph [the clock offset](/docs/reference/metrics/#the-clock).
+If the offset is moving toward zero, allow about 33 minutes per
+second of error. The condition can stay false for a few more minutes
+while the machine confirms the improvement.
+
+If the clock is years behind, k3s can reject the cluster certificate
+as not yet valid. A gradual correction would take too long. Restore
+access to a working time source first, then reboot the affected
+follower so it can set its clock before it starts k3s.
+
+`init` saves the time to the hardware clock after a successful jump
+or once it measures an error within 128 ms. At clean shutdown it
+saves the time again only if the latest measurement is still fresh
+and the clock is within that limit.
+
 ## A machine reverts a network change
 
 When a staged `Machine` changes `spec.network`, the machine keeps
 its last working manifest and tries the new one once. The ten-minute
 deadline starts before network setup, so time spent waiting for wifi
-counts. If the machine cannot confirm the change in time, it rejects
-the edit and reboots using the previous manifest. A power loss during
-the trial also returns the machine to the previous manifest on the
-next boot.
+and the clock counts. If the machine cannot confirm the change in
+time, it rejects the edit and reboots using the previous manifest.
+A power loss during the trial also returns the machine to the
+previous manifest on the next boot.
 
 The machine operator reads the `Node` directly from the API. It checks
 that the kubelet reported the current kernel boot ID and that the
