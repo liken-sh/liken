@@ -37,10 +37,17 @@ impl SongEdit {
         if let Self::AddSection(section) = self {
             return places(spec).contains(section);
         }
+        let Some(typed) = self.typed() else {
+            return false;
+        };
+        let now = typed.in_song(spec);
+        if now.is_none() {
+            // The name of something that somebody took away is nowhere.
+            return matches!(self, Self::RemoveSection { .. });
+        }
         let mut next = spec.clone();
         self.apply(&mut next);
-        self.typed()
-            .is_some_and(|typed| typed.in_song(&next) == typed.in_song(spec))
+        typed.in_song(&next) == now
     }
 }
 

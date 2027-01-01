@@ -414,6 +414,39 @@ async fn the_same_name_from_somebody_else_is_no_conflict() {
     assert_eq!(evening.told(), "");
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_late_name_for_a_layer_that_somebody_else_took_away_is_a_conflict() {
+    let mut evening = Evening::new().await;
+    evening.play_without_the_api_server();
+    evening.name_the_layer();
+    evening.wait(60).await;
+    evening.desk.api.edit::<Song>("music", NAME, |song| {
+        song["spec"]["layers"] = json!([]);
+    });
+    evening.desk.api.recover();
+    evening.wait(6).await;
+    assert_eq!(told(&evening.stored()), "Morning /  / ");
+    let complaint = "Name not saved: somebody else changed it";
+    assert_eq!(evening.told(), complaint);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_section_that_somebody_else_removed_too_is_no_conflict() {
+    let mut evening = Evening::new().await;
+    evening.press(F);
+    evening.wait(2).await;
+    evening.play_without_the_api_server();
+    evening.press_with_shift(F);
+    evening.wait(60).await;
+    evening.desk.api.edit::<Song>("music", NAME, |song| {
+        song["spec"]["sections"] = json!([]);
+    });
+    evening.desk.api.recover();
+    evening.wait(6).await;
+    assert_eq!(told(&evening.stored()), "Morning / guitar / ");
+    assert_eq!(evening.told(), "");
+}
+
 /// Each write takes 3 seconds, and somebody typed the name 4 seconds before the take is in the
 /// Song.
 #[tokio::test(start_paused = true)]
