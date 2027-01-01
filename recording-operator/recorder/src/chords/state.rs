@@ -9,7 +9,7 @@
 //!   "now":{"name":"Am","from":1798671598200000000,"sure":true},
 //!   "next":{"name":"F","at":1798671600200000000,"sure":true},
 //!   "heard":[{"name":"G","from":1798671596200000000,"to":1798671598200000000,"sure":true}]},
-//!  {"name":"guitar","beat":0}]}
+//!  {"name":"guitar","beat":0,"strikes":[1798671592100000000,1798671599850000000]}]}
 //! ```
 //!
 //! The inputs are always all there, in the order of `spec.chords.inputs`. Every time is in
@@ -22,10 +22,13 @@ use serde::{Deserialize, Serialize};
 
 use super::later::{HeardLater, Span};
 use super::sound::{InputSound, Song};
-use super::{MILLISECOND, Nanos};
+use super::{MILLISECOND, Nanos, SECOND};
 
 /// How long the next chord can be late before nobody knows when it comes.
 const NEXT_OVERDUE: Nanos = 500 * MILLISECOND;
+
+/// How long a strike is in the lines.
+const STRIKES_LAST: Nanos = 10 * SECOND;
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -49,6 +52,23 @@ pub struct ChordsOfInput {
     /// The chords before `now`, the oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub heard: Vec<Past>,
+    /// When somebody struck strings or keys in the last 10 seconds, the oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub strikes: Vec<i64>,
+}
+
+impl ChordsOfInput {
+    /// Whether a reader has to know this at once. A strike that is too old for the line is no news.
+    pub fn is_news(&self, before: &Self) -> bool {
+        let newest = self.strikes.last();
+        let strikes = newest.is_some() && newest != before.strikes.last();
+        strikes
+            || self.name != before.name
+            || self.beat != before.beat
+            || self.now != before.now
+            || self.next != before.next
+            || self.heard != before.heard
+    }
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
@@ -133,7 +153,22 @@ pub fn of_input(
     // As when the splitter needs longer to start than it said.
     let overdue = now.stamp(now.monotonic - NEXT_OVERDUE);
     line.next = line.next.filter(|next| next.at >= overdue);
+    line.strikes = strikes(sound, later, now);
     line
+}
+
+/// Returns when somebody heard the strikes of the last seconds.
+fn strikes(sound: &InputSound, later: &HeardLater, now: Moment) -> Vec<i64> {
+    let mut strikes = Vec::new();
+    for song in &sound.songs {
+        for place in song.ear.strikes() {
+            let sent = song.sent(place);
+            let heard = later.heard(sent, sent + 1).map(|(from, _)| from);
+            let is_shown = |at: &Nanos| (0..STRIKES_LAST).contains(&(now.monotonic - at));
+            strikes.extend(heard.filter(is_shown).map(|at| now.stamp(at)));
+        }
+    }
+    strikes
 }
 
 /// Writes what an ear knows about the place in a song that somebody hears now.

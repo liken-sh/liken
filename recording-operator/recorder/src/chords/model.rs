@@ -138,6 +138,10 @@ impl SongEar for TimedEar {
         self.ear.at(place, state);
     }
 
+    fn strikes(&self) -> Vec<Nanos> {
+        self.ear.strikes().collect()
+    }
+
     fn restart(&mut self) {
         self.ear.restart();
     }

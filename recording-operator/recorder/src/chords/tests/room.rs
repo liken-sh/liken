@@ -89,6 +89,12 @@ impl SongEar for PlainEar {
         }
     }
 
+    /// Somebody strikes each chord once.
+    fn strikes(&self) -> Vec<Nanos> {
+        let chords = self.stretches.iter().filter(|(root, _)| root.is_some());
+        chords.map(|(_, from)| *from).collect()
+    }
+
     fn restart(&mut self) {
         self.frames = 0;
         self.stretches.clear();
@@ -240,7 +246,9 @@ impl Room {
             self.finder.take(said, self.now);
         }
         let line = self.finder.line(self.moment());
-        self.news += usize::from(line.inputs != self.line.inputs);
+        let mut pairs = line.inputs.iter().zip(&self.line.inputs);
+        let is_news = self.line.inputs.is_empty() || pairs.any(|(now, before)| now.is_news(before));
+        self.news += usize::from(is_news);
         self.line = line;
     }
 
@@ -301,6 +309,12 @@ impl Room {
             ));
         }
         words.join(" ")
+    }
+
+    /// How long ago somebody heard each strike of an input, in seconds.
+    pub fn strikes(&self, name: &str) -> Vec<f64> {
+        let ago = |at: &i64| (self.line.time - at) as f64 / 1e9;
+        self.of(name).strikes.iter().map(ago).collect()
     }
 
     /// The ears of the guitar can use a net.

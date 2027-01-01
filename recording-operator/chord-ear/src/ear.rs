@@ -1,6 +1,7 @@
 //! Hears chords in one stream of sound. It's arithmetic and nothing else.
 
 mod alone;
+mod attacks;
 mod beats;
 mod filter;
 mod fourier;
@@ -17,6 +18,7 @@ mod strikes;
 mod table;
 mod timeline;
 
+use std::collections::VecDeque;
 use std::sync::LazyLock;
 
 pub use beats::Beat;
@@ -25,6 +27,7 @@ pub use second::SecondNet;
 use crate::net::Sure;
 use crate::{Nanos, SECOND};
 use alone::Alone;
+use attacks::Attacks;
 use beats::{Beats, CLEAR_AFTER, frame_of};
 use filter::{CHORDS, Filter, LOOK_BACK, TRUST};
 use glance::Glance;
@@ -41,6 +44,9 @@ use timeline::Timeline;
 
 /// How many chords of the past a [`State`] has.
 pub const MOST_HEARD: usize = 32;
+
+/// How many strikes an ear keeps. They are at least 0.08 s apart, so these are from 40 s or more.
+const STRIKES_KEPT: usize = 512;
 
 /// The loudness under which nothing sounds, about -74 dB of full scale. It's the only thing here that
 /// depends on the level, so it's far below a soft passage on a phone at half of its volume. The noise
@@ -82,6 +88,9 @@ pub struct Ear {
     /// How many samples it heard, at EAR_RATE.
     samples: u64,
     strikes: Strikes,
+    attacks: Attacks,
+    /// Where the attacks were, the oldest first.
+    struck: VecDeque<Nanos>,
     glance: Glance,
     /// The frame in which a chord that was just struck is clear.
     changes: i64,
@@ -115,6 +124,8 @@ impl Ear {
             alone: Alone::default(),
             samples: 0,
             strikes: Strikes::new(),
+            attacks: Attacks::default(),
+            struck: VecDeque::with_capacity(STRIKES_KEPT),
             glance: Glance::new(),
             changes: 0,
             second: None,
@@ -170,6 +181,12 @@ impl Ear {
         (self.heard as f64 / f64::from(self.rate) * SECOND as f64) as Nanos
     }
 
+    /// Where somebody struck strings or keys, the oldest first. An ear knows a strike a few hundredths
+    /// of a second after it.
+    pub fn strikes(&self) -> impl DoubleEndedIterator<Item = Nanos> {
+        self.struck.iter().copied()
+    }
+
     /// Tells the ear about a beat of a clock that it can trust. Beats come in order, and at the latest
     /// a tenth of a second after they were played. One that is still to come is better, because the
     /// ear can then place the next chord. While beats come, chords change only on beats.
@@ -196,6 +213,8 @@ impl Ear {
         (self.samples, self.changes) = (0, 0);
         self.alone.reset();
         self.strikes.reset();
+        self.attacks = Attacks::default();
+        self.struck.clear();
         self.glance.reset();
         if let Some(second) = &mut self.second {
             second.reset();
@@ -217,6 +236,9 @@ impl Ear {
         {
             self.struck();
         }
+        if self.attacks.hear(value) {
+            self.keep_strike();
+        }
         if self.glance.due(self.samples) {
             self.look();
             self.fresh = true;
@@ -228,6 +250,17 @@ impl Ear {
         let struck = self.samples - (STRIKE_AFTER * STRIKE_HOP) as u64;
         self.changes = frame_of(struck as i64 * SECOND / EAR_RATE as i64) + CLEAR_AFTER;
         self.glance.strike(struck);
+    }
+
+    /// Keeps the place of a strike for the caller.
+    fn keep_strike(&mut self) {
+        if self.struck.len() == STRIKES_KEPT {
+            self.struck.pop_front();
+        }
+        let struck = self.samples.saturating_sub(Attacks::AGO);
+        self.struck
+            .push_back(struck as i64 * SECOND / EAR_RATE as i64);
+        self.fresh = true;
     }
 
     /// Hears a tenth of a second.

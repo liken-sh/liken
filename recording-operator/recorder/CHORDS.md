@@ -57,7 +57,7 @@ A line comes at each change, and at least once a second:
    "now":{"name":"Am","from":1798671598200000000,"sure":true},
    "next":{"name":"F","at":1798671600200000000,"sure":true},
    "heard":[{"name":"G","from":1798671596200000000,"to":1798671598200000000,"sure":true}]},
-  {"name":"guitar","beat":0}]}
+  {"name":"guitar","beat":0,"strikes":[1798671592100000000,1798671599850000000]}]}
 ```
 
 | Field | What it is |
@@ -68,6 +68,7 @@ A line comes at each change, and at least once a second:
 | `inputs[].now` | The chord that sounds. Absent while nothing sounds, and while nobody knows what people hear |
 | `inputs[].next` | The next chord, and when it comes |
 | `inputs[].heard[]` | The chords before `now`, the oldest first |
+| `inputs[].strikes[]` | When somebody struck strings or keys in the last 10 seconds, the oldest first. Absent when there are none |
 | `sure` | Whether the name is right most of the time. A `now` that isn't sure is something that sounds and whose name isn't known. A `next` that isn't sure is a guess |
 
 Every time is in nanoseconds of the machine's clock since 1970, and it's the moment at which a
@@ -76,6 +77,17 @@ people hear it some seconds later, and the splitter says how many. The query
 `?splitter=ADDRESS:8080` says where its `GET /state` is, as an IP address, and the newest reader
 who names one is right. So the next chord of a song from the splitter is a chord that the
 program has heard already.
+
+A line with a new strike comes less than 0.1 s after the strike. None comes when an old one leaves
+the list, so the list can be up to a second behind then. The time of a strike is right to about 0.04 s, and
+can move by a millisecond or two from one line to the next, as `from` can, because the clock of the mixer
+isn't the one of the machine.
+
+A chord that rings, hum, and noise are no strikes. Neither is what is more than about 15 dB weaker
+than the strongest strikes of the last seconds, such as a metronome that the microphone of a guitar
+hears. After a pause, or a minute of soft playing, weaker ones count again. So somebody who
+suddenly plays that much softer has no strikes for some seconds. A voice in the same microphone, or a
+knock on the guitar, can be a strike. So can the first sound of an input.
 
 When the splitter doesn't answer for 5 seconds, its inputs have no chords any more, unless people
 heard the phone itself.

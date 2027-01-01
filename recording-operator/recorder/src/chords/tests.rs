@@ -5,4 +5,5 @@ mod files;
 mod program;
 pub mod room;
 mod steps;
+mod strikes;
 mod strings;

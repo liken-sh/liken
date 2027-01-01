@@ -9,6 +9,7 @@ mod later;
 mod levels;
 mod recorded;
 mod songs;
+mod strikes;
 
 use chord_ear::{Ear, Heard, SECOND, SecondNet, State};
 

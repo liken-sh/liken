@@ -310,7 +310,8 @@ impl Chords {
             return None;
         }
         state.works_since = None;
-        let is_news = line.inputs != state.said.inputs;
+        let mut pairs = line.inputs.iter().zip(&state.said.inputs);
+        let is_news = pairs.any(|(input, before)| input.is_news(before));
         state.said = line;
         state.news += u64::from(is_news);
         // The next chord can become the one of now without any sound.

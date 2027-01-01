@@ -1,3 +1,3 @@
-{"time":1798671600000000000,"inputs":[{"name":"phone","beat":500000000,"now":{"name":"Am","from":1798671598200000000,"sure":true},"next":{"name":"F","at":1798671600200000000,"sure":true},"heard":[{"name":"G","from":1798671596200000000,"to":1798671598200000000,"sure":true}]},{"name":"guitar","beat":0}]}
+{"time":1798671600000000000,"inputs":[{"name":"phone","beat":500000000,"now":{"name":"Am","from":1798671598200000000,"sure":true},"next":{"name":"F","at":1798671600200000000,"sure":true},"heard":[{"name":"G","from":1798671596200000000,"to":1798671598200000000,"sure":true}]},{"name":"guitar","beat":0,"strikes":[1798671592100000000,1798671599850000000]}]}
 {"time":1798671601000000000,"inputs":[{"name":"phone","beat":0,"now":{"name":"F","from":1798671600200000000,"sure":false}},{"name":"guitar","beat":0,"next":{"name":"C","at":1798671603000000000,"sure":false}}]}
 {"time":1798671602000000000,"inputs":[{"name":"phone","beat":0},{"name":"guitar","beat":0}]}

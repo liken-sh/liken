@@ -20,6 +20,8 @@ pub trait SongEar: Send {
     fn hear(&mut self, sound: &[f32]);
     fn heard(&self) -> Nanos;
     fn at(&self, place: Nanos, state: &mut State);
+    /// The places of the last strikes, the oldest first.
+    fn strikes(&self) -> Vec<Nanos>;
     fn restart(&mut self);
     fn later(&mut self, on: bool);
     fn end(&mut self);
@@ -38,6 +40,10 @@ impl SongEar for Ear {
 
     fn at(&self, place: Nanos, state: &mut State) {
         Self::at(self, place, state);
+    }
+
+    fn strikes(&self) -> Vec<Nanos> {
+        Self::strikes(self).collect()
     }
 
     fn restart(&mut self) {

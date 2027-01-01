@@ -181,3 +181,19 @@ fn strings_that_somebody_strums() {
         );
     }
 }
+
+/// `control` begins a loop with the strike of the first chord, so it has to know it soon.
+#[test]
+fn a_line_comes_soon_after_each_strike() {
+    let (net, _) = model::load(None);
+    let lines = lines_of(&strummed(0.5, &[AM, F, C]), &net);
+    for struck in [500, 2500, 4500] {
+        let struck = struck * MILLISECOND;
+        let is_near = |at: &i64| (at - struck).abs() <= 40 * MILLISECOND;
+        let first = lines
+            .iter()
+            .find(|line| line.inputs[0].strikes.iter().any(is_near));
+        let after = first.unwrap().time - struck;
+        assert!(after <= 100 * MILLISECOND, "{struck}: {after}");
+    }
+}
