@@ -174,6 +174,7 @@ Chords that go around while the clock runs. The clock says them to every [`Seque
 | <span id="specclockloop--bars"></span>`bars` | []string | no | The chords of each bar, such as `Am` or `C/E`. Two chords with a space between them share the bar, and the second one begins in the middle, on beat 3 of 4. In an empty bar, `""`, the chord before goes on. While the clock runs, a change counts from the next beat or earlier, and the loop keeps its place. |
 | <span id="specclockloop--begins"></span>`begins` | [object](#specclockloopbegins) | no | The bar with which the loop begins, when that isn't bar 1. It counts for one start of the clock. After another start, the loop begins with bar 1. |
 | <span id="specclockloop--learn"></span>`learn` | [object](#specclocklooplearn) | no | Is there while somebody teaches a new loop. In the bars of the first round, the clock says that the loop isn't known yet, and the bass rests. Then the chords in `heard` go around, until somebody writes them to `bars` and takes `learn` away. `bars` stays as it was until then. |
+| <span id="specclockloop--listen"></span>`listen` | [object](#specclocklooplisten) | no | Is there while the clock waits for somebody to play a new loop. The clock then starts with a count-in that goes on until `enterAt` says where bar 1 begins: the click ticks each beat, and drums and bass wait. After an hour without it, the clock stops. It counts for one start of the clock. Any other start has one bar of count-in. |
 | <span id="specclockloop--off"></span>`off` | boolean | no | `true` keeps the loop, but the clock doesn't say it, so the bass follows the keyboard again. A loop in `learn` is said all the same. The default is `false`. |
 
 #### spec.clock.loop.begins
@@ -195,6 +196,15 @@ Is there while somebody teaches a new loop. In the bars of the first round, the 
 | <span id="specclocklooplearn--bar"></span>`bar` | integer | yes | The first bar of the new loop, counted from the start of the clock. |
 | <span id="specclocklooplearn--length"></span>`length` | integer | yes | How many bars the new loop has. |
 | <span id="specclocklooplearn--heard"></span>`heard` | []string | no | The chords of the bars that are over, as `bars` has them. A bar without an entry isn't known yet. |
+
+#### spec.clock.loop.listen
+
+Is there while the clock waits for somebody to play a new loop. The clock then starts with a count-in that goes on until `enterAt` says where bar 1 begins: the click ticks each beat, and drums and bass wait. After an hour without it, the clock stops. It counts for one start of the clock. Any other start has one bar of count-in.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| <span id="specclocklooplisten--startat"></span>`startAt` | string | yes | The `startAt` of the clock at that start, letter for letter. |
+| <span id="specclocklooplisten--enterat"></span>`enterAt` | integer | no | The beat with which bar 1 begins, counted from 1 at the first beat of the count-in. When that beat is over or less than a beat away, bar 1 begins a whole number of bars later. The first beat that somebody writes counts, and a later one changes nothing. Write the chords to `bars` before it or together with it. Without `enterAt`, the count-in goes on. |
 
 ## status
 

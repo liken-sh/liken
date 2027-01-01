@@ -32,7 +32,9 @@ mod snapshot;
 mod song;
 mod studio;
 
-pub use clock::{Clock, ClockStatus, LastStart, Learn, Loop, LoopBegin, Tempo, USUAL_TEMPO};
+pub use clock::{
+    Clock, ClockStatus, LastStart, Learn, Listen, Loop, LoopBegin, Tempo, USUAL_TEMPO,
+};
 pub use condition::{Condition, ConditionStatus, Conditions};
 pub use json::{Unknown, number};
 pub use metadata::{Metadata, Object};

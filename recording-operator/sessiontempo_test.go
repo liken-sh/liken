@@ -77,6 +77,8 @@ func TestWhereTheTempoIsInTheFiles(t *testing.T) {
 		c.Position = 5
 		return c
 	}
+	waiting, waitingAgain := changeAt(0, firstStart, 0, 1, meter(120, 1, 4)), changeAt(20, secondStart, 0, 1, meter(120, 1, 4))
+	waiting.Listening, waitingAgain.Listening = true, true
 	held := func(frame int64, bar int) []recording.TempoChange {
 		return []recording.TempoChange{{Frame: frame, Tempo: rock, StartAt: firstStart, Bar: bar, Beat: 1}}
 	}
@@ -125,6 +127,15 @@ func TestWhereTheTempoIsInTheFiles(t *testing.T) {
 		{"the recorder says nothing since a change that nobody noted", []conductorChange{start, anew(changeAt(18, firstStart, 9, 1, meter(60, 4, 4)))}, barAt(98, 29), filesFrom(1, 20), held(48_000, 1), "48000:120/4@1.1"},
 		{"a change that nobody noted, on the clock of the start", []conductorChange{start, changeAt(18, firstStart, 9, 1, meter(60, 4, 4))}, barAt(98, 29), filesFrom(1, 20), held(48_000, 1), "48000:120/4@1.1 816000:60/4@9.1"},
 		{"the recorder says nothing while the tempo changes", []conductorChange{start, anew(changeAt(90, firstStart, 45, 1, meter(60, 4, 4)))}, barAt(10, 5), filesFrom(1, 20), held(48_000, 1), "48000:120/4@1.1"},
+		{"the clock waits for somebody who plays", []conductorChange{waiting}, barAt(1.5, 0), filesFrom(-10, 2), nil, ""},
+		{"somebody played", []conductorChange{waiting, changeAt(1.5, firstStart, 1, 1, rock)}, barAt(1.5, 1), filesFrom(-10, 2), nil, "552000:120/4@1.1"},
+		{"the session starts long after somebody played", []conductorChange{waiting, changeAt(1.5, firstStart, 1, 1, rock)}, barAt(19.5, 10), filesFrom(18.5, 20), nil, "48000:120/4@10.1"},
+		{"somebody played in one beat to a bar", []conductorChange{waiting, changeAt(1.5, firstStart, 1, 1, meter(120, 1, 4))}, barAt(1.5, 1), filesFrom(-10, 2), nil, "552000:120/1@1.1"},
+		{"nobody played", []conductorChange{waiting, endAt(12, firstStart)}, barAt(11.5, 0), filesFrom(-10, 13), nil, ""},
+		{"a second start waits for somebody who plays", []conductorChange{start, endAt(12, firstStart), waitingAgain}, barAt(20, 0), filesFrom(1, 21), nil,
+			"48000:120/4@1.1 until 528000"},
+		{"somebody played after a second start", []conductorChange{start, endAt(12, firstStart), waitingAgain, changeAt(21.5, secondStart, 1, 1, rock)}, barAt(21.5, 1), filesFrom(1, 22), nil,
+			"48000:120/4@1.1 until 528000 984000:120/4@1.1 again"},
 		{"the recorder's clock is an hour old", []conductorChange{start}, barAt(3600, 1800), filesFrom(-10, 1), nil, ""},
 	}
 	for _, c := range cases {

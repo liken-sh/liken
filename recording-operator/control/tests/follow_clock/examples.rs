@@ -56,7 +56,19 @@ fn it_can_send_every_command_of_the_examples() {
     ] {
         pod.wants(clock(wish));
     }
-    let sent = pod.0.commands();
+    let mut sent = pod.0.commands();
+    let mut pod = Pod::default();
+    pod.hears(r#"{"state":"stopped"}"#);
+    for listen in [
+        json!({"startAt": RUN}),
+        json!({"startAt": RUN, "enterAt": 42}),
+    ] {
+        pod.wants(clock(json!({"startAt": RUN, "loop": {"listen": listen}})));
+        let mut listening = running.clone();
+        listening["listening"] = json!({"beat": 17});
+        pod.hears(&listening.to_string());
+    }
+    sent.extend(pod.0.commands());
     for example in examples("conduct-commands.jsonl") {
         assert!(sent.contains(&example), "{example} isn't in {sent:#?}");
     }

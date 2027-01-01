@@ -399,10 +399,11 @@ spec:
                     bar that begins in the files, also when somebody started the
                     clock before the session. Each other entry is another start
                     of the clock, or a beat from which on the tempo or the meter
-                    was another one. An entry with the tempo and the start of
-                    the one before says that the bars are some milliseconds away
-                    from there on, because the interface was silent for a
-                    moment. The bars go on from each entry until its `endFrame`
+                    was another one. A count-in that waits for the first chord
+                    of a loop has no entry. An entry with the tempo and the
+                    start of the one before says that the bars are some
+                    milliseconds away from there on, because the interface was
+                    silent for a moment. The bars go on from each entry until its `endFrame`
                     or the next entry. A session with one tempo and one start
                     opens on the screen as a song with bars. Absent when no bar
                     began, when the clock is on another machine than the

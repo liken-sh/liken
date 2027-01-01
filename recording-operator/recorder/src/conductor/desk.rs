@@ -15,7 +15,7 @@ use crate::conductor::board::Board;
 use crate::conductor::cable::Cable;
 use crate::conductor::chords::Loop;
 use crate::conductor::contract::{
-    Bar, Change, Command, Entry, Phase, Reason, RunEnd, State, Tempo,
+    Bar, Change, Command, Entry, Listening, Phase, Reason, RunEnd, State, Tempo,
 };
 use crate::conductor::inbox::Inbox;
 use crate::conductor::message::{START, TICK, bar_marker, loop_bar, time_signature};
@@ -38,6 +38,9 @@ const LATEST: Duration = Duration::from_millis(500);
 
 /// The time between the first Bar Marker and the first tick, in nanoseconds.
 const LEAD: f64 = 20e6;
+
+/// How long a count-in without an end goes on, in nanoseconds.
+const LONGEST_COUNT_IN: u64 = 3_600_000_000_000;
 
 /// How soon the desk publishes a state again that it couldn't. A reader has the
 /// lock only for a moment, but nothing says when it gives it back.
@@ -72,6 +75,9 @@ struct Starting {
     since: u64,
     clock: Option<Clock>,
     tempo: Tempo,
+    listen: bool,
+    /// The first beat of the bar 1, when somebody said it already.
+    enter: Option<u32>,
     cable: Box<dyn Cable>,
 }
 
@@ -80,6 +86,8 @@ struct Running {
     clock: Clock,
     /// `CLOCK_MONOTONIC` of the last reading.
     heard: u64,
+    /// `CLOCK_MONOTONIC` of the first Bar Marker.
+    began: u64,
     /// The Sink's clock after a break, while it's measured. `clock` counts on
     /// until then, so the ticks stay in time.
     coming: Option<Clock>,
@@ -234,13 +242,22 @@ impl Desk {
                 self.state.has_loop = self.chords != Loop::default();
                 self.publish();
             }
-            (Command::Start { run, tempo }, Now::Stopped) => {
+            (Command::Start { run, tempo, listen }, Now::Stopped) => {
                 if self.state.run.as_deref() != Some(&run) {
-                    self.start(run, tempo, now);
+                    self.start(run, tempo, listen, now);
                 }
             }
             // The clock runs already.
             (Command::Start { .. }, _) => {}
+            // The server refuses another run. One could come in the meantime.
+            (Command::Enter { run, beat }, now) if self.state.run.as_ref() == Some(&run) => {
+                match now {
+                    Now::Starting(starting) => _ = starting.enter.get_or_insert(beat),
+                    Now::Running(running) => running.bars.enter(beat),
+                    Now::Stopped => {}
+                }
+            }
+            (Command::Enter { .. }, _) => {}
             (Command::Change { tempo }, Now::Starting(starting)) => starting.tempo = tempo,
             (Command::Change { tempo }, Now::Running(running)) => running.bars.wish(tempo),
             (Command::Stop { now: false }, Now::Running(running)) => {
@@ -253,7 +270,7 @@ impl Desk {
         }
     }
 
-    fn start(&mut self, run: String, tempo: Tempo, now: u64) {
+    fn start(&mut self, run: String, tempo: Tempo, listen: bool, now: u64) {
         self.state = State {
             state: Phase::Starting,
             run: Some(run),
@@ -267,6 +284,8 @@ impl Desk {
                     since: now,
                     clock: None,
                     tempo,
+                    listen,
+                    enter: None,
                     cable,
                 });
                 (self.room.stream)(true);
@@ -301,6 +320,12 @@ impl Desk {
         };
         let first = clock.frame(now as f64 + LEAD);
         let mut bars = Bars::new(starting.tempo, clock.rate, first);
+        if starting.listen {
+            bars.listen();
+        }
+        if let Some(beat) = starting.enter {
+            bars.enter(beat);
+        }
         let (number, meter) = bars.announce();
         let mut message = Vec::new();
         announce(&mut message, number, meter);
@@ -311,6 +336,7 @@ impl Desk {
             Now::Starting(starting) => Now::Running(Box::new(Running {
                 clock,
                 heard: now,
+                began: now,
                 coming: None,
                 bars,
                 prompter: Prompter::default(),
@@ -360,6 +386,10 @@ impl Desk {
             if running.is_stopping && running.bars.begins_bar() {
                 return Err(None);
             }
+            if running.bars.is_listening() && due.saturating_sub(running.began) > LONGEST_COUNT_IN {
+                let message = "Nobody played the first chord of the loop for an hour".into();
+                return Err(Some((Reason::NobodyPlayed, message)));
+            }
             let is_new_clock = running.take_new_clock();
             message.clear();
             message.push(TICK);
@@ -406,17 +436,24 @@ impl Desk {
         let run = self.state.run.clone().unwrap_or_default();
         for news in self.news.drain(..) {
             let (place, nanoseconds) = (news.place, news.nanoseconds);
+            self.state.listening = place.listening.map(|beat| Listening { beat });
             if let Some(tempo) = place.changed {
                 self.state.tempo = Some(tempo);
+                let beats = if place.listening.is_some() {
+                    1
+                } else {
+                    tempo.beats
+                };
                 let change = Entry::Change(Change {
                     run: run.clone(),
                     bar: place.bar,
-                    beat: place.beat + 1,
+                    beat: place.listening.unwrap_or(place.beat + 1),
                     position: place.frame,
                     nanoseconds,
                     sample_rate: news.sample_rate,
                     new_clock: news.is_new_clock,
-                    tempo,
+                    listening: place.listening.is_some(),
+                    tempo: Tempo { beats, ..tempo },
                 });
                 add(&mut self.state.changes, change);
             }
@@ -459,6 +496,7 @@ impl Desk {
             eprintln!("conductor: the clock ended: {message}");
         }
         self.state.state = Phase::Stopped;
+        self.state.listening = None;
         (self.state.reason, self.state.message) = end.unzip();
         self.publish();
     }

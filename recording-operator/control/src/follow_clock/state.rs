@@ -6,7 +6,7 @@ use recording::Tempo;
 use serde::{Deserialize, Serialize};
 
 pub(super) const STOPPED: &str = "stopped";
-const STARTING: &str = "starting";
+pub(super) const STARTING: &str = "starting";
 const RUNNING: &str = "running";
 pub(super) const STOPPING: &str = "stopping";
 
@@ -36,6 +36,9 @@ pub struct ConductorState {
     pub tempo: Tempo,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bar: Option<ConductorBar>,
+    /// The count-in goes on until an `enter`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub listening: Option<ConductorListening>,
     /// The newest one is the last. The operator makes the tempo of a session from them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub changes: Vec<ConductorChange>,
@@ -52,6 +55,13 @@ pub struct ConductorBar {
     pub nanoseconds: u64,
 }
 
+/// The beat that plays in a count-in without an end, from 1 at its first one.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ConductorListening {
+    pub beat: i64,
+}
+
 /// A start, a beat from which on the tempo, the meter, or the clock of the Sink was another
 /// one, or the end of a run.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -66,6 +76,9 @@ pub struct ConductorChange {
     /// `position` has nothing to do with the ones before it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub new_clock: bool,
+    /// It's in a count-in without an end, whose bars are no bars of a song.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub listening: bool,
     /// The end of a run has only `run`, `position`, and `nanoseconds` besides.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub end: bool,

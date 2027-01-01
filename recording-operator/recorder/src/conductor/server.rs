@@ -16,6 +16,7 @@ use crate::conductor::board::Board;
 use crate::conductor::contract::{Command, Refusal};
 use crate::conductor::inbox::Inbox;
 use crate::http::Readers;
+use crate::session::Invalid;
 
 /// The longest line that a client can send.
 const MOST_LINE_BYTES: u64 = 4096;
@@ -90,6 +91,8 @@ impl Server {
     /// the clock.
     fn hear(&self, stream: &UnixStream, out: &Out) {
         let mut lines = BufReader::new(stream);
+        // The desk can still have this one before it.
+        let mut started = None;
         loop {
             let mut line = Vec::new();
             let read = (&mut lines)
@@ -98,8 +101,17 @@ impl Server {
             if !matches!(read, Ok(1..)) || line.last() != Some(&b'\n') {
                 return;
             }
-            match Command::parse(&line) {
+            let command = Command::parse(&line).and_then(|command| match &command {
+                Command::Enter { run, .. } if started.as_ref() != Some(run) => {
+                    self.check_run(run).map(|()| command)
+                }
+                _ => Ok(command),
+            });
+            match command {
                 Ok(command) => {
+                    if let Command::Start { run, .. } = &command {
+                        started = Some(run.clone());
+                    }
                     eprintln!(
                         "conductor: got {}",
                         String::from_utf8_lossy(&line).trim_end()
@@ -113,6 +125,17 @@ impl Server {
                     }
                 }
             }
+        }
+    }
+
+    fn check_run(&self, run: &str) -> Result<(), Invalid> {
+        let (_, state) = self.board.newest();
+        match state.run.as_deref() {
+            Some(last) if last == run => Ok(()),
+            Some(last) => Err(Invalid::new(format!("run: got {run:?}, want {last:?}"))),
+            None => Err(Invalid::new(format!(
+                "run: got {run:?}, and the clock has had no start yet"
+            ))),
         }
     }
 }

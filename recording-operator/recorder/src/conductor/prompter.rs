@@ -53,7 +53,7 @@ impl Prompter {
             return None;
         }
         let meter = bars.playing();
-        if place.beat + 1 == u32::from(meter.beats) {
+        if place.beat + 1 == bars.beats() && bars.leads_to_a_bar() {
             if place.tick == 0 {
                 self.look_ahead(place.bar + 1);
             } else if place.tick == meter.ticks() / 2 {

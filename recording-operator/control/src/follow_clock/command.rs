@@ -18,6 +18,12 @@ pub struct Command {
     pub tempo: Option<Tempo>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub now: bool,
+    /// The count-in of a start goes on until an `enter`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub listen: bool,
+    /// The beat of such a count-in with which the bar 1 begins.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub beat: Option<i64>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub bars: Vec<BarChords>,
     #[serde(skip_serializing_if = "Option::is_none")]

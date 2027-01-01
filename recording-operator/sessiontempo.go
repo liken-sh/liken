@@ -85,9 +85,9 @@ func (o *operator) noteTempo(r *recording.Recording, c *cluster) error {
 				o.wakeAt(time.Now().Add(time.Second))
 			}
 		}
-		if len(next) == 0 && said.runs() {
+		if len(next) == 0 && said.runs() && !said.Changes[len(said.Changes)-1].Listening {
 			// The first bar of the files begins by itself, and a new bar starts no
-			// pass.
+			// pass. The end of a count-in without one is a change, which does.
 			o.wakeAt(time.Now().Add(lengthOfBar(said.Tempo) + time.Second))
 		}
 	} else if r.Status.SampleRate > 0 {
@@ -135,7 +135,7 @@ func (j jam) tempo(held []recording.TempoChange) []recording.TempoChange {
 		change, last := j.said.Changes[index], &next[len(next)-1]
 		isSameRun := change.Run == last.StartAt
 		switch {
-		case change.End && (!isSameRun || last.EndFrame != nil), !change.End && change.BeatsPerMinute <= 0:
+		case change.End && (!isSameRun || last.EndFrame != nil), !change.End && change.BeatsPerMinute <= 0, change.Listening:
 			continue
 		case isSameRun && change.Tempo == last.Tempo:
 			// Only the clock of the Sink is another one. The beats go on by time.
@@ -257,7 +257,7 @@ func (j jam) firstBar() (recording.TempoChange, int) {
 			break
 		}
 		frame, known := j.frameOf(index)
-		if !known || change.BeatsPerMinute <= 0 {
+		if !known || change.BeatsPerMinute <= 0 || change.Listening {
 			continue
 		}
 		beat := float64(j.rate) * 60 / change.BeatsPerMinute
@@ -286,7 +286,7 @@ func (j jam) firstBar() (recording.TempoChange, int) {
 func (j jam) hasOtherBars(before int) bool {
 	at := j.said.Changes[before]
 	for index, change := range j.said.Changes[:before] {
-		if change.BeatsPerMinute <= 0 || change.Run == at.Run && change.Tempo == at.Tempo {
+		if change.BeatsPerMinute <= 0 || change.Listening || change.Run == at.Run && change.Tempo == at.Tempo {
 			continue
 		}
 		if _, known := j.frameOf(index); known || j.files == nil {

@@ -49,6 +49,9 @@ type conductorChange struct {
 	SampleRate  int64  `json:"sampleRate"`
 	// NewClock means that Position has nothing to do with the ones before it.
 	NewClock bool `json:"newClock,omitempty"`
+	// Listening means that the change is in a count-in without an end. Each beat there
+	// is a bar of its own, and none is a bar of a session.
+	Listening bool `json:"listening,omitempty"`
 	// End is for the end of a run. That entry has only Run, Position, and
 	// Nanoseconds besides.
 	End bool `json:"end,omitempty"`

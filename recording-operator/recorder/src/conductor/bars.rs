@@ -21,6 +21,18 @@ pub struct Bars {
     bar: i32,
     /// The next tick in the bar.
     tick: u32,
+    /// The count-in goes on until somebody says which beat is the first one of the
+    /// bar 1.
+    listening: Option<Listening>,
+}
+
+/// A count-in without an end. Each beat is a bar of its own, with the number 0.
+#[derive(Clone, Copy, Debug)]
+struct Listening {
+    /// The beat of the next tick, from 1.
+    beat: u32,
+    /// The beat with which the bar 1 begins, once somebody said it.
+    enter: Option<u32>,
 }
 
 /// Where a tick is.
@@ -33,6 +45,8 @@ pub struct Place {
     pub tick: u32,
     /// The tempo and the meter from here on, when they or the clock are new.
     pub changed: Option<Tempo>,
+    /// The beat of a count-in without an end, from 1.
+    pub listening: Option<u32>,
 }
 
 impl Place {
@@ -55,6 +69,45 @@ impl Bars {
             since: 0,
             bar: 0,
             tick: 0,
+            listening: None,
+        }
+    }
+
+    /// Makes the count-in one without an end. No tick is out yet.
+    pub fn listen(&mut self) {
+        self.listening = Some(Listening {
+            beat: 1,
+            enter: None,
+        });
+    }
+
+    pub fn is_listening(&self) -> bool {
+        self.listening.is_some()
+    }
+
+    /// Ends such a count-in: the bar 1 begins at this beat of it, or a whole number of
+    /// bars later when the chords of that bar can't go out a beat before. The first
+    /// beat that somebody says counts.
+    pub fn enter(&mut self, beat: u32) {
+        let (bar, is_in_beat) = (u32::from(self.wished.beats), self.tick > 0);
+        if let Some(listening) = &mut self.listening {
+            let first = listening.beat + 1 + u32::from(is_in_beat);
+            let missing = first.saturating_sub(beat).div_ceil(bar);
+            listening.enter.get_or_insert(beat + missing * bar);
+        }
+    }
+
+    /// Whether the bar after the one that plays has a number of its own.
+    pub fn leads_to_a_bar(&self) -> bool {
+        self.listening
+            .is_none_or(|listening| listening.enter == Some(listening.beat + 1))
+    }
+
+    /// The beats of the bar that the next tick is in.
+    pub fn beats(&self) -> u32 {
+        match self.listening {
+            Some(_) => 1,
+            None => self.playing.beats.into(),
         }
     }
 
@@ -105,7 +158,7 @@ impl Bars {
 
     /// How many ticks of the bar are left.
     pub fn ticks_left(&self) -> u32 {
-        self.playing.ticks() * u32::from(self.playing.beats) - self.tick
+        self.playing.ticks() * self.beats() - self.tick
     }
 
     pub fn begins_beat(&self) -> bool {
@@ -139,21 +192,41 @@ impl Bars {
             beat: self.tick / self.playing.ticks(),
             tick: self.tick % self.playing.ticks(),
             changed,
+            listening: self.listening.map(|listening| listening.beat),
         };
         self.since += 1;
         self.tick += 1;
-        if self.tick == self.playing.ticks() * u32::from(self.playing.beats) {
+        if self.tick == self.playing.ticks() * self.beats() {
             self.tick = 0;
-            self.bar = self.bar.saturating_add(1);
+            self.end_bar();
         }
         place
+    }
+
+    fn end_bar(&mut self) {
+        let is_last = self.leads_to_a_bar();
+        match &mut self.listening {
+            Some(listening) if !is_last => {
+                listening.beat = listening.beat.saturating_add(1);
+                return;
+            }
+            // The meter is another one from the bar 1 on, also when it has one beat.
+            Some(_) => (self.listening, self.is_new) = (None, true),
+            None => {}
+        }
+        self.bar = self.bar.saturating_add(1);
     }
 
     /// The number and the meter of the bar that begins at the next tick. From
     /// here on, only its tempo can change.
     pub fn announce(&mut self) -> (i32, (u8, u8)) {
         self.coming = self.wished;
-        (self.bar, self.coming.meter())
+        let beats = if self.is_listening() {
+            1
+        } else {
+            self.coming.beats
+        };
+        (self.bar, (beats, self.coming.unit))
     }
 }
 

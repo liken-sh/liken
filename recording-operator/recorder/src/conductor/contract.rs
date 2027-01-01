@@ -52,9 +52,23 @@ impl Tempo {
 /// A line from `follow-clock`.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    Start { run: String, tempo: Tempo },
-    Change { tempo: Tempo },
-    Stop { now: bool },
+    /// With `listen`, the count-in goes on until an `Enter`.
+    Start {
+        run: String,
+        tempo: Tempo,
+        listen: bool,
+    },
+    /// The bar 1 begins at this beat of a count-in without an end, from 1.
+    Enter {
+        run: String,
+        beat: u32,
+    },
+    Change {
+        tempo: Tempo,
+    },
+    Stop {
+        now: bool,
+    },
     Loop(Loop),
 }
 
@@ -73,6 +87,12 @@ enum Line {
         beats_per_minute: f64,
         beats: u8,
         unit: u8,
+        #[serde(default)]
+        listen: bool,
+    },
+    Enter {
+        run: String,
+        beat: u32,
     },
     Change {
         beats_per_minute: f64,
@@ -100,6 +120,7 @@ impl Command {
                 beats_per_minute,
                 beats,
                 unit,
+                listen,
             } => Self::Start {
                 run,
                 tempo: Tempo {
@@ -107,7 +128,9 @@ impl Command {
                     beats,
                     unit,
                 },
+                listen,
             },
+            Line::Enter { run, beat } => Self::Enter { run, beat },
             Line::Change {
                 beats_per_minute,
                 beats,
@@ -133,7 +156,8 @@ impl Command {
         match &command {
             Self::Start { run, .. } if run.is_empty() => Err(Invalid::new("run: want a name")),
             Self::Start { tempo, .. } | Self::Change { tempo } => tempo.check().map(|()| command),
-            Self::Stop { .. } => Ok(command),
+            Self::Enter { beat: 0, .. } => Err(Invalid::new("beat: got 0, want at least 1")),
+            Self::Enter { .. } | Self::Stop { .. } => Ok(command),
             Self::Loop(chords) => chords.check().map(|()| command),
         }
     }
@@ -160,6 +184,10 @@ pub struct State {
     /// The bar that plays, or the last one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bar: Option<Bar>,
+    /// The count-in goes on until an `enter`. `tempo` then has the meter that the
+    /// bar 1 gets.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listening: Option<Listening>,
     /// Each start, each change, each new clock of the Sink, and each end, with the
     /// newest one last.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -185,7 +213,16 @@ pub enum Reason {
     DeviceFailed,
     DeviceFull,
     Late,
+    NobodyPlayed,
     Ending,
+}
+
+/// Where a count-in without an end is.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Listening {
+    /// The beat that plays, from 1 at the first one of the count-in.
+    pub beat: u32,
 }
 
 /// The first tick of a bar.
@@ -216,6 +253,10 @@ pub struct Change {
     /// The Sink's clock began anew after the entry before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub new_clock: bool,
+    /// It's in a count-in without an end. Each beat there is a bar of its own with the
+    /// number 0, so `beat` counts from the first one of the count-in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub listening: bool,
     #[serde(flatten)]
     pub tempo: Tempo,
 }
@@ -281,7 +322,23 @@ mod tests {
             .collect();
         assert_eq!(commands[2], Command::Stop { now: false });
         assert_eq!(commands[3], Command::Stop { now: true });
-        for (command, line) in commands[4..].iter().zip(COMMANDS.lines().skip(4)) {
+        let run = "2026-12-29T20:14:07Z".to_owned();
+        let tempo = Tempo {
+            beats_per_minute: 96.0,
+            beats: 4,
+            unit: 4,
+        };
+        let listen = true;
+        let entering = [
+            Command::Start {
+                run: run.clone(),
+                tempo,
+                listen,
+            },
+            Command::Enter { run, beat: 42 },
+        ];
+        assert_eq!(commands[4..6], entering);
+        for (command, line) in commands[6..].iter().zip(COMMANDS.lines().skip(6)) {
             let Command::Loop(chords) = command else {
                 panic!("{line} is {command:?}");
             };
@@ -309,6 +366,11 @@ mod tests {
                 r#"{"do":"start","run":"","beatsPerMinute":96,"beats":4,"unit":4}"#,
                 "run: want a name",
             ),
+            (
+                r#"{"do":"enter","run":"r1","beat":0}"#,
+                "beat: got 0, want at least 1",
+            ),
+            (r#"{"do":"enter","run":"r1"}"#, "missing field `beat`"),
             (
                 r#"{"do":"change","beatsPerMinute":39,"beats":4,"unit":4}"#,
                 "beatsPerMinute: got 39, want 40 to 480",

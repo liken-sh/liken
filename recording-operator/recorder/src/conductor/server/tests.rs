@@ -98,3 +98,34 @@ fn a_client_that_leaves_is_forgotten() {
     });
     assert!(gone);
 }
+
+#[test]
+fn an_enter_is_for_the_run_that_plays_or_the_start_before_it() {
+    let mut room = Room::new();
+    room.line();
+    room.server.board.publish(Arc::new(State {
+        run: Some("r1".into()),
+        ..State::default()
+    }));
+    room.line();
+    let start = r#"{"do":"start","run":"r2","beatsPerMinute":96,"beats":4,"unit":4,"listen":true}"#;
+    let enter = |run: &str| format!("{{\"do\":\"enter\",\"run\":\"{run}\",\"beat\":5}}\n");
+    let lines = [enter("r2"), enter("r1"), format!("{start}\n"), enter("r2")].concat();
+    room.client.write_all(lines.as_bytes()).unwrap();
+    assert_eq!(
+        room.line(),
+        "{\"refused\":\"run: got \\\"r2\\\", want \\\"r1\\\"\",\"do\":\"enter\"}\n"
+    );
+    // The answer to the next line says that the ones before it are passed on.
+    room.client.write_all(b"{}\n").unwrap();
+    room.line();
+    let taken: Vec<_> = std::iter::from_fn(|| room.server.commands.take()).collect();
+    let run = |command: &Command| match command {
+        Command::Enter { run, .. } | Command::Start { run, .. } => run.clone(),
+        other => panic!("got {other:?}"),
+    };
+    assert_eq!(
+        taken.iter().map(run).collect::<Vec<_>>(),
+        ["r1", "r2", "r2"]
+    );
+}

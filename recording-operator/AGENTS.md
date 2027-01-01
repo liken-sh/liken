@@ -124,7 +124,9 @@ before each bar. `follow-clock` turns their names into numbers with `chord/` of
 `midi-operator` (`control/src/follow_clock/command.rs`). The CRD has the same list of names, and
 `recorder/testdata/loop-messages.jsonl` the same messages as `clock/testdata/` there. A test
 compares each pair, so change both together. The conductor keeps the place, and a chord never
-makes a tick late: `prompter.rs` leaves a message out until there is room.
+makes a tick late: `prompter.rs` leaves a message out until there is room. With
+`spec.clock.loop.listen`, the count-in goes on until somebody has played a loop. Each of
+its beats is a bar with the number 0, and `status.tempo` has none of them.
 
 A session that the space bar starts from such a `Recorder` names it in `spec.clock`. One for
 a take of a song doesn't, because the take follows the song's click. The operator then

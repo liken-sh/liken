@@ -88,6 +88,9 @@ pub struct Loop {
     /// It's there while somebody teaches the loop. `bars` stays as it was until then.
     #[serde(skip_serializing_if = "is_zero")]
     pub learn: Option<Learn>,
+    /// It's there while the clock waits for somebody to play the loop.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub listen: Option<Listen>,
     /// Keeps the loop, and the Sequencers play as if there were none.
     #[serde(skip_serializing_if = "is_zero")]
     pub off: bool,
@@ -117,6 +120,20 @@ pub struct Learn {
     /// The first bars, as in `Loop`.
     #[serde(skip_serializing_if = "is_zero")]
     pub heard: Vec<String>,
+    #[serde(flatten)]
+    pub other: Unknown,
+}
+
+/// A start of the clock whose count-in goes on until somebody has played a loop.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Listen {
+    /// The clock's `startAt` of that start, letter for letter.
+    pub start_at: String,
+    /// The beat of the count-in with which bar 1 begins, from 1. Without it, the
+    /// count-in goes on.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub enter_at: Option<i64>,
     #[serde(flatten)]
     pub other: Unknown,
 }

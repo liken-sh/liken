@@ -46,19 +46,23 @@ each line.
 
 | `do` | What happens |
 | --- | --- |
-| `start` | The clock starts, with one bar of count-in. While it runs, a `start` does nothing |
+| `start` | The clock starts, with one bar of count-in. While it runs, a `start` does nothing. With `"listen": true`, the [count-in has no end](#a-count-in-without-an-end) until an `enter` |
+| `enter` | Bar 1 begins at a beat of such a count-in |
 | `change` | Another tempo counts from the next beat, and another meter from the next bar, with its tempo. When a change comes in the last tick of a bar, its meter waits for one bar more, because the followers have the meter of the next bar already |
 | `stop` | The clock stops at the end of the bar, or at once with `"now": true` |
 | `loop` | These are the chords from now on, for the run that plays and for each later one. The line has the whole loop, and without `bars` and `learn` there is none |
 
 | Field | What it is |
 | --- | --- |
+| `listen` | `true` in a `start` whose count-in waits for somebody who plays |
+| `beat` | In `enter`, the beat with which bar 1 begins, from 1 at the first beat of the count-in |
 | `run` | A name for this start, which is the `startAt` of the `Recorder`. A `start` with the `run` that the state has does nothing, so it can be sent again after a new connection |
 | `beatsPerMinute` | From 40 to 480. It counts the beats of the meter, so it counts eighths in 6/8 |
 | `beats`, `unit` | The meter: 1 to 32 beats, and the unit 2, 4, 8, or 16 |
 
-`change` has the last three fields, always together. This program doesn't know the time of
-day, so `follow-clock` decides whether a `startAt` is too old.
+`change` has `beatsPerMinute`, `beats`, and `unit`, always together. `enter` has `run` and
+`beat`. This program doesn't know the time of day, so `follow-clock` decides whether a
+`startAt` is too old.
 
 | Field of `loop` | What it is |
 | --- | --- |
@@ -73,7 +77,26 @@ chord keeps the longest loop below the 4096 bytes of a line.
 
 A line that isn't one of these changes nothing. The answer is one line with `refused`,
 which says why, and `do` with the command of that line. `do` is absent when the line has none
-that the program can read. A refused `loop` says nothing about a `start`.
+that the program can read. A refused `loop` says nothing about a `start`. An `enter` for
+another run than the one in the state, or than the last `start` of the connection, is refused
+too.
+
+### A count-in without an end
+
+Somebody who teaches a loop plays when they are ready. Until then, each beat of the count-in
+is a bar of its own on the cable, with a Time Signature of one beat and the Bar Marker 0. So
+the click ticks each beat in the same way, drums and bass wait, and bar 1 can begin at any
+beat. Nothing goes out about the chords meanwhile.
+
+`enter` ends it. With the last tick before its `beat` go the Time Signature of the real
+meter, the Bar Marker 1, and Start, and the chords of bar 1 go out a beat earlier, as at any
+other start. So that `beat` can be no earlier than the one after the next. Otherwise bar 1
+begins a whole number of bars later, by the meter that somebody asked for last. The first
+`enter` of a run counts, and a later one does nothing. In a run with a usual count-in, it
+does nothing either.
+
+`stop` ends such a clock with the beat. `change` works as usual, and the number of beats is
+for bar 1. After an hour, the clock stops with the reason `NobodyPlayed`.
 
 ### What the conductor sends
 
@@ -87,10 +110,12 @@ first tick of each bar, and every 10 seconds.
 | `run` | The last `start`, also one that failed |
 | `reason`, `message` | Why the clock isn't running, when nobody stopped it. Absent otherwise |
 | `loop` | `true` when the program has a chord loop. Absent otherwise, as after a restart |
-| `beatsPerMinute`, `beats`, `unit` | What plays, and not what somebody asked for. Absent before the first tick of a run |
+| `beatsPerMinute`, `beats`, `unit` | What plays, and not what somebody asked for. Absent before the first tick of a run. In a count-in without an end, `beats` is the one that bar 1 gets |
 | `bar` | The bar that plays, or the last one: its `number`, and the `position` and `nanoseconds` of its first tick. The count-in is the bar 0 |
+| `listening` | Is there while the count-in has no end. Its `beat` is the one that plays, from 1. The state comes at the first tick of each beat then, and `bar` has the place of that tick |
 | `changes[]` | Each start, and each beat from which on the tempo, the meter, or the clock of the `Sink` was another one: `run`, `bar`, `beat` from 1, `position`, `nanoseconds`, `sampleRate`, `beatsPerMinute`, `beats`, and `unit`. The newest is the last, and only the last 1,000 are there |
 | `changes[].newClock` | `true` when the clock of the `Sink` began anew. Values of `position` before and after this entry have nothing to do with each other. Absent otherwise |
+| `changes[].listening` | `true` for an entry in a count-in without an end. Its `bar` is 0, its `beats` 1, and its `beat` counts from the first beat of the count-in. Bar 1 always has an entry after it, with the real meter. Absent otherwise |
 | `changes[].end` | `true` in the entry for the end of a run, which has only `run`, `end`, `position`, and `nanoseconds`. Absent in every other entry |
 
 `position` is a frame on the clock of the `Sink`, and `nanoseconds` the same moment on
@@ -137,6 +162,7 @@ The list is empty after a restart of the program.
 | `DeviceFailed` | The MIDI device didn't open, or refused a message |
 | `DeviceFull` | The MIDI device takes no more, because a follower doesn't read it |
 | `Late` | The machine gave the program no time for half a second |
+| `NobodyPlayed` | A count-in without an end went on for an hour |
 | `Ending` | The pod ends |
 
 Every end sends Stop, unless the MIDI device is gone.
@@ -145,7 +171,8 @@ Every end sends Stop, unless the MIDI device is gone.
 
 1. Time Signature and Bar Marker of the bar 0, and 20 ms later its first tick.
 2. 24 ticks in each quarter note. In one write with the last tick of a bar go the Time
-   Signature and the Bar Marker of the next one, and before the bar 1 also Start.
+   Signature and the Bar Marker of the next one, and before the bar 1 also Start. In a
+   [count-in without an end](#a-count-in-without-an-end), each beat is a bar.
 3. Stop, where the first tick of the next bar would be. The bar has no Bar Marker then.
 
 4. With a chord loop, the

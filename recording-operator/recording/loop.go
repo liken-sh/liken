@@ -13,6 +13,8 @@ type Loop struct {
 	Begins *LoopBegin `json:"begins,omitempty"`
 	// Learn is there while somebody teaches the loop. Bars stays as it was until then.
 	Learn *Learn `json:"learn,omitempty"`
+	// Listen is there while the clock waits for somebody to play the loop.
+	Listen *Listen `json:"listen,omitempty"`
 	// Off keeps the loop, and the Sequencers play as if there were none.
 	Off bool `json:"off,omitempty"`
 }
@@ -31,4 +33,13 @@ type Learn struct {
 	Length int `json:"length"`
 	// Heard has the first bars, as Loop.Bars has them.
 	Heard []string `json:"heard,omitempty"`
+}
+
+// Listen is a start of the clock whose count-in goes on until somebody plays.
+type Listen struct {
+	// StartAt is the Clock.StartAt of that start, letter for letter.
+	StartAt string `json:"startAt"`
+	// EnterAt is the beat of the count-in with which bar 1 begins, from 1. Without it,
+	// the count-in goes on.
+	EnterAt int `json:"enterAt,omitempty"`
 }

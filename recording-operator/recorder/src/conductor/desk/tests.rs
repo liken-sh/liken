@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use crate::conductor::message::STOP;
 use crate::player::tape::Bell;
 
+mod listening;
 mod loops;
 
 const RATE: u32 = 48_000;
@@ -147,7 +148,8 @@ impl Studio {
 
     fn start(&mut self, run: &str, tempo: Tempo) {
         let run = run.into();
-        self.command(Command::Start { run, tempo });
+        let listen = false;
+        self.command(Command::Start { run, tempo, listen });
     }
 
     /// Lets the time pass. The desk wakes up for each cycle too.

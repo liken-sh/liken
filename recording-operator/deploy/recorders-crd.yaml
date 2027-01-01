@@ -763,6 +763,35 @@ spec:
                                       to G, with # or b after it if it needs
                                       one, and its kind, as in Am, F#m7, C/E, or
                                       A5'
+                        listen:
+                          type: object
+                          x-kubernetes-map-type: atomic
+                          description: >-
+                            Is there while the clock waits for somebody to
+                            play a new loop. The clock then
+                            starts with a count-in that goes on until `enterAt`
+                            says where bar 1 begins: the click ticks each beat,
+                            and drums and bass wait. After an hour without it,
+                            the clock stops. It counts for one start of the
+                            clock. Any other start has one bar of count-in.
+                          required: [startAt]
+                          properties:
+                            startAt:
+                              type: string
+                              maxLength: 64
+                              description: "The `startAt` of the clock at that start, letter for letter."
+                            enterAt:
+                              type: integer
+                              minimum: 1
+                              description: >-
+                                The beat with which bar 1 begins, counted from
+                                1 at the first beat of the count-in. When that
+                                beat is over or less than a beat away, bar 1
+                                begins a whole number of bars later. The first
+                                beat that somebody writes counts, and a later
+                                one changes nothing. Write the chords to `bars`
+                                before it or together with it. Without
+                                `enterAt`, the count-in goes on.
                         off:
                           type: boolean
                           description: >-

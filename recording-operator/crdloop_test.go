@@ -17,7 +17,7 @@ func TestTheSchemaOfALoop(t *testing.T) {
 	}
 	cases := []struct{ name, loop, want string }{
 		{"one bar", "bars: [Am]", ""},
-		{"every field", "bars: [Am, F, C G, '', 'F#m7b5/C', 'Bb+ A5', Am], begins: {" + at + ", bar: 7}, learn: {" + at + ", bar: 15, length: 4, heard: [Am, '']}, off: true", ""},
+		{"every field", "bars: [Am, F, C G, '', 'F#m7b5/C', 'Bb+ A5', Am], begins: {" + at + ", bar: 7}, learn: {" + at + ", bar: 15, length: 4, heard: [Am, '']}, listen: {" + at + ", enterAt: 42}, off: true", ""},
 		{"what the keys leave behind", "off: true", ""},
 		{"teaching before there is a loop", "learn: {" + at + ", bar: 1, length: 32}", ""},
 		{"32 bars", "bars: " + bars(32), ""},
@@ -34,6 +34,9 @@ func TestTheSchemaOfALoop(t *testing.T) {
 		{"a loop that begins nowhere", "begins: {" + at + "}", "bar"},
 		{"a loop that begins before the first bar", "begins: {" + at + ", bar: 0}", "bar"},
 		{"a loop that begins in no start", "begins: {bar: 1}", "startAt"},
+		{"a clock that waits for the first chord", "listen: {" + at + "}", ""},
+		{"a first chord before the count-in", "listen: {" + at + ", enterAt: 0}", "enterAt"},
+		{"a first chord in no start", "listen: {enterAt: 1}", "startAt"},
 		{"a new loop without a length", "learn: {" + at + ", bar: 1}", "length"},
 	}
 	for _, c := range cases {

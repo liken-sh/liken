@@ -142,6 +142,9 @@ impl Model {
                     state[field] = command[field].clone();
                 }
                 state["loop"] = (self.state["loop"] == true).into();
+                if command["listen"] == true {
+                    state["listening"] = json!({"beat": 1});
+                }
                 self.state = state;
             }
             "change" if self.is_busy() => {

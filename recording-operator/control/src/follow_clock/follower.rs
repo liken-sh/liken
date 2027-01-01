@@ -9,9 +9,9 @@
 use super::command::{Command, NO_LOOP, loop_command};
 use super::line_of;
 use super::start::{Refusal, judge, quoted};
-use super::state::{CONNECTING, ConductorState, MOST_CHANGES_TOLD, STOPPED, STOPPING};
+use super::state::{CONNECTING, ConductorState, MOST_CHANGES_TOLD, STARTING, STOPPED, STOPPING};
 use crate::decoding;
-use recording::{Clock, LastStart, Recorder, Tempo, USUAL_TEMPO};
+use recording::{Clock, LastStart, Listen, Recorder, Tempo, USUAL_TEMPO};
 use serde::Deserialize;
 
 const CONDUCTOR_RESTARTED: &str = "The conductor started again while the clock ran, and the clock doesn't go on by itself. Start it again with a new startAt";
@@ -40,6 +40,8 @@ pub struct Follower {
     /// loop the conductor has. `unreadable` is why the last one had no chords.
     loop_line: String,
     unreadable: String,
+    /// The `enter` that this connection had last, or nothing.
+    entered: Option<Command>,
     /// The start of `taken` waits for the end of the bar in which the clock stops.
     is_waiting: bool,
     /// The conductor named `taken`.
@@ -124,6 +126,7 @@ impl Follower {
         } else {
             NO_LOOP.to_string()
         };
+        self.entered = None;
         let is_unnamed = said.run.is_empty();
         if self.is_waiting && is_unnamed {
             // The clock that it waited for is gone, and nobody knows for how long. The next
@@ -176,6 +179,7 @@ impl Follower {
                     act: "start",
                     run: self.taken.clone(),
                     tempo: Some(tempo),
+                    listen: self.listen(&wanted).is_some(),
                     ..Command::default()
                 });
             }
@@ -186,6 +190,35 @@ impl Follower {
                 tempo: Some(tempo),
                 ..Command::default()
             });
+        }
+        self.pass_enter(&wanted, &said);
+    }
+
+    /// What the Recorder says about a count-in without an end, when it's about the start
+    /// that this program took.
+    fn listen<'a>(&self, wanted: &'a Clock) -> Option<&'a Listen> {
+        let listen = wanted.chord_loop.as_ref()?.listen.as_ref()?;
+        (listen.start_at == self.taken).then_some(listen)
+    }
+
+    /// Says where the bar 1 begins. It comes after the loop, so that bar has its chords.
+    fn pass_enter(&mut self, wanted: &Clock, said: &ConductorState) {
+        let can_enter = said.listening.is_some() || said.state == STARTING;
+        if !can_enter || said.run != self.taken {
+            return;
+        }
+        let Some(beat) = self.listen(wanted).and_then(|listen| listen.enter_at) else {
+            return;
+        };
+        let command = Command {
+            act: "enter",
+            run: self.taken.clone(),
+            beat: Some(beat),
+            ..Command::default()
+        };
+        if self.entered.as_ref() != Some(&command) {
+            self.send(&command);
+            self.entered = Some(command);
         }
     }
 
