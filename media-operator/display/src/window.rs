@@ -1665,7 +1665,14 @@ mod tests {
             image::ImageFormat::Png,
         )
         .expect("a picture the display can decode");
-        std::fs::write(&path, bytes).expect("a file to read");
+        // Another test, in this run or in another one, can write the same
+        // picture at the same time. Each call writes a file of its own, and the
+        // rename puts a whole one in place.
+        static CALLS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let call = CALLS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let whole = path.with_extension(format!("{}-{call}", std::process::id()));
+        std::fs::write(&whole, bytes).expect("a file to read");
+        std::fs::rename(&whole, &path).expect("a file to read");
         path.to_string_lossy().to_string()
     }
 

@@ -248,7 +248,7 @@ fn highest_sheet(dir: &Path) -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::super::decode::tests::{centre, encoded, encoded_from};
+    use super::super::decode::tests::{Scratch, centre, encoded, encoded_from, scratch};
     use super::*;
     use image::{ImageFormat, Rgba, RgbaImage};
 
@@ -277,9 +277,8 @@ mod tests {
 
     /// Writes a trickplay directory with one layout directory named
     /// `layout`, holding `sheets` as `0.jpg`, `1.jpg`, and so on.
-    fn trickplay(name: &str, layout: &str, sheets: &[Vec<u8>]) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("media-display-{name}.trickplay"));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn trickplay(name: &str, layout: &str, sheets: &[Vec<u8>]) -> Scratch {
+        let dir = scratch(&format!("{name}.trickplay"));
         let layout = dir.join(layout);
         std::fs::create_dir_all(&layout).expect("a layout directory");
         for (index, bytes) in sheets.iter().enumerate() {

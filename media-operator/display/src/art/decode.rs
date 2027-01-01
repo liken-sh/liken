@@ -150,6 +150,36 @@ fn unpremultiply(channel: u8, alpha: u8) -> u8 {
 pub(super) mod tests {
     use super::*;
     use image::{ImageFormat, Rgba, RgbaImage};
+    use std::ops::Deref;
+    use std::path::{Path, PathBuf};
+
+    /// A directory of one test, removed when the test ends.
+    pub(in crate::art) struct Scratch(PathBuf);
+
+    /// An empty directory for the test of this name. Two runs of the tests at
+    /// the same time share the machine's directory for temporary files, so the
+    /// name has the process in it. A run that was killed can leave a directory
+    /// to a later process with the same number.
+    pub(in crate::art) fn scratch(name: &str) -> Scratch {
+        let dir = std::env::temp_dir().join(format!("media-display-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("a directory for the test");
+        Scratch(dir)
+    }
+
+    impl Deref for Scratch {
+        type Target = Path;
+
+        fn deref(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
 
     pub(in crate::art) fn encoded(
         width: u32,
@@ -272,7 +302,8 @@ pub(super) mod tests {
 
     #[test]
     fn a_reference_that_is_not_https_is_a_file_path() {
-        let path = std::env::temp_dir().join("media-display-open.png");
+        let dir = scratch("open");
+        let path = dir.join("open.png");
         let bytes = encoded(4, 4, ImageFormat::Png, [0, 0, 0, 255]);
         std::fs::write(&path, &bytes).expect("writing the test file");
         assert_eq!(open(&path.to_string_lossy()), Some(bytes));

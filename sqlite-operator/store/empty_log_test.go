@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/ncruces/go-sqlite3"
@@ -319,7 +320,8 @@ func TestKilledWhileItEmptiesTheLog(t *testing.T) {
 
 // While a program writes all the time, each sync leaves some pages for the next one. A
 // program waits only for a sync that is short enough, and for a longer one only when the
-// log is far too long.
+// log is far too long. The clock is the one of synctest, and the disk is in memory, so a
+// sync takes exactly as long as the case says, on a busy machine too.
 func TestEmptyLogOnASlowDisk(t *testing.T) {
 	const slow = 100 * time.Millisecond
 	limits := func(large int64, wait, mostSync time.Duration) LogLimits {
@@ -348,78 +350,80 @@ func TestEmptyLogOnASlowDisk(t *testing.T) {
 		{"a reader that is far behind", limits(never, slow, time.Minute), 0, 0, 0, false, "behind"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			d := newDisk(t)
-			var after func()
-			s, err := open(t.Context(), Options{Schema: readSchema(t, small), BootID: testBoot}, movingFiles{diskFiles{d}, &after})
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer s.Close()
-			p, err := openProgram(diskFiles{d}.name())
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer p.Close()
-			reader, err := openProgram(diskFiles{d}.name())
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer reader.Close()
-			if c.program == "behind" || c.program == "reads" {
-				must(t, reader, `BEGIN; SELECT count(*) FROM t`)
-			}
-			must(t, p, `PRAGMA wal_autocheckpoint = 0; INSERT INTO t VALUES ('one', 'x')`)
-			slow := slow
-			if c.program == "reads" || c.program == "turn" || c.program == "grows" {
-				slow = 2 * shortTurn // The programs wait before its end.
-			}
-			if c.program == "behind" {
-				must(t, p, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d) INSERT INTO t SELECT i, zeroblob(1000000) FROM n`, mostUnderLock/200))
-			}
-			must(t, p, `PRAGMA busy_timeout = 0`)
-			syncs, waits := 0, 0
-			var sync func()
-			sync = func() {
-				if c.program == "grows" && syncs == 0 {
-					must(t, p, `INSERT INTO t VALUES ('large', '`+strings.Repeat("x", 500_000)+`')`)
+			synctest.Test(t, func(t *testing.T) {
+				d := newDisk(t)
+				var after func()
+				s, err := open(t.Context(), Options{Schema: readSchema(t, small), BootID: testBoot}, movingFiles{diskFiles{d}, &after})
+				if err != nil {
+					t.Fatal(err)
 				}
-				if syncs++; syncs <= c.slow {
-					time.Sleep(slow)
+				defer s.Close()
+				p, err := openProgram(diskFiles{d}.name())
+				if err != nil {
+					t.Fatal(err)
 				}
-				value := "x"
-				if c.program == "fast" {
-					value = strings.Repeat("x", min(90_000*syncs, 1_000_000)) // SQLite uses the log again for less
+				defer p.Close()
+				reader, err := openProgram(diskFiles{d}.name())
+				if err != nil {
+					t.Fatal(err)
 				}
-				if c.program == "quiet" {
-					// Nothing is new, and the disk has everything after this sync.
-				} else if err := p.Exec(`INSERT INTO t VALUES (hex(randomblob(16)), '` + value + `')`); errors.Is(err, sqlite3.BUSY) {
-					waits++
-				} else if err != nil {
-					t.Error(err)
+				defer reader.Close()
+				if c.program == "behind" || c.program == "reads" {
+					must(t, reader, `BEGIN; SELECT count(*) FROM t`)
+				}
+				must(t, p, `PRAGMA wal_autocheckpoint = 0; INSERT INTO t VALUES ('one', 'x')`)
+				slow := slow
+				if c.program == "reads" || c.program == "turn" || c.program == "grows" {
+					slow = 2 * shortTurn // The programs wait before its end.
+				}
+				if c.program == "behind" {
+					must(t, p, fmt.Sprintf(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < %d) INSERT INTO t SELECT i, zeroblob(1000000) FROM n`, mostUnderLock/200))
+				}
+				must(t, p, `PRAGMA busy_timeout = 0`)
+				syncs, waits := 0, 0
+				var sync func()
+				sync = func() {
+					if c.program == "grows" && syncs == 0 {
+						must(t, p, `INSERT INTO t VALUES ('large', '`+strings.Repeat("x", 500_000)+`')`)
+					}
+					if syncs++; syncs <= c.slow {
+						time.Sleep(slow)
+					} else {
+						time.Sleep(time.Millisecond) // So the store has the lock before the end of a sync, if it asks for it.
+					}
+					value := "x"
+					if c.program == "fast" {
+						value = strings.Repeat("x", min(90_000*syncs, 1_000_000)) // SQLite uses the log again for less
+					}
+					if c.program == "quiet" {
+						// Nothing is new, and the disk has everything after this sync.
+					} else if err := p.Exec(`INSERT INTO t VALUES (hex(randomblob(16)), '` + value + `')`); errors.Is(err, sqlite3.BUSY) {
+						waits++
+					} else if err != nil {
+						t.Error(err)
+					}
+					after = sync
 				}
 				after = sync
-			}
-			after = sync
-			held, longest := 0, time.Duration(0)
-			c.limits.Held = func(took time.Duration) { held, longest = held+1, max(longest, took) }
-			e, err := s.EmptyLog(t.Context(), c.limits)
-			if longest != e.Held || c.name == "a sync that does not end in time" && held < 2 {
-				t.Errorf("%d waits were reported, the longest with %s, want %s", held, longest, e.Held)
-			}
-			// On a busy machine, a sync can also be too slow on its own, and another one follows.
-			more := c.limits.MostSync < time.Minute && syncs > c.syncs
-			if err != nil || e.Done != c.done || syncs != c.syncs && !more || waits != c.waits {
-				t.Errorf("after %d syncs instead of %d, with a wait during %d of them, got %+v and the error %v", syncs, c.syncs, waits, e, err)
-			}
-			if c.program == "grows" && e.Size <= c.limits.Large {
-				t.Errorf("the log had %d bytes at most", e.Size)
-			}
-			if c.program == "reads" && e.Pause < 10*c.limits.Wait {
-				t.Errorf("after a wait that did not help, the programs get %s", e.Pause)
-			}
-			if c.waits == 0 && e.Held > slow || e.Held > 3*max(slow, shortTurn) {
-				t.Errorf("the programs waited for %s", e.Held)
-			}
+				held, longest := 0, time.Duration(0)
+				c.limits.Held = func(took time.Duration) { held, longest = held+1, max(longest, took) }
+				e, err := s.EmptyLog(t.Context(), c.limits)
+				if longest != e.Held || c.name == "a sync that does not end in time" && held < 2 {
+					t.Errorf("%d waits were reported, the longest with %s, want %s", held, longest, e.Held)
+				}
+				if err != nil || e.Done != c.done || syncs != c.syncs || waits != c.waits {
+					t.Errorf("after %d syncs instead of %d, with a wait during %d of them, got %+v and the error %v", syncs, c.syncs, waits, e, err)
+				}
+				if c.program == "grows" && e.Size <= c.limits.Large {
+					t.Errorf("the log had %d bytes at most", e.Size)
+				}
+				if c.program == "reads" && e.Pause < 10*c.limits.Wait {
+					t.Errorf("after a wait that did not help, the programs get %s", e.Pause)
+				}
+				if c.waits == 0 && e.Held > 0 || e.Held > 3*max(slow, shortTurn) {
+					t.Errorf("the programs waited for %s", e.Held)
+				}
+			})
 		})
 	}
 }

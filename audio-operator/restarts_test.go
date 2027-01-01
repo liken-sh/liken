@@ -69,10 +69,11 @@ func TestANewDeclarationRestartsPipeWireInPlace(t *testing.T) {
 	second := awaitDaemon(t, started)
 	stale = false
 
-	// A crash of the new PipeWire ends the container. Some versions of cat
-	// catch SIGSEGV while they start, and none catches SIGABRT.
-	_ = second.Process.Signal(syscall.SIGABRT)
-	if got, want := awaitDaemon(t, status), 128+int(syscall.SIGABRT); got != want {
+	// A signal that the supervisor didn't send ends the new PipeWire, and so
+	// the container. SIGSEGV and SIGABRT also dump core, and the machine's
+	// handler of core dumps can hold the process for longer than testTimeout.
+	_ = second.Process.Signal(syscall.SIGUSR1)
+	if got, want := awaitDaemon(t, status), 128+int(syscall.SIGUSR1); got != want {
 		t.Errorf("the container exited with %d, want %d", got, want)
 	}
 	if len(started) != 0 {

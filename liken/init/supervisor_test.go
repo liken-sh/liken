@@ -283,14 +283,18 @@ func openFiles(t *testing.T) int {
 // descriptor eventually exhausts them. The garbage collector is off
 // because a finalizer would close an unreachable pipe and hide the
 // leak. A collection that began before the test can still close the files
-// of an earlier test, so the count can go down.
+// of an earlier test, so the count can go down. The first pipe of a process
+// makes Go's runtime open two descriptors that it keeps, so one run comes
+// before the count.
 func TestRunLeavesNoDescriptorOpen(t *testing.T) {
 	reapForTest(t)
 	defer debug.SetGCPercent(debug.SetGCPercent(-1))
+	const command, output = "echo", "iptables v1.8.11 (legacy)"
+	run(command, output)
 	before := openFiles(t)
 
 	for range 5 {
-		run("echo", "iptables v1.8.11 (legacy)")
+		run(command, output)
 	}
 
 	if after := openFiles(t); after > before {

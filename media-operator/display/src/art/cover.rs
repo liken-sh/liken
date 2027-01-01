@@ -177,18 +177,13 @@ fn folder_cover(path: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::decode::tests::encoded;
+    use super::super::decode::tests::{Scratch, encoded, scratch};
     use super::*;
     use image::ImageFormat;
-    use std::path::PathBuf;
 
-    /// A separate album folder for each test, emptied before the test writes
-    /// into it.
-    fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("media-display-{name}.album"));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("an album folder");
-        dir
+    /// A separate album folder for each test.
+    fn folder(name: &str) -> Scratch {
+        scratch(&format!("{name}.album"))
     }
 
     /// A media file with an ID3v2.3 tag that holds a title, and a picture
