@@ -1,7 +1,9 @@
 //! What every pattern has in common when a person writes it as text: the tempo, the
 //! meter, the swing, and the bars. A line of a drum or of a bass has one character
-//! for each step of the bar, and the grid says when each step is.
+//! for each step of the bar, and the grid says when each step is. The module `form` has
+//! what the programs play in the larger circles of a song.
 
+pub mod form;
 mod label;
 
 pub use label::{Label, Listed, check_labels, describe, files_below};
@@ -175,6 +177,12 @@ impl Grid {
         };
         at / pair * pair + moved.round() as i64
     }
+}
+
+/// Returns a text without the byte order mark that some editors put before it, and that nobody
+/// sees.
+pub fn without_mark(text: &str) -> &str {
+    text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
 /// The whole number that a text begins with, and what comes after it.

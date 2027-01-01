@@ -46,7 +46,7 @@ fn the_patterns_of_a_directory() {
     write(directory.path(), "rock/1-first.mid", &file.bytes());
     let patterns = load_patterns(directory.path()).unwrap();
     assert_eq!(
-        describe(&patterns),
+        describe(&patterns, &[]),
         "patterns:\n  - { name: \"first\", style: \"rock\", program: 1, beats: 4, unit: 4, quarterNotesPerMinute: 90 }\n  \
          - { name: \"double-kick\", style: \"metal\", program: 101, beats: 4, unit: 4, quarterNotesPerMinute: 90 }\n"
     );
@@ -142,7 +142,7 @@ fn no_files() {
     let empty = tempfile::tempdir().unwrap();
     let error = load_patterns(empty.path()).err().unwrap();
     assert!(
-        error.ends_with(" has no MIDI files, want some such as rock/001-straight-eighths.mid"),
+        error.ends_with(" has no patterns, want some such as rock/001-straight-eighths.txt"),
         "{error}"
     );
     let error = load_patterns(&empty.path().join("other")).err().unwrap();

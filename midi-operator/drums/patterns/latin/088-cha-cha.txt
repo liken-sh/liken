@@ -1,5 +1,6 @@
 # The bell on every beat, the guiro between, and two congas into 1.
 tempo 120
+time cowbell
 
 bars 1 2 3 4
 cowbell 8... 6... 7... 6...

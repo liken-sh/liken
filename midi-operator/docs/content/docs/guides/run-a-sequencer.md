@@ -128,6 +128,9 @@ kubectl -n music patch sequencer drums --type merge -p '{"spec":{"form":"plain"}
 - **To go back to the default,** remove `spec.form`.
 - **A form in another meter than the clock doesn't play.** The program then plays
   `plain`, and `Ready` says so.
+- **While somebody teaches the clock a [chord loop](/docs/guides/follow-a-chord-loop/),**
+  no form but `plain` plays, so that nobody takes a fill for the loop's end.
+  `status.form` still names the form, which comes when the loop is there.
 - **A change comes with the next bar,** and replaces nothing.
 
 When `FORM` is empty, the image has no forms, as the click has none. It plays as

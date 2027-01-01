@@ -81,6 +81,12 @@ impl Part for Diary {
         self.pages.borrow_mut().push(format!("program {number}"));
     }
 
+    fn control(&mut self, controller: u8, value: u8) {
+        self.pages
+            .borrow_mut()
+            .push(format!("control {controller} {value}"));
+    }
+
     fn quarter_notes_per_minute(&self) -> i64 {
         125
     }
@@ -442,4 +448,32 @@ fn the_pattern_without_a_loop_follows_the_number_of_the_bar() {
         answers(&pages),
         ["bar 2 of the pattern", "bar 0 of the pattern"]
     );
+}
+
+/// The part plays on channel 3. The kernel leaves out a first byte that repeats, and a tick
+/// can come between the bytes.
+#[test]
+fn a_control_change_on_the_channel_of_the_part() {
+    for (sent, want) in [
+        ("B2 03 05", vec!["control 3 5"]),
+        (
+            "B2 03 05 03 06 07 7F",
+            vec!["control 3 5", "control 3 6", "control 7 127"],
+        ),
+        (
+            "B2 03 F8 05 FE 03 F8 06",
+            vec!["control 3 5", "control 3 6"],
+        ),
+        ("B0 03 05 03 06 BF 03 05", vec![]),
+        (
+            "B2 03 C2 04 05 B2 03 01",
+            vec!["program 5", "program 6", "control 3 1"],
+        ),
+        ("B2 03 F0 7D 03 05 F7 03 05", vec![]),
+        ("B2 03 05 F7 03 06", vec!["control 3 5"]),
+        ("B2 03", vec![]),
+    ] {
+        let (pages, _) = play(|script| script.clock(&bytes(sent)));
+        assert_eq!(pages, want, "{sent}");
+    }
 }

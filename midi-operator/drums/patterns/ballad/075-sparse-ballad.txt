@@ -1,6 +1,7 @@
 # Almost nothing. The silence is a part of it.
 tempo 60
 late snare 14
+time ride
 
 bars 1 3
 ride  5... 3... 4... 3...

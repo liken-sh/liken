@@ -2,6 +2,7 @@
 tempo 62
 swing 8 66
 late snare 10
+time snare
 
 bars 1 2 3 4
 pedal .. 4. .. 4.

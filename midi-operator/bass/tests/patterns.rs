@@ -271,7 +271,7 @@ fn swing_of(text: &str) -> String {
         let mut words = line.split_whitespace();
         let first = words.next();
         let steps = words.map(str::len).sum::<usize>();
-        first != Some("like")
+        !matches!(first, Some("like" | "time"))
             && !text.contains("/8")
             && (steps == 12 && !text.contains("3/4") || steps == 9)
     });

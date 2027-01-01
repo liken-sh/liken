@@ -23,6 +23,11 @@ impl Notes {
         }
     }
 
+    /// Whether the notes are on a channel from 1 to 16.
+    pub(crate) fn is_on(&self, channel: u8) -> bool {
+        self.channel + 1 == channel
+    }
+
     /// Starts a note.
     pub fn begin(&mut self, key: u8, velocity: u8) {
         self.buffer.extend([0x90 | self.channel, key, velocity]);

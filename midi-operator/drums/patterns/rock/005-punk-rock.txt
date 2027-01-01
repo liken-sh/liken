@@ -1,6 +1,7 @@
 # Fast and straight. Each kick pushes into the snare after it.
 tempo 176
 early hat 3
+fill 4, else 2
 
 bars 1 2 3 4
 hat   8... 7... 8... 7...

@@ -11,6 +11,7 @@
 !click/sequencer.yaml
 !click/src
 !clock/src
+!drums/forms
 !drums/patterns
 !drums/src
 !file-player/src

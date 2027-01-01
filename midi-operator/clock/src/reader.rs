@@ -19,6 +19,13 @@ pub enum Message {
     Loop(LoopBar),
     /// The number of a pattern, from 1 to 128, as people count.
     Program(usize),
+    /// A Control Change.
+    Control {
+        /// From 1 to 16.
+        channel: u8,
+        controller: u8,
+        value: u8,
+    },
 }
 
 /// Finds the messages in the bytes of a clock. A timing message can come between
@@ -60,6 +67,17 @@ impl Reader {
             let program = usize::from(message[1]) + 1;
             self.length = 1; // The kernel leaves out a status byte that repeats.
             return Some(Message::Program(program));
+        }
+        if message[0] & 0xF0 == 0xB0 {
+            let &[status, controller, value] = message else {
+                return None;
+            };
+            self.length = 1;
+            return Some(Message::Control {
+                channel: (status & 0x0F) + 1,
+                controller,
+                value,
+            });
         }
         if message[0] != 0xF0 || message[self.length - 1] != 0xF7 {
             return None;

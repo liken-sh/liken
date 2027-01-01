@@ -41,8 +41,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
         && sh static-libc.sh "/notices/$program" "$program" "midi-operator-$program" \
         || exit 1; \
     done \
-    && cp "target/$CARGO_BUILD_TARGET/release/drum-patterns" \
-        "target/$CARGO_BUILD_TARGET/release/tunes" /usr/local/bin/
+    && cp "target/$CARGO_BUILD_TARGET/release/tunes" /usr/local/bin/
 
 FROM scratch AS click
 COPY --from=build /programs/click /click
@@ -51,16 +50,16 @@ COPY click/sequencer.yaml /sequencer.yaml
 USER 65534:65534
 ENTRYPOINT ["/click"]
 
-# The first command makes the MIDI files from the text in drums/patterns. The second
-# one checks that the drums can play them, and writes /sequencer.yaml.
+# The second command checks the patterns and the forms, and writes /sequencer.yaml.
 FROM build AS drums-files
-RUN drum-patterns drums/patterns /patterns \
+RUN cp -r drums/patterns drums/forms / \
     && /programs/drums index
 
 FROM scratch AS drums
 COPY --from=build /programs/drums /drums
 COPY --from=build /notices/drums /
 COPY --from=drums-files /patterns /patterns
+COPY --from=drums-files /forms /forms
 # The image's user owns the list, so that `RUN ["/drums", "index"]` can write
 # it again in an image that starts from this one.
 COPY --from=drums-files --chown=65534:65534 /sequencer.yaml /sequencer.yaml

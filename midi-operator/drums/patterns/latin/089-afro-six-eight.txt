@@ -1,6 +1,7 @@
 # The bell of West Africa and Cuba in 6/8. One bell line takes two bars.
 tempo 168
 meter 6/8
+time cowbell
 
 bars 1 3
 cowbell 8.7.77

@@ -6,15 +6,6 @@ use std::collections::HashSet;
 
 use drums::{Pattern, notation::parse};
 
-fn ours() -> Vec<Pattern> {
-    let texts = image::texts();
-    let texts: Vec<(&str, String)> = texts
-        .iter()
-        .map(|(name, text)| (&name[..], text.clone()))
-        .collect();
-    image::library(&texts)
-}
-
 /// Twelve for each style, and 97 to 128 for the files that people add.
 #[test]
 fn each_style_has_its_numbers() {
@@ -28,7 +19,7 @@ fn each_style_has_its_numbers() {
         "ballad",
         "latin",
     ];
-    for pattern in ours() {
+    for pattern in image::whole().0 {
         let label = &pattern.label;
         let place = styles
             .iter()
@@ -56,7 +47,7 @@ fn places(pattern: &Pattern) -> HashSet<(usize, i64, u8)> {
 
 #[test]
 fn each_pattern_is_a_pattern_of_its_own() {
-    let all = ours();
+    let all = image::whole().0;
     for (index, pattern) in all.iter().enumerate() {
         let name = &pattern.label.name;
         assert!(matches!(pattern.bars.len(), 2 | 4), "{name}");

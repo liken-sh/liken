@@ -2,6 +2,7 @@
 tempo 81
 meter 6/8
 late snare 12
+time ride
 
 bars 1 2 3 4
 ride  6.4.4. 6.4.4.

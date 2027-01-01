@@ -1,6 +1,5 @@
-# The drums play the MIDI files of their image on a MIDI clock. The program
-# drum-patterns makes those files from the text in patterns/, in the build of the
-# image.
+# The drums play the patterns and the forms of their image on a MIDI clock, and somebody's own
+# MIDI files.
 [package]
 name = "drums"
 version.workspace = true

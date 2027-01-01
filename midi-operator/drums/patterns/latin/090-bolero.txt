@@ -1,5 +1,6 @@
 # A slow song of love: maracas, and bongos that never hurry.
 tempo 88
+time shaker
 
 bars 1 2 3 4
 shaker 6.44 5.4. 6.4. 5.4.

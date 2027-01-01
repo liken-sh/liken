@@ -1,5 +1,6 @@
 # Kick on every beat, sixteenths on the hi-hat, and a hand clap.
 tempo 118
+form plain
 
 bars 1 2 3 4
 hat   63.4 53.4 63.4 53.4

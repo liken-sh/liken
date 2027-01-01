@@ -77,8 +77,8 @@ impl Output for Synthesizer {
     fn farewell(&mut self) {}
 }
 
-/// Plays a part on a random clock, with jumps, stops, silences, and bytes that are no
-/// message, and with random hands on a keyboard. No note may sound after the Stop.
+/// Plays a part on a random clock, with jumps, stops, silences, other programs and forms,
+/// and bytes that are no message, and with random hands on a keyboard. No note may sound after the Stop.
 pub fn play<P: Part>(seed: u64, part: P, channel: u8) {
     const TICK: Time = 20_833_333;
     let synthesizer = Synthesizer::default();
@@ -100,7 +100,8 @@ pub fn play<P: Part>(seed: u64, part: P, channel: u8) {
                 let (beats, unit) = (random.below(14) as u8, random.below(8) as u8);
                 vec![0xF0, 0x7F, 0x7F, 3, 2, 4, beats, unit, 24, 8, 0xF7]
             }
-            3 => vec![0xC0, random.below(128) as u8],
+            3 if random.below(2) == 0 => vec![0xC0, random.below(128) as u8],
+            3 => vec![0xB0 | (channel - 1), 3, random.below(8) as u8],
             4 => chord_loop(&mut random, bar),
             5 | 6 => {
                 let jumps = random.below(5) == 0;

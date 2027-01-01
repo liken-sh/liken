@@ -1,5 +1,5 @@
-# What every pattern has in common when a person writes it as text, and the
-# list of patterns for the operator. The drums and the bass use it.
+# What every pattern has in common when a person writes it as text, the forms, and the
+# list of both for the operator. The drums and the bass use it.
 [package]
 name = "grid"
 version.workspace = true

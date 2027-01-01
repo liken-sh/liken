@@ -1,5 +1,6 @@
 # Kick on every beat, with the hi-hat open between them. Bar 4 is a fill.
 tempo 122
+fill 4, else 2
 
 bar 1
 crash 8... .... .... ....

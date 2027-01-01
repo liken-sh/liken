@@ -1497,7 +1497,7 @@ target "midi-operator-click" {
 }
 
 target "midi-operator-drums" {
-  description = "The drums of midi-operator, a sequencer that plays drum patterns from MIDI files on a MIDI clock."
+  description = "The drums of midi-operator, a sequencer that plays drum patterns and their forms on a MIDI clock."
   context    = "midi-operator"
   dockerfile = "Dockerfile.sequencers"
   target     = "drums"

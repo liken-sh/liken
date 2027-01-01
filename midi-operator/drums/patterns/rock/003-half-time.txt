@@ -1,6 +1,7 @@
 # The snare comes once in a bar, on 3, so the song feels half as fast.
 tempo 140
 late snare 6
+time ride
 
 bar 1
 crash 8... .... .... ....

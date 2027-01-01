@@ -1,6 +1,7 @@
 # Two fills of one bar, and either works alone. Select it for a bar before the
 # chorus.
 tempo 104
+form plain
 
 bar 1
 snare 8.55 8.55 .... ....

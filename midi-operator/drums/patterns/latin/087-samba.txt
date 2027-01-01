@@ -1,5 +1,6 @@
 # The low drum leans on 2 and 4, and the shaker never stops.
 tempo 104
+time shaker
 
 bars 1 2 3 4
 shaker 6446 6446 6446 6446

@@ -21,16 +21,14 @@ impl Label {
         let parts = || {
             let (style, file) = path.strip_suffix(extension)?.split_once('/')?;
             let (program, name) = file.split_once('-')?;
-            let is_number = (1..=3).contains(&program.len())
-                && program.bytes().all(|byte| byte.is_ascii_digit());
-            (is_word(style) && is_number && is_word(name)).then_some((style, program, name))
+            let program = read_number(program)?;
+            (is_word(style) && is_word(name)).then_some((style, program, name))
         };
         let (style, program, name) = parts().ok_or_else(|| {
             format!(
                 "the file's name isn't <style>/<program>-<name>{extension} in lowercase letters, digits, and hyphens, such as rock/001-straight-eighths{extension}"
             )
         })?;
-        let program = program.parse().unwrap_or_default();
         if !(1..=128).contains(&program) {
             return Err(format!("the program is {program}, want 1 to 128"));
         }
@@ -47,7 +45,13 @@ impl Label {
     }
 }
 
-fn is_word(text: &str) -> bool {
+/// Reads the number that the name of a file begins with, which has 1 to 3 digits.
+pub(crate) fn read_number(text: &str) -> Option<usize> {
+    let is_number = (1..=3).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit());
+    text.parse().ok().filter(|_| is_number)
+}
+
+pub(crate) fn is_word(text: &str) -> bool {
     text.split('-').all(|part| {
         !part.is_empty()
             && part
@@ -62,6 +66,8 @@ pub struct Listed<'a> {
     pub beats: i64,
     pub unit: i64,
     pub quarter_notes_per_minute: i64,
+    /// The form that the pattern has by default, when it isn't the one of its style.
+    pub form: Option<&'a str>,
 }
 
 /// Writes the list that the operator shows in status.patterns.
@@ -72,13 +78,15 @@ pub fn describe<'a>(patterns: impl IntoIterator<Item = Listed<'a>>) -> String {
         beats,
         unit,
         quarter_notes_per_minute,
+        form,
     } in patterns
     {
+        let form = form.map_or(String::new(), |form| format!(", form: {}", quoted(form)));
         // The names have only letters, digits, and hyphens, and quotes keep one such
         // as 1-2 or no a string.
         let _ = writeln!(
             list,
-            "  - {{ name: {}, style: {}, program: {}, beats: {beats}, unit: {unit}, quarterNotesPerMinute: {quarter_notes_per_minute} }}",
+            "  - {{ name: {}, style: {}, program: {}, beats: {beats}, unit: {unit}, quarterNotesPerMinute: {quarter_notes_per_minute}{form} }}",
             quoted(&label.name),
             quoted(&label.style),
             label.program,

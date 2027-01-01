@@ -1,6 +1,7 @@
 # The same on the snare as on a ride, at a walking tempo.
 tempo 122
 swing 8 65
+time snare
 
 bars 1 2 3 4
 snare 4. 63 4. 63

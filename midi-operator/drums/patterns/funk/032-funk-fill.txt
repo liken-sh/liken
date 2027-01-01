@@ -1,5 +1,6 @@
 # Two fills of one bar, and either works alone.
 tempo 100
+form plain
 
 bar 1
 hat   7... .... .... ....

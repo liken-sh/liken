@@ -201,6 +201,16 @@ and the port is made from the declared object and never from the cable.
 - A bass pattern has the number and the name of the drum pattern that it goes
   with, and a test compares them. `cargo run -p bass --example preview <directory>` writes
   both as MIDI files, with a hand that comes early or late, and on a chord loop.
+- `grid/src/form.rs` reads the forms and says what each one has for a bar, for the drums and
+  later the bass. `drums/src/forms.rs` turns it into notes. The place of the bar and the program's own
+  picks decide everything, so a program that starts late agrees with the others. `drums -- show`
+  prints a form, and `cargo run -p drums --example preview <directory>` writes MIDI files.
+- Three files in `drums/testdata/` guard the forms. `plain.txt` has checksums of the drums
+  before there were forms, `prototype.txt` has the bars that the maintainer chose by ear, and
+  `forms.txt` has the circles on loops of 1 to 32 bars.
+- The drums and `forms.go` both find the default form of a pattern. `ourdrums_test.go` compares them,
+  with two files in `testdata/` that `cargo run -p drums --example for-the-operator` writes after
+  a change of a pattern or a form.
 - `changes/` says when the files in a directory change, for `watch-list`.
 - `matcher.go` and `selection.go` choose the ports. `node.go` and
   `inventory.go` are the part that runs on a machine.

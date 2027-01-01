@@ -3,6 +3,7 @@ tempo 150
 meter 3/4
 swing 8 62
 early ride 3
+time ride
 
 bars 1 2 3 4
 ride  7. 75 7.

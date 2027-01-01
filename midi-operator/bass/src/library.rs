@@ -75,5 +75,6 @@ pub fn describe(patterns: &[Pattern]) -> String {
         beats: pattern.beats,
         unit: pattern.unit,
         quarter_notes_per_minute: pattern.quarter_notes_per_minute,
+        form: None,
     }))
 }

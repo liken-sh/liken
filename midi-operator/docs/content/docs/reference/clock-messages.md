@@ -139,7 +139,8 @@ program reads it.
 - A `Sequencer` also gets Program Change messages here, for its
   [pattern](/docs/guides/write-a-sequencer/#list-its-patterns). When its image
   lists forms, it gets Control Change 3 for its
-  [form](/docs/guides/write-a-sequencer/#list-its-forms) too.
+  [form](/docs/guides/write-a-sequencer/#list-its-forms) too. Ignore a
+  controller that you don't know.
 
 ## What the operator reads
 

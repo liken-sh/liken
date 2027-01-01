@@ -1,0 +1,46 @@
+# A short fill, a long one, the short one again, and a big one. A crash begins each half,
+# and the ride keeps the time in the second one.
+default for rock
+
+each 8 bars:  play one of short-snare, short-gap, short-toms
+each 16 bars: play one of long-run, long-steps, then crash 8, then hard, change time to ride
+each 32 bars: play one of big-answers, big-run, then crash 9, then hard
+strength 6
+ghosts 80%
+
+part short-snare from beat 4
+snare .... .... .... 6688
+kick  .... .... .... 8...
+
+part short-gap from beat 4
+snare .... .... .... 8.68
+kick  .... .... .... 8...
+
+part short-toms from beat 4
+high-tom  .... .... .... 88..
+floor-tom .... .... .... ..88
+kick      .... .... .... 8...
+
+part long-run from beat 3
+snare     .... .... 8866 ....
+high-tom  .... .... .... 88..
+floor-tom .... .... .... ..88
+kick      .... .... 7... 7...
+
+part long-steps from beat 3
+high-tom  .... .... 8.8. ....
+floor-tom .... .... .... 8.88
+snare     .... .... ..6. ..6.
+kick      .... .... 7... 7...
+
+part big-answers from beat 2
+snare     .... 9..6 6.8. ....
+high-tom  .... .... ...7 88..
+floor-tom .... .... .... ..99
+kick      .... 7... 7... 8...
+
+part big-run from beat 2
+snare     .... 8866 .... ....
+high-tom  .... .... 8866 ....
+floor-tom .... .... .... 8899
+kick      .... 7... 7... 8...

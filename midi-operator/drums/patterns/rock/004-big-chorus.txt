@@ -1,5 +1,8 @@
 # The right hand is on the crash, for the loudest part of a song.
 tempo 112
+fill 4, else 2
+form plain
+time crash
 
 bars 1 2 3
 crash 8... 6... 7... 6...

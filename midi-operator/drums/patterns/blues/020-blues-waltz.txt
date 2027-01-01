@@ -1,6 +1,7 @@
 # A shuffle in three.
 tempo 112
 meter 3/4
+time ride
 
 bars 1 2 3 4
 ride  7.. 6.4 6.4

@@ -2,6 +2,7 @@
 tempo 220
 swing 8 58
 early ride 3
+time ride
 
 bars 1 2 3 4
 ride  7. 85 7. 85

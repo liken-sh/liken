@@ -1,0 +1,36 @@
+# Two fills take turns, with a small lift between them. The ride comes after 16 bars, and the
+# big bar after 32.
+default for soul
+
+each 4 bars:  play lift, 1st of 2          # the bass takes the 2nd
+each 8 bars:  play fill-a, fill-b in turn, from either
+each 16 bars: change time to ride
+each 32 bars: play big, then crash 8
+strength 6
+ghosts 80%
+
+part lift from beat 4
+hat   .... .... .... 5.5.
+snare .... .... .... 7.57
+kick  .... .... .... ..7.
+
+part fill-a
+hat       6.4. 5... .... ....
+snare     .... 8... 6.66 .66.
+high-tom  .... .... .... 7...
+floor-tom .... .... .... ...8
+kick      8... ..7. .... 7...
+
+part fill-b
+hat       6.4. 5.4. 6... ....
+snare     .... 8..2 ..5. ...8
+high-tom  .... .... ...7 7...
+floor-tom .... .... .... .77.
+kick      8..6 .... 7... ....
+
+part big
+hat       6... 5... .... ....
+snare     .... 7.9. 667. ....
+high-tom  .... .... ...7 8...
+floor-tom .... .... .... .899
+kick      8... ..9. 8... 8...

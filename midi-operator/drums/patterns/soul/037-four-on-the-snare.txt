@@ -1,5 +1,6 @@
 # The snare is on every beat, as on many dance records of the sixties.
 tempo 126
+fill 4, else 2
 
 bars 1 2 3
 hat   6.4. 5.4. 6.4. 5.4.

@@ -4,7 +4,6 @@
 mod image;
 
 use clock::room::{Recording, Room, Script};
-use drums::Player;
 
 #[test]
 fn each_recording_plays_the_same() {
@@ -27,7 +26,7 @@ fn each_recording_plays_the_same() {
         }
         let story = Room::play(
             Script::read(&case.script),
-            Player::new(patterns),
+            image::without_forms(patterns),
             case.channel(10),
         );
         assert_eq!(story, case.story, "{}", case.name);

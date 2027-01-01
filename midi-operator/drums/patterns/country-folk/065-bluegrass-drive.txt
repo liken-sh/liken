@@ -2,6 +2,7 @@
 # to the pickers.
 tempo 136
 early snare 3
+time snare
 
 bars 1 2 3 4
 kick  7... 5... 6... 5...

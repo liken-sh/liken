@@ -1,39 +1,66 @@
-use std::rc::Rc;
-
 use clock::{Notes, Part, Song, Time, log};
+use grid::form::{Chance, Named};
 
 use crate::Pattern;
+use crate::forms::{Forms, foot};
 use crate::library::Hit;
+use crate::notation::{HAT, OPEN, PEDAL};
 
-/// Plays one pattern at a time on a clock.
+/// The Control Change that selects a form. MIDI gives it no other meaning.
+const FORM_CONTROLLER: u8 = 3;
+
+/// The grid's ticks in one of the clock.
+const GRID_TICKS: i64 = grid::TICKS_PER_QUARTER_NOTE / clock::TICKS_PER_QUARTER_NOTE;
+
+/// Plays one pattern at a time on a clock, with a form or without one.
 pub struct Player {
     patterns: Vec<Pattern>,
     by_program: [Option<usize>; 129],
     chosen: usize, // from the next bar on
 
-    bar: Rc<[Hit]>,
-    next: usize,      // the first hit of the bar that is left
-    ends: [u64; 128], // the tick at which each note ends, or 0 for one that doesn't sound
+    forms: Forms,
+    form_number: usize,     // from the next bar on, and 0 is the pattern's default
+    playing: Option<usize>, // the form of this bar, or nothing for the pattern alone
 
-    announced: Option<(usize, i64, i64)>,
+    bar: Vec<Hit>,
+    next: usize,       // the first hit of the bar that is left
+    ends: [u64; 128],  // the tick at which each note ends, or 0 for one that doesn't sound
+    began: u64,        // the tick at which the bar began
+    open: Option<i64>, // the place of an open hi-hat that rings, in the grid's ticks from there
+
+    announced: Option<(usize, i64, i64, Option<usize>)>,
 }
 
 impl Player {
-    /// Starts with the first pattern, which has the lowest program.
-    pub fn new(patterns: Vec<Pattern>) -> Self {
+    /// Starts with the first pattern, which has the lowest program, and with its default form.
+    /// Without forms, each pattern plays as it is.
+    pub fn new(
+        patterns: Vec<Pattern>,
+        forms: Vec<Named>,
+        chance: Box<dyn Chance>,
+    ) -> Result<Self, String> {
+        let forms = Forms::new(forms, &patterns, chance)?;
+        let bars = patterns.iter().flat_map(|pattern| &pattern.bars);
+        let longest = bars.map(|bar| bar.len()).max().unwrap_or(0);
         let mut by_program = [None; 129];
         for (index, pattern) in patterns.iter().enumerate() {
             by_program[pattern.label.program] = Some(index);
         }
-        Self {
+        Ok(Self {
             patterns,
             by_program,
             chosen: 0,
-            bar: Rc::new([]),
+            // No bar needs more, because nothing may allocate while the music plays.
+            bar: Vec::with_capacity(forms.most(longest)),
+            forms,
+            form_number: 0,
+            playing: None,
             next: 0,
             ends: [0; 128],
+            began: 0,
+            open: None,
             announced: None,
-        }
+        })
     }
 
     fn pattern(&self) -> &Pattern {
@@ -58,6 +85,11 @@ impl Player {
         self.end(hit.note, notes);
         notes.begin(hit.note, hit.velocity);
         self.ends[usize::from(hit.note)] = song.ticks + hit.length as u64;
+        match hit.note {
+            OPEN => self.open = Some(hit.place),
+            HAT | PEDAL => self.open = None,
+            _ => {}
+        }
     }
 
     /// Ends a note if it sounds.
@@ -69,7 +101,7 @@ impl Player {
 
     /// Logs what plays, once for each change.
     fn announce(&mut self, song: &Song) {
-        let news = Some((self.chosen, song.beats, song.unit));
+        let news = Some((self.chosen, song.beats, song.unit, self.playing));
         if news == self.announced {
             return;
         }
@@ -80,18 +112,19 @@ impl Player {
             "Silent, because the pattern has another meter than the clock"
         };
         let pattern = self.pattern();
-        log::info(
-            line,
-            &[
-                ("pattern", &pattern.label.path()),
-                ("program", &pattern.label.program),
-                (
-                    "patternMeter",
-                    &format!("{}/{}", pattern.beats, pattern.unit),
-                ),
-                ("clockMeter", &format!("{}/{}", song.beats, song.unit)),
-            ],
-        );
+        let (path, form) = (pattern.label.path(), self.forms.name(self.playing));
+        let pattern_meter = format!("{}/{}", pattern.beats, pattern.unit);
+        let clock_meter = format!("{}/{}", song.beats, song.unit);
+        let values: [(&str, &dyn ToString); 5] = [
+            ("pattern", &path),
+            ("program", &pattern.label.program),
+            ("patternMeter", &pattern_meter),
+            ("clockMeter", &clock_meter),
+            ("form", &form),
+        ];
+        // Without forms in the image, there's nothing to say about them.
+        let count = if self.forms.is_empty() { 4 } else { 5 };
+        log::info(line, &values[..count]);
     }
 }
 
@@ -117,16 +150,40 @@ impl Part for Player {
         }
     }
 
-    /// The clock says where in the pattern the bar is, so everybody plays a fill at
-    /// the same place, also after a late start.
     fn bar(&mut self, song: &Song, _notes: &mut Notes) {
         self.next = 0;
-        self.bar = if song.bar_number >= 1 && self.fits(song) {
-            let bars = &self.pattern().bars;
-            bars[song.pattern_bar(bars.len() as i64) as usize].clone()
-        } else {
-            Rc::default()
+        self.bar.clear();
+        let passed = (song.ticks - self.began) as i64 * GRID_TICKS;
+        self.began = song.ticks;
+        // It counts from the beginning of the new bar now.
+        self.open = self.open.map(|place| place - passed);
+        let had_form = self.playing.take().is_some();
+        if song.bar_number < 1 || !self.fits(song) {
+            self.forms.rest();
+            return;
+        }
+        self.playing = self.forms.playing(self.form_number, self.chosen, song);
+        let Some(form) = self.playing else {
+            self.forms.rest();
+            self.bar
+                .extend_from_slice(self.patterns[self.chosen].bar(song));
+            // The pattern doesn't know of a hi-hat that the form left open.
+            let open = self.open.filter(|_| had_form);
+            if let Some(foot) = open.and_then(|open| foot(open, song, &self.bar)) {
+                self.bar.push(foot);
+                self.bar.sort_unstable_by_key(|hit| (hit.order(), hit.note));
+            }
+            self.forms.hear(song, &self.bar);
+            return;
         };
+        self.forms.play(
+            form,
+            &self.patterns,
+            self.chosen,
+            song,
+            self.open,
+            &mut self.bar,
+        );
     }
 
     fn tick(&mut self, song: &Song, notes: &mut Notes) {
@@ -150,7 +207,8 @@ impl Part for Player {
     }
 
     fn stop(&mut self, _song: &Song, notes: &mut Notes) {
-        self.next = self.bar.len();
+        (self.next, self.open) = (self.bar.len(), None);
+        self.forms.forget();
         (0..128).for_each(|note| self.end(note, notes));
         notes.send();
     }
@@ -158,5 +216,14 @@ impl Part for Player {
     /// Like any instrument, the drums ignore a number that has no pattern.
     fn program(&mut self, number: usize) {
         self.chosen = self.by_program[number].unwrap_or(self.chosen);
+    }
+
+    /// Takes the number of a form, from the next bar on. The drums ignore one that they don't
+    /// have, and every other controller.
+    fn control(&mut self, controller: u8, value: u8) {
+        let number = usize::from(value);
+        if controller == FORM_CONTROLLER && (number == 0 || self.forms.has(number)) {
+            self.form_number = number;
+        }
     }
 }

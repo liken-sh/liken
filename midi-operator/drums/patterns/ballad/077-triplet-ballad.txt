@@ -1,6 +1,7 @@
 # Three notes to each beat, as in the slow dances of the fifties.
 tempo 68
 late snare 8
+time ride
 
 bars 1 2 3 4
 ride  644 544 644 544

@@ -1,6 +1,7 @@
 # Fast swing for dancing: the ride swings and the snare cracks.
 tempo 164
 swing 8 64
+time ride
 
 bars 1 2 3 4
 ride  7. 75 7. 75

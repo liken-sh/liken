@@ -254,9 +254,10 @@ spec:
                     The name of a pattern from `status.patterns`. A change is
                     heard from the next bar on. When you omit it and the image
                     has forms, as the drums and the bass of this project do, the
-                    pattern with the lowest `program` plays. A program without
-                    forms starts with its own default. When you take the name out
-                    while it runs, it goes on with the pattern that it has.
+                    pattern with the lowest `program` plays, also when you take
+                    the name out while it runs. A program without forms starts
+                    with its own default, and keeps the pattern that it has when
+                    you take the name out.
                 form:
                   type: string
                   maxLength: 63

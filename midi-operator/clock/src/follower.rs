@@ -35,6 +35,8 @@ pub trait Part {
     fn stop(&mut self, song: &Song, notes: &mut Notes);
     /// Selects a pattern, by a number from 1 to 128.
     fn program(&mut self, number: usize);
+    /// Takes a Control Change on the part's channel.
+    fn control(&mut self, _controller: u8, _value: u8) {}
     /// The tempo to expect until two ticks came.
     fn quarter_notes_per_minute(&self) -> i64;
     /// Takes a byte that came from another input at a time.
@@ -223,7 +225,12 @@ impl<P: Part> Follower<P> {
             Some(Message::Meter(beats, unit)) => (self.song.beats, self.song.unit) = (beats, unit),
             Some(Message::Loop(bar)) => self.song.loops.add(bar),
             Some(Message::Program(number)) => self.part.program(number),
-            None => {}
+            Some(Message::Control {
+                channel,
+                controller,
+                value,
+            }) if self.notes.is_on(channel) => self.part.control(controller, value),
+            Some(Message::Control { .. }) | None => {}
         }
     }
 

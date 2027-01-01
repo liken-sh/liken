@@ -1,6 +1,8 @@
 # The cowbell takes the place of the hi-hat.
 tempo 108
 late snare 5
+time cowbell
+fill 4, else 2
 
 bars 1 2 3 4
 cowbell 8... 6... 7... 6...

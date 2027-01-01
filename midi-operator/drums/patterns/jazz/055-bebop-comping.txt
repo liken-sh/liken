@@ -3,6 +3,7 @@
 tempo 192
 swing 8 60
 early ride 3
+time ride
 
 bars 1 2 3 4
 pedal .. 6. .. 6.

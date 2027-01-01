@@ -1,6 +1,7 @@
 # Eighths on the floor tom in place of the hi-hat, for a dark verse.
 tempo 116
 late snare 5
+time floor-tom
 
 bars 1 2 3 4
 floor-tom 7.5. 5.5. 6.5. 5.5.

@@ -1,0 +1,73 @@
+patterns:
+  - { name: "straight-eighths", style: "rock", program: 1, beats: 4, unit: 4, quarterNotesPerMinute: 104 }
+  - { name: "four-on-the-floor", style: "rock", program: 2, beats: 4, unit: 4, quarterNotesPerMinute: 122 }
+  - { name: "half-time", style: "rock", program: 3, beats: 4, unit: 4, quarterNotesPerMinute: 140 }
+  - { name: "big-chorus", style: "rock", program: 4, beats: 4, unit: 4, quarterNotesPerMinute: 112, form: "plain" }
+  - { name: "punk-rock", style: "rock", program: 5, beats: 4, unit: 4, quarterNotesPerMinute: 176 }
+  - { name: "tom-groove", style: "rock", program: 6, beats: 4, unit: 4, quarterNotesPerMinute: 116 }
+  - { name: "sixteenth-hats", style: "rock", program: 7, beats: 4, unit: 4, quarterNotesPerMinute: 92 }
+  - { name: "rock-in-three", style: "rock", program: 8, beats: 3, unit: 4, quarterNotesPerMinute: 120 }
+  - { name: "rock-fill", style: "rock", program: 9, beats: 4, unit: 4, quarterNotesPerMinute: 104, form: "plain" }
+  - { name: "texas-shuffle", style: "blues", program: 13, beats: 4, unit: 4, quarterNotesPerMinute: 126 }
+  - { name: "chicago-shuffle", style: "blues", program: 14, beats: 4, unit: 4, quarterNotesPerMinute: 108 }
+  - { name: "slow-blues", style: "blues", program: 15, beats: 4, unit: 4, quarterNotesPerMinute: 60 }
+  - { name: "six-eight-blues", style: "blues", program: 16, beats: 6, unit: 8, quarterNotesPerMinute: 84 }
+  - { name: "rumba-blues", style: "blues", program: 17, beats: 4, unit: 4, quarterNotesPerMinute: 118 }
+  - { name: "jump-blues", style: "blues", program: 18, beats: 4, unit: 4, quarterNotesPerMinute: 164 }
+  - { name: "half-time-shuffle", style: "blues", program: 19, beats: 4, unit: 4, quarterNotesPerMinute: 132 }
+  - { name: "blues-waltz", style: "blues", program: 20, beats: 3, unit: 4, quarterNotesPerMinute: 112 }
+  - { name: "shuffle-fill", style: "blues", program: 21, beats: 4, unit: 4, quarterNotesPerMinute: 120 }
+  - { name: "sixteenth-funk", style: "funk", program: 25, beats: 4, unit: 4, quarterNotesPerMinute: 100 }
+  - { name: "on-the-one", style: "funk", program: 26, beats: 4, unit: 4, quarterNotesPerMinute: 106 }
+  - { name: "second-line", style: "funk", program: 27, beats: 4, unit: 4, quarterNotesPerMinute: 94, form: "plain" }
+  - { name: "linear-funk", style: "funk", program: 28, beats: 4, unit: 4, quarterNotesPerMinute: 96, form: "plain" }
+  - { name: "swung-funk", style: "funk", program: 29, beats: 4, unit: 4, quarterNotesPerMinute: 88 }
+  - { name: "disco", style: "funk", program: 30, beats: 4, unit: 4, quarterNotesPerMinute: 118, form: "plain" }
+  - { name: "cowbell-funk", style: "funk", program: 31, beats: 4, unit: 4, quarterNotesPerMinute: 108 }
+  - { name: "funk-fill", style: "funk", program: 32, beats: 4, unit: 4, quarterNotesPerMinute: 100, form: "plain" }
+  - { name: "four-on-the-snare", style: "soul", program: 37, beats: 4, unit: 4, quarterNotesPerMinute: 126 }
+  - { name: "laid-back-soul", style: "soul", program: 38, beats: 4, unit: 4, quarterNotesPerMinute: 82 }
+  - { name: "neo-soul", style: "soul", program: 39, beats: 4, unit: 4, quarterNotesPerMinute: 84 }
+  - { name: "tambourine-soul", style: "soul", program: 40, beats: 4, unit: 4, quarterNotesPerMinute: 114 }
+  - { name: "six-eight-soul", style: "soul", program: 41, beats: 6, unit: 8, quarterNotesPerMinute: 81 }
+  - { name: "slow-jam", style: "soul", program: 42, beats: 4, unit: 4, quarterNotesPerMinute: 66, form: "plain" }
+  - { name: "boogaloo", style: "soul", program: 43, beats: 4, unit: 4, quarterNotesPerMinute: 118 }
+  - { name: "soul-fill", style: "soul", program: 44, beats: 4, unit: 4, quarterNotesPerMinute: 100, form: "plain" }
+  - { name: "medium-swing", style: "jazz", program: 49, beats: 4, unit: 4, quarterNotesPerMinute: 136 }
+  - { name: "up-tempo-swing", style: "jazz", program: 50, beats: 4, unit: 4, quarterNotesPerMinute: 220 }
+  - { name: "brushes-ballad", style: "jazz", program: 51, beats: 4, unit: 4, quarterNotesPerMinute: 62 }
+  - { name: "brushes-swing", style: "jazz", program: 52, beats: 4, unit: 4, quarterNotesPerMinute: 122 }
+  - { name: "jazz-waltz", style: "jazz", program: 53, beats: 3, unit: 4, quarterNotesPerMinute: 150 }
+  - { name: "two-feel", style: "jazz", program: 54, beats: 4, unit: 4, quarterNotesPerMinute: 116 }
+  - { name: "bebop-comping", style: "jazz", program: 55, beats: 4, unit: 4, quarterNotesPerMinute: 192 }
+  - { name: "jazz-fill", style: "jazz", program: 56, beats: 4, unit: 4, quarterNotesPerMinute: 140 }
+  - { name: "train-beat", style: "country-folk", program: 61, beats: 4, unit: 4, quarterNotesPerMinute: 108 }
+  - { name: "two-step", style: "country-folk", program: 62, beats: 4, unit: 4, quarterNotesPerMinute: 172 }
+  - { name: "country-waltz", style: "country-folk", program: 63, beats: 3, unit: 4, quarterNotesPerMinute: 98 }
+  - { name: "folk-rock", style: "country-folk", program: 64, beats: 4, unit: 4, quarterNotesPerMinute: 112 }
+  - { name: "bluegrass-drive", style: "country-folk", program: 65, beats: 4, unit: 4, quarterNotesPerMinute: 136 }
+  - { name: "country-shuffle", style: "country-folk", program: 66, beats: 4, unit: 4, quarterNotesPerMinute: 130 }
+  - { name: "folk-jig", style: "country-folk", program: 67, beats: 6, unit: 8, quarterNotesPerMinute: 168 }
+  - { name: "country-fill", style: "country-folk", program: 68, beats: 4, unit: 4, quarterNotesPerMinute: 108 }
+  - { name: "cross-stick-ballad", style: "ballad", program: 73, beats: 4, unit: 4, quarterNotesPerMinute: 70 }
+  - { name: "power-ballad", style: "ballad", program: 74, beats: 4, unit: 4, quarterNotesPerMinute: 72 }
+  - { name: "sparse-ballad", style: "ballad", program: 75, beats: 4, unit: 4, quarterNotesPerMinute: 60 }
+  - { name: "six-eight-ballad", style: "ballad", program: 76, beats: 6, unit: 8, quarterNotesPerMinute: 72 }
+  - { name: "triplet-ballad", style: "ballad", program: 77, beats: 4, unit: 4, quarterNotesPerMinute: 68 }
+  - { name: "ballad-waltz", style: "ballad", program: 78, beats: 3, unit: 4, quarterNotesPerMinute: 80 }
+  - { name: "sixteenth-ballad", style: "ballad", program: 79, beats: 4, unit: 4, quarterNotesPerMinute: 76 }
+  - { name: "ballad-fill", style: "ballad", program: 80, beats: 4, unit: 4, quarterNotesPerMinute: 70 }
+  - { name: "bossa-nova", style: "latin", program: 85, beats: 4, unit: 4, quarterNotesPerMinute: 132 }
+  - { name: "son-clave", style: "latin", program: 86, beats: 4, unit: 4, quarterNotesPerMinute: 168 }
+  - { name: "samba", style: "latin", program: 87, beats: 4, unit: 4, quarterNotesPerMinute: 104 }
+  - { name: "cha-cha", style: "latin", program: 88, beats: 4, unit: 4, quarterNotesPerMinute: 120 }
+  - { name: "afro-six-eight", style: "latin", program: 89, beats: 6, unit: 8, quarterNotesPerMinute: 168 }
+  - { name: "bolero", style: "latin", program: 90, beats: 4, unit: 4, quarterNotesPerMinute: 88 }
+  - { name: "cascara", style: "latin", program: 91, beats: 4, unit: 4, quarterNotesPerMinute: 180 }
+  - { name: "latin-fill", style: "latin", program: 92, beats: 4, unit: 4, quarterNotesPerMinute: 110 }
+forms:
+  - { name: "plain", number: 1 }
+  - { name: "signpost", number: 2, beats: 4, unit: 4, defaultFor: ["rock"] }
+  - { name: "hold-the-one", number: 3, beats: 4, unit: 4, defaultFor: ["funk"] }
+  - { name: "trading", number: 4, beats: 4, unit: 4, defaultFor: ["soul"] }
+  - { name: "breath", number: 5, beats: 4, unit: 4 }

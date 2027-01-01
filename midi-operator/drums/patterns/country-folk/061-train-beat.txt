@@ -1,6 +1,7 @@
 # Sixteenths on the snare that roll like a train, with the accents between the
 # beats.
 tempo 108
+time snare
 
 bars 1 2 3 4
 kick  7... 6... 7... 6...

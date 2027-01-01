@@ -1,6 +1,7 @@
 # Slow and large, for the last chorus.
 tempo 72
 late snare 10
+time ride
 
 bar 1
 crash 8... .... .... ....

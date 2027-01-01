@@ -1,6 +1,7 @@
 # Relaxed, on the ride, with the backbeat behind the beat.
 tempo 108
 late snare 10
+time ride
 
 bars 1 2 3 4
 ride  7.4 6.4 7.4 6.4

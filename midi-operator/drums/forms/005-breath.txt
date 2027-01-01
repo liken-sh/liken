@@ -1,0 +1,26 @@
+# A turn is a wait. After 32 bars, everybody stops on beat 3 and lets it ring.
+
+each 8 bars:  play one of soft-toms, soft-snare
+each 16 bars: play wait, change time to ride
+each 32 bars: play stop
+strength 6
+ghosts 80%
+
+part soft-toms from beat 4
+hat       .... .... .... 5...
+high-tom  .... .... .... ..4.
+floor-tom .... .... .... ...5
+
+part soft-snare from beat 4
+hat   .... .... .... 5...
+snare .... .... .... 6.34
+
+# The hi-hat rests for a beat.
+part wait from beat 4
+snare .... .... .... 7...
+
+part stop
+hat   6... 5... .... ....
+snare .... 7... .... ....
+kick  8... .... 7... ....
+ride  .... .... 6... ....

@@ -1,6 +1,7 @@
 # The stick on the rim, and a kick with few notes, late at night.
 tempo 66
 late rim 12
+form plain
 
 bars 1 2 3
 hat   5343 4343 5343 4343

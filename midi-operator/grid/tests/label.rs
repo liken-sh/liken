@@ -57,14 +57,19 @@ fn two_files_with_one_number_or_name() {
 #[test]
 fn the_list_for_the_operator() {
     let label = label("jazz/050-1-2.txt");
-    let listed = Listed {
-        label: &label,
-        beats: 3,
-        unit: 4,
-        quarter_notes_per_minute: 132,
-    };
-    let want = "patterns:\n  - { name: \"1-2\", style: \"jazz\", program: 50, beats: 3, unit: 4, quarterNotesPerMinute: 132 }\n";
-    assert_eq!(describe([listed]), want);
+    for (form, want) in [(None, ""), (Some("plain"), ", form: \"plain\"")] {
+        let listed = Listed {
+            label: &label,
+            beats: 3,
+            unit: 4,
+            quarter_notes_per_minute: 132,
+            form,
+        };
+        let want = format!(
+            "patterns:\n  - {{ name: \"1-2\", style: \"jazz\", program: 50, beats: 3, unit: 4, quarterNotesPerMinute: 132{want} }}\n"
+        );
+        assert_eq!(describe([listed]), want);
+    }
 }
 
 #[test]

@@ -14,6 +14,10 @@ variables, and any container that has them can run it:
 The notes follow the General MIDI drum map. Program Change selects a pattern
 from the next bar on. A pattern plays only while the clock has its meter.
 
+Control Change 3 on the same channel selects a [form](#forms) from the next bar on. Its
+value is the number of the form, and 0 is the default of the pattern or its style. A number
+that the image doesn't have changes nothing.
+
 ## The numbers
 
 Each style has twelve programs, and 97 to 128 are free for your own patterns. A
@@ -30,6 +34,39 @@ number never changes its pattern after a release, because people store it.
 | `ballad` | 73 to 84 |
 | `latin` | 85 to 96 |
 
+## Forms
+
+A form says what the drums do in the larger circles of a song, such as a fill every 8 bars
+and the ride after 16. Our forms are text in [`forms/`](forms/):
+
+| Number | Form | The default for |
+|---|---|---|
+| 1 | `plain` | the other styles |
+| 2 | `signpost` | `rock` |
+| 3 | `hold-the-one` | `funk` |
+| 4 | `trading` | `soul` |
+| 5 | `breath` | |
+
+A number never changes its form after a release. `plain` adds nothing to the pattern. It
+plays while somebody teaches a loop, and when the form has another meter than the pattern.
+The guide [Write a form](../docs/content/docs/guides/write-a-form.md) describes the text.
+
+This prints what a form does on a loop of 12 bars, for the name of a form or for a file:
+
+```sh
+cargo run -p drums -- show drums/forms/002-signpost.txt --loop 12
+```
+
+And this writes MIDI files of the forms on the patterns of their styles, so that you can
+listen to them:
+
+```sh
+cargo run -p drums --example preview /tmp/preview
+```
+
+After the directory you can name one form, one pattern, and the bars of the loop, such as
+`signpost half-time 12`. Run both in `midi-operator/`.
+
 ## Play your own MIDI files
 
 Name each file `<style>/<program>-<name>.mid`, start from the image, and list
@@ -43,19 +80,23 @@ RUN ["/drums", "index"]
 
 The last line checks every file. It fails the build with the reason when the
 drums can't play one, and it writes `/sequencer.yaml`, where the operator reads
-the names.
+the names of the patterns and the forms.
 
 - The file has one meter and one drum part. The notes can be on any channel.
 - The tempo in the file is the one that the pattern feels best at. The clock
   decides how fast it plays.
 - The number and the name can't be those of another pattern. To replace one of
-  ours, `COPY` your file over it.
+  ours, give your file its name, such as `rock/001-straight-eighths.mid`.
+- Your beat 1 can be up to 40 ms early. It still belongs to its bar, and a fill doesn't
+  take it away.
+- In one of our styles, your pattern gets the form of the style. A text can have a
+  line `form plain`, and a MIDI file can't, so choose the form in the `Sequencer`.
 
 ## Write a pattern as text
 
-Our patterns are text in [`patterns/`](patterns/), and the build makes a MIDI
-file from each. To add one, write a file in the directory of its style, with
-the next free number:
+Our patterns are text in [`patterns/`](patterns/), and the drums read it when they start.
+Your own can be text too: name the file `<style>/<program>-<name>.txt`. To add one
+of ours, write a file in the directory of its style, with the next free number:
 
 ```
 # A comment that says what a guitarist can expect.
@@ -86,6 +127,17 @@ kick  8... .... 8... 8...
   first beat of a bar is never early, because another pattern may play the bar
   before.
 
+Three more lines say how a [form](#forms) uses the pattern:
+
+- **`time ride`** is the drum that keeps the time, which a form can change. Without the
+  line, it's `hat`, and its open strokes go with it. Soft strokes of this drum are no ghost
+  notes, so a form leaves none of them out. With `time snare`, as in a train beat, the time
+  stays where it is, because nobody else plays the backbeat.
+- **`fill 4, else 2`** says that bar 4 is a fill. A form has its own fills, so it plays bar 2
+  there. With `plain`, the fill stays.
+- **`form plain`** is the form of this pattern when nobody chooses one. Write it into a fill,
+  and into a pattern that gives the room to somebody else.
+
 The drums are `kick`, `snare`, `rim`, `clap`, `hat`, `pedal`, `open`, `ride`,
 `bell`, `crash`, `splash`, `floor-tom`, `low-tom`, `mid-tom`, `high-tom`,
 `tambourine`, `cowbell`, `shaker`, `claves`, `guiro`, `long-guiro`,
@@ -100,4 +152,5 @@ decides it, and the last bar of the loop plays the last bar of the pattern.
 
 `make test-drums` in `midi-operator/` plays every pattern on a clock and compares
 the notes with the text. It also finds two patterns of a style that are nearly
-the same.
+the same. `testdata/plain.txt` has a checksum of what each pattern plays with `plain`. When
+you change a pattern, the test prints the new one.
