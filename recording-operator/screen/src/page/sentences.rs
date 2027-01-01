@@ -7,6 +7,7 @@ use super::{
     Canvas, Sheet,
     foot::{Written, color},
     lane::LEFT,
+    pads,
     pen::{self, Side::Left},
 };
 use crate::{
@@ -92,10 +93,14 @@ impl Sheet<'_> {
             .hints
             .as_ref()
             .filter(|hints| !hints.is_empty());
-        if let Some(hints) = hints {
-            self.hints(f, &super::hints::share(&[], hints, &self.layout).hints);
+        if hints.is_some() {
+            self.keys_at_the_foot(f, &self.p.fixed.below(&[], &self.layout));
         }
-        let below = if hints.is_some() { 108. } else { 36. };
+        let below = match hints {
+            Some(_) if self.p.fixed.has_squares() => pads::TOP + 12.,
+            Some(_) => 108.,
+            None => 36.,
+        };
         let mut bottom = self.layout.size.height / u - below;
         let width = (self.layout.right() - LEFT).min(1792.);
         for sentence in self.p.fixed.words.sentences.iter().rev() {

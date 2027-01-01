@@ -10,7 +10,7 @@ use super::{LIT_CLICK, LIT_NEW};
 use crate::facts::Facts;
 use crate::live_view::digit_caps;
 use crate::numbers::written;
-use crate::pages::{Actions, KeyWords, Pages, hint, words};
+use crate::pages::{Actions, KeyWords, Pages, Word, hint, words};
 use crate::song::{bars, layer_in};
 
 impl Pages {
@@ -19,50 +19,29 @@ impl Pages {
     pub(super) fn song_foot(&self, f: &Facts, page: &mut Page, song: &Song, actions: &Actions) {
         let opened = self.opened();
         let works = |key: &str| actions.contains_key(key);
-        let listens = if opened.run.is_some() {
-            "stop"
-        } else {
-            "listen"
-        };
-        let leaves = if self.saves_room(f) {
-            "stop saving"
-        } else {
-            "close"
-        };
-        let click = song.spec.click.as_ref();
+        let word = |key: &str| self.song_word(f, key).foot;
+        let (listens, leaves) = (&*word("enter"), &*word("esc"));
         if opened.playing().is_some() {
-            hint(page, works("backspace"), "backspace", "start over");
-            hint(page, works("m"), "m", "mute");
-            hint(page, works("s"), "s", "solo");
-            hint(page, works("c") && opened.lit != LIT_CLICK, "c", "click");
+            hint(page, works("backspace"), "backspace", &word("backspace"));
+            hint(page, works("m"), "m", &word("m"));
+            hint(page, works("s"), "s", &word("s"));
+            hint(page, works("c") && opened.lit != LIT_CLICK, "c", &word("c"));
         } else if !works("-") {
             hint(page, works("esc"), "esc", leaves);
         } else if opened.lit == LIT_CLICK {
             hint(page, works("enter"), "enter", listens);
             hint(page, true, "− =", "tempo");
-            hint(page, true, "b", "tap");
-            if let Some(click) = click {
-                match song.spec.grid.as_ref().filter(|_| works("g")) {
-                    Some(grid) => hint(
-                        page,
-                        true,
-                        "g",
-                        &format!("back to {}", written(grid.beats_per_minute)),
-                    ),
-                    None => hint(page, true, "r", &meter_words(click)),
-                }
-                hint(
-                    page,
-                    true,
-                    "k",
-                    &format!("count-in: {}", bars_words(click.count_in_bars)),
-                );
+            hint(page, true, "b", &word("b"));
+            if song.spec.click.is_some() {
+                let changes = if works("g") { "g" } else { "r" };
+                hint(page, true, changes, &word(changes));
+                hint(page, true, "k", &word("k"));
             } else {
                 hint(page, true, "esc", leaves);
             }
         } else {
             hint(page, works("enter"), "enter", listens);
-            hint(page, opened.has_removed(), "delete", "bring it back");
+            hint(page, opened.has_removed(), "delete", &word("delete"));
             if let Some(lit) = layer_in(song, &opened.lit) {
                 hint(
                     page,
@@ -72,22 +51,71 @@ impl Pages {
                 );
             }
             hint(page, works("left"), "← →", "move");
-            match opened.section_here(song) {
-                // A song without sound can still have sections, and F does nothing there.
-                Some(here) if here.name.is_empty() => {
-                    hint(page, works("f"), "f", "name the section");
-                }
-                Some(here) => hint(
-                    page,
-                    works("f") && next_section_name(&here.name).is_some(),
-                    "f",
-                    "other name",
-                ),
-                None => hint(page, works("f"), "f", "section"),
-            }
+            // A song without sound can still have sections, and F does nothing there.
+            let section = word("f");
+            hint(page, works("f") && !section.is_empty(), "f", &section);
             hint(page, true, "esc", leaves);
         }
-        hint(page, true, "/", "keys");
+        hint(page, true, "/", &word("/"));
+    }
+
+    /// What the keys of a song do now.
+    pub(crate) fn song_word(&self, f: &Facts, key: &str) -> Word {
+        let opened = self.opened();
+        let song = opened.view();
+        let click = song.spec.click.as_ref();
+        let by = |words: [&str; 2]| words[usize::from(bars(&song).is_none())].into();
+        match key {
+            "space" => match &*self.space_words(&song) {
+                words if words.starts_with("record") => "record".into(),
+                words => words.into(),
+            },
+            "enter" if opened.run.is_some() => "stop".into(),
+            "enter" => "listen".into(),
+            "backspace" if opened.is_taking() => "start over".into(),
+            "backspace" => "new take".into(),
+            "esc" if self.saves_room(f) => "stop saving".into(),
+            "esc" => Word::two("close", "leave the song"),
+            "left" => by(["a bar back", "1 s back"]),
+            "right" => by(["a bar on", "1 s on"]),
+            "home" => "to the start".into(),
+            "f" => match opened.section_here(&song) {
+                Some(here) if here.name.is_empty() => "name the section".into(),
+                Some(here) if next_section_name(&here.name).is_some() => "other name".into(),
+                // A name from kubectl stays.
+                Some(_) => Word::default(),
+                None => "section".into(),
+            },
+            "up" => "row above".into(),
+            "down" => "row below".into(),
+            "c" => "click".into(),
+            "b" => Word::two("tap", "tap tempo"),
+            "-" => "slower".into(),
+            "=" => "faster".into(),
+            "r" => {
+                let meter = click.map(meter_words).unwrap_or_default();
+                Word::two(&meter, "next meter")
+            }
+            "g" => {
+                let grid = song.spec.grid.as_ref();
+                let tempo = grid.map_or(0., |grid| grid.beats_per_minute);
+                (&*format!("back to {}", written(tempo))).into()
+            }
+            "k" => {
+                let bars = click.map_or(0, |click| click.count_in_bars);
+                (&*format!("count-in: {}", bars_words(bars))).into()
+            }
+            "m" | "digit" => "mute".into(),
+            "s" => "solo".into(),
+            "n" => "name".into(),
+            "delete" if opened.has_removed() => "bring it back".into(),
+            "delete" => "delete".into(),
+            "t" => "next take".into(),
+            "x" => "throw away".into(),
+            "i" => "other input".into(),
+            "/" => "keys".into(),
+            _ => Word::default(),
+        }
     }
 
     /// Says what each key does now.

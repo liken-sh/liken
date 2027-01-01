@@ -173,6 +173,13 @@ one, it is the key at the place where a US keyboard has the letter.
 During a take, only the space bar, `backspace`, `↑`, `↓`, and the keys for mute,
 solo, and the click work.
 
+With [`spec.pads`](/docs/guides/start-and-stop-with-a-keyboard/#hit-a-pad-in-place-of-a-key),
+you can record a song without putting the guitar down. The usual pads have `space`, `enter`,
+`backspace`, `B`, and `esc`, and the picture at the foot of the screen says what each one does
+now. While the room is recorded, the square of `esc` says `stop saving` in red. A second hit
+closes the song. During a take, `esc` does nothing, so a hit beside `stop` can't end more than you
+want.
+
 ### Takes
 
 Every attempt with sound becomes a numbered take. Nothing deletes one.

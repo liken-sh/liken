@@ -19,6 +19,7 @@ pub mod writer;
 mod writing;
 
 pub use edits::SongEdit;
+pub(crate) use list::songs_word;
 pub use list::{SongChoice, open_sessions};
 pub use name_field::NameField;
 pub use opened::OpenedSong;

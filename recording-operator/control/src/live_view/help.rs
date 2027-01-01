@@ -1,10 +1,9 @@
 use screen_contract::Page;
 
 use super::digit_caps;
-use crate::clock::meter_of;
 use crate::facts::Facts;
 use crate::keys::LETTERS;
-use crate::pages::{Actions, KeyWords, Pages, hint, words};
+use crate::pages::{Actions, KeyWords, Pages, Word, hint, words};
 
 impl Facts {
     /// What the hints call a row.
@@ -20,19 +19,34 @@ impl Facts {
 impl Pages {
     pub(super) fn main_foot(&self, f: &Facts, page: &mut Page, actions: &Actions) {
         let works = |key: &str| actions.contains_key(key);
+        let word = |key: &str| self.main_word(f, key).foot;
         if works("b") {
-            let taps_once = self.clock.taps.len() == 1 && self.clock.is_tapping(f.now);
             hint(page, true, "− =", "tempo");
-            hint(page, true, "b", if taps_once { "tap again" } else { "tap" });
-            hint(page, true, "r", &meter_of(f.clock.tempo()));
+            hint(page, true, "b", &word("b"));
+            hint(page, true, "r", &word("r"));
         } else {
             hint(page, works("up"), "↑ ↓", f.row_word());
             // While the clock runs, only the list of all keys has room for it.
-            hint(page, works("l") && self.can_teach(f), "l", "loop");
-            hint(page, works("m"), "m", "mute");
+            hint(page, works("l") && self.can_teach(f), "l", &word("l"));
+            hint(page, works("m"), "m", &word("m"));
         }
-        hint(page, works("s"), "s", f.song.other_way());
-        Self::clock_foot(f, page, actions);
+        hint(page, works("s"), "s", &word("s"));
+        self.clock_foot(f, page, actions);
+    }
+
+    /// What the keys of the live view do now.
+    pub(crate) fn main_word(&self, f: &Facts, key: &str) -> Word {
+        match key {
+            "space" if f.room.active().is_some() => "stop".into(),
+            "space" => "record".into(),
+            "enter" => "songs".into(),
+            "up" => "row above".into(),
+            "down" => "row below".into(),
+            "m" | "digit" => "mute".into(),
+            "s" => f.song.other_way().into(),
+            "/" => "keys".into(),
+            _ => self.clock_word(f, key),
+        }
     }
 
     pub(super) fn main_help(&self, f: &Facts) -> Vec<KeyWords> {

@@ -4,6 +4,7 @@
 
 pub mod drums;
 mod faults;
+mod forms;
 mod hearing;
 mod meter;
 mod page;
@@ -11,6 +12,7 @@ mod patterns;
 mod sequencer;
 mod writes;
 
+pub use forms::Former;
 #[cfg(test)]
 pub(crate) use hearing::{ClockBar, ClockListens};
 pub use hearing::{ClockHearing, ClockLine, Going};

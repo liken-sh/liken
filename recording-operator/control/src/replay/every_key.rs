@@ -234,8 +234,8 @@ fn a_pad_does_what_its_key_does() {
             continue;
         }
         for (code, key) in NAMES.iter().filter(|(_, key)| *key != "digit") {
-            // While the clock goes, a pad opens no bar of the loop.
-            if ["left", "right"].contains(key) && page.pages.pad_opens_no_bar(&page.facts) {
+            // A pad opens no bar of the loop.
+            if ["left", "right"].contains(key) && page.pages.is_live_view() {
                 continue;
             }
             let press = KeyPress {
@@ -247,10 +247,116 @@ fn a_pad_does_what_its_key_does() {
                 at: page.facts.now,
                 ..press.clone()
             };
-            if page.after(pad) != page.after(press) {
+            let (mut pad, mut press) = (page.after(pad), page.after(press));
+            if *key == "b" && page.pages.song.is_some() {
+                // Only the key selects the click, and that changes the foot too.
+                pad.1.retain(|name, _| name == "message");
+                press.1.retain(|name, _| name == "message");
+            }
+            if pad != press {
                 others.push(format!("{name}: {key}"));
             }
         }
     }
     assert!(others.is_empty(), "{} differ: {others:#?}", others.len());
+}
+
+/// A Recorder whose pads have these keys, in one row.
+fn with_pads(page: &mut Replay, keys: &[&str]) {
+    let pads = keys.iter().zip(0..);
+    let keys: Vec<_> = pads
+        .clone()
+        .map(|(key, note)| json!({"note": note, "key": key}))
+        .collect();
+    let notes: Vec<i32> = pads.map(|(_, note)| note).collect();
+    let recorder = page.facts.recorder.as_mut().expect("there is a Recorder");
+    let spec = &mut Arc::make_mut(recorder).spec;
+    spec.screen = Some(read(json!({})));
+    spec.pads = Some(read(
+        json!({"port": "keys", "channel": 10, "keys": keys, "rows": [notes]}),
+    ));
+    page.facts.pads_lost = false;
+}
+
+/// The keys that a pad can have. No pad is a digit.
+fn keys_of_pads() -> Vec<&'static str> {
+    let keys = NAMES.iter().map(|(_, key)| *key);
+    keys.filter(|key| *key != "digit").collect()
+}
+
+/// These keys do nothing at the end of their way, and the square of such a pad keeps its words
+/// there.
+const WITH_AN_END: [&str; 7] = ["up", "down", "left", "right", "home", "-", "="];
+
+/// The picture of the pads can't say more or less than they do. So somebody learns from it which
+/// of them they can leave alone.
+#[test]
+fn only_a_pad_with_a_word_does_something() {
+    let mut wrong = Vec::new();
+    for (name, mut page) in last_pages() {
+        if page.facts.recorder.is_none() {
+            continue;
+        }
+        let keys = keys_of_pads();
+        with_pads(&mut page, &keys);
+        // A pad without a key lets the page look at the facts all the same.
+        let nothing = page.after(KeyPress {
+            pad: true,
+            at: page.facts.now,
+            ..KeyPress::default()
+        });
+        let drawn = page.clone().pages.draw(&page.facts).0;
+        let Some(pads) = drawn.and_then(|page| page.pads) else {
+            continue;
+        };
+        for (key, square) in keys.iter().zip(&pads.rows[0]) {
+            let hit = KeyPress {
+                code: code_of(key),
+                pad: true,
+                at: page.facts.now,
+                ..KeyPress::default()
+            };
+            let works = page.after(hit) != nothing;
+            let says_so = !square.does.is_empty();
+            if works != says_so && !(says_so && WITH_AN_END.contains(key)) {
+                wrong.push(format!("{name}: {key} {:?}", square.does));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} are wrong: {wrong:#?}", wrong.len());
+}
+
+/// The words for the squares of all pads, with the key beside them. A test of the screen reads
+/// this file too, and finds that each one fits.
+const WORDS: &str = "../testdata/words-of-pads.txt";
+
+/// The words on the squares of all pads on this page. Each digit is an 8.
+fn words_on(page: &mut Replay) -> Vec<String> {
+    with_pads(page, &keys_of_pads());
+    let drawn = page.pages.draw(&page.facts).0;
+    let pads = drawn.and_then(|page| page.pads).unwrap_or_default();
+    let squares = pads.rows.into_iter().flatten();
+    let says = squares.filter(|square| !square.does.is_empty());
+    says.map(|square| {
+        let does = square.does.replace(|c: char| c.is_ascii_digit(), "8");
+        format!("{}\t{does}", square.key)
+    })
+    .collect()
+}
+
+#[test]
+fn the_screen_knows_the_words_of_every_square() {
+    let known = std::fs::read_to_string(WORDS).unwrap();
+    let known: BTreeSet<&str> = known.lines().collect();
+    let pages = last_pages()
+        .into_iter()
+        .filter(|(_, page)| page.facts.recorder.is_some());
+    let said: BTreeSet<String> = pages
+        .flat_map(|(_, mut page)| words_on(&mut page))
+        .collect();
+    let new: Vec<_> = said
+        .iter()
+        .filter(|words| !known.contains(&***words))
+        .collect();
+    assert!(new.is_empty(), "{WORDS} doesn't have these: {new:#?}");
 }

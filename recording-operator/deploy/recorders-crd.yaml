@@ -532,7 +532,7 @@ spec:
                         default as a whole. The default is for 8 pads in two rows
                         that send the notes 36 to 43 from the lower left one: 40
                         is `space`, 41 `enter`, 42 `backspace`, 43 `j`, 36
-                        `left`, 37 `right`, 38 `b`, and 39 `]`. Their labels are
+                        `esc`, 37 `\`, 38 `b`, and 39 `]`. Their labels are
                         `1` to `8` in the order of the notes, so `space` is pad
                         5. Several pads can have one key.
                       items:
@@ -564,6 +564,7 @@ spec:
                               - "/"
                               - "["
                               - "]"
+                              - '\'
                               - b
                               - c
                               - f
@@ -581,8 +582,9 @@ spec:
                             description: >-
                               The key, by its name on a US keyboard. What it does
                               depends on the page that is open, and `/` shows the
-                              list. `j`, `[`, and `]` need `spec.clock`. In YAML,
-                              put `n` and the signs in quotes.
+                              list. `j`, `[`, `]`, and `\` need `spec.clock`. In
+                              YAML, put `n` and the signs in quotes, and `\` in
+                              single ones.
                           label:
                             type: string
                             minLength: 1
@@ -590,8 +592,35 @@ spec:
                             description: >-
                               What is printed on the pad, such as `"5"`, in quotes.
                               It is often another number than the one of the note.
-                              The list of keys on the page then says `pad 5`. If
-                              you leave it out, it says `note 40`.
+                              The list of keys on the page has it in the picture of
+                              the pads. For a pad that isn't in `rows`, the page
+                              says `pad 5`, or `note 40` if you leave it out.
+                    rows:
+                      type: array
+                      minItems: 1
+                      maxItems: 8
+                      x-kubernetes-list-type: atomic
+                      description: >-
+                        How the pads lie, so that the page can draw them: the
+                        rows from the top, each a list of MIDI notes from the
+                        left. The default is `[[40, 41, 42, 43], [36, 37, 38,
+                        39]]` when every note of `keys` is in it. When one
+                        isn't, there is no default and no picture, and the foot
+                        of the page names the pads by their labels. A note that
+                        isn't in `keys` is a pad that does nothing. The foot has
+                        room for 2 rows of 4 pads. A larger picture is only in
+                        the list of all keys, and the foot then names the pads
+                        too. Without a pad from `keys` in any row, there is no
+                        picture.
+                      items:
+                        type: array
+                        minItems: 1
+                        maxItems: 16
+                        x-kubernetes-list-type: atomic
+                        items:
+                          type: integer
+                          minimum: 0
+                          maximum: 127
                 clock:
                   type: object
                   description: >-

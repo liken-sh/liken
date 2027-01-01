@@ -17,8 +17,8 @@ mod session;
 
 pub use live::{Channel, Chord, Instrument, Part, Pitch, Sequencer, Track, Tuner};
 pub use page::{
-    Bars, Chart, ChordPlace, Clock, Count, Header, Hint, Loop, Page, PageName, Place, Row, RowKind,
-    SongChord, TypedBar,
+    Bars, Chart, ChordPlace, Clock, Count, Header, Hint, Loop, Pads, Page, PageName, Place, Row,
+    RowKind, SongChord, Square, TypedBar,
 };
 pub use play_along::{Heard, PlayAlong, PlayAlongPart, PlayAlongState};
 pub use session::{Last, LastState, Session};

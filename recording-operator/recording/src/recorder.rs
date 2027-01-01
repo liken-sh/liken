@@ -204,6 +204,10 @@ pub struct Pads {
     pub channel: i64,
     #[serde(skip_serializing_if = "is_zero")]
     pub keys: Vec<PadKey>,
+    /// How the pads lie, by the numbers of their notes: the rows from the top, and each one
+    /// from the left.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub rows: Vec<Vec<i64>>,
     #[serde(flatten)]
     pub other: Unknown,
 }

@@ -3,14 +3,14 @@ use screen_contract::{Clock as DrawnClock, Page, Row, RowKind};
 use serde_json::{Value, json};
 
 use super::{
-    CONDUCTOR_UNREACHABLE, FASTEST, Going, KindSeen, Performer, SLOWEST, TAPS_APART, TAPS_COUNT,
-    faults, length_of_bar, meter_of, next_meter, tempo_of_keys,
+    CONDUCTOR_UNREACHABLE, FASTEST, Former, Going, KindSeen, Performer, SLOWEST, TAPS_APART,
+    TAPS_COUNT, faults, length_of_bar, meter_of, next_meter, tempo_of_keys,
 };
 use crate::effects::{Effect, Fields};
 use crate::facts::Facts;
 use crate::keys::KeyPress;
 use crate::numbers::{real, written};
-use crate::pages::{Actions, KeyWords, Pages, TWICE_PRESSED, action, hint, words};
+use crate::pages::{Actions, KeyWords, Pages, TWICE_PRESSED, Word, action, hint, text, words};
 use crate::time::{Span, Time};
 
 /// How long J waits for the clock to do what it asked for.
@@ -46,7 +46,7 @@ pub struct RoomClock {
     /// if `looked` was false.
     fault: String,
     looked: bool,
-    /// The Sequencer whose pattern a key changed last.
+    /// The Sequencer whose pattern or form a key changed last.
     pub(crate) changed: String,
     /// The tempo from before R, and what the last R made of it. So R leads back to it, also
     /// when a tempo on the way was at its limit.
@@ -90,6 +90,14 @@ pub(crate) fn words_of(tempo: Tempo) -> String {
     )
 }
 
+/// What the row of a Sequencer calls its form. With only one, there is nothing to choose.
+fn shown_form(sequencer: &Sequencer, tempo: Tempo) -> String {
+    if sequencer.status.forms.len() < 2 {
+        return String::new();
+    }
+    sequencer.form(tempo).replace('-', " ")
+}
+
 pub(crate) fn fields<const N: usize>(fields: [(&str, Value); N]) -> Fields {
     fields
         .into_iter()
@@ -119,6 +127,9 @@ impl Pages {
         if self.pattern_target(f).0.is_some() {
             actions.insert("[", action(|p, f, k| p.change_pattern(f, k, -1)));
             actions.insert("]", action(|p, f, k| p.change_pattern(f, k, 1)));
+        }
+        if self.form_target(f).0.is_some() {
+            actions.insert("\\", action(Self::change_form));
         }
         self.loop_actions(f, actions);
         if !heard.goes() {
@@ -444,6 +455,7 @@ impl Pages {
             cap,
             name: sequencer.metadata.name.clone(),
             print: sequencer.playing(tempo),
+            form: text(shown_form(sequencer, tempo)),
             muted: sequencer.spec.muted,
             lit,
             plays_into: f.clock.plays_into(sequencer).to_vec(),
@@ -457,14 +469,29 @@ impl Pages {
     /// Adds the keys of the clock. While it runs, the keys of the tempo have the places of the
     /// keys that select and mute, which still work. J names what it stops, because the space
     /// bar stops something else.
-    pub(crate) fn clock_foot(f: &Facts, page: &mut Page, actions: &Actions) {
-        hint(page, actions.contains_key("["), "[ ]", "pattern");
-        let does = if f.clock.stops_with_j() {
-            "stop the clock"
-        } else {
-            "start the clock"
-        };
-        hint(page, actions.contains_key("j"), "j", does);
+    pub(crate) fn clock_foot(&self, f: &Facts, page: &mut Page, actions: &Actions) {
+        let works = |key: &str| actions.contains_key(key);
+        hint(page, works("["), "[ ]", "pattern");
+        for key in ["\\", "j"] {
+            hint(page, works(key), key, &self.clock_word(f, key).foot);
+        }
+    }
+
+    /// What the keys of the clock do now.
+    pub(crate) fn clock_word(&self, f: &Facts, key: &str) -> Word {
+        match key {
+            "j" if f.clock.stops_with_j() => Word::two("stop the clock", "stop the drums"),
+            "j" => Word::two("start the clock", "start the drums"),
+            "[" => "pattern before".into(),
+            "]" => "next pattern".into(),
+            "\\" => Word::two("form", "next form"),
+            "-" => "slower".into(),
+            "=" => "faster".into(),
+            "b" if self.clock.taps.len() == 1 && self.clock.is_tapping(f.now) => "tap again".into(),
+            "b" => Word::two("tap", "tap tempo"),
+            "r" => Word::two(&meter_of(f.clock.tempo()), "next meter"),
+            _ => self.loop_word(f, key),
+        }
     }
 
     pub(crate) fn clock_help(&self, f: &Facts) -> Vec<KeyWords> {
@@ -480,6 +507,8 @@ impl Pages {
             words("j", "j", starts),
             words("[", "[ ]", self.pattern_help(f)),
             words("[", "shift [ ]", "another style"),
+            words("\\", "\\", self.form_help(f)),
+            words("\\", "shift \\", "the form before"),
             words("-", "− =", "slower or faster by 1"),
             words("-", "shift − =", "by 10"),
             words("b", "b", "tap the tempo"),

@@ -93,63 +93,65 @@
       "channel": 58,
       "keys": [
         {
-          "key": "delete",
+          "key": "enter",
           "label": "text 62",
           "note": 63
         },
         {
-          "key": "down",
+          "key": "home",
           "label": "text 66",
           "note": 67
         }
       ],
-      "port": "text 68"
+      "port": "text 68",
+      "rows": [
+        [
+          71,
+          72
+        ],
+        [
+          74,
+          75
+        ]
+      ]
     },
     "playAlong": {
-      "backingTrack": "text 70",
+      "backingTrack": "text 77",
       "model": {
-        "image": "text 72"
+        "image": "text 79"
       },
       "without": [
-        "text 74",
-        "text 75"
+        "text 81",
+        "text 82"
       ]
     },
     "screen": {
-      "darkAfter": "text 77",
-      "resourceClaimTemplateName": "text 78"
+      "darkAfter": "text 84",
+      "resourceClaimTemplateName": "text 85"
     },
-    "studio": "text 79",
-    "timeZone": "text 80",
+    "studio": "text 86",
+    "timeZone": "text 87",
     "tuner": {
       "inputs": [
-        "text 83",
-        "text 84"
+        "text 90",
+        "text 91"
       ],
-      "playback": "text 85",
-      "referenceHertz": 86
+      "playback": "text 92",
+      "referenceHertz": 93
     }
   },
   "status": {
-    "chordsAddress": "text 88",
+    "chordsAddress": "text 95",
     "clock": {
-      "beats": 90,
-      "beatsPerMinute": 91.25,
-      "message": "text 92",
-      "reason": "text 93",
+      "beats": 97,
+      "beatsPerMinute": 98.25,
+      "message": "text 99",
+      "reason": "text 100",
       "running": true,
-      "startAt": "text 95",
-      "unit": 96
+      "startAt": "text 102",
+      "unit": 103
     },
     "conditions": [
-      {
-        "lastTransitionTime": "2026-12-31T10:01:39.5Z",
-        "message": "text 100",
-        "observedGeneration": 101,
-        "reason": "text 102",
-        "status": "False",
-        "type": "text 104"
-      },
       {
         "lastTransitionTime": "2026-12-31T10:01:46.5Z",
         "message": "text 107",
@@ -157,41 +159,49 @@
         "reason": "text 109",
         "status": "Unknown",
         "type": "text 111"
+      },
+      {
+        "lastTransitionTime": "2026-12-31T10:01:53.5Z",
+        "message": "text 114",
+        "observedGeneration": 115,
+        "reason": "text 116",
+        "status": "True",
+        "type": "text 118"
       }
     ],
-    "conductorAddress": "text 112",
+    "conductorAddress": "text 119",
     "lastStart": {
-      "message": "text 114",
-      "reason": "text 115",
+      "message": "text 121",
+      "reason": "text 122",
       "running": true,
-      "startAt": "text 117"
+      "startAt": "text 124"
     },
-    "listenerAddress": "text 118",
+    "listenerAddress": "text 125",
     "playAlong": {
-      "image": "text 120",
-      "model": "text 121",
-      "node": "text 122",
+      "image": "text 127",
+      "model": "text 128",
+      "node": "text 129",
       "parts": [
         {
-          "key": "text 125",
-          "name": "text 126"
+          "key": "text 132",
+          "name": "text 133"
         },
         {
-          "key": "text 128",
-          "name": "text 129"
+          "key": "text 135",
+          "name": "text 136"
         }
       ],
-      "resourceClaimName": "text 130"
+      "resourceClaimName": "text 137"
     },
-    "playerAddress": "text 131",
+    "playerAddress": "text 138",
     "sequencerListener": {
-      "address": "text 133",
+      "address": "text 140",
       "sequencers": [
-        "text 135",
-        "text 136"
+        "text 142",
+        "text 143"
       ]
     },
-    "splitterAddress": "text 137",
-    "tunerAddress": "text 138"
+    "splitterAddress": "text 144",
+    "tunerAddress": "text 145"
   }
 }

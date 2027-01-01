@@ -13,10 +13,10 @@ use crate::time::{Span, Time};
 
 const SPACE: u8 = 40;
 const ENTER: u8 = 41;
-const LEFT: u8 = 36;
-const RIGHT: u8 = 37;
+const PATTERN: u8 = 39;
+const FORM: u8 = 37;
 const BEAT: u8 = 38;
-const ESC: u8 = 43;
+const ESC: u8 = 36;
 const NO_KEY: u8 = 60;
 
 /// A line of the listener: when it was made, when it arrives, and its channel with the notes.
@@ -214,24 +214,31 @@ fn a_hit_presses_its_key_once() {
         (
             "two quick hits of a key that can come again",
             vec![
-                drums(1010, vec![struck(LEFT, 90, 1000)]),
-                drums(1210, vec![struck(LEFT, 90, 1200)]),
+                drums(1010, vec![struck(PATTERN, 90, 1000)]),
+                drums(1210, vec![struck(PATTERN, 90, 1200)]),
             ],
-            "left at 1005, left at 1205",
+            "] at 1005, ] at 1205",
         ),
         (
             "two pads in one line",
             vec![drums(
                 1100,
-                vec![struck(LEFT, 90, 1090), over(struck(RIGHT, 90, 1000), 1080)],
+                vec![
+                    struck(PATTERN, 90, 1090),
+                    over(struck(FORM, 90, 1000), 1080),
+                ],
             )],
-            "right at 1005, left at 1095",
+            "\\ at 1005, ] at 1095",
         ),
         (
             "neighbors that sound along",
             vec![drums(
                 1010,
-                vec![soft_enter, struck(SPACE, 90, 1004), struck(LEFT, 15, 1005)],
+                vec![
+                    soft_enter,
+                    struck(SPACE, 90, 1004),
+                    struck(PATTERN, 15, 1005),
+                ],
             )],
             "space at 1009",
         ),
@@ -313,10 +320,10 @@ fn a_hit_presses_its_key_once() {
                     3290,
                     3300,
                     10,
-                    vec![over(space(), 1500), struck(LEFT, 90, 3280)],
+                    vec![over(space(), 1500), struck(PATTERN, 90, 3280)],
                 ),
             ],
-            "left at 3285",
+            "] at 3285",
         ),
     ];
     for (what, mut lines, keys) in cases {
@@ -344,7 +351,7 @@ fn a_beat_has_the_time_of_its_hit() {
 #[test]
 fn a_note_without_a_key_is_music() {
     let music = struck(NO_KEY, 80, 1002);
-    let notes = vec![space(), music, over(struck(LEFT, 90, 900), 950)];
+    let notes = vec![space(), music, over(struck(PATTERN, 90, 900), 950)];
     assert_eq!(read(&[first(), drums(1010, notes)]).music, Ok(vec![music]));
 }
 
@@ -383,9 +390,9 @@ fn a_roll_presses_the_space_bar_once() {
         ),
         (
             "a key that can come again",
-            LEFT,
+            PATTERN,
             &[800, 1700],
-            "left at 805, left at 1705",
+            "] at 805, ] at 1705",
         ),
     ];
     for (what, pad, hits, want) in cases {

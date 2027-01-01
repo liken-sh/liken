@@ -72,6 +72,14 @@ fn wide(key: &str, size: f32) -> f32 {
     (pen::width(&printed(key), size) + 0.88 * size).max(1.42 * size)
 }
 
+/// The width of a key without a cap.
+pub fn bare(key: &str, size: f32) -> f32 {
+    if direction(key).is_some() {
+        return 1.1 * size;
+    }
+    pen::width(&printed(key), size)
+}
+
 /// The width of the keys of a hint, such as `← →` or `1 – 4`.
 pub fn width(keys: &str, size: f32) -> f32 {
     let widths = keys.split(' ').map(|key| wide(key, size) + APART);
@@ -245,7 +253,7 @@ impl Sheet<'_> {
             let middle = x + wide / 2.;
             if let Some(way) = direction(key) {
                 let center = (middle, base - 1.03 * size + height / 2.);
-                self.arrow(f, center, way, 0.3 * size);
+                self.arrow(f, center, way, 0.3 * size, text());
             } else if let Some(key) = shifted(key) {
                 let top = (x + 0.8 * size, base - 0.7 * size);
                 self.shift(f, top, 0.3 * size, text());
@@ -265,7 +273,30 @@ impl Sheet<'_> {
         x - APART
     }
 
-    fn arrow(&self, f: &mut Canvas, (x, y): (f32, f32), (dx, dy): (f32, f32), long: f32) {
+    /// A key without a cap, on a square that is one itself.
+    pub fn bare_key(
+        &self,
+        f: &mut Canvas,
+        (x, base): (f32, f32),
+        key: &str,
+        size: f32,
+        ink: Color,
+    ) {
+        if let Some(way) = direction(key) {
+            let center = (x + bare(key, size) / 2., base - look::CAPITAL / 2. * size);
+            return self.arrow(f, center, way, 0.4 * size, ink);
+        }
+        self.text(f, (x, base), printed(key), size, ink, Left);
+    }
+
+    fn arrow(
+        &self,
+        f: &mut Canvas,
+        (x, y): (f32, f32),
+        (dx, dy): (f32, f32),
+        long: f32,
+        ink: Color,
+    ) {
         // Along the arrow, and across it.
         let point = |along: f32, across: f32| {
             self.at(
@@ -280,7 +311,7 @@ impl Sheet<'_> {
             path.line_to(point(1., 0.));
             path.line_to(point(0.2, 0.75));
         });
-        f.stroke(&path, self.pen(2., text()));
+        f.stroke(&path, self.pen(2., ink));
     }
 
     /// Mute is dark with light letters and solo is light with dark ones. An

@@ -15,7 +15,7 @@ mod tick;
 pub(crate) use idle::SOMEBODY_THERE;
 
 pub(crate) use actions::{Actions, action};
-pub(crate) use picture::{KeyWords, empty_page, explain, hint, text, words};
+pub(crate) use picture::{KeyWords, Word, empty_page, explain, hint, text, words};
 
 use crate::chords::{ChordField, LateChords, Listening, LoopSaving};
 use crate::clock::RoomClock;
@@ -157,6 +157,11 @@ impl Pages {
     /// Whether the live view is open, and no bar of its loop.
     pub(crate) fn is_live_view(&self) -> bool {
         self.id() == PAGE_MAIN
+    }
+
+    /// The same, also with an open bar.
+    fn is_on_live_view(&self) -> bool {
+        self.page_id() == PAGE_MAIN
     }
 
     /// Names the page for the queue of the keys. An open field is a page of its own, so a letter

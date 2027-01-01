@@ -11,6 +11,7 @@ mod keys;
 mod lane;
 mod list;
 mod note;
+mod pads;
 mod parts;
 pub mod pen;
 mod rows;
@@ -23,10 +24,10 @@ mod timeline;
 mod tuner;
 
 use crate::{
-    contract::{Clock, Count, Hint, Loop, PageName},
+    contract::{Clock, Count, Hint, Loop, Pads, PageName},
     dark, elapsed, look,
     studio::{Status, Studio},
-    words::{Tone, Words},
+    words::{Sentence, Tone, Words},
 };
 use grid::Grid;
 use hints::Foot;
@@ -36,7 +37,7 @@ use iced_winit::core::{Color, Point, Rectangle, Size, Theme, mouse};
 use lane::Lane;
 use list::List;
 use parts::{Parts, Wait};
-use rows::{Alarm, Mark, Row, Slots};
+use rows::{Alarm, Mark, Named, Plays, Row, Slots};
 use song::{Head, Song};
 
 type Canvas = Frame<Renderer>;
@@ -97,6 +98,8 @@ struct Fixed {
     raised: bool,
     /// The keys at the foot. An older `control` sends none.
     hints: Option<Vec<Hint>>,
+    /// The pads as they lie. An older `control` sends none.
+    pads: Option<Pads>,
     /// The list of all keys. It has the place of the rows.
     help: Option<Vec<Hint>>,
     /// The songs and the sessions, or one song. They are in the place of the
@@ -117,16 +120,35 @@ impl Fixed {
         message.is_none() && sentences.iter().any(|one| one.tone == Tone::Warning)
     }
 
+    /// The foot has the squares of the pads, or the list of all keys has them.
+    fn has_squares(&self) -> bool {
+        let pads = self.pads.as_ref();
+        pads.is_some_and(|pads| self.help.is_some() || pads::at_the_foot(pads))
+    }
+
+    /// The keys, and some of the sentences.
+    fn below(&self, sentences: &[Sentence], layout: &Layout) -> Foot {
+        match (&self.pads, &self.hints) {
+            (Some(pads), Some(_)) if self.has_squares() => {
+                let (shown, written) = pads::share(sentences, pads, layout, self.above_the_pads());
+                Foot {
+                    written,
+                    hints: Vec::new(),
+                    pads: Some(shown),
+                }
+            }
+            (_, Some(hints)) => hints::share(sentences, hints, layout),
+            (_, None) => Foot {
+                written: foot::lay(sentences, layout, self.grid.bottom + 44.),
+                ..Foot::default()
+            },
+        }
+    }
+
     /// The sentences of a page with rows, and its keys.
     fn foot(&self, layout: &Layout) -> Foot {
         let sentences = &self.words.sentences;
-        let below = |sentences: &[_]| match &self.hints {
-            Some(hints) => hints::share(sentences, hints, layout),
-            None => Foot {
-                written: foot::lay(sentences, layout, self.grid.bottom + 44.),
-                hints: Vec::new(),
-            },
-        };
+        let below = |sentences: &[_]| self.below(sentences, layout);
         if !self.raised {
             return below(sentences);
         }
@@ -217,6 +239,16 @@ impl Page {
             (_, Some(head)) => Some(head.position),
         };
         let clock = clock.map(elapsed::text);
+        let mut pads = shown.and_then(|page| page.pads.clone());
+        if let Some(pads) = &mut pads {
+            if other.is_none() {
+                pads::agree(pads, words.action.as_deref(), words.status);
+            }
+            let help = shown.is_some_and(|page| page.help.is_some());
+            if pads::has(pads, "space") && (help || pads::at_the_foot(pads)) {
+                words.pad = None;
+            }
+        }
         let tile = header::arrange(&mut words, clock.as_deref(), &layout);
         let wait = Wait::of(studio, now);
         // A song says by itself what moves on its page.
@@ -244,6 +276,7 @@ impl Page {
                 parts: None,
                 raised: false,
                 hints: shown.map(|page| page.foot.clone()),
+                pads,
                 help: shown.and_then(|page| page.help.clone()),
                 list: None,
                 song: None,
@@ -333,8 +366,8 @@ struct Pane {
     lane: Lane,
     top: f32,
     bottom: f32,
-    /// The axis has its numbers under it.
-    numbered: bool,
+    /// The baseline of the times over its lines, and nothing for an axis without them.
+    times: Option<f32>,
 }
 
 struct Sheet<'a> {
@@ -343,6 +376,9 @@ struct Sheet<'a> {
     layout: Layout,
     ground: Color,
 }
+
+/// The space between the times of the axis and its lines.
+const TIMES: f32 = 5.;
 
 /// The space between a name, its small print and the level.
 const GAP: f32 = 10.;
@@ -432,38 +468,46 @@ impl Sheet<'_> {
                 lane: Lane::whole(&self.layout, self.p.now),
                 top: grid.tuner.0 + if grid.dense { 8. } else { 40. },
                 bottom: below,
-                numbered: false,
+                times: None,
             }];
         }
         // The sentences have the place of the chart then.
         let tuner = self.p.fixed.tuner && !raised;
         let below = grid.tuner.0 + grid.tuner.1;
         let top = grid.tuner.0 + if grid.dense { 8. } else { 40. };
-        let pane = |lane, top, bottom, numbered| Pane {
+        let pane = |lane, top, bottom, times| Pane {
             lane,
             top,
             bottom,
-            numbered,
+            times,
         };
+        // Without a tuner, the chords of a loop are the first thing on the axis. The sentences
+        // that have the place of the tuner need all of it.
+        let first = if self.p.fixed.looped && !tuner {
+            chords::Line::of(grid).top
+        } else {
+            f32::INFINITY
+        };
+        let times = |top: f32| (!raised).then(|| top.min(first) - TIMES);
         let whole = Lane::whole(&self.layout, self.p.now);
         if grid.columns < 2 {
             if grid.rows.is_empty() && !tuner {
                 return Vec::new();
             }
             let top = if tuner { top } else { below };
-            return vec![pane(whole, top, grid.bottom, true)];
+            return vec![pane(whole, top, grid.bottom, times(top))];
         }
         let column = |i| {
             let lane = Lane::of(&self.layout, grid, i, self.p.now);
-            pane(lane, below + 8., grid.bottom, true)
+            let top = below + 8.;
+            pane(lane, top, grid.bottom, times(top).filter(|_| !tuner))
         };
-        let tuner = tuner.then(|| pane(whole, top, below - 8., false));
+        let tuner = tuner.then(|| pane(whole, top, below - 8., times(top)));
         tuner.into_iter().chain([column(0), column(1)]).collect()
     }
 
-    /// The time axis, with its numbers under the rows.
+    /// The time axis, with its times over the highest lines.
     fn axis(&self, f: &mut Canvas) {
-        let base = self.p.fixed.grid.bottom + 32.;
         for pane in self.panes() {
             let lane = pane.lane;
             for back in [5., 10.] {
@@ -471,9 +515,9 @@ impl Sheet<'_> {
                 let faint = look::mix(look::RULE, self.ground, 0.6);
                 self.rect(f, x, pane.top, 1., pane.bottom - pane.top, faint);
             }
-            if !pane.numbered {
+            let Some(base) = pane.times else {
                 continue;
-            }
+            };
             for (back, label) in [(5., "5 s ago"), (10., "10 s")] {
                 let at = (lane.x(lane.now - back), base);
                 self.text(f, at, label, 22., look::DIM, pen::Side::Center);
@@ -601,21 +645,15 @@ impl Sheet<'_> {
         self.rect(f, x, top, 1.5, bottom - top, color);
     }
 
-    /// The size of the name of a pattern, and the name as far as it has room.
-    fn pattern(&self, lane: &Lane, pattern: &str) -> (f32, String) {
-        let usual = (0.8 * self.p.fixed.grid.text).max(22.);
-        let room = Size::new(0.45 * (lane.to - lane.from), f32::INFINITY);
-        let size = pen::fit(pattern, &[usual, 22.], room);
-        (size, pen::start(pattern, size, room))
+    /// The pattern and the form of a `Sequencer` as far as they have room.
+    fn named(&self, lane: &Lane, plays: &Plays) -> Named {
+        plays.named(0.8 * self.p.fixed.grid.text, 0.45 * (lane.to - lane.from))
     }
 
     /// Where the notes of a row begin. The name of a pattern is before them.
     fn notes_from(&self, row: &Row, lane: &Lane) -> f32 {
         match &row.plays {
-            Some(plays) if !plays.pattern.is_empty() => {
-                let (size, words) = self.pattern(lane, &plays.pattern);
-                lane.from + pen::width(&words, size) + 20.
-            }
+            Some(plays) if !plays.is_unnamed() => lane.from + self.named(lane, plays).width() + 20.,
             _ => lane.from,
         }
     }
@@ -633,22 +671,27 @@ impl Sheet<'_> {
         if let Some(why) = &plays.why {
             return self.why(f, row, &plays.pattern, (why, plays.fault));
         }
-        if plays.rows == 0 || plays.pattern.is_empty() {
+        if plays.rows == 0 || plays.is_unnamed() {
             return;
         }
         let same = &rows[i..i + plays.rows];
         let last = &same[same.len() - 1].place;
         let height = last.top + last.height - top;
-        let (size, words) = self.pattern(&lane, &plays.pattern);
+        let named = self.named(&lane, plays);
         let ink = if same.iter().any(|row| row.bright) {
             look::text()
         } else {
             look::DIM
         };
-        let width = pen::width(&words, size) + 12.;
+        let width = named.width() + 12.;
         self.rect(f, lane.from, top, width, height, self.ground);
-        let base = look::centered(top + height / 2., size);
-        self.text(f, (lane.from, base), words, size, ink, pen::Side::Left);
+        let Named { size, lines } = named;
+        let apart = (height / 2.).min(look::leading(size));
+        let first = look::centered(top + height / 2., size) - apart * (lines.len() - 1) as f32 / 2.;
+        for (i, line) in lines.into_iter().enumerate() {
+            let at = (lane.from, first + i as f32 * apart);
+            self.text(f, at, line, size, ink, pen::Side::Left);
+        }
     }
 
     fn why(&self, f: &mut Canvas, row: &Row, pattern: &str, (why, fault): (&str, bool)) {

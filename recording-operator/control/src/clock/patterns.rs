@@ -13,6 +13,22 @@ use crate::facts::Facts;
 use crate::keys::KeyPress;
 use crate::pages::Pages;
 
+/// Says for whom a key brings another pattern or another form.
+pub(super) fn another(what: &str, moves: &[&Arc<Sequencer>]) -> String {
+    match moves {
+        [] => format!("the {what} before or after"),
+        [one] => format!("another {what} for {}", one.name()),
+        [one, other] => format!("another {what} for {} and {}", one.name(), other.name()),
+        [one, others @ ..] => {
+            format!(
+                "another {what} for {} and {} others",
+                one.name(),
+                others.len()
+            )
+        }
+    }
+}
+
 impl Pages {
     /// The Sequencer whose list the brackets go through, if it has another pattern, and
     /// whether it changes alone. A selected one does. Otherwise it is the one that was changed
@@ -86,16 +102,7 @@ impl Pages {
 
     /// Says whose pattern the brackets change.
     pub(crate) fn pattern_help(&self, f: &Facts) -> String {
-        match &self.moves_to(f, 1, false).1[..] {
-            [] => "the pattern before or after".into(),
-            [one] => format!("another pattern for {}", one.name()),
-            [one, other] => format!("another pattern for {} and {}", one.name(), other.name()),
-            [one, others @ ..] => format!(
-                "another pattern for {} and {} others",
-                one.name(),
-                others.len()
-            ),
-        }
+        another("pattern", &self.moves_to(f, 1, false).1)
     }
 
     /// Adds to a trouble with a pattern which keys get the Sequencer to play.

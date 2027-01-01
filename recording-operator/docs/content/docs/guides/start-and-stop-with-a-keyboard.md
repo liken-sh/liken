@@ -631,8 +631,8 @@ rows of 4 pads that send the notes 36 to 43 from the lower left:
 
 | Printed on the pad | Note | Key | On most pages |
 | --- | --- | --- | --- |
-| 1 | 36 | `left` | Back a bar, or a bar of the chord loop while the drums rest |
-| 2 | 37 | `right` | On a bar, or a bar of the chord loop while the drums rest |
+| 1 | 36 | `esc` | Leave the song, or your songs. Nothing while Ready or a take is on the screen |
+| 2 | 37 | `\` | Play another form of the drums |
 | 3 | 38 | `b` | Tap the tempo |
 | 4 | 39 | `]` | Play another drum pattern |
 | 5 | 40 | `space` | Record, or stop |
@@ -643,16 +643,25 @@ rows of 4 pads that send the notes 36 to 43 from the lower left:
 **The number that is printed on a pad is often not the number of its note.** `note` in
 `spec.pads.keys` is always the note, and `label` is what is printed.
 
+**The foot of the screen is a picture of the pads.** Each square lies where its pad
+lies, and says what a hit does now, such as `teach loop`, with the key that does the
+same at its right:
+
+- **An empty outline** is a pad that does nothing now.
+- **A red square** ends a recording. No other square is red.
+- **The keys beside the squares** are the ones that no pad has.
+- **`/` on the computer keyboard** shows the list of all keys, above a larger picture
+  with the numbers that are printed on the pads.
+- **Something wrong,** such as a mixer that is off, takes the place of the keys beside the
+  squares, and when it's long also the lower row of squares. Those pads go on working.
+
 The keys other than `space` are for
 [songs in layers](/docs/guides/record-a-song-in-layers/), and `b` is also the bass of a
-[song that you play along to](/docs/guides/play-along/). `j`, `[`, and `]`
+[song that you play along to](/docs/guides/play-along/). `j`, `[`, `]`, and `\`
 are for [drums and a click](/docs/guides/play-with-drums/). There, `backspace` does what `l`
 does, so the usual pads can
 [teach a chord loop](/docs/guides/play-with-drums/#give-the-band-your-chords), and the
-screen names this pad beside the `L`.
-The screen says beside a key which pad does the same, such as `pad 5`, or `note 40` for a
-pad without a `label`. It says nothing while the pads don't work. Press `/` on the computer
-keyboard for the list of all keys.
+square of this pad has the `L`.
 
 #### Find the notes of your pads
 
@@ -693,7 +702,20 @@ spec:
       - { note: 44, key: backspace, label: "1" }
       - { note: 45, key: left, label: "2" }
       - { note: 46, key: right, label: "3" }
+    rows:
+      - [48, 49, 50, 51]
+      - [44, 45, 46, 47]
 ```
+
+`rows` says how the pads lie, from the top and from the left, so that the picture at the
+foot is the one of your keyboard. Write the notes of all pads, also of those without a key.
+**The foot has room for 2 rows of 4 pads.** With more, the picture is only in the list of all
+keys, and the foot names a pad beside its key, such as `pad 5`, or `note 40` for a pad without
+a `label`. It does the same for a pad that isn't in `rows`.
+
+Without `rows`, the picture has the two rows of the usual pads, with the notes 36 to 43. That's
+only so when all notes in `keys` are among these. Otherwise there is no picture, and the foot
+names the pads beside their keys.
 
 [`spec.pads.keys`](/docs/reference/recorders/#specpadskeys) has the names of all keys.
 A label has at most 4 characters, and needs the quotes when it is a number.
@@ -742,9 +764,13 @@ What the command prints also shows these:
 - **A tempo that you tap is exact.** The time of the hit counts, and not when it reached
   the screen.
 - **While somebody types a name,** the pad for `space` closes the field without saving
-  the name, and records. The other pads do nothing. For 2 seconds after that, only the space
+  the name, and does what its square says. The other pads do nothing. For 2 seconds after that, only the space
   bar works on the computer keyboard, because the next letter of the name could throw a take
   away.
+- **A pad never opens a bar of the chord loop,** because you type a chord on the computer
+  keyboard. So the pads for `left` and `right` work only in a song and in an open bar.
+- **A pad for `b` in a song doesn't select the click,** as the key does. The layer that you
+  selected stays, and the pad for `backspace` takes it again.
 - **The pads with a key aren't music on the screen.** Their notes don't show there. The
   MIDI file of a session still has them.
 

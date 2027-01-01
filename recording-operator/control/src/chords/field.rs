@@ -150,11 +150,7 @@ impl Pages {
     }
 
     /// Opens the field. → takes the bar that plays, or the first one, and ← the last one.
-    pub(super) fn choose_bar(&mut self, f: &Facts, k: &KeyPress, right: bool) {
-        if k.pad && self.pad_opens_no_bar(f) {
-            self.complain(f, "Stop the clock to choose a bar with a pad, or press ← or → on the computer keyboard");
-            return;
-        }
+    pub(super) fn choose_bar(&mut self, f: &Facts, right: bool) {
         let chords = self.loop_now(f);
         let bar = if right {
             place_in_loop(&chords, &f.clock.heard()).unwrap_or(0)
@@ -176,12 +172,6 @@ impl Pages {
             page: PAGE_CHORDS.into(),
             keys: [self.keys(f), that_type()].concat(),
         })
-    }
-
-    /// Whether ← and → open a bar only on the computer keyboard. While the clock runs, somebody
-    /// who hits a pad by mistake would have their next chord in the loop.
-    pub(crate) fn pad_opens_no_bar(&self, f: &Facts) -> bool {
-        self.is_live_view() && self.clock_goes(f) && !self.is_teaching()
     }
 
     fn choose_at(&mut self, f: &Facts, bar: usize) {
@@ -511,15 +501,27 @@ impl Pages {
         self.chords.is_some()
     }
 
+    fn can_erase(&self, f: &Facts) -> bool {
+        !self.open_bar().shown().is_empty() || !self.loop_now(f).bars.is_empty()
+    }
+
+    /// What a pad does to the open bar, and none for one that does what it does on the page.
+    pub(crate) fn bar_word(&self, f: &Facts, key: &str) -> Option<&'static str> {
+        self.chords.as_ref()?;
+        Some(match key {
+            "left" => "bar before",
+            "right" => "next bar",
+            "backspace" if self.can_erase(f) => "erase",
+            "backspace" => "",
+            "esc" => "cancel",
+            _ => return None,
+        })
+    }
+
     pub(crate) fn chord_foot(&self, f: &Facts, page: &mut Page) {
         page.foot.clear();
         hint(page, true, "enter", "save");
-        hint(
-            page,
-            !self.open_bar().shown().is_empty() || !self.loop_now(f).bars.is_empty(),
-            "backspace",
-            "erase",
-        );
+        hint(page, self.can_erase(f), "backspace", "erase");
         hint(page, true, "← →", "save, and another bar");
         hint(page, true, "esc", "cancel");
     }

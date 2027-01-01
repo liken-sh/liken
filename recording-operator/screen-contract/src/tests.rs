@@ -367,3 +367,55 @@ fn only_the_parts_that_somebody_plays_have_a_row() {
         .collect();
     assert_eq!(numbers, [1]);
 }
+
+/// The picture of the pads is for a newer screen, and one that doesn't know it has the same keys
+/// at its foot as before.
+#[test]
+fn a_page_has_its_pads_as_they_lie() {
+    let page = page(include_str!(
+        "../../screen/testdata/page-main-pads-recording.json"
+    ));
+    let pads = page.pads.unwrap();
+    let words = pads
+        .rows
+        .iter()
+        .map(|row| row.iter().map(|square| &*square.does));
+    let words: Vec<Vec<_>> = words.map(Iterator::collect).collect();
+    assert_eq!(words[0], ["stop", "", "teach loop", "stop the drums"]);
+    assert_eq!(words[1], ["", "next form", "tap tempo", "next pattern"]);
+    let stop = &pads.rows[0][0];
+    assert_eq!((&*stop.key, &*stop.label, stop.ends), ("space", "5", true));
+    assert!(
+        page.foot
+            .iter()
+            .any(|hint| hint.pad.as_deref() == Some("pad 8"))
+    );
+    assert_eq!(page.pad.as_deref(), Some("pad 5"));
+}
+
+/// The two programs can be of two versions during an upgrade.
+#[test]
+fn pads_that_make_no_sense_are_absent_and_the_page_still_counts() {
+    for pads in [
+        r#""pads":7"#,
+        r#""pads":{"rows":[[1]]}"#,
+        r#""pads":null"#,
+        "",
+    ] {
+        let comma = if pads.is_empty() { "" } else { "," };
+        let read = line(&format!(
+            r#"{{"state":"ready","page":{{"name":"main"{comma}{pads}}}}}"#
+        ));
+        assert_eq!(read.page.expect("the page is there").pads, None, "{pads}");
+    }
+}
+
+#[test]
+fn a_pad_that_does_nothing_has_only_its_label() {
+    let square = Square {
+        label: "1".into(),
+        ..Square::default()
+    };
+    let written = serde_json::to_value(&square).unwrap();
+    assert_eq!(written, serde_json::json!({"label": "1"}));
+}

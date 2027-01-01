@@ -755,3 +755,37 @@ fn control_stops_listening_when_somebody_else_ends_the_count_in() {
     assert_eq!(studio.f.clock.conductor.state, Going::Running);
     assert!(studio.bar().0.starts_with("bar"));
 }
+
+/// The pads of a Recorder that says nothing about them.
+fn with_pads(studio: &mut Studio) {
+    let spec = json!({"screen": {}, "pads": {"port": "keys", "channel": 10}});
+    let recorder = serde_json::from_value(json!({"spec": spec})).unwrap();
+    studio.f.recorder = Some(Arc::new(recorder));
+}
+
+/// Somebody with a guitar in their hands has only the pads, and reads there how to get out.
+#[test]
+fn the_pads_end_a_loop_and_give_it_up() {
+    let mut studio = Studio::new();
+    with_pads(&mut studio);
+    let words = |studio: &mut Studio| {
+        let pads = studio.pages.draw(&studio.f).0.unwrap().pads.unwrap();
+        let [upper, lower] = &pads.rows[..] else {
+            unreachable!()
+        };
+        (upper[2].does.clone(), lower[0].does.clone())
+    };
+    assert_eq!(words(&mut studio), ("teach loop".into(), String::new()));
+    studio.press(L);
+    studio.play(3.05, &["Am", "F", "C", "G"]);
+    studio.until(2.0);
+    assert_eq!(
+        words(&mut studio),
+        ("stop listening".into(), "cancel".into())
+    );
+    studio.until(6.0);
+    assert_eq!(words(&mut studio), ("end here".into(), "cancel".into()));
+    studio.press(ESC);
+    assert_eq!(words(&mut studio).1, "");
+    assert_eq!(studio.bars(), "Bb F");
+}

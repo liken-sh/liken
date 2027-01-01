@@ -147,16 +147,18 @@ pub fn once(rows: &mut [Row]) {
         let (Some(one), Some(next)) = (&one.plays, &next.plays) else {
             return false;
         };
-        let words = one.why.is_none() && next.why.is_none() && !one.pattern.is_empty();
-        words && one.pattern == next.pattern
+        one.is_like(next)
     };
     for same in rows.chunk_by_mut(|one, next| {
         shares(one, next) && next.place.child && one.place.column == next.place.column
     }) {
         let count = same.len();
+        let (first, last) = (&same[0].place, &same[count - 1].place);
+        let height = last.top + last.height - first.top;
         for (i, row) in same.iter_mut().enumerate() {
             if let Some(plays) = &mut row.plays {
                 plays.rows = if i == 0 { count } else { 0 };
+                plays.height = height;
             }
         }
     }
@@ -287,6 +289,25 @@ mod tests {
         let rows = shown(&line);
         let words = |name| row(&rows, name).plays.as_ref().unwrap();
         assert_eq!(["drums", "bass"].map(|name| words(name).rows), [1, 1]);
+    }
+
+    /// The line of the form is one for both, so they need the same one.
+    #[test]
+    fn neighbors_with_another_form_have_their_own_words() {
+        for (drums, bass, rows) in [
+            (json!("signpost"), json!("signpost"), [2, 0]),
+            (json!("signpost"), json!("plain"), [1, 1]),
+            (json!("signpost"), Value::Null, [1, 1]),
+        ] {
+            let mut line = band();
+            line["page"]["rows"][6]["form"] = drums;
+            line["page"]["rows"][7]["form"] = bass;
+            let found = shown(&line);
+            let plays = ["drums", "bass"].map(|name| row(&found, name).plays.clone().unwrap());
+            assert_eq!(plays.clone().map(|plays| plays.rows), rows);
+            let place = &row(&found, "drums").place;
+            assert_eq!(plays[0].height > 1.5 * place.height, rows[0] == 2);
+        }
     }
 
     /// The two can't be told apart, and a muted one sends nothing.

@@ -4,10 +4,11 @@ use super::{
     Canvas, Fixed, Layout, Sheet, caps,
     foot::{self, SIZE, Written},
     lane::LEFT,
+    pads,
     pen::{self, Side::Left},
 };
 use crate::{
-    contract::Hint,
+    contract::{Hint, Pads},
     look::{self, muted, text},
     words::{Sentence, Tone},
 };
@@ -17,10 +18,10 @@ const BASE: f32 = 58.;
 
 /// The key that closes and opens the list. It stays also when a sentence has the
 /// foot.
-const LIST: &str = "/";
+pub const LIST: &str = "/";
 
 /// The space between a key and what it does.
-const GAP: f32 = 12.;
+pub const GAP: f32 = 12.;
 
 /// The places of the keys on a page that is 1920 wide.
 fn place(keys: &str) -> Option<f32> {
@@ -32,9 +33,10 @@ fn place(keys: &str) -> Option<f32> {
         "m" | "r" | "g" => 752.,
         "← →" => 850.,
         "s" => 904.,
-        "[ ]" => 1056.,
+        "[ ]" => 1050.,
+        "\\" => 1268.,
         "f" | "n" | "k" => 1160.,
-        "j" => 1368.,
+        "j" => 1406.,
         "esc" | "c" => 1400.,
         _ => return None,
     })
@@ -83,17 +85,39 @@ pub struct Placed {
     /// The pads that do the same, where they have room.
     pub pad: Option<String>,
     pub does: String,
+    /// The size of what it does.
+    pub size: f32,
     pub x: f32,
 }
 
 impl Placed {
+    /// The hint in this room, with its words in the largest size that fits. The pads go first.
+    pub fn fit(hint: &Hint, x: f32, room: f32, sizes: &[f32]) -> Self {
+        let mut placed = Self {
+            keys: hint.keys.clone(),
+            pad: hint.pad.clone(),
+            does: hint.does.clone(),
+            size: SIZE,
+            x,
+        };
+        if placed.end() > x + room {
+            placed.pad = None;
+        }
+        let room = x + room - placed.words();
+        let fits = |size: &&f32| pen::width(&placed.does, **size) <= room;
+        let least = sizes.last().copied().unwrap_or(SIZE);
+        placed.size = sizes.iter().find(fits).copied().unwrap_or(least);
+        placed.does = pen::cut(&placed.does, placed.size, room);
+        placed
+    }
+
     /// Where the words after the keys and the pads begin.
     fn words(&self) -> f32 {
         self.x + width(&self.keys, self.pad.as_deref()) + GAP
     }
 
-    fn end(&self) -> f32 {
-        self.words() + pen::width(&self.does, SIZE)
+    pub fn end(&self) -> f32 {
+        self.words() + pen::width(&self.does, self.size)
     }
 }
 
@@ -107,6 +131,7 @@ fn lay(hints: &[Hint], layout: &Layout) -> Vec<Placed> {
             keys: hint.keys.clone(),
             pad: hint.pad.clone(),
             does: hint.does.clone(),
+            size: SIZE,
             x: 0.,
         };
         placed.x = if hint.keys == LIST {
@@ -135,6 +160,8 @@ fn lay(hints: &[Hint], layout: &Layout) -> Vec<Placed> {
 pub struct Foot {
     pub written: Vec<Written>,
     pub hints: Vec<Placed>,
+    /// They have the place of the hints, with the keys that no pad has.
+    pub pads: Option<pads::Shown>,
 }
 
 /// The least room for a sentence beside the hints.
@@ -149,18 +176,23 @@ pub fn share(sentences: &[Sentence], hints: &[Hint], layout: &Layout) -> Foot {
     if sentences.iter().any(|one| one.tone == Tone::Warning) {
         hints.retain(|hint| hint.keys == LIST);
         return Foot {
-            written: foot::line(sentences, layout, (LEFT, right)),
+            written: foot::line(sentences, (LEFT, right), base(layout), 2),
             hints,
+            pads: None,
         };
     }
     let ends = hints.iter().filter(|hint| hint.keys != LIST);
     let left = ends.map(|hint| hint.end() + 60.).fold(LEFT, f32::max);
     let written = if right - left >= BESIDE {
-        foot::line(sentences, layout, (left, right))
+        foot::line(sentences, (left, right), base(layout), 2)
     } else {
         Vec::new()
     };
-    Foot { written, hints }
+    Foot {
+        written,
+        hints,
+        pads: None,
+    }
 }
 
 /// The baseline of the foot.
@@ -171,42 +203,76 @@ pub fn base(layout: &Layout) -> f32 {
 /// With more keys than this, the list has two columns.
 const COLUMN: usize = 11;
 
-impl Sheet<'_> {
-    pub fn hints(&self, f: &mut Canvas, hints: &[Placed]) {
-        let base = base(&self.layout);
-        for hint in hints {
-            let mut x = hint.x;
-            for (keys, pad) in groups(&hint.keys, hint.pad.as_deref()) {
-                let mut end = self.hint_keys(f, (x, base), &keys, SIZE);
-                if let Some(pad) = pad {
-                    self.text(f, (end + GAP, base), &*pad, SIZE, look::HAND, Left);
-                    end += GAP + pen::width(&pad, SIZE);
-                }
-                x = end + BETWEEN;
-            }
-            self.text(f, (hint.words(), base), &*hint.does, SIZE, muted(), Left);
-        }
-    }
+/// The least distance between two lines of the list, which a picture of many pads needs.
+const CLOSEST: f32 = 32.;
 
-    /// The list of all keys, in the place of the rows.
-    pub fn help(&self, f: &mut Canvas) {
-        let Fixed { grid, help, .. } = &self.p.fixed;
-        let Some(help) = help else {
-            return;
-        };
+/// The space between the last line of the list and the picture of the pads.
+const BELOW: f32 = 30.;
+
+impl Fixed {
+    /// Where the list of all keys begins, its rows, and the usual distance between them.
+    fn list_of_keys(&self) -> (f32, usize, f32) {
+        let grid = &self.grid;
+        let count = self.help.as_ref().map_or(0, Vec::len);
         // Only the live view has rows, and the line of the clock is above them.
         let above = if grid.rows.is_empty() {
             grid.tuner.0 + grid.tuner.1
         } else {
             grid.top()
         };
-        let top = above + 40.;
-        let bottom = base(&self.layout) - 72.;
         // A short list has one column with more air.
-        let (rows, most) = if help.len() <= COLUMN - 2 {
-            (help.len(), 57.)
+        let (rows, most) = if count <= COLUMN - 2 {
+            (count, 57.)
         } else {
-            (help.len().div_ceil(2), 48.)
+            (count.div_ceil(2), 48.)
+        };
+        (above + 40., rows, most)
+    }
+
+    /// Where the list ends above the picture of the pads, while it's open.
+    pub fn above_the_pads(&self) -> Option<pads::Above> {
+        self.help.as_ref()?;
+        let (top, rows, most) = self.list_of_keys();
+        let long = rows.max(1) as f32 - 1.;
+        Some(pads::Above {
+            least: top + long * CLOSEST + BELOW,
+            usual: top + long * most + BELOW,
+        })
+    }
+}
+
+impl Sheet<'_> {
+    pub fn hints(&self, f: &mut Canvas, hints: &[Placed]) {
+        let base = base(&self.layout);
+        for hint in hints {
+            self.hint(f, hint, base);
+        }
+    }
+
+    pub fn hint(&self, f: &mut Canvas, hint: &Placed, base: f32) {
+        let mut x = hint.x;
+        for (keys, pad) in groups(&hint.keys, hint.pad.as_deref()) {
+            let mut end = self.hint_keys(f, (x, base), &keys, SIZE);
+            if let Some(pad) = pad {
+                self.text(f, (end + GAP, base), &*pad, SIZE, look::HAND, Left);
+                end += GAP + pen::width(&pad, SIZE);
+            }
+            x = end + BETWEEN;
+        }
+        let at = (hint.words(), base);
+        self.text(f, at, &*hint.does, hint.size, muted(), Left);
+    }
+
+    /// The list of all keys, in the place of the rows.
+    pub fn help(&self, f: &mut Canvas) {
+        let Fixed { help, pads, .. } = &self.p.fixed;
+        let Some(help) = help else {
+            return;
+        };
+        let (top, rows, most) = self.p.fixed.list_of_keys();
+        let bottom = match (pads, self.p.fixed.above_the_pads()) {
+            (Some(pads), Some(above)) => pads::top(pads, &self.layout, above) - BELOW,
+            _ => base(&self.layout) - 72.,
         };
         let pitch = ((bottom - top) / (rows.max(2) - 1) as f32).min(most);
         let column = (self.layout.right() - LEFT) / 2.;
@@ -217,7 +283,13 @@ impl Sheet<'_> {
             let end = self.hint_keys(f, (x, base), &hint.keys, size);
             let x = (x + 220.).max(end + GAP);
             self.text(f, (x, base), &*hint.does, size + 2., muted(), Left);
-            if let Some(pad) = &hint.pad {
+            // The picture of the pads says which one is for the key.
+            let in_sight = |pads: &Pads| hint.keys.split(' ').any(|key| pads::has(pads, key));
+            if let Some(pad) = hint
+                .pad
+                .as_ref()
+                .filter(|_| !pads.as_ref().is_some_and(in_sight))
+            {
                 let x = x + pen::width(&hint.does, size + 2.) + 2. * GAP;
                 // A key can have many pads, and the next column begins beside it.
                 let room = LEFT + (i / rows + 1) as f32 * column - GAP - x;
@@ -264,7 +336,9 @@ mod tests {
             }
             let whole = |one: &Placed| {
                 let mut foot = page.foot.iter();
-                foot.any(|hint| hint.does == one.does && hint.pad == one.pad)
+                // The squares have the pads, and the foot is only for a picture without room.
+                let no_pad = one.pad.is_none() && page.pads.is_some();
+                foot.any(|hint| hint.does == one.does && (hint.pad == one.pad || no_pad))
             };
             assert!(placed.iter().all(whole), "{name}: {placed:?}");
         }

@@ -37,6 +37,12 @@ pub struct Page {
     /// Which pads do what the space bar does.
     #[serde(skip_serializing_if = "has_no_text")]
     pub pad: Option<String>,
+    /// The pads as they lie. An older `control` doesn't send them, and none come while no pad
+    /// works. `pad` and the pads in `foot` and `help` are there all the same, for an older
+    /// screen and for pads that this one has no room to draw.
+    #[serde(default, deserialize_with = "known")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pads: Option<Pads>,
     #[serde(default)]
     pub foot: Vec<Hint>,
     /// The list of all keys. While it is there, it has the place of the rows.
@@ -74,6 +80,9 @@ pub struct Row {
     pub name: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub print: Vec<String>,
+    /// What a `Sequencer` does with its pattern in larger circles.
+    #[serde(skip_serializing_if = "has_no_text")]
+    pub form: Option<String>,
     /// Keys in the small print that change this row.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub caps: Vec<String>,
@@ -274,6 +283,34 @@ pub struct ChordPlace {
 pub struct TypedBar {
     pub bar: usize,
     pub text: String,
+}
+
+/// The pads of a keyboard, and the keys that none of them has.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pads {
+    /// The rows from the top, each one from the left.
+    pub rows: Vec<Vec<Square>>,
+    /// The hints of the foot for the keys without a pad in `rows`.
+    pub others: Vec<Hint>,
+}
+
+/// One pad, and what a hit of it does now.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Square {
+    /// Absent for a pad that does nothing now.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub does: String,
+    /// The key that does the same. Absent while that key types a letter.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub key: String,
+    /// What is printed on the pad.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    /// A hit ends a recording.
+    #[serde(skip_serializing_if = "is_false")]
+    pub ends: bool,
 }
 
 /// Some keys and what they do.

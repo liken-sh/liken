@@ -293,8 +293,12 @@ People play or stop playing because of what the screen says:
   seen the key. A key before `N` can light another row, and then the letters go to the
   field of that row. A pad opens nothing in the queue, because nobody types with one.
 - **A pad is a key.** `room/pads/reader.rs` finds the hits in the listener's lines and
-  puts each into the queue of the keys, so no page has a rule for a pad except an open
-  field (`pages/press.rs`). A pad can end a session, so these hits do nothing: an old
+  puts each into the queue of the keys. The differences are few: a pad types nothing, opens
+  no bar of the loop, and selects no click. **A pad does only what its square on the page
+  says,** and nothing when that is empty (`pages/press.rs`). The square and the hint of a key
+  get their words from one place (`pages/picture.rs`, `Pages::word`), and
+  `testdata/words-of-pads.txt` has every one of them, so that a test of the screen knows
+  that they fit. A pad can end a session, so these hits do nothing: an old
   one, a late one, a repeated line, one that a later key press overtook, and for the
   keys in `onceKeys` all of a roll but its first. A new connection doesn't know whether
   a roll goes on, so those keys wait 0.7 seconds. A connection whose clock is in doubt

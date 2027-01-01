@@ -98,7 +98,10 @@ impl Pages {
     /// Sets the tempo from the time between the taps.
     fn tap(&mut self, f: &Facts, k: &KeyPress) {
         let song = self.opened_mut();
-        LIT_CLICK.clone_into(&mut song.lit);
+        if !k.pad {
+            // No pad moves to another row, and the one for a new take needs a layer.
+            LIT_CLICK.clone_into(&mut song.lit);
+        }
         let at = k.when(f.now);
         if song.taps.last().is_some_and(|last| at < *last) {
             // Somebody else tapped on the keyboard since the hit.
@@ -124,5 +127,74 @@ impl OpenedSong {
         self.taps
             .last()
             .is_some_and(|last| now - *last <= TAPS_APART)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use recording::{Click, Layer, Song, Take};
+
+    use super::*;
+    use crate::keys::BACKSPACE;
+    use crate::time::Span;
+
+    const B: u16 = 48;
+
+    /// Opens a song whose guitar is selected.
+    fn opened(f: &Facts) -> Pages {
+        let mut song = Song::default();
+        song.spec.sample_rate = 48000;
+        song.spec.click = Some(Click {
+            beats_per_minute: 96.0,
+            beats: 4,
+            unit: 4,
+            ..Click::default()
+        });
+        song.spec.layers = vec![Layer {
+            id: "l1".into(),
+            name: "guitar".into(),
+            take: "t1".into(),
+            ..Layer::default()
+        }];
+        song.spec.takes = vec![Take {
+            id: "t1".into(),
+            number: 1,
+            layer: "l1".into(),
+            inputs: vec!["guitar".into()],
+            frames: Some(480_000),
+            ..Take::default()
+        }];
+        let mut pages = Pages::default();
+        pages.open_song(f, std::sync::Arc::new(song));
+        pages
+    }
+
+    /// With pads alone, nobody could select the layer again, and the pad for a new take of it
+    /// did nothing from then on.
+    #[test]
+    fn a_tap_on_a_pad_leaves_the_selected_layer() {
+        let mut f = Facts {
+            now: crate::time::Time::from_nanoseconds(1_797_898_502_000_000_000),
+            ..Facts::default()
+        };
+        for (pad, lit, new_take) in [(true, "l1", true), (false, LIT_CLICK, false)] {
+            let mut pages = opened(&f);
+            for _ in 0..4 {
+                let tap = KeyPress {
+                    code: B,
+                    pad,
+                    at: f.now,
+                    page: pages.id(),
+                    ..KeyPress::default()
+                };
+                pages.press(&f, &tap);
+                f.now = f.now + Span::millis(500);
+            }
+            assert_eq!(pages.opened().lit, lit, "pad: {pad}");
+            let click = pages.opened().view().spec.click.clone().unwrap();
+            assert!((click.beats_per_minute - 120.0).abs() < 1e-9, "{click:?}");
+            let works = pages.keys(&f).contains(&BACKSPACE);
+            assert_eq!(works, new_take, "pad: {pad}");
+        }
     }
 }

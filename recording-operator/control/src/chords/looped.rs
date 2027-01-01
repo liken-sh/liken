@@ -2,7 +2,7 @@
 //! ([`super::teaching`]), and both write `spec.clock.loop` and nothing else.
 
 use recording::{Loop, LoopBegin, Tempo};
-use screen_contract::{ChordPlace, Loop as DrawnLoop, TypedBar};
+use screen_contract::{ChordPlace, Loop as DrawnLoop, Page, TypedBar};
 use serde_json::{Value, json};
 
 use super::LONGEST_LOOP;
@@ -10,7 +10,7 @@ use crate::clock::{ClockHearing, Going, fields};
 use crate::effects::Effect;
 use crate::facts::Facts;
 use crate::numbers::real;
-use crate::pages::{Actions, KeyWords, Pages, action, words};
+use crate::pages::{Actions, KeyWords, Pages, Word, action, hint, words};
 use crate::time::{Span, Time};
 
 /// How exact the times of the lit bar are. The clock of another program is never known to the
@@ -236,8 +236,33 @@ impl Pages {
             });
             actions.insert("l", does);
         }
-        actions.insert("left", action(|p, f, k| p.choose_bar(f, k, false)));
-        actions.insert("right", action(|p, f, k| p.choose_bar(f, k, true)));
+        actions.insert("left", action(|p, f, _| p.choose_bar(f, false)));
+        actions.insert("right", action(|p, f, _| p.choose_bar(f, true)));
+    }
+
+    /// The foot while somebody teaches the loop. The other keys still work, and are in the list
+    /// of all keys.
+    pub(crate) fn teaching_foot(&self, f: &Facts, page: &mut Page, actions: &Actions) {
+        let word = |key: &str| self.loop_word(f, key).foot;
+        let plays = self.has_first_chord();
+        hint(page, plays && actions.contains_key("l"), "l", &word("l"));
+        hint(page, actions.contains_key("esc"), "esc", &word("esc"));
+    }
+
+    /// What the keys of the loop do now. Backspace does the same as L.
+    pub(crate) fn loop_word(&self, f: &Facts, key: &str) -> Word {
+        match key {
+            "l" | "backspace" if self.is_teaching() => {
+                if self.has_first_chord() {
+                    "end here".into()
+                } else {
+                    "stop listening".into()
+                }
+            }
+            "l" | "backspace" if self.can_teach(f) => Word::two("loop", "teach loop"),
+            "esc" if self.is_teaching() => Word::two("give up", "cancel"),
+            _ => Word::default(),
+        }
     }
 
     /// Whether L begins a loop. While the clock stops, only shift L does something.

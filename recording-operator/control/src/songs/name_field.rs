@@ -58,7 +58,7 @@ impl NameField {
 }
 
 impl Pages {
-    pub(super) fn open_field(&mut self, f: &Facts, row: String, text: String) {
+    pub(crate) fn open_field(&mut self, f: &Facts, row: String, text: String) {
         self.field = Some(NameField {
             row,
             text,

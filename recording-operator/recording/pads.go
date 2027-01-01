@@ -10,6 +10,9 @@ type Pads struct {
 	// Keys says which pad is which key. Without it, control has the
 	// usual keys for them.
 	Keys []PadKey `json:"keys,omitempty"`
+	// Rows has the notes of the pads as they lie, for the picture on the page. Without
+	// it, control has the usual rows.
+	Rows [][]int `json:"rows,omitempty"`
 }
 
 // PadKey is one pad, by the number of its MIDI note, and the name of its key. Label is

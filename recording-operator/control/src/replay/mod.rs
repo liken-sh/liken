@@ -345,9 +345,11 @@ impl Replay {
                 Err(format!("{name} {args}{wrong}"))
             };
         }
-        let Value::Object(seen) = as_sent(self.seen()) else {
+        let Value::Object(mut seen) = as_sent(self.seen()) else {
             unreachable!("the parts of the view have names");
         };
+        // The pages of Go had no picture of the pads.
+        seen.remove("page.pads");
         let names: BTreeSet<_> = seen.keys().chain(self.view.keys()).collect();
         for name in names {
             let (want, have) = (self.view.get(name), seen.get(name));

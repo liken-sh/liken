@@ -17,6 +17,15 @@ In Go, somebody who taught a loop chose its length first. Now the loop is as lon
 `a-loop`, whose writes the tests of the operator need. The tests of the new way are in
 `src/chords/teaching/tests.rs`.
 
+The usual pads were others in Go: 36 was `left` and 37 `right`. So each Recorder with
+`spec.pads` in these files has that list in `spec.pads.keys`. A pad does nothing any more in an open
+bar when its square is empty, and none opens a bar. Eight hits in random evenings that did one of
+these are presses of the key here, so that the rest of their evening stays.
+`TestATapOfAPadCountsAtTheHit-0001` ends at its first tap in a song, because a pad doesn't select
+the click now (`src/songs/click.rs`). The tests don't compare
+`page.pads`, which Go didn't have. Its tests are in `src/pages/pads/tests.rs` and
+`src/replay/every_key.rs`.
+
 The files are JSON lines, and the large ones are packed with gzip. To look at one:
 
     zcat pages-1.jsonl.gz | head -c 3000

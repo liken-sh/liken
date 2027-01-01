@@ -172,7 +172,11 @@ pub fn settled(lines: impl IntoIterator<Item = (i64, String)>) -> Vec<(i64, Valu
     let mut settled: Vec<(i64, Value)> = vec![];
     for (at, line) in lines {
         serde_json::from_str::<screen_contract::Line>(&line).expect("the screen reads a line");
-        let line = serde_json::from_str(&line).expect("a line is JSON");
+        let mut line: Value = serde_json::from_str(&line).expect("a line is JSON");
+        if let Some(page) = line.get_mut("page").and_then(Value::as_object_mut) {
+            // The Go program had no picture of the pads.
+            page.remove("pads");
+        }
         match settled.last_mut() {
             Some(last) if at - last.0 < CLOSE => last.1 = line,
             _ => settled.push((at, line)),

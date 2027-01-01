@@ -39,7 +39,7 @@ pub use condition::{Condition, ConditionStatus, Conditions};
 pub use json::{Unknown, number};
 pub use metadata::{Metadata, Object};
 pub use midi::{
-    MidiClock, MidiClockSpec, MidiClockStatus, Pattern, Plays, SentByItself, Sequencer,
+    Form, MidiClock, MidiClockSpec, MidiClockStatus, Pattern, Plays, SentByItself, Sequencer,
     SequencerSpec, SequencerStatus, Sound, Synthesizer, SynthesizerPart, SynthesizerStatus,
 };
 pub use mixer::{

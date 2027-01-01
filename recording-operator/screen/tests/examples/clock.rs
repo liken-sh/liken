@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
-use studio_screen::look;
+use studio_screen::{look, studio::Status};
 
 use crate::FROM;
 use crate::play_along::{changed, colored, read};
@@ -129,6 +129,99 @@ fn a_pad_is_beside_its_key() {
     }
 }
 
+/// The squares have all pads, so nothing else says "pad 5", and a new one that nobody hears
+/// leaves the foot as it was before there were any.
+#[test]
+fn a_pad_has_a_square_while_somebody_hears_it() {
+    const SPACE: [u32; 4] = [60, 960, 322, 39];
+    const CORNER: [u32; 4] = [1300, 20, 580, 60];
+    let line = read("page-main-pads");
+    let mut lost = line.clone();
+    lost["page"].as_object_mut().unwrap().remove("pads");
+    let (pads, lost) = (drawn("squares", &line), drawn("squares-lost", &lost));
+    let square = look::lit(look::background(Status::Ready));
+    assert!(colored(&pads, SPACE, square) > 9000);
+    // The edges of the letters have a little of it.
+    assert!(colored(&lost, SPACE, square) < 500);
+    let label = |picture| colored(picture, CORNER, look::UNSAVED_HOT);
+    assert!(label(&lost) > label(&pads) + 100);
+}
+
+/// The names of the places would look like titles of the squares.
+#[test]
+fn the_places_of_a_song_keep_away_from_the_squares() {
+    const BETWEEN: [u32; 4] = [550, 951, 1100, 9];
+    let ground = look::background(Status::Ready);
+    let picture = drawn("places", &read("page-song-pads"));
+    assert_eq!(colored(&picture, BETWEEN, ground), 1100 * 9);
+}
+
+/// A hit of a red square ends the recording, and nothing else at the foot is red.
+#[test]
+fn only_the_pad_that_ends_a_recording_is_red() {
+    const FOOT: [u32; 4] = [46, 955, 1820, 93];
+    for (name, red) in [
+        ("page-main-pads", 0),
+        ("page-main-pads-recording", 1),
+        ("page-main-pads-recording-warning", 1),
+        ("page-song-pads-take", 1),
+        ("page-song-pads-between-takes", 1),
+        ("page-song-pads", 0),
+    ] {
+        let found = colored(&drawn("red-squares", &read(name)), FOOT, look::RED);
+        // The words and the key hide a part of it.
+        assert_eq!(found > 9000, red == 1, "{name}: {found}");
+        assert!(found < 13_000, "{name}: {found}");
+    }
+}
+
+/// What is wrong has the place of other keys on every page, and the pad that ends a recording stays.
+#[test]
+fn every_page_with_pads_has_room_for_what_is_wrong() {
+    const UPPER: [u32; 4] = [1400, 955, 460, 45];
+    const LOWER: [u32; 4] = [46, 1001, 1500, 45];
+    const STOP: [u32; 4] = [60, 960, 322, 39];
+    for name in [
+        "page-main-pads",
+        "page-main-pads-recording",
+        "page-main-pads-teaching",
+        "page-main-pads-crowded",
+        "page-song-pads",
+        "page-song-pads-take",
+        "page-songs-pads",
+    ] {
+        let mut line = read(name);
+        let red = colored(&drawn("no-warning", &line), STOP, look::RED);
+        for (message, place) in [
+            ("The mixer is off", UPPER),
+            (
+                "Can't mute the bass from here. It would silence the recording too, because the \
+                recorder hears the same channel",
+                LOWER,
+            ),
+        ] {
+            line["message"] = json!(message);
+            // A quiet Ready page has sentences in the place of the tuner.
+            line["tracks"][0]["peak"] = json!(-12);
+            // Nothing else is wrong.
+            for instrument in line
+                .get_mut("instruments")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                instrument["saving"] = json!(true);
+            }
+            let picture = drawn(&format!("warning-{}-{name}", message.len()), &line);
+            assert!(
+                colored(&picture, place, look::amber()) > 300,
+                "{name}: {message}"
+            );
+            assert_eq!(colored(&picture, STOP, look::RED), red, "{name}: {message}");
+        }
+    }
+}
+
 /// The pad does what the second of the two keys does, so it stands closer to that one.
 #[test]
 fn a_pad_of_one_key_of_a_pair_stands_apart_from_the_other() {
@@ -142,7 +235,7 @@ fn a_pad_of_one_key_of_a_pair_stands_apart_from_the_other() {
     let gap = |line| {
         let picture = drawn("pad-of-a-pair", line);
         let empty =
-            |x: &u32| (990..1030).all(|y| *picture.get_pixel(*x, y) == *picture.get_pixel(1050, y));
+            |x: &u32| (990..1030).all(|y| *picture.get_pixel(*x, y) == *picture.get_pixel(1040, y));
         (1080..1200)
             .skip_while(|x| !empty(x))
             .take_while(empty)

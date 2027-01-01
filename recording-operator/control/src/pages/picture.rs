@@ -5,6 +5,7 @@ use screen_contract::{Hint, Page, PageName};
 use super::pads::pads_beside;
 use super::{Actions, Open, Pages};
 use crate::facts::Facts;
+use crate::songs::songs_word;
 use crate::take::LOST_PATIENCE;
 
 pub(crate) fn empty_page(name: PageName) -> Page {
@@ -19,6 +20,7 @@ pub(crate) fn empty_page(name: PageName) -> Page {
         clock: None,
         r#loop: None,
         pad: None,
+        pads: None,
         foot: Vec::new(),
         help: None,
     }
@@ -27,6 +29,32 @@ pub(crate) fn empty_page(name: PageName) -> Page {
 /// A text that is absent when it's empty.
 pub(crate) fn text(text: String) -> Option<String> {
     Some(text).filter(|text| !text.is_empty())
+}
+
+/// What a key does now, in a few words.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Word {
+    /// Beside the key at the foot.
+    pub foot: String,
+    /// On the square of its pad. It can say more, because every key at the foot of a page
+    /// without pads is in one line.
+    pub pad: String,
+}
+
+impl Word {
+    pub fn two(foot: &str, pad: &str) -> Self {
+        Self {
+            foot: foot.into(),
+            pad: pad.into(),
+        }
+    }
+}
+
+/// The same words for both.
+impl From<&str> for Word {
+    fn from(words: &str) -> Self {
+        Self::two(words, words)
+    }
 }
 
 /// Adds a hint to the foot for a key that works.
@@ -88,11 +116,24 @@ impl Pages {
         } else {
             self.draw_main(f)
         };
-        if let Some(page) = page.as_mut().filter(|_| self.field.is_none()) {
-            // Nobody types with a pad.
+        if let Some(page) = &mut page {
             self.show_pads(f, page);
         }
         (page, message)
+    }
+
+    /// What a key of [`Self::actions`] does now. The foot and the squares of the pads have their
+    /// words from here.
+    pub(super) fn word(&self, f: &Facts, key: &str) -> Word {
+        if self.help && matches!(key, "esc" | "/") {
+            "close".into()
+        } else if self.song.is_some() {
+            self.song_word(f, key)
+        } else if self.open == Open::Songs {
+            songs_word(key)
+        } else {
+            self.main_word(f, key)
+        }
     }
 
     fn message(&self, f: &Facts) -> String {

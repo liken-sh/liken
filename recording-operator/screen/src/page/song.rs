@@ -8,7 +8,7 @@ use super::{
     Canvas, GAP, Layout, Sheet, WIDEST, caps,
     caps::Badges,
     lane::{LEFT, Lane},
-    list,
+    list, pads,
     pen::{self, Side::*},
     rows,
     sound::{above, area, stroke},
@@ -26,6 +26,9 @@ use crate::{
 /// lower one is for a song whose rows don't fit otherwise.
 const TALL: (f32, f32, f32) = (42., 29., 18.);
 const LOW: (f32, f32, f32) = (29., 26., 16.);
+
+/// How much earlier a song ends above the squares of the pads.
+const ABOVE_SQUARES: f32 = 8.;
 
 /// How much of the height of its row a wave can have.
 const FULL: f32 = 0.78;
@@ -104,7 +107,12 @@ impl Song {
         now: f64,
         old: Option<&Self>,
     ) -> Self {
-        let (top, bottom) = list::place(layout);
+        let (top, mut bottom) = list::place(layout);
+        if page.pads.as_ref().is_some_and(pads::at_the_foot) {
+            // The names of the places are close below. They would look like titles of the
+            // squares.
+            bottom -= ABOVE_SQUARES;
+        }
         let fits = |sizes: &(f32, f32, f32)| page.rows.len() as f32 * sizes.0 <= bottom - top;
         let sizes = if fits(&TALL) { TALL } else { LOW };
         let room = ((bottom - top) / sizes.0) as usize - 1;

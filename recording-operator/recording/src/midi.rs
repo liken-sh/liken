@@ -112,6 +112,9 @@ pub struct SequencerSpec {
     /// It's empty when the program plays its own default.
     #[serde(skip_serializing_if = "is_zero")]
     pub pattern: String,
+    /// It's empty when the program plays the form that goes with its pattern.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub form: String,
     #[serde(skip_serializing_if = "is_zero")]
     pub muted: bool,
     #[serde(flatten)]
@@ -144,6 +147,8 @@ pub struct SequencerStatus {
     #[serde(skip_serializing_if = "is_zero")]
     pub patterns: Vec<Pattern>,
     #[serde(skip_serializing_if = "is_zero")]
+    pub forms: Vec<Form>,
+    #[serde(skip_serializing_if = "is_zero")]
     pub conditions: Vec<Condition>,
     #[serde(flatten)]
     pub other: Unknown,
@@ -154,12 +159,36 @@ pub struct SequencerStatus {
 #[serde(rename_all = "camelCase", default)]
 pub struct Pattern {
     pub name: String,
+    /// The number that selects it. Without a choice, the program plays the lowest one.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub program: i64,
     #[serde(skip_serializing_if = "is_zero")]
     pub style: String,
     #[serde(skip_serializing_if = "is_zero")]
     pub beats: i64,
     #[serde(skip_serializing_if = "is_zero")]
     pub unit: i64,
+    /// The name of the form that goes with it, when that isn't the one of its style.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub form: String,
+    #[serde(flatten)]
+    pub other: Unknown,
+}
+
+/// What a Sequencer does with its pattern in larger circles, such as a fill every 8 bars. One
+/// without a meter goes with every pattern.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Form {
+    pub name: String,
+    pub number: i64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub beats: i64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub unit: i64,
+    /// The styles of the patterns that it goes with.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub default_for: Vec<String>,
     #[serde(flatten)]
     pub other: Unknown,
 }

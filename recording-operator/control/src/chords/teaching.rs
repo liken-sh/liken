@@ -16,7 +16,7 @@ mod tests;
 use std::collections::BTreeMap;
 
 use recording::{Learn, Listen, Loop, LoopBegin, Tempo};
-use screen_contract::{ChordPlace, Loop as DrawnLoop, Page};
+use screen_contract::{ChordPlace, Loop as DrawnLoop};
 
 use super::heard::{SongChords, is_same};
 use super::looped::{bar_of, count, half_of, lasts};
@@ -26,7 +26,7 @@ use crate::clock::{ClockHearing, Going};
 use crate::facts::Facts;
 use crate::keys::KeyPress;
 use crate::numbers::{real, whole};
-use crate::pages::{Actions, ENDED_ALONE, Pages, TWICE_PRESSED, hint};
+use crate::pages::{ENDED_ALONE, Pages, TWICE_PRESSED};
 use crate::time::{Span, Time};
 
 /// How many bars without a strum end a loop.
@@ -1005,10 +1005,4 @@ impl Pages {
         lasts(&mut drawn, f, place.half(2 * at), place.half(2 * at + 2));
         drawn
     }
-}
-
-/// Adds the keys of the loop. The others still work, and are in the list of all keys.
-pub(crate) fn teaching_foot(page: &mut Page, plays: bool, actions: &Actions) {
-    hint(page, plays && actions.contains_key("l"), "l", "end here");
-    hint(page, actions.contains_key("esc"), "esc", "give up");
 }

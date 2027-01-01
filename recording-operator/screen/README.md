@@ -54,7 +54,8 @@ page before.
 Each row has a name, a level and a trace. During a sound check, play a note or
 bring an input above -60 dBFS, and it moves in its row. All traces and the tuner share one
 time axis. It ends at now, at the right edge, and has the last 13 seconds on a
-1920 × 1080 panel.
+1920 × 1080 panel. `10 s` and `5 s ago` are at the upper end of their lines, above the tuner.
+Without a tuner, they are above the rows, or above the chords of a loop.
 
 - **A filled green wave** is saved sound, and **a grey outline** is sound that
   nobody saves. A row changes from one to the other at the moment when the
@@ -104,8 +105,9 @@ time axis. It ends at now, at the right edge, and has the last 13 seconds on a
   one sound of them. The screen can't tell which of the two a `Sequencer` plays: what a
   person plays on its channel of the first one is in its row, and the notes of the other
   one are in rows for its parts.
-- **The pattern** of a `Sequencer` is at the left end of its notes. Neighbors that play the
-  same one have it once, between their rows. When a `Sequencer` doesn't play, the reason
+- **The pattern** of a `Sequencer` is at the left end of its notes, and its form below it, or
+  after it when the row is low. Neighbors that play the same pattern in the same form have them
+  once, between their rows. When a `Sequencer` doesn't play, the reason
   has the place of the notes.
 - **A `Sequencer` without a known sound** has a row like an input, below all others. The
   `Studio` has no instrument for its synthesizer then, or a selector chooses it.
@@ -344,6 +346,9 @@ without key caps and without the foot's hints, as it did before this field.
 | `tempo` | Only on `main`: the tempo and the meter while the clock stands, such as `100 bpm · 4/4` |
 | `pad` | The pad of the MIDI keyboard that does what the space bar does, such as `pad 5`, or `note 40` for a pad without a label. It's between the key and `header.action` |
 | `foot[]` | The hints at the foot. Each has `keys`, `does` says what they do, and `pad` which pad does the same. When a pad does only one of two keys, it begins with that key, as in `] pad 4`, and the screen draws the pad after it. It's absent when no pad works |
+| `pads` | The pads of the MIDI keyboard as they lie. Absent without `spec.pads`, while no pad works, and when none of them has a place in `spec.pads.rows`. `pad` and the pads in `foot` and `help` come all the same, for a screen that has no room for the picture |
+| `pads.rows[][]` | One pad: `does` says what a hit does now, `key` is the key that does the same, and `label` is what is printed on it. `ends` is `true` when a hit ends a recording. A pad without `does` does nothing |
+| `pads.others[]` | The hints of `foot` for the keys that no pad in `rows` has |
 | `help[]` | The list of all keys, with the same fields. While it is there, the list has the place of the rows |
 
 **The frame** follows `state` first. Only `recording` has a red one. It is the full
@@ -366,9 +371,10 @@ or goes:
 | 752 | `m`, `r`, `g` |
 | 850 | `← →` |
 | 904 | `s` |
-| 1056 | `[ ]` |
+| 1050 | `[ ]` |
 | 1160 | `f`, `n`, `k` |
-| 1368 | `j` |
+| 1268 | `\` |
+| 1406 | `j` |
 | 1400 | `esc`, `c` |
 | 1860, at the right | `/` |
 
@@ -379,9 +385,25 @@ phone at once, or without its parts`.
 When a hint has no room before the next one, it loses its pad first, which is also in the
 list of all keys, and then a part of its words.
 
+**The pads** have the place of this line, when they are at most 2 rows of 4. Each one is a
+square that is 322 by 39 on a page 1920 wide, the upper row from 960 on. The words are at the
+left in size 30, and the key at the right in size 20. They get smaller only on a narrow page. A
+pad without `does` is an outline, and one with `ends` is red. The keys of `pads.others` stand
+beside the squares in two columns, at 1412 and 1671, and two lines, with `/` always in the same
+place. When there are more than four, the rest is only in the list of all keys.
+
+- **The corner** keeps the space bar and its long words, and doesn't name the pad. On the live
+  view, the square of `space` says what the corner says, because only the screen knows that.
+- **Something wrong** has the place of the other keys, except `/`. When it's too long for that,
+  it also has the lower row of squares, but never a row with a red one.
+- **The list of all keys** is above a larger picture of the pads, with their labels. A line of the
+  list names a pad only when the picture doesn't have it.
+- **With more pads,** the foot is the line of keys with `pad` beside them, and the picture is only
+  under the list of all keys.
+
 `l` is the key of the chord loop. While the clock stands, it is `loop`, and while somebody
 teaches one, `end here`. While the clock runs, it's only in the list of all keys, because its
-place is taken.
+place is taken. `\` is `form`, and comes only when a `Sequencer` has several.
 
 `control` never sends two keys for one place. A `message` comes before the hints and
 takes the whole foot, except the place of `/`. So does every other sentence about
@@ -401,6 +423,7 @@ A **row** has these fields:
 | `kind` | `input`, `sequencer`, `song`, `session`, `click`, `layer`, or `new`. A row of another kind is drawn with its name only |
 | `cap` | The key that mutes the row, such as `1`, `⇧1` for the eleventh, or `C` |
 | `name` | The name |
+| `form` | Only in a `sequencer` row: the form of its pattern, such as `signpost`. Absent when its program doesn't have several. It has a line below the pattern, or comes after it in a low row |
 | `print[]` | The small print. When it doesn't fit, the last piece is left out first |
 | `caps[]` | Keys in the small print that change this row: `I` for the other input and `T` for the next take |
 | `note` | Words at the right edge of a song in the list, such as `3 layers` |

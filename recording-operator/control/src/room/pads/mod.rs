@@ -10,12 +10,10 @@ mod past;
 mod reader;
 #[cfg(test)]
 mod tests;
-mod words;
 
 pub use lost::PadsLost;
 pub use past::PastSecond;
 pub use reader::{PadReader, SETTLED};
-pub use words::pad_words;
 
 use std::collections::BTreeMap;
 

@@ -528,7 +528,8 @@ fn only_a_recorder_with_a_tuner_has_a_chart() {
         let mut studio = Studio::new(LAPTOP);
         studio.hear_until(&example(name), 1);
         let picture = studio.draw(name);
-        let whole: Part = (46..1860, 104..450);
+        // Below it are the times of the rows.
+        let whole: Part = (46..1860, 104..425);
         part(&picture, whole).all(|pixel| pixel == picture.get_pixel(46, 104))
     };
     assert!(ground("ready"));

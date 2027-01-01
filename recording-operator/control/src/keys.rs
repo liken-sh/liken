@@ -50,7 +50,7 @@ pub const LETTERS: [(char, u16); 26] = [
 
 /// The name of each key that a page can use. The digits 1 to 0 are one name, because they
 /// all do the same to another row.
-pub const NAMES: [(u16, &str); 39] = [
+pub const NAMES: [(u16, &str); 40] = [
     (ESC, "esc"),
     (2, "digit"),
     (3, "digit"),
@@ -77,6 +77,7 @@ pub const NAMES: [(u16, &str); 39] = [
     (J, "j"),
     (37, "k"),
     (38, "l"),
+    (43, "\\"),
     (45, "x"),
     (46, "c"),
     (48, "b"),
@@ -196,16 +197,6 @@ mod tests {
 
         for pad in mapped(&Pads::default()) {
             assert!(accepted.contains(&*pad.key), "{}", pad.key);
-            assert_eq!(pad.label, (pad.note - 35).to_string());
-        }
-    }
-
-    /// The page names a pad by the number that is printed on it.
-    #[test]
-    fn the_usual_pads_have_their_numbers() {
-        let pads = mapped(&Pads::default());
-        assert!(!pads.is_empty());
-        for pad in pads {
             assert_eq!(pad.label, (pad.note - 35).to_string());
         }
     }

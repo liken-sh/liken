@@ -2,7 +2,6 @@ use screen_contract::{Page, PageName, Row, RowKind};
 
 use super::digit_cap;
 use super::rows::MainRow;
-use crate::chords::teaching_foot;
 use crate::clock::{Performer, words_of};
 use crate::effects::Effect;
 use crate::facts::Facts;
@@ -16,7 +15,7 @@ pub(crate) const MAIN_KEYS: [&str; 9] = [
 ];
 
 /// The ones that come before a part of a song too when the Recorder has a clock.
-pub(crate) const CLOCK_KEYS: [&str; 4] = ["j", "l", "[", "]"];
+pub(crate) const CLOCK_KEYS: [&str; 5] = ["j", "l", "[", "]", "\\"];
 
 pub(crate) fn is_main_key(name: &str, has_clock: bool) -> bool {
     MAIN_KEYS.contains(&name) || has_clock && CLOCK_KEYS.contains(&name)
@@ -189,22 +188,23 @@ impl Pages {
             self.chord_foot(f, &mut page);
             return Some(page);
         }
-        hint(&mut page, works("enter"), "enter", "songs");
+        hint(
+            &mut page,
+            works("enter"),
+            "enter",
+            &self.main_word(f, "enter").foot,
+        );
         if self.is_teaching() {
-            teaching_foot(&mut page, self.has_first_chord(), &actions);
+            self.teaching_foot(f, &mut page, &actions);
         } else {
             self.main_foot(f, &mut page, &actions);
         }
         hint(&mut page, works("/"), "/", "keys");
         if self.help {
             explain(&mut page, f, &actions, &self.main_help(f));
-            let hides = self.pad_opens_no_bar(f);
-            for hint in page
-                .help
-                .iter_mut()
-                .flatten()
-                .filter(|hint| hides && hint.keys == "← →")
-            {
+            // A pad never opens a bar, because its chord needs the computer keyboard.
+            let help = page.help.iter_mut().flatten();
+            for hint in help.filter(|hint| hint.keys == "← →") {
                 hint.pad = None;
             }
         }

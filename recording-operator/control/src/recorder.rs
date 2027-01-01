@@ -80,8 +80,8 @@ pub fn mapped(pads: &Pads) -> Vec<PadKey> {
         (41, "enter", "6"),
         (42, "backspace", "7"),
         (43, "j", "8"),
-        (36, "left", "1"),
-        (37, "right", "2"),
+        (36, "esc", "1"),
+        (37, "\\", "2"),
         (38, "b", "3"),
         (39, "]", "4"),
     ]
@@ -92,6 +92,22 @@ pub fn mapped(pads: &Pads) -> Vec<PadKey> {
         ..PadKey::default()
     })
     .into()
+}
+
+/// How the pads lie, by their notes: the rows from the top, each one from the left. There are
+/// none for a Recorder without rows that has a note outside the usual ones, because its pads are
+/// the ones of another keyboard, and nobody knows how they lie.
+pub fn rows_of(pads: &Pads) -> Vec<Vec<i64>> {
+    if !pads.rows.is_empty() {
+        return pads.rows.clone();
+    }
+    let usual = vec![vec![40, 41, 42, 43], vec![36, 37, 38, 39]];
+    let has = |pad: &PadKey| usual.iter().flatten().any(|note| *note == pad.note);
+    if mapped(pads).iter().all(has) {
+        usual
+    } else {
+        Vec::new()
+    }
 }
 
 #[cfg(test)]

@@ -111,6 +111,7 @@ while the drums play.
 | `J` | Starts the beat. While it runs, stops it at the end of the bar. A second press within 0.7 seconds does nothing. |
 | `[` `]` | Plays another pattern, of those that fit the meter. |
 | `shift` with `[` `]` | Goes to the first pattern of another style. |
+| `\` | Plays the next [form](#change-the-form), or the one before with `shift`. |
 | `−` `=` | Makes the beat slower or faster by 1 beat a minute, or by 10 with `shift`. It goes from 40 to 240, and in 6/8 to 480. |
 | `B` | Tap the tempo: press it on each beat, at least twice. |
 | `R` | Goes to the next meter: 4/4, 3/4, 6/8, 2/4. The speed of the music stays the same. |
@@ -121,9 +122,9 @@ while the drums play.
 | `/` | Shows all keys. |
 
 With [`spec.pads`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#hit-a-pad-in-place-of-a-key),
-the pads of a MIDI keyboard do this too, and the screen names them beside the keys. The usual
-ones have `J`, `B`, `]`, `←`, and `→`, and the pad for `backspace` does what `L` does. The
-screen names that pad beside the `L`, and the list of all keys has no `backspace`. After
+the pads of a MIDI keyboard do this too, and the foot of the screen is a picture of them. The
+usual ones have `J`, `B`, `]`, and `\`, and the pad for `backspace` does what `L` does. The
+square of that pad has the `L`, and the list of all keys has no `backspace`. After
 a hit of the pad for `J` or `backspace`, wait 0.7 seconds before you hit it again.
 
 **With several `Sequencer`s that have patterns,** such as drums and a bass, `[` and `]`
@@ -131,6 +132,25 @@ change the one that you changed last. Before you changed one, they change the on
 channel 10, where drums usually are, or the first one if none is there. Every other one that plays a
 pattern of the same name goes along, if it has the new pattern too. To change only one,
 select its row first.
+
+### Change the form
+
+A *form* says what the drums and the bass do with their pattern over more bars, such as a
+fill at the end of every 8. [Choose a
+form](https://liken.sh/midi/docs/guides/run-a-sequencer/#choose-a-form) has the ones of
+`midi-operator`. The screen has the form below the pattern, or after it in a low row, when a
+`Sequencer` has more than one.
+
+- **`\` goes to the next form** in the order of their numbers, and after the last one to the
+  first. A form in another meter than the beat is left out.
+- **The drums and the bass change together** while they play the same form. One that plays
+  another form stays as it is. To change only one, select its row first.
+- **Each pattern has its own usual form.** When `\` comes back to it, the key removes
+  `spec.form`, and then the next pattern brings its own form again. Any other form stays
+  when you change the pattern.
+- **A new form begins with the next bar,** as a pattern does.
+
+### The tempo and the meter
 
 **In 6/8 the tempo counts eighths,** and two of them last as long as one beat in 4/4. So
 `R` doubles the number on the way to 6/8, and halves it after that: 100 in 4/4 is 200 in
@@ -149,7 +169,7 @@ screen shows what you chose at once.
 - **Orange words in a row** say why a `Sequencer` doesn't play, and what to do. While they
   are there, its channel is free for you: when you play it, the part gets a row of its own,
   with your notes.
-- **A pattern between two rows** is the one that both play.
+- **A pattern between two rows** is the one that both play, and so is its form.
 
 **To play a song from a MIDI file beside the drums,** add a
 [file player](https://liken.sh/midi/docs/guides/play-a-midi-file/). It gets a row of its own,
@@ -257,8 +277,8 @@ old loop stays. A loop that you turned off stays off until then too.
 ### Type it, or correct a bar
 
 1. Press `→`. The bar that plays is open, or the first one while the beat stands. `←` opens
-   the last one. While the beat runs, only the computer keyboard opens a bar, because a hit of
-   pad 1 or 2 by mistake would put your next chord into the loop.
+   the last one. Only the computer keyboard opens a bar, because you type its chord there. A pad
+   for `left` or `right` doesn't, so a hit by mistake can't put your next chord into the loop.
 2. Type the chord: `a` `m`, or `f` `#` `m` `7`. For a second chord in the middle of the
    bar, type `,` and then the chord. The screen refuses a letter with which no chord can go
    on, and says which ones can. You don't have to wait until the bar is open.

@@ -1,0 +1,76 @@
+←	8 s back
+←	a bar back
+←	bar before
+→	8 s on
+→	a bar on
+→	next bar
+↑	row above
+↓	row below
+=	faster
+−	slower
+backspace	erase
+backspace	new take
+backspace	start over
+b	tap again
+b	tap tempo
+b	take bass out
+b	bring bass back
+c	click
+/	close
+delete	bring it back
+delete	delete
+enter	listen
+enter	open
+enter	songs
+enter	stop
+esc	cancel
+esc	close
+esc	leave the song
+esc	live view
+esc	stop saving
+	faster
+f	name the section
+f	other name
+f	section
+g	back to 888
+g	take guitar out
+g	bring guitar back
+home	to the start
+i	other input
+j	start the drums
+j	stop the drums
+k	count-in: 8 bar
+k	count-in: 8 bars
+k	count-in: off
+	keys
+/	keys
+l	end here
+l	stop listening
+l	teach loop
+m	mute
+	mute
+\	next form
+	next meter
+	next pattern
+]	next pattern
+n	name
+	pattern before
+[	pattern before
+	record
+r	next meter
+	row above
+	row below
+s	direct
+	slower
+	songs
+space	cancel
+space	record
+space	stop
+s	solo
+s	split
+	start the drums
+	stop the drums
+	tap tempo
+	teach loop
+t	next take
+x	throw away

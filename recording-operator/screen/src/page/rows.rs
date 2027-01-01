@@ -1,12 +1,14 @@
 //! What stands in each row: an input, the return of an instrument, some inputs together,
 //! or what plays an instrument.
 mod families;
+mod plays;
 
 use super::{
     caps::Badges,
     grid::{self, Grid, Item, Kind},
 };
 use families::Families;
+pub use plays::{Named, Plays};
 
 use crate::{
     contract::{self, Instrument, Line, PlayAlongState},
@@ -113,18 +115,6 @@ pub struct Row {
     pub plays: Option<Plays>,
     /// What the keyboard does with the row. An older `control` doesn't say it.
     pub mark: Option<Mark>,
-}
-
-/// What a `Sequencer` plays, and why nobody hears it.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Plays {
-    pub pattern: String,
-    pub why: Option<String>,
-    /// Somebody has to do something about it.
-    pub fault: bool,
-    /// How many rows the words are for. Neighbors that play the same pattern have it
-    /// once, and it is 0 in all but the first of them.
-    pub rows: usize,
 }
 
 impl Row {
@@ -606,9 +596,11 @@ impl Room<'_> {
             sequencer: Some(row.name.clone()),
             plays: Some(Plays {
                 pattern: row.print.join(" · "),
+                form: row.form.clone().unwrap_or_default(),
                 why: row.note.clone(),
                 fault: !row.dim,
                 rows: 1,
+                height: place.height,
             }),
             mark: self.marks.as_ref().map(|marks| Mark {
                 dim: false,

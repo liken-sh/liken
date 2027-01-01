@@ -132,6 +132,8 @@ kubectl -n music patch sequencer drums --type merge -p '{"spec":{"form":"plain"}
   no form but `plain` plays, so that nobody takes a fill for the loop's end.
   `status.form` still names the form, which comes when the loop is there.
 - **A change comes with the next bar,** and replaces nothing.
+- **On the [live view](https://liken.sh/recording/docs/guides/play-with-drums/#change-the-form)
+  of `recording-operator`,** the key `\` goes to the next form.
 
 When `FORM` is empty, the image has no forms, as the click has none. It plays as
 its pattern says.

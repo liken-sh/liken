@@ -544,9 +544,16 @@ kubectl -n music get recorder practice -o jsonpath='{.status.conditions[?(@.type
 | `NoPorts` | The `Studio` doesn't exist, or nothing is known of its instruments yet. The message has the cause. |
 | `ListenerStarting`, `Unschedulable`, `ContainerWaiting`, `CreateRefused`, `NameTaken` | As for the notes, above. |
 
-A pad also does nothing when its key does nothing on the open page. Press `/` for the
-list of the keys that do something now, with their pads. If the key works and the pad
-doesn't, it is the mapping.
+A pad also does nothing when its key does nothing on the open page. Its square at the
+foot of the screen is then an empty outline. If a square says something and its pad does
+nothing, or something else, compare the mapping and
+[`spec.pads.rows`](/docs/guides/start-and-stop-with-a-keyboard/#find-the-notes-of-your-pads)
+with the notes that the pads send. The foot has no squares in these cases:
+
+- No pad of `rows` has a key.
+- `rows` isn't there, and `keys` has a note that isn't from 36 to 43.
+- There are more than 2 rows of 4.
+- The pads don't work.
 
 If a pad also plays a drum, or playing the drums starts a recording, the pads and a part
 of the synthesizer have the same channel.

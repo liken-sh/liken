@@ -75,13 +75,18 @@ impl Pages {
         self.clock.used_at = f.now;
         self.check_field(f);
         self.follow_chords(f);
-        if k.pad && naming {
-            // Nobody types with a pad.
-            if !is_space {
+        if k.pad {
+            let then = f.when(k);
+            let does = self.pad_word(&then, name_of(k.code), &self.actions(&then));
+            // The live view asks for a session also when none can start, and then says why.
+            if does.is_empty() && (!is_space || naming) {
+                // The picture of the pads says that it does nothing.
                 return;
             }
-            self.drop_field(f, "");
-            self.pad_closed = true;
+            if naming {
+                self.drop_field(f, "");
+                self.pad_closed = true;
+            }
         }
         // A pad is never the next letter of a name, and the space bar has to end what a pad
         // began.

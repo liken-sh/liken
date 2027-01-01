@@ -17,7 +17,6 @@ pub use field::ChordField;
 pub use heard::{HeardChords, PastChord, SongChords, SongForm};
 pub use keyboard::{PlayedKey, chord_in, chords_of_keys};
 pub use saving::LoopSaving;
-pub(crate) use teaching::teaching_foot;
 pub use teaching::{LateChords, Listening};
 
 use crate::time::Span;

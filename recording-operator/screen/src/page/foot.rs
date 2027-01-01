@@ -4,7 +4,7 @@ use iced_winit::core::{Color, Point, Size};
 
 use super::{
     Canvas, Layout, Sheet,
-    hints::{self, Foot},
+    hints::Foot,
     lane::LEFT,
     pen::{self, Side::Left},
 };
@@ -74,23 +74,30 @@ pub fn lay(sentences: &[Sentence], layout: &Layout, top: f32) -> Vec<Written> {
 /// The size of a sentence that needs two lines at the foot of a page with keys.
 const SMALL: f32 = 20.;
 
-/// The sentences of a page with keys, one after the other on the line of the
-/// keys, between these edges. When the first one is too long, it is smaller and
-/// has two lines for itself.
-pub fn line(sentences: &[Sentence], layout: &Layout, (left, right): (f32, f32)) -> Vec<Written> {
-    let base = hints::base(layout);
+/// The sentences of a page with keys, one after the other on the line with this
+/// base, between these edges. When the first one is too long, it is smaller and
+/// has up to this many lines for itself.
+pub fn line(
+    sentences: &[Sentence],
+    (left, right): (f32, f32),
+    base: f32,
+    lines: usize,
+) -> Vec<Written> {
     let mut x = left;
     let mut written = Vec::new();
     for sentence in sentences {
         let width = right - x;
         let one = Size::new(width, look::leading(SIZE) + 0.1);
-        let two = Size::new(width, 2. * look::leading(SMALL) + 0.1);
+        let two = Size::new(width, lines as f32 * look::leading(SMALL) + 0.1);
         let (size, room, first) = if pen::fit(&sentence.text, &[SIZE, SMALL], one) == SIZE {
             (SIZE, one, base)
         } else if written.is_empty() {
-            // Both lines together have the same middle as one large line.
+            // All lines together have the same middle as one large line.
             let middle = base - look::CAPITAL / 2. * SIZE;
-            let first = look::centered(middle, SMALL) - look::leading(SMALL) / 2.;
+            let text = pen::start(&sentence.text, SMALL, two);
+            let count = pen::measure(&text, SMALL, width).height / look::leading(SMALL);
+            let above = (count.round() - 1.).max(0.) * look::leading(SMALL) / 2.;
+            let first = look::centered(middle, SMALL) - above;
             (SMALL, two, first)
         } else if width >= 200. {
             (SIZE, one, base)
@@ -112,12 +119,19 @@ pub fn line(sentences: &[Sentence], layout: &Layout, (left, right): (f32, f32)) 
 }
 
 impl Sheet<'_> {
+    pub fn keys_at_the_foot(&self, f: &mut Canvas, foot: &Foot) {
+        self.hints(f, &foot.hints);
+        if let Some(pads) = &foot.pads {
+            self.pads(f, pads);
+        }
+    }
+
     /// The sentences and the keys.
     pub fn foot(&self, f: &mut Canvas) {
         let u = self.layout.unit;
-        let Foot { written, hints } = self.p.fixed.foot(&self.layout);
-        self.hints(f, &hints);
-        for sentence in written {
+        let foot = self.p.fixed.foot(&self.layout);
+        self.keys_at_the_foot(f, &foot);
+        for sentence in foot.written {
             pen::write(
                 f,
                 sentence.text,

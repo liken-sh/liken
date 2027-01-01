@@ -10,7 +10,7 @@ use super::opened::fresh_song;
 use super::places::playing_time;
 use crate::facts::Facts;
 use crate::pages::{
-    Actions, Open, Pages, TWICE_PRESSED, action, empty_page, explain, hint, text, words,
+    Actions, Open, Pages, TWICE_PRESSED, Word, action, empty_page, explain, hint, text, words,
 };
 use crate::session::{born_at, is_in_archive, name_of as session_name, recorded_nothing, start_of};
 use crate::song::{date, kept_layers, length, seconds};
@@ -68,6 +68,21 @@ fn layers_words(count: usize) -> String {
         0 => "no layers".into(),
         1 => "1 layer".into(),
         _ => format!("{count} layers"),
+    }
+}
+
+/// What the keys of the list do.
+pub(crate) fn songs_word(key: &str) -> Word {
+    match key {
+        "enter" => "open".into(),
+        "space" => "record".into(),
+        "↑ ↓" => "choose".into(),
+        "up" => "row above".into(),
+        "down" => "row below".into(),
+        "n" => "name".into(),
+        "esc" => "live view".into(),
+        "/" => "keys".into(),
+        _ => Word::default(),
     }
 }
 
@@ -253,11 +268,10 @@ impl Pages {
             action,
             ..Header::default()
         });
-        hint(&mut page, true, "enter", "open");
-        hint(&mut page, true, "↑ ↓", "choose");
-        hint(&mut page, actions.contains_key("n"), "n", "name");
-        hint(&mut page, true, "esc", "live view");
-        hint(&mut page, true, "/", "keys");
+        for key in ["enter", "↑ ↓", "n", "esc", "/"] {
+            let works = key == "↑ ↓" || actions.contains_key(key);
+            hint(&mut page, works, key, &songs_word(key).foot);
+        }
         if self.help {
             let words = [
                 words("enter", "enter", "open the selected song or session"),

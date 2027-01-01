@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use recording::{Condition, Conditions, Pattern, Sequencer, Tempo};
 
-use super::meter_of;
+use super::{Former, meter_of};
 
 /// What a program can play, and why it doesn't.
 pub trait Performer {
@@ -55,7 +55,7 @@ fn fits(pattern: &Pattern, tempo: Tempo) -> bool {
 }
 
 /// Goes by steps around a list of this length.
-fn around(at: usize, by: isize, length: usize) -> usize {
+pub(super) fn around(at: usize, by: isize, length: usize) -> usize {
     let length = length.cast_signed();
     (at.cast_signed() + by).rem_euclid(length).cast_unsigned()
 }
@@ -186,7 +186,7 @@ impl Performer for Sequencer {
 
     fn unready(&self, tempo: Tempo, advice: impl FnOnce(&str) -> String) -> Unready {
         let ready = self.ready();
-        if ready.is_true() {
+        if ready.is_true() || self.misses_its_form(tempo) {
             return Unready::default();
         }
         let starting = Unready {
