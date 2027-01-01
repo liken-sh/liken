@@ -10,6 +10,7 @@ use recording::{Click, Metadata, Object, Recording, Song, SongSpec};
 use super::SongEdit;
 use super::deleted::RemovedLayer;
 use super::sound::LayerWave;
+use super::typed::Text;
 use crate::effects::Effect;
 use crate::facts::Facts;
 use crate::numbers::frames_in;
@@ -40,6 +41,9 @@ pub(super) struct LateEdit {
     pub take: bool,
     /// It's missing for a take.
     pub until: Time,
+    /// What the song had in the place of what somebody typed, as far as this program knows.
+    /// Anything else there is from somebody else.
+    pub over: Vec<Text>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -191,22 +195,32 @@ impl Pages {
         self.heard.clear();
     }
 
-    /// Returns a song that can be changed.
+    /// Returns a song that can be changed. When it has changes from before that aren't written yet,
+    /// it goes on with them. Two lists of them could be written in the wrong order.
     pub(super) fn take_up(&mut self, f: &Facts, song: Arc<Song>) -> OpenedSong {
         let Metadata { name, uid, .. } = &song.metadata;
         let known = !uid.is_empty();
-        OpenedSong {
+        let closed = self.leaving.iter().position(|closed| closed.is_song(&song));
+        let closed = closed.map(|at| self.leaving.remove(at));
+        let opened = OpenedSong {
             name: name.clone(),
             key: if known { uid.clone() } else { name.clone() },
             known,
             fresh: !known,
             newest: self.number(f),
-            lit: kept_layers(&song.spec)
+            base: song,
+            ..OpenedSong::default()
+        };
+        let opened = match closed {
+            Some(closed) => closed.open_again(opened),
+            None => opened,
+        };
+        OpenedSong {
+            lit: kept_layers(&opened.view().spec)
                 .last()
                 .map_or(LIT_CLICK, |layer| &layer.id)
                 .to_owned(),
-            base: song,
-            ..OpenedSong::default()
+            ..opened
         }
     }
 
@@ -331,10 +345,18 @@ impl OpenedSong {
             change.apply(&mut Arc::make_mut(&mut self.base).spec);
             return;
         }
+        let over = change.typed().map_or_else(Vec::new, |typed| {
+            // Somebody else can have changed it while an older change of this page still waits.
+            vec![
+                typed.in_song(&self.view().spec),
+                typed.in_song(&self.base.spec),
+            ]
+        });
         self.waiting.push(LateEdit {
-            change,
             take: false,
             until: f.now + EDIT_TIME,
+            over,
+            change,
         });
     }
 
@@ -344,6 +366,7 @@ impl OpenedSong {
             change,
             take: true,
             until: Time::NEVER,
+            over: Vec::new(),
         });
     }
 }

@@ -73,10 +73,13 @@ impl Pages {
             }
             hint(page, works("left"), "← →", "move");
             match opened.section_here(song) {
-                Some(here) if here.name.is_empty() => hint(page, true, "f", "name the section"),
+                // A song without sound can still have sections, and F does nothing there.
+                Some(here) if here.name.is_empty() => {
+                    hint(page, works("f"), "f", "name the section");
+                }
                 Some(here) => hint(
                     page,
-                    next_section_name(&here.name).is_some(),
+                    works("f") && next_section_name(&here.name).is_some(),
                     "f",
                     "other name",
                 ),
@@ -115,9 +118,15 @@ impl Pages {
             words("backspace", "backspace", again),
             words("enter", "enter", plays),
             words("left", "← →", format!("move by {step}, hold to go faster")),
-            words("left", "shift ← →", "to the section before or after"),
-            words("home", "home", "to the start"),
         ];
+        // In the first second of a song without sections, there is none to go to.
+        if [false, true]
+            .iter()
+            .any(|right| self.stop_beside(f, song, *right).is_some())
+        {
+            list.push(words("left", "shift ← →", "to the section before or after"));
+        }
+        list.push(words("home", "home", "to the start"));
         if let Some(here) = opened.section_here(song) {
             if next_section_name(&here.name).is_some() {
                 // A name from kubectl stays, so the key alone does nothing there.
@@ -166,5 +175,31 @@ impl Pages {
             ),
         ]);
         list
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use recording::Section;
+
+    use super::*;
+
+    /// Somebody deleted the layers under a section with a name. F does nothing there.
+    #[test]
+    fn the_foot_offers_no_other_name_in_a_song_without_sound() {
+        let mut song = Song::default();
+        song.spec.sample_rate = 48000;
+        song.spec.sections = vec![Section {
+            letter: "A".into(),
+            name: "verse".into(),
+            ..Section::default()
+        }];
+        let (f, mut pages) = (Facts::default(), Pages::default());
+        pages.open_song(&f, Arc::new(song));
+        pages.opened_mut().lit = LIT_NEW.into();
+        let page = pages.draw(&f).0.unwrap();
+        assert!(!page.foot.iter().any(|hint| hint.keys == "f"));
     }
 }

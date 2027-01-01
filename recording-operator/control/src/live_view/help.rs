@@ -28,7 +28,7 @@ impl Pages {
         } else {
             hint(page, works("up"), "↑ ↓", f.row_word());
             // While the clock runs, only the list of all keys has room for it.
-            hint(page, works("l"), "l", "loop");
+            hint(page, works("l") && self.can_teach(f), "l", "loop");
             hint(page, works("m"), "m", "mute");
         }
         hint(page, works("s"), "s", f.song.other_way());
@@ -71,5 +71,42 @@ impl Pages {
             ));
         }
         list
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use recording::{Clock, Loop};
+
+    use super::*;
+    use crate::clock::CONDUCTOR_UNREACHABLE;
+    use crate::keys::{J, KeyPress};
+
+    /// Nobody sees the bars of this clock, so it waits for the end of the last one.
+    #[test]
+    fn the_foot_does_not_offer_a_loop_while_the_clock_stops() {
+        let mut f = Facts::default();
+        f.clock.ready.reason = CONDUCTOR_UNREACHABLE.into();
+        f.clock.wanted = Some(Clock {
+            start_at: "2026-12-28T20:01:00Z".into(),
+            chord_loop: Some(Loop {
+                bars: vec!["Am".into()],
+                ..Loop::default()
+            }),
+            ..Clock::default()
+        });
+        let mut pages = Pages::default();
+        let offers = |pages: &mut Pages| {
+            let page = pages.draw(&f).0.unwrap();
+            page.foot.iter().any(|hint| hint.keys == "l")
+        };
+        assert!(offers(&mut pages));
+        let press = KeyPress {
+            code: J,
+            page: pages.id(),
+            ..KeyPress::default()
+        };
+        pages.press(&f, &press);
+        assert!(!offers(&mut pages));
     }
 }

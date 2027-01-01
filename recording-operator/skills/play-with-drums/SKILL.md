@@ -122,7 +122,8 @@ while the drums play.
 
 With [`spec.pads`](https://liken.sh/recording/docs/guides/start-and-stop-with-a-keyboard/#hit-a-pad-in-place-of-a-key),
 the pads of a MIDI keyboard do this too, and the screen names them beside the keys. The usual
-ones have `J`, `B`, `]`, `←`, and `→`, and the pad for `backspace` does what `L` does. After
+ones have `J`, `B`, `]`, `←`, and `→`, and the pad for `backspace` does what `L` does. The
+screen names that pad beside the `L`, and the list of all keys has no `backspace`. After
 a hit of the pad for `J` or `backspace`, wait 0.7 seconds before you hit it again.
 
 **With several `Sequencer`s that have patterns,** such as drums and a bass, `[` and `]`
@@ -216,11 +217,12 @@ an instrument come from its notes.
 
 | Key | While you teach |
 | --- | --- |
-| `L`, or pad 7 | The bar that plays is the last one of the loop. In the first half beat of a bar, that's the bar before. Before the first bar, it gives up |
+| `L`, or pad 7 | The bar that plays is the last one of the loop. In the first half beat of a bar, that's the bar before. Before the first bar, it gives up. When the loop ends with this bar anyway, the key does nothing, and the screen doesn't name it |
 | `←` `→`, or pads 1 and 2 | One bar less, or one more, up to 32 |
 | `esc` | Gives up. The old loop stays |
 
-To do it again, press `L` again. The new loop has as many bars as the old one, and the old
+To do it again, press `L` again. While the beat stops at the end of its bar, only `shift`
+with `L` works, which [turns the loop off or on](#play-without-it-for-a-while). The new loop has as many bars as the old one, and the old
 one stays until the new one is complete. When nobody played a chord, when the beat stopped
 too early, or when nobody could hear any of the inputs for more than 2 seconds, the screen says so, and the
 old loop stays. A loop that you turned off stays off until then too.
@@ -248,7 +250,7 @@ old loop stays. A loop that you turned off stays off until then too.
    pad 1 or 2 by mistake would put your next chord into the loop.
 2. Type the chord: `a` `m`, or `f` `#` `m` `7`. For a second chord in the middle of the
    bar, type `,` and then the chord. The screen refuses a letter with which no chord can go
-   on, and says which ones can.
+   on, and says which ones can. You don't have to wait until the bar is open.
 3. Press `→` for the next bar. After the last one, that adds a bar.
 4. Press `enter`.
 

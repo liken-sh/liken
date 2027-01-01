@@ -14,6 +14,7 @@ mod places;
 mod rows;
 mod sound;
 pub mod take_chords;
+mod typed;
 pub mod writer;
 mod writing;
 

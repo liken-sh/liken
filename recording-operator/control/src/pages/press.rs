@@ -116,8 +116,9 @@ impl Pages {
             return;
         }
         let name = name_of(k.code);
+        let then = f.when(k);
         let Some(act) = self
-            .actions(f)
+            .actions(&then)
             .remove(name)
             .filter(|_| name != "digit" || self.digits(f).contains(&k.row()))
         else {

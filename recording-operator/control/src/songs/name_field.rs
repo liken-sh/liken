@@ -10,7 +10,7 @@ use screen_contract::{Header, Page, Row};
 
 use super::{SongEdit, layer_name, named_after};
 use crate::facts::Facts;
-use crate::keys::{BACKSPACE, ENTER, ESC, KeyPress};
+use crate::keys::{BACKSPACE, ENTER, ESC, KeyPress, N, NextField, that_type};
 use crate::pages::{Actions, Open, Pages, STILL_TYPING, action, hint};
 use crate::song::{layer_in, take_in};
 use crate::time::{Span, Time};
@@ -65,6 +65,25 @@ impl Pages {
             used: f.now,
             keyboard: f.keyboard,
         });
+    }
+
+    /// Returns the field that N opens now.
+    pub(crate) fn next_name(&self, f: &Facts) -> Option<NextField> {
+        if self.field.is_some() || !self.actions(f).contains_key("n") {
+            return None;
+        }
+        let page = match &self.song {
+            Some(song) => self.field_id(&song.lit),
+            None => {
+                let list = self.choices(f);
+                self.field_id(&list[self.chosen(&list)].uid)
+            }
+        };
+        Some(NextField {
+            by: &[N],
+            page,
+            keys: that_type(),
+        })
     }
 
     /// Does what a key does in the field.

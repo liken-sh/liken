@@ -138,7 +138,7 @@ impl OpenedSong {
 impl Pages {
     /// Moves the place, and puts a section there. On a section, the same key gives it the next
     /// name, and removes it with shift.
-    pub(super) fn place_actions(&self, actions: &mut Actions) {
+    pub(super) fn place_actions(&self, f: &Facts, actions: &mut Actions) {
         let opened = self.opened();
         let song = opened.view();
         let length = length(&song);
@@ -151,14 +151,17 @@ impl Pages {
                 );
             }
             let here = opened.section_here(&song).cloned();
-            if opened.run.is_some()
-                || opened.place < length - song.spec.sample_rate / 10
-                || here.is_some()
-            {
+            let works = if opened.run.is_some() {
+                // Near a section, the key would change nothing.
+                opened.place_of_section(f, &song).is_ok()
+            } else {
+                opened.place < length - song.spec.sample_rate / 10 || here.is_some()
+            };
+            if works {
                 let song = Arc::clone(&song);
                 let change = action(move |p: &mut Self, f, k| match here {
                     None if k.shift => {}
-                    None => p.put_section(f, &song),
+                    None => p.put_section(&f.when(k), &song),
                     Some(here) => p.opened_mut().change_section(f, &song, here, k.shift),
                 });
                 actions.insert("f", change);
@@ -180,19 +183,19 @@ impl Pages {
     /// Goes by a bar, or by a second in a song without bars, and with shift to the next section.
     /// While the song plays, it goes on from there.
     fn move_place(&mut self, f: &Facts, song: &Song, to_section: bool, right: bool) {
+        if to_section {
+            if let Some(stop) = self.stop_beside(f, song, right) {
+                self.go_to(f, stop);
+            }
+            return;
+        }
         let opened = self.opened();
         let (rate, mut last) = (song.spec.sample_rate, length(song));
         let (mut now, mut late) = (opened.place, 0);
         if opened.run.is_some() {
             now = opened.position(f).max(0);
             late = frames_in(JUMP_LATE, rate);
-            if !to_section {
-                last -= rate;
-            }
-        }
-        if to_section {
-            self.move_to_stop(f, song, now, right);
-            return;
+            last -= rate;
         }
         let to = match bars(song) {
             Some(bars) if right => bars.line(bars.after(now)),
@@ -206,9 +209,16 @@ impl Pages {
         self.go_to(f, last.min(to).max(0));
     }
 
-    fn move_to_stop(&mut self, f: &Facts, song: &Song, now: i64, right: bool) {
-        let runs = self.opened().run.is_some();
-        let (rate, stops) = (song.spec.sample_rate, stops_of(song));
+    /// The place that shift → goes to now, and with `right` false the one of shift ←.
+    pub(super) fn stop_beside(&self, f: &Facts, song: &Song, right: bool) -> Option<i64> {
+        let opened = self.opened();
+        let (rate, runs) = (song.spec.sample_rate, opened.run.is_some());
+        let now = if runs {
+            opened.position(f).max(0)
+        } else {
+            opened.place
+        };
+        let stops = stops_of(song);
         let found = if right {
             stops.iter().find(|stop| stop.at > now + rate / 10)
         } else {
@@ -216,41 +226,21 @@ impl Pages {
             let before = now - if runs { rate } else { rate / 10 };
             stops.iter().rfind(|stop| stop.at < before)
         };
-        if let Some(stop) = found.filter(|stop| !(runs && stop.is_end)) {
-            self.go_to(f, stop.at);
-        }
+        found
+            .filter(|stop| !(runs && stop.is_end))
+            .map(|stop| stop.at)
     }
 
-    /// Puts a section at the place, on the nearest bar line. While the song plays, somebody
-    /// presses the key a little late.
+    /// Puts a section at the place. Near another one, it goes there.
     fn put_section(&mut self, f: &Facts, song: &Song) {
         let opened = self.opened_mut();
-        let (rate, length, bars) = (song.spec.sample_rate, length(song), bars(song));
-        let (mut at, mut apart, mut step) =
-            (opened.place, whole(SECTIONS_APART * real(rate)), rate / 10);
-        if let Some(bars) = &bars {
-            step = bars.line(1);
-            apart = apart.min(step / 2);
-        }
-        if opened.run.is_some() {
-            at = (opened.position(f) - frames_in(JUMP_LATE, rate).min(step / 4)).max(0);
-        }
-        if let Some(bars) = &bars {
-            at = bars.line(bars.nearest(at).0);
-        }
-        if at > length - rate / 2 {
-            at = (length - rate * 6 / 10) / step * step;
-        }
-        if at < apart {
-            at = 0;
-        }
-        if let Some(beside) = places(&song.spec)
-            .iter()
-            .find(|section| is_near(section.at, at, apart))
-        {
-            opened.place = beside.at;
-            return;
-        }
+        let at = match opened.place_of_section(f, song) {
+            Ok(at) => at,
+            Err(beside) => {
+                opened.place = beside;
+                return;
+            }
+        };
         opened.place = at;
         opened.letters = opened.letters.max(highest_letter(song)) + 1;
         let letter = section_letter(opened.letters);
@@ -266,6 +256,34 @@ impl Pages {
 }
 
 impl OpenedSong {
+    /// Where a key puts a section now, on the nearest bar line. While the song plays, somebody
+    /// presses the key a little late. The error is the place of a section that is there already.
+    fn place_of_section(&self, f: &Facts, song: &Song) -> Result<i64, i64> {
+        let (rate, length, bars) = (song.spec.sample_rate, length(song), bars(song));
+        let (mut at, mut apart, mut step) =
+            (self.place, whole(SECTIONS_APART * real(rate)), rate / 10);
+        if let Some(bars) = &bars {
+            step = bars.line(1);
+            apart = apart.min(step / 2);
+        }
+        if self.run.is_some() {
+            at = (self.position(f) - frames_in(JUMP_LATE, rate).min(step / 4)).max(0);
+        }
+        if let Some(bars) = &bars {
+            at = bars.line(bars.nearest(at).0);
+        }
+        if at > length - rate / 2 {
+            at = (length - rate * 6 / 10) / step * step;
+        }
+        if at < apart {
+            at = 0;
+        }
+        let mut there = places(&song.spec).iter().map(|section| section.at);
+        there
+            .find(|beside| is_near(*beside, at, apart))
+            .map_or(Ok(at), Err)
+    }
+
     fn change_section(&mut self, f: &Facts, song: &Song, here: Section, removes: bool) {
         if removes {
             self.letters = self.letters.max(highest_letter(song));

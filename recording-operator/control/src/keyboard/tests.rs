@@ -1,3 +1,5 @@
+mod typing;
+
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
@@ -8,7 +10,9 @@ use tokio::task::JoinHandle;
 
 use super::node::has;
 use super::*;
-use crate::keys::{BACKSPACE, KeyPress, LEFT_SHIFT, LETTERS, RIGHT, RIGHT_SHIFT, SPACE_BAR};
+use crate::keys::{
+    BACKSPACE, KeyPress, LEFT_SHIFT, LETTERS, N, NextField, RIGHT, RIGHT_SHIFT, SPACE_BAR,
+};
 use crate::now::Clock;
 use crate::time::{Span, Time};
 
@@ -207,10 +211,10 @@ fn on(code: u16, page: &str) -> (u16, String) {
 #[tokio::test]
 async fn the_keys_stay_in_order_with_the_page_that_was_open() {
     let queue = queue();
-    queue.want("main", vec![ENTER]);
+    queue.want("main", vec![ENTER], None);
     queue.add(key(ENTER));
     queue.add(key(SPACE_BAR));
-    queue.want("songs", vec![DOWN]);
+    queue.want("songs", vec![DOWN], None);
     queue.add(key(DOWN));
     queue.add(key(ENTER));
     assert_eq!(
@@ -229,9 +233,9 @@ async fn a_late_hit_of_a_pad_counts_for_the_page_where_it_was() {
         ..key(SPACE_BAR)
     };
     sleep(Duration::from_millis(200)).await;
-    queue.want("songs", vec![]);
+    queue.want("songs", vec![], None);
     sleep(Duration::from_millis(200)).await;
-    queue.want("song", vec![]);
+    queue.want("song", vec![], None);
     sleep(Duration::from_millis(100)).await;
     for ago in [350, 150, 50] {
         queue.add(hit(ago));
@@ -241,12 +245,92 @@ async fn a_late_hit_of_a_pad_counts_for_the_page_where_it_was() {
     assert_eq!(all(&queue), want);
 }
 
+fn field_by_n() -> Option<NextField> {
+    Some(NextField {
+        by: &[N],
+        page: "song name l1".to_owned(),
+        keys: vec![ENTER],
+    })
+}
+
+/// A key before N can light another row, close the page, or begin something, so that N does
+/// nothing. Then the keys after N do what they would do if somebody typed slowly, but never on
+/// another page.
 #[tokio::test]
+async fn the_keys_after_n_are_for_the_page_that_comes_from_it() {
+    for (then, page) in [
+        ("song name l2", "song name l2"),
+        ("song", "song"),
+        ("songs", "song name l1"),
+        ("main", "song name l1"),
+    ] {
+        let queue = queue();
+        queue.want("song", vec![N, ENTER], field_by_n());
+        queue.add(key(N));
+        queue.add(key(ENTER));
+        assert_eq!(queue.next().unwrap().page, "song");
+        queue.want(then, vec![ENTER], None);
+        assert_eq!(all(&queue), [on(ENTER, page)], "{then}");
+    }
+}
+
+/// The loop takes the key before N, and then it has the page from before N.
+#[tokio::test]
+async fn the_field_stays_open_until_the_loop_takes_n() {
+    let queue = queue();
+    queue.want("song", vec![N, ENTER], field_by_n());
+    queue.add(key(ENTER));
+    queue.add(key(N));
+    queue.next();
+    queue.want("song", vec![N, ENTER], field_by_n());
+    queue.add(key(ENTER));
+    assert_eq!(all(&queue), [on(N, "song"), on(ENTER, "song name l1")]);
+}
+
+/// Nobody types with a pad, so the next key is for the page.
+#[tokio::test(start_paused = true)]
+async fn a_pad_opens_no_field_before_the_loop_does() {
+    let clock = Clock::at(Time::from_nanoseconds(1));
+    let queue = KeyQueue::new(clock.clone(), "song");
+    queue.want("song", vec![N, ENTER], field_by_n());
+    let pad = true;
+    let at = clock.now();
+    queue.add(KeyPress { pad, at, ..key(N) });
+    queue.add(key(ENTER));
+    assert_eq!(all(&queue), [on(N, "song"), on(ENTER, "song")]);
+}
+
+/// The page named the key when somebody hit the pad, and it doesn't any more.
+#[tokio::test(start_paused = true)]
+async fn a_late_hit_of_a_pad_counts_when_its_key_did_something_then() {
+    let clock = Clock::at(Time::from_nanoseconds(1));
+    let queue = KeyQueue::new(clock.clone(), "main");
+    let hit = |code| KeyPress {
+        pad: true,
+        at: clock.now() - Span::millis(40),
+        ..key(code)
+    };
+    queue.want("main", vec![ENTER], None);
+    sleep(Duration::from_millis(200)).await;
+    queue.want("main", vec![DOWN], None);
+    sleep(Duration::from_millis(20)).await;
+    queue.add(hit(ENTER));
+    queue.add(hit(DOWN));
+    queue.add(key(ENTER));
+    queue.add(key(DOWN));
+    assert_eq!(all(&queue), [on(ENTER, "main"), on(DOWN, "main")]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_space_bar_always_has_room() {
     for pad in [false, true] {
-        let press = |code| KeyPress { pad, ..key(code) };
+        let press = |code| KeyPress {
+            pad,
+            at: Time::from_nanoseconds(1),
+            ..key(code)
+        };
         let queue = queue();
-        queue.want("main", vec![ENTER]);
+        queue.want("main", vec![ENTER], None);
         for _ in 0..48 {
             queue.add(press(ENTER));
         }
@@ -259,9 +343,9 @@ async fn the_space_bar_always_has_room() {
 #[tokio::test(start_paused = true)]
 async fn the_queue_tells_the_reader_only_about_other_keys() {
     let queue = queue();
-    queue.want("main", vec![28, 12]);
+    queue.want("main", vec![28, 12], None);
     queue.changed().await;
-    queue.want("songs", vec![12, 28]);
+    queue.want("songs", vec![12, 28], None);
     let told = tokio::time::timeout(Duration::from_secs(1), queue.changed()).await;
     assert!(told.is_err());
 }
@@ -396,7 +480,7 @@ impl Drop for Rig {
 async fn the_keyboard_fills_the_queue() {
     let rig = rig().await;
     rig.fake.hit(F).await;
-    rig.keys.want("song", vec![F]);
+    rig.keys.want("song", vec![F], None);
     settle().await;
     rig.fake.hit(F).await;
     rig.fake.hit(Q).await;
@@ -407,7 +491,7 @@ async fn the_keyboard_fills_the_queue() {
 #[tokio::test(start_paused = true)]
 async fn a_keyboard_that_comes_back_works_again() {
     let rig = rig().await;
-    rig.keys.want("main", vec![F]);
+    rig.keys.want("main", vec![F], None);
     rig.fake.hit(SPACE_BAR).await;
     rig.fake.set_absent(true);
     sleep(REOPEN + Duration::from_millis(5)).await;
@@ -428,7 +512,7 @@ async fn a_keyboard_that_comes_back_works_again() {
 async fn a_kernel_that_refuses_the_mask() {
     let rig = rig().await;
     rig.fake.plugged().refuses = true;
-    rig.keys.want("main", vec![F]);
+    rig.keys.want("main", vec![F], None);
     settle().await;
     rig.fake.hit(Q).await;
     rig.fake.hit(F).await;

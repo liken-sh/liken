@@ -649,7 +649,8 @@ The keys other than `space` are for
 [song that you play along to](https://liken.sh/recording/docs/guides/play-along/). `j`, `[`, and `]`
 are for [drums and a click](https://liken.sh/recording/docs/guides/play-with-drums/). There, `backspace` does what `l`
 does, so the usual pads can
-[teach a chord loop](https://liken.sh/recording/docs/guides/play-with-drums/#give-the-band-your-chords).
+[teach a chord loop](https://liken.sh/recording/docs/guides/play-with-drums/#give-the-band-your-chords), and the
+screen names this pad beside the `L`.
 The screen says beside a key which pad does the same, such as `pad 5`, or `note 40` for a
 pad without a `label`. It says nothing while the pads don't work. Press `/` on the computer
 keyboard for the list of all keys.

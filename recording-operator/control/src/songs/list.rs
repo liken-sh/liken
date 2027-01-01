@@ -149,7 +149,7 @@ impl Pages {
         self.choice = newest.map(|newest| newest.uid).unwrap_or_default();
     }
 
-    fn chosen(&self, list: &[SongChoice]) -> usize {
+    pub(super) fn chosen(&self, list: &[SongChoice]) -> usize {
         list.iter()
             .position(|choice| choice.uid == self.choice)
             .unwrap_or(0)

@@ -1,7 +1,6 @@
 //! What holds for the keys of every page. The pages are the ones at the end of the packed cases.
 
 use super::*;
-use crate::clock::Going;
 use crate::keys::NAMES;
 
 /// Returns the keys that a hint shows, such as "b g v", "shift ← →", or "1 – 9".
@@ -57,30 +56,29 @@ impl Replay {
         (format!("{effects:?}"), copy.seen())
     }
 
+    /// Some keys are deaf for a moment after the one before.
+    fn hear_every_key(&mut self) {
+        self.pages.deaf_until = Time::NEVER;
+        self.pages.numb_until = Time::NEVER;
+        self.pages.teaches_at = Time::NEVER;
+        self.pages.clock.deaf_until = Time::NEVER;
+        self.pages.complaint.clear();
+    }
+
+    /// The keys that the page shows and that do nothing on it. The other keys of a hint can be at
+    /// their end.
+    fn idle_keys(&self) -> Vec<String> {
+        let before = ("[]".to_owned(), self.clone().seen());
+        let is_idle = |keys: &String| {
+            let mut keys = keys_of(keys).into_iter();
+            keys.all(|key| self.after(key) == before)
+        };
+        self.shown().into_iter().filter(is_idle).collect()
+    }
+
     /// Somebody types a name or a chord, and every key is a letter.
     fn is_typing(&self) -> bool {
         self.pages.field.is_some() || self.pages.chords.is_some()
-    }
-
-    /// Finds the keys that a page names although they do nothing there. The program in Go did the
-    /// same, so the cases have it.
-    fn does_nothing_in_go(&self, keys: &str) -> bool {
-        let (pages, f) = (&self.pages, &self.facts);
-        let (heard, learn) = (f.clock.heard(), pages.loop_now(f).learn);
-        match keys {
-            // The loop ends with this bar already, and the page shows the new bars at its end.
-            "l" | "backspace" if learn.is_some() => learn.is_some_and(|learn| learn.length > 0),
-            // Nobody can teach a loop while the clock stops, but the key is there for shift L.
-            "l" => heard.state == Going::Stopping || pages.clock.waits() && pages.clock.stops,
-            // While a song plays, there is a section already where somebody hears it.
-            "f" => pages
-                .song
-                .as_ref()
-                .is_some_and(|song| song.run.is_some() && !song.view().spec.sections.is_empty()),
-            // The only layer is the one that somebody just deleted.
-            "1" => pages.digits(f).is_empty(),
-            _ => false,
-        }
     }
 
     /// Returns the keys that the page shows, also the ones of its help.
@@ -113,6 +111,34 @@ impl Replay {
     }
 }
 
+/// The line at which the first half beat is over in the last bar of a loop that somebody teaches.
+const MIDDLE_OF_THE_LAST_BAR: (&str, usize) =
+    ("TestControlBeginsAgainWhileTheRecorderMissesBars-0010", 3);
+
+/// Moments in the middle of a case at which the program in Go named a key that did nothing. The
+/// pages at the ends of the cases don't have all of them.
+const IDLE_IN_GO: [(&str, usize, &str); 8] = [
+    // The loop that somebody teaches ends with this bar already.
+    (MIDDLE_OF_THE_LAST_BAR.0, MIDDLE_OF_THE_LAST_BAR.1, "l"),
+    // Somebody pressed J, so the clock stops at the end of the bar, and only shift L does something.
+    ("evening-110-0001", 356, "l"),
+    ("evening-177-0001", 3220, "l"),
+    // The song that plays is near a section.
+    ("TestTheKeysOfThePlace-0015", 24, "f"),
+    // A song without sound still has a section.
+    ("evening-201-0001", 3970, "f"),
+    // Somebody just deleted the only layer.
+    (
+        "TestASongWithoutAGridHasBarsOnceItsLayersAreDeleted-0001",
+        23,
+        "1",
+    ),
+    // Nobody hears the layers.
+    ("evening-199-0001", 2111, "1"),
+    // The song just began to play, and it has no sections.
+    ("TestWhatThePlayerRefuses-0003", 29, "shift ← →"),
+];
+
 /// Returns the pages at the ends of the cases, each kind of page once and with the name of its
 /// case. Two pages are of one kind when they show the same keys and the same keys work.
 fn last_pages() -> Vec<(String, Replay)> {
@@ -121,12 +147,7 @@ fn last_pages() -> Vec<(String, Replay)> {
     let mut pages = Vec::new();
     for (name, lines) in packed(&text) {
         let (_, mut page) = played(lines).unwrap();
-        // Some keys are deaf for a moment after the one before.
-        page.pages.deaf_until = Time::NEVER;
-        page.pages.numb_until = Time::NEVER;
-        page.pages.teaches_at = Time::NEVER;
-        page.pages.clock.deaf_until = Time::NEVER;
-        page.pages.complaint.clear();
+        page.hear_every_key();
         let works = (
             page.pages.keys(&page.facts),
             page.pages.action_names(&page.facts),
@@ -147,19 +168,86 @@ fn last_pages() -> Vec<(String, Replay)> {
 fn every_key_that_a_page_shows_does_something() {
     let mut idle = Vec::new();
     for (name, page) in last_pages() {
-        let before = ("[]".to_owned(), page.clone().seen());
-        for keys in page.shown() {
-            // The other keys of a hint can be at their end.
-            if keys_of(&keys)
-                .into_iter()
-                .all(|key| page.after(key) == before)
-                && !page.does_nothing_in_go(&keys)
-            {
-                idle.push(format!("{name}: {keys}"));
-            }
-        }
+        let keys = page.idle_keys().into_iter();
+        idle.extend(keys.map(|keys| format!("{name}: {keys}")));
     }
     assert!(idle.is_empty(), "{} do nothing: {idle:#?}", idle.len());
+}
+
+/// Returns the page after some lines of a case.
+fn moment(name: &str, lines: usize) -> Replay {
+    let text = kept();
+    let cases: BTreeMap<_, _> = packed(&text).into_iter().collect();
+    let lines: Vec<_> = cases[name].lines().take(lines).collect();
+    played(&lines.join("\n")).unwrap().1
+}
+
+#[test]
+fn a_key_that_does_nothing_now_is_not_on_the_page() {
+    let mut idle = Vec::new();
+    for (name, line, key) in IDLE_IN_GO {
+        let mut page = moment(name, line);
+        page.hear_every_key();
+        if page.idle_keys().iter().any(|keys| keys == key) {
+            idle.push(format!("{name}, line {line}: {key}"));
+        }
+    }
+    assert!(idle.is_empty(), "{idle:#?}");
+}
+
+/// The song plays behind its last section, so only shift ← goes anywhere.
+#[test]
+fn the_help_has_the_arrows_when_one_of_them_goes_to_a_section() {
+    let page = moment("TestTheKeysOfThePlace-0015", 24);
+    assert!(page.shown().contains("shift ← →"));
+}
+
+/// The end of the song is no section, and nobody hears anything there.
+#[test]
+fn shift_with_the_right_arrow_does_not_go_to_the_end_while_the_song_plays() {
+    let page = moment("TestTheKeysOfThePlace-0015", 24);
+    let press = KeyPress {
+        code: code_of("→"),
+        shift: true,
+        ..KeyPress::default()
+    };
+    assert_eq!(page.after(press).0, "[]");
+}
+
+/// A hit takes a moment to get here. The first half beat of the last bar can be over by then, and
+/// L is not on the page any more.
+#[test]
+fn a_late_pad_does_what_the_page_said_when_somebody_hit_it() {
+    let mut page = moment(MIDDLE_OF_THE_LAST_BAR.0, MIDDLE_OF_THE_LAST_BAR.1 - 1);
+    let hit = KeyPress {
+        code: code_of("l"),
+        pad: true,
+        at: page.facts.now,
+        ..KeyPress::default()
+    };
+    let (at_once, _) = page.after(hit.clone());
+    page.facts.now = page.facts.now + Span::millis(60);
+    let (late, _) = page.after(hit);
+    assert!(at_once.contains(r#""length": Number(3)"#), "{at_once}");
+    assert_eq!(late, at_once);
+}
+
+/// The song plays on until the hit is here.
+#[test]
+fn a_late_pad_puts_a_section_where_somebody_hit_it() {
+    let mut page = moment("evening-201-0001", 3820);
+    let hit = KeyPress {
+        code: code_of("f"),
+        pad: true,
+        at: page.facts.now,
+        ..KeyPress::default()
+    };
+    page.facts.now = page.facts.now + Span::millis(60);
+    let (late, _) = page.after(hit);
+    assert!(
+        late.contains(r#"letter: "C", name: "", at: 102000"#),
+        "{late}"
+    );
 }
 
 #[test]

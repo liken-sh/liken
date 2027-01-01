@@ -19,7 +19,7 @@ const SIGNS: [(&str, &str); 5] = [
 /// The pads of the keys in a hint, such as pad 5. The number is the label that is printed on it.
 /// A pad without a label is note 40. Two keys with one pad each are pads 1, 2, and otherwise the
 /// text names the key, as in ← pad 1. A pad has no shift, so it never does what such a key does.
-pub(super) fn pad_words(recorder: Option<&Recorder>, shown: &str) -> String {
+fn pad_words(recorder: Option<&Recorder>, shown: &str) -> String {
     let Some(pads) = recorder.and_then(|recorder| recorder.spec.reads_pads()) else {
         return String::new();
     };
@@ -71,6 +71,14 @@ pub(super) fn pad_words(recorder: Option<&Recorder>, shown: &str) -> String {
     }
 }
 
+/// The pads beside a hint. The usual pads have backspace, which does the same as L on the live
+/// view, and the page names only the L.
+pub(super) fn pads_beside(recorder: Option<&Recorder>, keys: &str) -> Option<String> {
+    let pads = text(pad_words(recorder, keys));
+    let is_l = keys == "l";
+    pads.or_else(|| text(pad_words(recorder, "backspace")).filter(|_| is_l))
+}
+
 impl Pages {
     /// Names the pad beside each hint and the space bar. There is none while no pad works.
     pub(super) fn show_pads(&self, f: &Facts, page: &mut Page) {
@@ -84,13 +92,7 @@ impl Pages {
                 // The pad opens the songs all the same.
                 continue;
             }
-            // The usual pads have backspace, which does the same as L on this page.
-            let keys = if hint.keys == "l" {
-                "backspace"
-            } else {
-                &hint.keys
-            };
-            hint.pad = text(pad_words(recorder, keys));
+            hint.pad = pads_beside(recorder, &hint.keys);
         }
     }
 }

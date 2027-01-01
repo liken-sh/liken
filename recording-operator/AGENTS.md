@@ -285,14 +285,19 @@ People play or stop playing because of what the screen says:
   session.
 - **A key belongs to the page that was open when somebody pressed it.** The queue
   notes the page with the key. A key for another page does nothing, because the same
-  key can throw a take away there.
+  key can throw a take away there. When the loop would open a field for `N`, or the bar
+  of a chord for `←` and `→` on the live view, the queue opens it at once
+  (`keyboard/queue.rs`), because a person types the first letters before the loop has
+  seen the key. A key before `N` can light another row, and then the letters go to the
+  field of that row. A pad opens nothing in the queue, because nobody types with one.
 - **A pad is a key.** `room/pads/reader.rs` finds the hits in the listener's lines and
   puts each into the queue of the keys, so no page has a rule for a pad except an open
   field (`pages/press.rs`). A pad can end a session, so these hits do nothing: an old
   one, a late one, a repeated line, one that a later key press overtook, and for the
   keys in `onceKeys` all of a roll but its first. A new connection doesn't know whether
   a roll goes on, so those keys wait 0.7 seconds. A connection whose clock is in doubt
-  begins again. A hit is for the page that was open when somebody hit the pad. While a
+  begins again. A hit is for the page that was open when somebody hit the pad, and it does
+  what the page offered at that time (`Facts::when`), because it gets here later. While a
   hit would do nothing, the page says so, and goes dark all the same. A tempo takes its
   time from `when` of the press.
 - **The kernel sends only the keys that do something now.** A person can type a password
@@ -318,6 +323,15 @@ People play or stop playing because of what the screen says:
 - **An edit of an old session waits until its inputs are known.** Before that, the
   `Song` would have no layers (`songs/writing.rs`). When nothing was heard in the
   session, the edits wait for the first take (`startSilent`).
+- **What somebody typed waits behind a take that has no answer yet.** The title, the
+  names of layers, and the sections are written after the take, unless somebody else
+  changed the same thing since (`songs/typed.rs`). Once the take is in the `Song`, they
+  have 5 seconds, like every key without a take before it. The page says when one of them
+  comes to nothing.
+- **A song has one entry for its changes** (`take_up` in `songs/opened.rs`), also when
+  somebody closes it, opens it again, or names it in the list. With two, the older name
+  can be written last. Such an entry of an old session has its layers already, so
+  `open_session` fills only a new one.
 - **Whatever asks for the layers of a song leaves out the deleted ones** (`song/mod.rs`,
   and `KeptLayers` and `PlayedTo` in `recording/song.go` for the session file). Only the
   ids and the takes count all of them.

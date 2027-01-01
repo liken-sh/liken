@@ -6,10 +6,12 @@ use std::sync::Arc;
 use recording::{Metadata, Song, SongStatus};
 
 use super::OpenedSong;
-use super::opened::EDIT_TIME;
+use super::opened::{EDIT_TIME, LateEdit};
+use super::typed::Typed;
 use crate::effects::{Effect, SongAnswer, SongChange, WriteSong};
 use crate::facts::Facts;
 use crate::pages::{Pages, next_number};
+use crate::requests::NO_ANSWER;
 use crate::time::Time;
 
 impl OpenedSong {
@@ -44,6 +46,35 @@ impl OpenedSong {
         self.settle_rows(&before);
     }
 
+    /// Whether this is an entry for the song. The Song of a new one can be unknown here or there.
+    pub(super) fn is_song(&self, song: &Song) -> bool {
+        let (ours, theirs) = (&self.base.metadata, &song.metadata);
+        self.name == theirs.name && (!self.known || theirs.uid.is_empty() || ours.uid == theirs.uid)
+    }
+
+    /// Returns the page of an opened song with the changes that this one still has. Whether there
+    /// is a Song is what the list says, because somebody can have deleted it.
+    pub(super) fn open_again(self, opened: Self) -> Self {
+        Self {
+            base: self.base,
+            fresh: self.fresh,
+            waiting: self.waiting,
+            sent: self.sent,
+            writing: self.writing,
+            ..opened
+        }
+    }
+
+    /// Takes a newer Song while the page of this one is closed.
+    pub(crate) fn refresh_closed(&mut self, f: &Facts) {
+        let found = f.songs.iter().find(|song| self.is_song(song));
+        if let Some(song) = found {
+            // The answer to our create can be lost.
+            self.known = true;
+            self.accept(song);
+        }
+    }
+
     fn accept(&mut self, next: &Arc<Song>) {
         let (now, then) = (&self.base.metadata, &next.metadata);
         if then.generation < now.generation && then.uid == now.uid {
@@ -70,37 +101,71 @@ impl OpenedSong {
         metadata.generation = 0;
     }
 
+    /// Whether a change can go out now.
+    fn can_write(&self, f: &Facts) -> bool {
+        self.sent == 0 && f.now >= self.retry_at && self.session.is_none()
+    }
+
+    /// Looks at the changes that waited, because the write of a take before them had no answer.
+    /// What somebody typed still counts, unless somebody else changed the same thing since. The
+    /// others are of no use any more after a while. The answer says what comes to nothing.
+    pub(crate) fn give_up_late(&mut self, f: &Facts) -> Option<&'static str> {
+        if !self.can_write(f) {
+            return None;
+        }
+        let has_song = self.known || self.waiting.iter().any(|late| late.take);
+        let mut spec = self.base.spec.clone();
+        let mut why = None;
+        self.waiting.retain(|late| {
+            let typed = late.change.typed();
+            // A name must not bring back a song that somebody deleted.
+            let counts = late.take || f.now <= late.until || typed.is_some() && has_song;
+            if !counts {
+                why = Some(NO_ANSWER);
+                return false;
+            }
+            let is_older = |typed: &Typed| !late.over.contains(&typed.in_song(&spec));
+            if let Some(typed) = typed.filter(is_older)
+                && !late.change.is_in(&spec)
+            {
+                why = Some(typed.was_changed());
+                return false;
+            }
+            late.change.apply(&mut spec);
+            true
+        });
+        why
+    }
+
     /// Sends the oldest changes that no answer has. The takes are in a write of their own,
     /// because only they count for as long as it takes.
     pub(crate) fn next_write(&mut self, f: &Facts, last_number: &mut i64) -> Option<WriteSong> {
-        if self.sent > 0 || f.now < self.retry_at || self.session.is_some() {
+        if !self.can_write(f) {
             return None;
         }
-        self.waiting.retain(|late| late.take || f.now <= late.until);
         let first = self.waiting.first()?;
-        let mut until = first.until;
+        let alike = |late: &&LateEdit| !self.known || late.take == first.take;
+        let sent: Vec<_> = self.waiting.iter().take_while(alike).collect();
+        // What somebody typed has all of its time from now on, also when it waited for a take. A
+        // mute after it doesn't change that.
+        let time_of = |late: &&LateEdit| match late.change.typed() {
+            Some(_) => f.now + EDIT_TIME,
+            None => late.until,
+        };
+        let until = if sent.iter().any(|late| late.take) {
+            Time::NEVER
+        } else {
+            sent.iter().map(time_of).max()?
+        };
+        let edits: Vec<_> = sent.into_iter().map(|late| late.change.clone()).collect();
+        self.sent = edits.len();
         let change = if self.known {
-            let alike = self
-                .waiting
-                .iter()
-                .take_while(|late| late.take == first.take);
-            let edits: Vec<_> = alike
-                .map(|late| {
-                    until = late.until;
-                    late.change.clone()
-                })
-                .collect();
-            self.sent = edits.len();
             SongChange::Edit {
                 name: self.name.clone(),
                 uid: self.base.metadata.uid.clone(),
                 edits,
             }
         } else {
-            if self.waiting.iter().any(|late| late.take) {
-                until = Time::NEVER;
-            }
-            self.sent = self.waiting.len();
             let mut song = Arc::unwrap_or_clone(self.view());
             song.metadata = Metadata {
                 name: self.name.clone(),
@@ -131,7 +196,12 @@ impl OpenedSong {
             self.lose();
         }
         self.retry_at = f.now + EDIT_TIME;
-        done.retain(|late| late.take);
+        for failed in done.extract_if(.., |late| !late.take) {
+            // The song can still have what was there before the one that failed.
+            let same = |late: &&mut LateEdit| late.change.typed() == failed.change.typed();
+            let after = self.waiting.iter_mut().filter(same);
+            after.for_each(|late| late.over.extend_from_slice(&failed.over));
+        }
         self.waiting.splice(0..0, done);
     }
 }
@@ -151,3 +221,6 @@ impl Pages {
         self.settle(f)
     }
 }
+
+#[cfg(test)]
+mod tests;

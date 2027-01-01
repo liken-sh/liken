@@ -2,7 +2,15 @@
 
 `control` and `follow-clock` were Go programs. These files have what they did, and the tests do
 the same again. Nobody can make them new, because the Go programs are gone. When the behavior
-changes on purpose, take out the cases that don't fit, and write a test for the new behavior.
+changes on purpose, take out the cases that don't fit, or change exactly the answers that differ,
+and write a test for the new behavior.
+
+Since the port, some answers are no longer the ones of Go. The foot, the keys, and the actions
+don't have `l` and `backspace` when the loop that somebody teaches ends with this bar anyway, `f`
+near a section while the song plays, `f` in a song without sound, and the digits after somebody
+deleted the only layer or while nobody hears the layers. The help of the live view has no
+`backspace`, and no `l` while the clock stops. In the evenings, the `l` of the last bar goes in the
+middle of the first beat, with a line of its own.
 
 The files are JSON lines, and the large ones are packed with gzip. To look at one:
 

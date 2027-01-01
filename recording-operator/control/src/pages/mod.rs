@@ -164,12 +164,17 @@ impl Pages {
     pub fn id(&self) -> String {
         let page = self.page_id();
         if let Some(field) = &self.field {
-            return format!("{page} name {}", field.row);
+            return self.field_id(&field.row);
         }
         if self.chords.is_some() && page == PAGE_MAIN {
             return PAGE_CHORDS.into();
         }
         page
+    }
+
+    /// Names the page of the field for this row.
+    pub(crate) fn field_id(&self, row: &str) -> String {
+        format!("{} name {row}", self.page_id())
     }
 
     pub(crate) fn page_id(&self) -> String {

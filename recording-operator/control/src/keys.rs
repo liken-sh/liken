@@ -13,6 +13,7 @@ pub const LEFT: u16 = 105;
 pub const RIGHT: u16 = 106;
 pub const COMMA: u16 = 51;
 pub const J: u16 = 36;
+pub const N: u16 = 49;
 
 /// The code of the key 1. The other digits follow it, and 0 is the last.
 pub const FIRST_DIGIT: u16 = 2;
@@ -125,6 +126,16 @@ pub fn that_type() -> Vec<u16> {
     }
     codes.sort_unstable();
     codes
+}
+
+/// The field that a key opens on the page that is open: the one of a name, or a bar of a loop.
+/// The queue of the keys opens its page before the loop of control does.
+pub struct NextField {
+    /// The keys that open it.
+    pub by: &'static [u16],
+    pub page: String,
+    /// The keys that do something in it.
+    pub keys: Vec<u16>,
 }
 
 /// A key that somebody pressed, or a pad that does the same.

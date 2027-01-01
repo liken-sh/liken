@@ -47,7 +47,7 @@ impl Pages {
             self.light_actions(&mut actions);
             self.sound_actions(f, &mut actions);
             self.tempo_actions(&mut actions);
-            self.place_actions(&mut actions);
+            self.place_actions(f, &mut actions);
             self.take_actions(f, &mut actions);
             self.delete_action(&mut actions);
             self.name_layer_action(&mut actions);
@@ -182,7 +182,7 @@ impl Pages {
         let opened = self.opened();
         let song = opened.heard_song();
         let shown = opened.shown_layers();
-        if !shown.is_empty() {
+        if !self.digits(f).is_empty() {
             let mute = action(move |p: &mut Self, f: &Facts, k: &KeyPress| {
                 if let Some(layer) = shown.into_iter().nth(k.row()) {
                     p.opened_mut().edit(

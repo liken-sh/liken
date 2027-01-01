@@ -1,6 +1,7 @@
 //! What the pages know. The loop of `control` collects it before each key and each line of
 //! the screen. Nothing in the pages asks for more, so they never wait.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -10,6 +11,7 @@ use recording::{Recorder, Recording, Song};
 use crate::chords::{HeardChords, PlayedKey};
 use crate::clock::ClockFacts;
 use crate::inputs::{InputRow, Playback, SongSwitch};
+use crate::keys::KeyPress;
 use crate::player::{FilesClock, Said};
 use crate::recorder::OnScreen;
 use crate::time::{Span, Time, zone};
@@ -188,6 +190,17 @@ impl SavedRoom {
 }
 
 impl Facts {
+    /// Returns the same facts for the moment of a key. Only a pad comes later than that.
+    pub(crate) fn when(&self, k: &KeyPress) -> Cow<'_, Self> {
+        if !k.pad {
+            return Cow::Borrowed(self);
+        }
+        Cow::Owned(Self {
+            now: k.when(self.now),
+            ..self.clone()
+        })
+    }
+
     /// The round trip of the Recorder, and nothing when nobody has measured it.
     pub fn late(&self) -> Option<Span> {
         let layers = self.recorder.as_ref()?.spec.plays_layers()?;

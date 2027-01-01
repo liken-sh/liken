@@ -161,6 +161,10 @@ impl Pages {
         }];
         self.open_song(f, Arc::new(song));
         let song = self.opened_mut();
+        if song.has_unwritten() {
+            // Somebody opened it before, so it has its layers and maybe a take.
+            return;
+        }
         song.fresh = false;
         song.session = Some(Arc::clone(session));
         song.fill(f);

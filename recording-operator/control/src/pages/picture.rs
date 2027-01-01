@@ -2,7 +2,7 @@
 
 use screen_contract::{Hint, Page, PageName};
 
-use super::pads::pad_words;
+use super::pads::pads_beside;
 use super::{Actions, Open, Pages};
 use crate::facts::Facts;
 use crate::take::LOST_PATIENCE;
@@ -67,7 +67,7 @@ pub(crate) fn explain(page: &mut Page, f: &Facts, actions: &Actions, list: &[Key
     let draw = |words: &KeyWords| Hint {
         keys: words.shown.clone(),
         does: words.does.clone(),
-        pad: text(pad_words(f.recorder.as_deref(), &words.shown)),
+        pad: pads_beside(f.recorder.as_deref(), &words.shown),
     };
     page.help = Some(list.iter().filter(works).map(draw).collect());
     page.foot.clear();

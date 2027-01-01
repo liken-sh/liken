@@ -16,7 +16,7 @@ use super::{LONGEST_LOOP, SURELY_HELD};
 use crate::clock::{ClockHearing, Going};
 use crate::facts::Facts;
 use crate::keys::KeyPress;
-use crate::numbers::real;
+use crate::numbers::{real, whole};
 use crate::pages::{Actions, ENDED_ALONE, Pages, TWICE_PRESSED, hint};
 use crate::time::{Span, Time};
 
@@ -139,6 +139,17 @@ fn place_taught(learn: &Learn, heard: &ClockHearing) -> Option<usize> {
     let plays = matches!(heard.state, Going::Running | Going::Stopping);
     (heard.run == learn.start_at && plays && heard.bar >= learn.bar)
         .then(|| count(heard.bar - learn.bar))
+}
+
+/// How long an L at the begin of a bar still ends the loop with the bar before, in beats.
+const HALF_A_BEAT: f64 = 0.5;
+
+/// How many bars a loop has that somebody ends at this moment. There is none before the first
+/// bar.
+fn length_at_end(learn: &Learn, heard: &ClockHearing, when: Time) -> Option<usize> {
+    let at = place_taught(learn, heard)?;
+    let on_the_beat = at > 0 && !heard.beats_at.is_never() && heard.over(when) < HALF_A_BEAT;
+    Some(if on_the_beat { at } else { at + 1 })
 }
 
 fn has_chord(bars: &[String]) -> bool {
@@ -268,17 +279,36 @@ impl Pages {
             return;
         }
         self.teaches_at = f.now + TWICE_PRESSED;
-        let (chords, heard) = (self.loop_now(f), f.clock.heard());
-        let Some(at) = chords
+        let chords = self.loop_now(f);
+        let length = chords
             .learn
             .as_ref()
-            .and_then(|learn| place_taught(learn, &heard))
-        else {
-            self.give_up(f);
-            return;
-        };
-        let on_the_beat = at > 0 && !heard.beats_at.is_never() && heard.over(k.when(f.now)) < 0.5;
-        self.set_length(chords, if on_the_beat { at } else { at + 1 });
+            .and_then(|learn| length_at_end(learn, &f.clock.heard(), k.when(f.now)));
+        match length {
+            Some(length) => self.set_length(chords, length),
+            None => self.give_up(f),
+        }
+    }
+
+    /// Whether L would change anything. When the loop ends with this bar already, it does so only
+    /// in the first half beat.
+    pub(super) fn can_end_teaching(&self, f: &Facts, learn: &Learn) -> bool {
+        length_at_end(learn, &f.clock.heard(), f.now)
+            .is_none_or(|length| bar_of(length) != learn.length)
+    }
+
+    /// The time until L would change nothing any more ([`Self::can_end_teaching`]). It's in the
+    /// middle of a beat, and at other times the page changes with the beats.
+    pub(crate) fn end_due(&self, f: &Facts) -> Option<Span> {
+        let learn = self.loop_now(f).learn?;
+        let heard = f.clock.heard();
+        let is_last = place_taught(&learn, &heard).is_some_and(|at| bar_of(at + 1) == learn.length);
+        let beats = HALF_A_BEAT - heard.over(f.now);
+        if !is_last || !heard.counts() || beats <= 0.0 {
+            return None;
+        }
+        let left = beats * 60.0 / heard.tempo.beats_per_minute;
+        Some(Span::millis(whole((left * 1000.0).ceil())))
     }
 
     fn set_length(&mut self, mut chords: Loop, length: usize) {
@@ -574,7 +604,7 @@ impl Pages {
 
 /// Adds the keys of the loop. The others still work, and are in the list of all keys.
 pub(crate) fn teaching_foot(page: &mut Page, learn: &Learn, actions: &Actions) {
-    hint(page, true, "l", "end here");
+    hint(page, actions.contains_key("l"), "l", "end here");
     hint(page, true, "← →", &bars_word(count(learn.length)));
     hint(page, actions.contains_key("esc"), "esc", "give up");
 }

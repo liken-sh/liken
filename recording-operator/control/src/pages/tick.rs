@@ -30,6 +30,9 @@ impl Pages {
         self.restore(f);
         self.quiet(f);
         let (levels, lasted) = self.new_levels(f);
+        for song in &mut self.leaving {
+            song.refresh_closed(f);
+        }
         if let Some(song) = &mut self.song {
             song.refresh(f);
             self.begin_late(f);
@@ -48,13 +51,18 @@ impl Pages {
             // A run plays what is loaded, so the load comes first.
             self.effects.extend(commands);
         }
+        let mut why = None;
         for song in self.song.iter_mut().chain(&mut self.leaving) {
+            why = song.give_up_late(f).or(why);
             self.effects.extend(
                 song.next_write(f, &mut self.last_number)
                     .map(Effect::WriteSong),
             );
         }
         self.leaving.retain(|song| song.has_unwritten());
+        if let Some(why) = why {
+            self.complain(f, why);
+        }
         std::mem::take(&mut self.effects)
     }
 

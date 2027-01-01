@@ -36,12 +36,14 @@ impl Control {
 
         self.send_writes(now);
         let facts = self.facts(now);
-        self.keys.want(&self.pages.id(), self.pages.keys(&facts));
+        let (codes, field) = (self.pages.keys(&facts), self.pages.next_field(&facts));
+        self.keys.want(&self.pages.id(), codes, field);
         let dues = [
             self.pages.due(&facts),
             facts.clock.heard().next_beat(now),
             self.pages.clock.due(now),
             self.pages.saving.due(now),
+            self.pages.end_due(&facts),
             self.clock.writes.due(now),
         ];
         let next = dues.into_iter().flatten().min();

@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use super::Pages;
 use crate::facts::Facts;
-use crate::keys::{FIRST_DIGIT, KeyPress, LEFT, NAMES, RIGHT, that_type};
+use crate::keys::{FIRST_DIGIT, KeyPress, LEFT, NAMES, NextField, RIGHT, that_type};
 use crate::live_view::is_main_key;
 use crate::songs::OpenedSong;
 
@@ -62,6 +62,14 @@ impl Pages {
         codes.sort_unstable();
         codes.dedup();
         codes
+    }
+
+    /// The field that a key opens now, for somebody who types faster than the loop of control.
+    pub fn next_field(&self, f: &Facts) -> Option<NextField> {
+        if f.now < self.numb_until {
+            return None;
+        }
+        self.next_name(f).or_else(|| self.next_bar(f))
     }
 
     /// The names of the actions, for the tests.

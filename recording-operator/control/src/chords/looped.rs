@@ -207,10 +207,12 @@ impl Pages {
 
     /// Adds the keys of the loop.
     pub(crate) fn loop_actions(&self, f: &Facts, actions: &mut Actions) {
-        let (chords, heard) = (self.loop_now(f), f.clock.heard());
-        if chords.learn.is_some() {
-            actions.insert("l", action(Self::end_teaching));
-            actions.insert("backspace", action(Self::end_teaching));
+        let chords = self.loop_now(f);
+        if let Some(learn) = &chords.learn {
+            if self.can_end_teaching(f, learn) {
+                actions.insert("l", action(Self::end_teaching));
+                actions.insert("backspace", action(Self::end_teaching));
+            }
             actions.insert("left", action(|p, f, _| p.change_length(f, -1)));
             actions.insert("right", action(|p, f, _| p.change_length(f, 1)));
             if !self.help {
@@ -218,7 +220,7 @@ impl Pages {
             }
             return;
         }
-        let teaches = heard.state != Going::Stopping && (!self.clock.waits() || !self.clock.stops);
+        let teaches = self.can_teach(f);
         if teaches {
             actions.insert("backspace", action(|p, f, _| p.teach(f)));
             actions.insert("l", action(|p, f, _| p.teach(f)));
@@ -237,6 +239,12 @@ impl Pages {
         actions.insert("right", action(|p, f, k| p.choose_bar(f, k, true)));
     }
 
+    /// Whether L begins a loop. While the clock stops, only shift L does something.
+    pub(crate) fn can_teach(&self, f: &Facts) -> bool {
+        let stops = self.clock.waits() && self.clock.stops;
+        f.clock.heard().state != Going::Stopping && !stops
+    }
+
     /// Turns the loop off, or on again.
     fn switch_loop(&mut self, f: &Facts) {
         let mut chords = self.loop_now(f);
@@ -244,19 +252,19 @@ impl Pages {
         self.write_loop(chords);
     }
 
+    /// Backspace does the same as L, for the usual pads. Its pad is beside the L.
     pub(crate) fn loop_help(&self, f: &Facts) -> Vec<KeyWords> {
         let chords = self.loop_now(f);
         if chords.learn.is_some() {
             return vec![
                 words("l", "l", "end the loop with this bar"),
-                words("backspace", "backspace", "end the loop with this bar"),
                 words("left", "← →", "a shorter or a longer loop"),
             ];
         }
-        let mut list = vec![
-            words("l", "l", "teach a loop of chords"),
-            words("backspace", "backspace", "teach a loop of chords"),
-        ];
+        let mut list = Vec::new();
+        if self.can_teach(f) {
+            list.push(words("l", "l", "teach a loop of chords"));
+        }
         if !chords.bars.is_empty() {
             list.push(words(
                 "l",

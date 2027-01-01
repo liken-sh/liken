@@ -11,7 +11,9 @@ use super::keyboard::chord_in;
 use super::looped::{bar_of, no_room, place_in_loop};
 use super::{LONGEST_LOOP, PlayedKey, SURELY_HELD};
 use crate::facts::Facts;
-use crate::keys::{BACKSPACE, COMMA, ENTER, ESC, J, KeyPress, LEFT, RIGHT, SPACE_BAR};
+use crate::keys::{
+    BACKSPACE, COMMA, ENTER, ESC, J, KeyPress, LEFT, NextField, RIGHT, SPACE_BAR, that_type,
+};
 use crate::pages::{PAGE_CHORDS, Pages, STILL_TYPING, hint};
 use crate::time::{Span, Time};
 
@@ -160,6 +162,20 @@ impl Pages {
             chords.bars.len().saturating_sub(1)
         };
         self.choose_at(f, bar);
+    }
+
+    /// Returns the bar that ← and → open now on the computer keyboard. While somebody teaches the
+    /// loop, they change its length.
+    pub(crate) fn next_bar(&self, f: &Facts) -> Option<NextField> {
+        let opens = self.is_live_view()
+            && f.clock.wanted.is_some()
+            && !f.keyboard_lost
+            && self.loop_now(f).learn.is_none();
+        opens.then(|| NextField {
+            by: &[LEFT, RIGHT],
+            page: PAGE_CHORDS.into(),
+            keys: [self.keys(f), that_type()].concat(),
+        })
     }
 
     /// Whether ← and → open a bar only on the computer keyboard. While the clock runs, somebody

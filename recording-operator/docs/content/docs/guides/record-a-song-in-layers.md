@@ -202,6 +202,8 @@ song or session. An old session that gets a name becomes a song and opens.
 - **The field closes after 30 seconds without a key,** and when you unplug the
   keyboard. Then nothing is saved, and for 2 seconds no key does anything, because you
   can still be typing.
+- **You don't have to wait for the field.** When `N` opens it, the letters that you type
+  right after the key are in the name.
 - **An empty name** takes yours away. The song then shows only its date, and the layer
   has the name of its input again.
 - A name has at most 63 characters, and only the ones that a US keyboard prints. A
@@ -233,7 +235,8 @@ Go to a place, or press the key while you listen, and put a section there with `
 a song with a tempo, it goes to the nearest bar. The next presses of `F` at this place
 name it `verse`, `chorus`, `bridge`, `solo`, `intro`, and `outro`, and then it has only
 its letter again. A name that you wrote with `kubectl` stays. Shift with `F` removes the
-section. While you listen, `F` only puts sections.
+section. While you listen, `F` only puts sections, and it does nothing near one that is
+there already. The screen names the key only where it does something.
 
 To play only the chorus again, go to its section, select the layer, and press
 `backspace`. You hear the old take during the count-in, and the new one replaces it
@@ -466,10 +469,11 @@ The next take uses it. The takes that you have stay where they are.
 | `This take may be slightly out of time` | The player hasn't compared its clock with the recorder's yet, so the take can be some milliseconds late. It is saved. Listen to it, and record it again if it is late. |
 | `Take canceled`, with a reason | Nothing of it is in the song. The recorder or the player wasn't ready in 20 seconds, the last session was still finishing, or another session has the mixer. When that is over, press the key again. |
 | `You can't hear the layers`, with a reason | The player doesn't work. Until it does, only `esc` works in the song. A take that runs goes on until you press the space bar. Look at [`LayersReady`](/docs/guides/troubleshoot/#the-layers-of-a-song-dont-work). The space bar of the live view still records a session. |
-| `Your take isn't in the song yet`, or `Your take couldn't be added to the song`, with a reason | The sound is saved, and the screen tries again until the API server has the take. Leave the screen running until the message is gone. |
+| `Your take isn't in the song yet`, or `Your take couldn't be added to the song`, with a reason | The sound is saved, and the screen tries again until the API server has the take. Names and sections that you write meanwhile wait for the take, also when you close the song. They get into the song after it, or the screen says why not. Leave the screen running until the message is gone. |
 | `files missing`, in the row of a layer | The files of its session aren't in the outbox or the archive, so the layer is silent. |
 | `Name not saved`, with a reason | The field closed by itself, and the old name is still there. Press `N` and type it again. |
-| `That didn't go through. Try again` | The API server didn't answer in 5 seconds, so what the key did isn't in the song. If you brought a deleted layer back, its row is still there for the next try. |
+| `Name not saved: somebody else changed it`, or the same for a section | Your change waited for a take that the API server didn't have. Meanwhile, somebody gave the song, the layer, or the section another name, or took it away. The song keeps what they wrote. |
+| `That didn't go through. Try again` | The API server didn't answer in 5 seconds, or a mute, a tempo, or another key waited too long behind a take. What the key did isn't in the song. If you brought a deleted layer back, its row is still there for the next try. |
 | `Nothing was heard in this session. Its name is saved with your next take` | The old session has no layers, so there is no song yet. Record a take, or leave the page and the name is gone. |
 | `Not saved` in the header of an old session | Your change waits until the page knows which inputs have sound, and the foot says why that doesn't work. |
 | `The recording stopped during your take` | Somebody ended the session, or it reached its time limit. What you played until then is a take. |
