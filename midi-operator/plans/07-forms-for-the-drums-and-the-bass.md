@@ -1,6 +1,9 @@
 # 07, Forms for the drums and the bass
 
-Proposed on 2027-01-01. Nothing is built. This plan takes over step 5 of [root plan
+Proposed on 2027-01-01. Steps 1, 2, and 3 of "The order" were built on the same day, without the key
+`\` of the recorder. Steps 4 and 5 aren't built. The format of the files got two things that this
+plan doesn't have: `part walk for punk-rock`, which gives some patterns a part of their own, and the
+step `next-root` of the bass. This plan takes over step 5 of [root plan
 110](../../plans/110-a-chord-loop-that-every-sequencer-follows.md), the drums that react to a loop,
 and the fills and crashes in [plan 04](completed/04-a-clock-that-says-the-chords.md).
 

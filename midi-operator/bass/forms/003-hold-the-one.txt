@@ -1,0 +1,33 @@
+# The bass runs where the drums leave room. After 16 bars, it answers an octave up, and after 32
+# bars comes a break with the drums, and then a hard beat 1.
+default for funk
+
+each 8 bars:  play one of run-down, run-up
+each 16 bars: play short, change bar 2 of 4 to answer
+each 32 bars: play break, then hard
+strength 5
+
+part run-down
+root     9.6. .... .... ....
+octave   .... .... ..7. .6..
+seventh  .... .... ...6 ..6.
+approach .... .... .... ...7
+
+part run-up
+root     9.6. .... .... ....
+fifth    .... .... .6.7 ....
+seventh  .... .... .... 7...
+octave   .... .... .... .7..
+approach .... .... .... ...7
+
+# The drums have the turn.
+part short
+root 9.6. .... ..7. .7..
+
+part answer
+root   9.6. ..6. .... ....
+octave .... .... ..7. .6..
+
+part break
+root     9... ..8. .... ....
+approach .... .... .... ...7

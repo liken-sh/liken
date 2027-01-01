@@ -4,7 +4,7 @@
 use std::fs;
 use std::path::Path;
 
-use bass::{Pattern, Player, load_patterns};
+use bass::{Ears, Pattern, Player, load_patterns};
 use clock::room::{Recording, Room, Script};
 
 fn library(files: &[(&str, String)]) -> Vec<Pattern> {
@@ -37,7 +37,12 @@ fn each_recording_plays_the_same() {
         let chords = case
             .setting("chords")
             .map(|channel| channel.parse().unwrap());
-        let player = Player::new(patterns, case.setting("alone").is_none(), chords);
+        let ears = Ears {
+            keyboard: case.setting("alone").is_none(),
+            chords,
+            ..Ears::NONE
+        };
+        let player = Player::new(patterns, Vec::new(), ears, Box::new(|_: usize| 0)).unwrap();
         let story = Room::play(Script::read(&case.script), player, case.channel(2));
         assert_eq!(story, case.story, "{}", case.name);
     }

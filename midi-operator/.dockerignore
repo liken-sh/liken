@@ -19,6 +19,7 @@ target
 */tests
 !clock/src
 bass/examples
+bass/forms
 bass/patterns
 chord/target
 click/sequencer.yaml

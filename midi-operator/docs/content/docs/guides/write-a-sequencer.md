@@ -35,7 +35,13 @@ of them, with the name of each entry in capitals. For the entry `chords`:
 | `MIDI_DEVICE_CHORDS` | the MIDI device to read those notes from. It's never the clock's |
 | `MIDI_CHANNEL_CHORDS` | the channel to listen to. Without a `channel` in the entry, the variable isn't there |
 
-The device brings every channel of the port, so ignore the others. Say in your
+Each entry brings its own two variables. For `chords` and `drums`, the program gets
+`MIDI_DEVICE_CHORDS` and `MIDI_DEVICE_DRUMS`, which are two devices, and
+`MIDI_CHANNEL_CHORDS` and `MIDI_CHANNEL_DRUMS` for those with a `channel`.
+
+The device brings every channel of the port, so ignore the others. It can also bring ticks,
+Start, Stop, and Program Change, which are for somebody else. Your program takes the beat and
+its pattern only from `MIDI_DEVICE_CLOCK`. Say in your
 documentation which names your program knows, and end with an error when
 one is missing that it can't play without.
 

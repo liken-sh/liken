@@ -1,6 +1,7 @@
 use chord::Keys;
 use clock::{MILLISECOND, Time};
 
+use crate::messages::Messages;
 use crate::player::Harmony;
 
 /// How long after its last key a chord is complete. The fingers of one chord land some
@@ -36,8 +37,7 @@ const NEVER: Time = Time::MIN / 2;
 /// because fingers leave a chord one at a time.
 pub struct Hand {
     channel: Option<u8>, // the one to listen to, from 0 to 15, or all but the drums' one
-    message: [u8; 2],
-    length: usize,
+    messages: Messages,
 
     channels: [u16; 128], // the channels on which each key is down
     down: Keys,           // the keys that are down on any channel
@@ -57,8 +57,7 @@ impl Hand {
     pub fn new(channel: Option<u8>) -> Self {
         Self {
             channel,
-            message: [0; 2],
-            length: 0,
+            messages: Messages::default(),
             channels: [0; 128],
             down: Keys::default(),
             struck: Keys::default(),
@@ -75,23 +74,9 @@ impl Hand {
 
     /// Takes one byte of the keyboard.
     pub fn receive(&mut self, at: Time, byte: u8) {
-        match byte {
-            0xF8..=0xFF => return, // A timing message can come inside of another one.
-            0x80..=0xF7 => {
-                (self.message[0], self.length) = (byte, 1);
-                return;
-            }
-            _ if self.length == 0 || self.message[0] >= 0xF0 => return,
-            _ if self.length == 1 => {
-                // A program and a pressure have one data byte.
-                if !matches!(self.message[0] & 0xF0, 0xC0 | 0xD0) {
-                    (self.message[1], self.length) = (byte, 2);
-                }
-                return;
-            }
-            _ => self.length = 1, // A status byte that repeats is left out.
-        }
-        let [status, key] = self.message;
+        let Some([status, key, velocity]) = self.messages.receive(byte) else {
+            return;
+        };
         let channel = status & 0x0F;
         let heard = self
             .channel
@@ -101,7 +86,7 @@ impl Hand {
         }
         let on = 1 << channel;
         match (status & 0xF0, key) {
-            (0x90, _) if byte > 0 => self.press(at, key, on),
+            (0x90, _) if velocity > 0 => self.press(at, key, on),
             (0x80 | 0x90, _) => self.lift(at, key, on),
             // All Sound Off and All Notes Off: the keyboard is gone. Its last chord stays.
             (0xB0, 120 | 123) => (0..128).for_each(|key| self.release(key, on)),

@@ -297,9 +297,79 @@ fn each_change_and_two_parts_at_once() {
     assert_eq!(turns(&form, 1, 4, 0), named(&[(4, "a+b")]));
 }
 
+/// A partner fills after 8 bars. So the bar counts for the longer circle, and the turns of the
+/// shorter one go on after it.
+#[test]
+fn a_turn_that_is_the_pattern() {
+    let form = form(
+        "each 4 bars: play run, 2nd of 2\neach 8 bars: play the pattern, then hard\n\
+         each 32 bars: play big, then hard\npart run\npart big",
+    );
+    let want = named(&[
+        (4, "-"),
+        (8, "-"),
+        (12, "run"),
+        (16, "-"),
+        (20, "-"),
+        (24, "-"),
+        (28, "run"),
+        (32, "big"),
+    ]);
+    assert_eq!(turns(&form, 8, 32, 0), want);
+    assert_eq!(letters(&form, 8), "...-...-...R...-...-...-...R...B");
+    assert!(
+        !form.then(Place { bar: 8, length: 8 }).hard,
+        "nothing was played"
+    );
+}
+
+#[test]
+fn an_added_part_in_some_bars() {
+    let form = form("each 8 bars: change add push in bars 1 2 3 of 4\npart push");
+    assert_eq!(letters(&form, 4), "........ppp.ppp.");
+    // The bars of a loop that isn't whole begin with the first ones of a pattern again.
+    assert_eq!(letters(&form, 5), "..........pppp.pppp.");
+}
+
+/// A part can have other notes for some patterns. It begins in the same place there.
+#[test]
+fn a_part_for_some_patterns() {
+    let form = form(
+        "each 8 bars: play a, change pattern to shuffle\npart a from beat 3\nroot 8...\n\
+         part a for punk-rock, waltz\nfifth 7...\npart a for disco",
+    );
+    let [part] = &form.parts[..] else {
+        panic!("{:?}", form.parts);
+    };
+    for (pattern, lines) in [
+        ("shuffle", &["root"][..]),
+        ("punk-rock", &["fifth"]),
+        ("waltz", &["fifth"]),
+        ("disco", &[]),
+    ] {
+        let part = part.on(pattern);
+        let names: Vec<&str> = part.lines.iter().map(|line| &line.name[..]).collect();
+        assert_eq!((part.from, &names[..]), (960, lines), "{pattern}");
+    }
+    assert_eq!(form.all_parts().count(), 3);
+    let named: Vec<(usize, &str)> = form.all_patterns().collect();
+    assert_eq!(
+        named,
+        [(1, "shuffle"), (4, "punk-rock"), (4, "waltz"), (6, "disco")]
+    );
+}
+
 #[test]
 fn a_mistake_names_its_line_and_what_would_be_right() {
     for (text, want) in [
+        (
+            "each 8 bars: change add a in bars 1 5 of 4\npart a",
+            "line 1: found \"in bars 1 5 of 4\", want bars of 2 or 4, such as in bars 1 2 3 of 4",
+        ),
+        (
+            "each 8 bars: change add a in bars of 4\npart a",
+            "line 1: found \"in bars of 4\", want bars of 2 or 4, such as in bars 1 2 3 of 4",
+        ),
         (
             "tempo 3",
             "line 1: there's no setting named \"tempo\", want default for, meter, each, strength, ghosts, or part",
@@ -430,7 +500,23 @@ fn a_mistake_names_its_line_and_what_would_be_right() {
         ),
         (
             "part a from 4",
-            "line 1: found \"from 4\", want from beat 4, only snare, or nothing after the name",
+            "line 1: found \"from 4\", want from beat 4, only snare, for a pattern, or nothing after the name",
+        ),
+        (
+            "part a for rock",
+            "line 1: the part \"a\" is there for some patterns only, want a part a for the others before it",
+        ),
+        (
+            "part a\npart a for rock\npart a for waltz, rock",
+            "line 3: the part \"a\" is there already for rock",
+        ),
+        (
+            "part a\npart a for ,",
+            "line 2: for has no pattern after it",
+        ),
+        (
+            "part a\npart a for Rock",
+            "line 2: the pattern is \"Rock\", want lowercase letters, digits, and hyphens",
         ),
         (
             "part a from beat 5",

@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
-use bass::{Pattern, Player, load_patterns};
+use bass::{Ears, Pattern, Player, load_patterns};
 use chord::Chord;
 use clock::room::{Room, Script};
 use clock::{LoopBar, LoopChord, MILLISECOND, Time};
@@ -42,7 +42,12 @@ fn bar(script: &mut Script, number: i64, pattern: &Pattern) {
 fn line(pattern: &Pattern, script: Script, has_keyboard: bool) -> Vec<(Time, u8)> {
     let name = &pattern.label.name;
     let room = Room::new(script);
-    let player = Player::new(only(pattern.label.program), has_keyboard, None);
+    let ears = Ears {
+        keyboard: has_keyboard,
+        ..Ears::NONE
+    };
+    let patterns = only(pattern.label.program);
+    let player = Player::new(patterns, Vec::new(), ears, Box::new(|_: usize| 0)).unwrap();
     let story = room.clone().follow(player, 2);
     assert!(!story.contains("\n= "), "{name}: {story}");
     let (mut sounds, mut notes) = (None, Vec::new());
@@ -93,8 +98,8 @@ fn each_pattern_under_every_chord() {
             let up: Vec<u8> = keys.flat_map(|key| [0x80, key, 0]).collect();
             // Two and a half beats, so each chord begins at another place.
             script.ticks(3, INTERVAL);
-            script.other(&down);
-            script.other(&up);
+            script.other("chords", &down);
+            script.other("chords", &up);
             script.ticks(57, INTERVAL);
         }
         let notes = line(&pattern, script, true);
@@ -228,7 +233,7 @@ fn a_hand_changes_no_note_of_a_loop() {
                 }
                 let now = number * 2 * ticks_of(&pattern) + half;
                 while let Some((_, data)) = keys.next_if(|(at, _)| *at <= now) {
-                    script.other(&data);
+                    script.other("chords", &data);
                 }
                 script.wait(INTERVAL / 2);
             }

@@ -1,0 +1,30 @@
+# The bass walks every 4 bars, and holds one long note every 8. After 16 bars, it plays less.
+# After 32 bars, everybody stops and lets it ring.
+
+each 4 bars:  play walk
+each 8 bars:  play long
+each 16 bars: play long-walk, change bar 2 of 4 to fewer
+each 32 bars: play stop
+strength 5
+
+part walk
+root     8--- ---. .... ....
+fifth    .... .... 6--- ....
+approach .... .... .... 6---
+
+part long
+root     8--- ---- ---- ....
+approach .... .... .... 6---
+
+part long-walk
+root     8--- ---. .... ....
+third    .... .... 6--- ....
+fifth    .... .... .... 6-..
+approach .... .... .... ..6-
+
+part fewer
+root 8--- ---. 7--- ....
+
+part stop
+root     8--- ---- ---- ....
+approach .... .... .... 5---

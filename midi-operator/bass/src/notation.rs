@@ -1,14 +1,15 @@
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use clock::TICKS_PER_QUARTER_NOTE;
 use clock::log::{quoted, quoted_letter};
-use grid::{Grid, Label};
+use clock::{Song, TICKS_PER_QUARTER_NOTE};
+use grid::form::{Change, Form, Part};
+use grid::{Grid, Label, without_mark};
 
 use crate::player::Harmony;
 
 /// Makes 126 of a 9, and 14 of a 1, as for the drums.
-const VELOCITY_STEP: u8 = 14;
+pub(crate) const VELOCITY_STEP: u8 = 14;
 
 /// A note of the chord. The README describes each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -20,6 +21,7 @@ pub enum Step {
     Seventh,
     Octave,
     Approach,
+    NextRoot,
 }
 
 /// The open E string of a bass.
@@ -35,8 +37,14 @@ impl Step {
             "seventh" => Self::Seventh,
             "octave" => Self::Octave,
             "approach" => Self::Approach,
+            "next-root" => Self::NextRoot,
             _ => return None,
         })
+    }
+
+    /// Whether the note is in the chord of the next one, as far as a loop says it.
+    pub fn is_ahead(self) -> bool {
+        matches!(self, Self::Approach | Self::NextRoot)
     }
 
     /// The MIDI note of the step in a chord. The bass note has one place, in the lowest
@@ -53,7 +61,7 @@ impl Step {
             Self::LowFifth if above(fifth) >= LOWEST + 12 => above(fifth) - 12,
             Self::Seventh if seventh != 0 => above(seventh),
             Self::Seventh | Self::Octave => bottom + 12,
-            Self::Root => bottom,
+            Self::Root | Self::NextRoot => bottom,
             // The fifth is also what leads to a chord that nobody knows, and to the same
             // root.
             _ => above(fifth),
@@ -76,6 +84,34 @@ pub struct Pattern {
     pub unit: i64,
     pub quarter_notes_per_minute: i64,
     pub bars: Vec<Rc<[Point]>>,
+    /// The form that it has by default, when it isn't the one of its style.
+    pub form: Option<String>,
+    pub(crate) fill: Option<Fill>,
+    /// The swing of the pattern, which the parts of a form take.
+    pub(crate) grid: Grid,
+}
+
+impl Pattern {
+    /// The bar that plays, as the clock says it.
+    pub(crate) fn bar(&self, song: &Song) -> &[Point] {
+        &self.bars[song.pattern_bar(self.bars.len() as i64) as usize]
+    }
+
+    /// As [`bar`](Self::bar), but without the bar that goes with a fill of the drums. Under a
+    /// form, the drums don't play that one either.
+    pub(crate) fn groove(&self, song: &Song) -> &[Point] {
+        let bar = song.pattern_bar(self.bars.len() as i64) as usize;
+        let fill = self.fill.filter(|fill| fill.bar == bar);
+        &self.bars[fill.map_or(bar, |fill| fill.instead)]
+    }
+}
+
+/// The bar that goes with a fill, and the one that plays in its place under a form. Both count
+/// from 0.
+#[derive(Clone, Copy)]
+pub(crate) struct Fill {
+    bar: usize,
+    instead: usize,
 }
 
 /// A place in the bar where the bass has something to do: a note begins, or an eighth,
@@ -92,13 +128,25 @@ pub struct Point {
     pub end: i64,
     /// It leads to the chord of the next note, when that is another one.
     pub leads: bool,
+    /// Where it's written in its bar, in the grid's ticks without the swing.
+    pub(crate) place: i64,
+    /// It's from a part of a form, and the bass plays it also when the drums fill.
+    pub(crate) own: bool,
 }
+
+/// The swing of a pattern that is written in triplets: the second eighth is the third one of
+/// them.
+const TRIPLETS: f64 = 200.0 / 3.0;
 
 /// What the lines have said so far.
 #[derive(Default)]
 struct Sheet {
     grid: Grid,
     notes: Vec<Note>,
+    fill: Option<Fill>,
+    form: Option<String>,
+    /// Whether the pattern has a line with its swing.
+    swings: bool,
 }
 
 /// Has the time of the grid.
@@ -106,6 +154,7 @@ struct Sheet {
 struct Note {
     start: i64,
     end: i64,
+    place: i64,
     step: Step,
     velocity: u8,
     name: String,
@@ -132,29 +181,115 @@ pub fn parse(label: Label, own: &str, texts: Texts) -> Result<Pattern, String> {
     if 4 * TICKS_PER_QUARTER_NOTE * beats % unit != 0 {
         return Err(format!("a MIDI clock can't count a bar of {beats}/{unit}"));
     }
-    sheet.join();
-    for pair in sheet.notes.windows(2) {
-        if pair[1].start < pair[0].end {
-            let bar = pair[1].start / sheet.grid.bar_length() + 1;
-            return Err(format!(
-                "{} begins in bar {bar} while {} sounds, and a bass plays one note at a time",
-                pair[1].name, pair[0].name
-            ));
-        }
+    sheet.join()?;
+    let last = sheet.grid.last as usize;
+    if let Some(Fill { bar, instead }) =
+        sheet.fill.filter(|fill| fill.bar.max(fill.instead) >= last)
+    {
+        return Err(format!(
+            "fill is \"{}, else {}\", and the last bar of the pattern is {last}",
+            bar + 1,
+            instead + 1,
+        ));
+    }
+    let bars = sheet.bars();
+    // The pattern is written, so this is for the parts of a form, as for the drums. Only a line of
+    // triplets has a step between the thirty-seconds.
+    let is_of_triplets = |note: &Note| note.place % (grid::TICKS_PER_QUARTER_NOTE / 8) != 0;
+    if !sheet.swings && sheet.notes.iter().any(is_of_triplets) {
+        sheet.grid.swing = TRIPLETS;
     }
     Ok(Pattern {
         label,
         beats,
         unit,
         quarter_notes_per_minute: tempo,
-        bars: sheet.bars(),
+        bars,
+        form: sheet.form,
+        fill: sheet.fill,
+        grid: sheet.grid,
     })
+}
+
+/// Reads a part of a form, with the swing of a pattern. Its notes are in their order.
+pub(crate) fn read_part(grid: &Grid, part: &Part) -> Result<Vec<Point>, String> {
+    let of_the_part =
+        |error: String| format!("line {}: the part {}: {error}", part.line, part.name);
+    if !part.only.is_empty() {
+        return Err(of_the_part(
+            "a bass plays one note at a time, so a part can't have only. Leave it out".into(),
+        ));
+    }
+    let mut sheet = Sheet {
+        grid: Grid {
+            bars: vec![1],
+            last: 1,
+            ..grid.clone()
+        },
+        ..Sheet::default()
+    };
+    for line in &part.lines {
+        let failed = |error: String| format!("line {}: {error}", line.number);
+        let first = sheet.notes.len();
+        sheet.steps(&line.name, &line.steps).map_err(failed)?;
+        if sheet.notes[first..]
+            .iter()
+            .any(|note| note.place < part.from)
+        {
+            return Err(failed(format!(
+                "{} has a note before the part {} begins, want dots there",
+                line.name, part.name
+            )));
+        }
+    }
+    sheet.join().map_err(of_the_part)?;
+    let notes = sheet.bar(0);
+    let notes = notes.iter().filter(|point| point.step.is_some());
+    Ok(notes
+        .map(|point| Point {
+            eighth: false, // The pattern has the eighths.
+            own: true,
+            ..*point
+        })
+        .collect())
+}
+
+/// Checks what only the bass knows about a form.
+pub(crate) fn check(form: &Form) -> Result<(), String> {
+    for (line, change) in form.all_changes() {
+        let what = match change {
+            Change::Time(_) => {
+                "has no drum that keeps the time, want pattern to, bar 2 of 4 to, or add"
+            }
+            Change::NoGhosts => "has no ghost notes, want pattern to, bar 2 of 4 to, or add",
+            _ => continue,
+        };
+        return Err(format!("line {line}: a bass {what}"));
+    }
+    for (line, then) in form.all_marks() {
+        if then.crash.is_some() {
+            return Err(format!("line {line}: a bass has no crash, want then hard"));
+        }
+    }
+    if form.ghosts != 100 {
+        return Err("a bass has no ghost notes, so leave the line ghosts out".into());
+    }
+    let (beats, unit) = form.meter.unwrap_or((4, 4));
+    let grid = Grid {
+        tempo: 120,
+        beats,
+        unit,
+        ..Grid::default()
+    };
+    form.all_parts()
+        .try_for_each(|part| read_part(&grid, part).map(drop))
 }
 
 impl Sheet {
     /// Sorts the notes, and makes one of an approach and another step in the same place.
-    /// That one leads to another chord, and is the other step before the same one.
-    fn join(&mut self) {
+    /// That one leads to another chord, and is the other step before the same one. No other
+    /// two notes sound at once.
+    fn join(&mut self) -> Result<(), String> {
         self.notes.sort_by_key(|note| (note.start, note.step));
         let mut joined: Vec<Note> = Vec::with_capacity(self.notes.len());
         for mut note in self.notes.drain(..) {
@@ -171,12 +306,22 @@ impl Sheet {
             }
         }
         self.notes = joined;
+        for pair in self.notes.windows(2) {
+            if pair[1].start < pair[0].end {
+                let bar = pair[1].start / self.grid.bar_length() + 1;
+                return Err(format!(
+                    "{} begins in bar {bar} while {} sounds, and a bass plays one note at a time",
+                    pair[1].name, pair[0].name
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Reads a text. `borrowed` is true for the lines of another pattern, whose tempo and
     /// swing don't count.
     fn lines(&mut self, text: &str, texts: Texts, borrowed: bool) -> Result<(), String> {
-        for (index, line) in text.split('\n').enumerate() {
+        for (index, line) in without_mark(text).split('\n').enumerate() {
             let words: Vec<&str> = line
                 .split('#')
                 .next()
@@ -205,10 +350,14 @@ impl Sheet {
             if !self.notes.is_empty() {
                 return Err(format!("{word} has to come before the first note"));
             }
+            self.swings |= word == "swing";
             return self.grid.set(word, rest);
         }
         match word {
             "bar" | "bars" => return self.grid.set_bars(rest),
+            "fill" => return self.set_fill(rest),
+            "form" if borrowed => return Ok(()),
+            "form" => return self.set_form(&rest.join(" ")),
             "like" => {
                 let name = rest.join(" ");
                 let lines = texts(&name)
@@ -226,9 +375,35 @@ impl Sheet {
             }
             _ => {}
         }
-        let step = Step::named(word)
-            .ok_or_else(|| format!("there's no step or setting named {}", quoted(word)))?;
-        self.steps(word, step, &rest.concat())
+        self.steps(word, &rest.concat())
+    }
+
+    /// The lines that another pattern borrows bring their fill along.
+    fn set_fill(&mut self, words: &[&str]) -> Result<(), String> {
+        let text = words.join(" ");
+        let read = || {
+            let (bar, instead) = text.split_once(", else ")?;
+            let number = |text: &str| text.parse::<usize>().ok()?.checked_sub(1);
+            let (bar, instead) = (number(bar)?, number(instead)?);
+            (bar != instead).then_some(Fill { bar, instead })
+        };
+        let wrong = || {
+            format!(
+                "fill is {}, want the bar that goes with a fill and another one to play in its place, such as: fill 4, else 2",
+                quoted(&text)
+            )
+        };
+        self.fill = Some(read().ok_or_else(wrong)?);
+        Ok(())
+    }
+
+    /// Whether there is such a form is checked when the forms are there.
+    fn set_form(&mut self, name: &str) -> Result<(), String> {
+        if name.is_empty() {
+            return Err("form has no name, want a line such as: form plain".into());
+        }
+        self.form = Some(name.to_owned());
+        Ok(())
     }
 
     /// A borrowed line has the meter of its own pattern, and both have to be the same.
@@ -246,7 +421,9 @@ impl Sheet {
     }
 
     /// Adds one line: one character for each step of the bar.
-    fn steps(&mut self, name: &str, step: Step, line: &str) -> Result<(), String> {
+    fn steps(&mut self, name: &str, line: &str) -> Result<(), String> {
+        let step = Step::named(name)
+            .ok_or_else(|| format!("there's no step or setting named {}", quoted(name)))?;
         let length = self.grid.step(name, line.len())?;
         let mut sounds = false;
         for (index, character) in line.char_indices() {
@@ -283,6 +460,7 @@ impl Sheet {
                 self.notes.push(Note {
                     start: bar + start,
                     end: bar + end,
+                    place: index as i64 * length,
                     step,
                     velocity,
                     name,
@@ -308,9 +486,10 @@ impl Sheet {
             ..Point::default()
         };
         let length = self.grid.bar_length();
-        for ticks in (0..length).step_by(EIGHTH as usize) {
-            let ticks = self.grid.swung(ticks, EIGHTH);
-            points.entry(ticks).or_insert_with(|| point(ticks)).eighth = true;
+        for place in (0..length).step_by(EIGHTH as usize) {
+            let ticks = self.grid.swung(place, EIGHTH);
+            let here = points.entry(ticks).or_insert_with(|| point(ticks));
+            (here.eighth, here.place) = (true, place);
         }
         let start = number * length;
         for note in self
@@ -322,6 +501,7 @@ impl Sheet {
                 .entry(note.start - start)
                 .or_insert_with(|| point(note.start - start));
             (here.step, here.velocity, here.leads) = (Some(note.step), note.velocity, note.leads);
+            here.place = note.place;
             // A note ends a tick before the next one can begin. So its end takes no time
             // on the MIDI cable at the beat.
             here.end = ((note.end - start) / CLOCK_TICK - 1).max(here.tick + 1);

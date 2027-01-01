@@ -28,7 +28,10 @@ fn what_ends_a_wait() {
 fn every_end_of_a_wait() {
     let (cable, mut clock, mut told) = cable();
     let (keyboard, mut hand) = UnixStream::pair().unwrap();
-    let mut cable = cable.with_other("keyboard", keyboard, "the keys");
+    let (drums, mut sticks) = UnixStream::pair().unwrap();
+    let mut cable = cable
+        .with_other("keyboard", keyboard, "the keys")
+        .with_other("drums", drums, "the kit");
     let mut bytes = [0; 8];
     let mut wait = |deadline| cable.wait(deadline, &mut bytes);
     assert_eq!(wait(Some(0)), Ok(Event::Deadline));
@@ -41,8 +44,11 @@ fn every_end_of_a_wait() {
     assert_eq!(wait(Some(HOUR)), Ok(Event::Clock(2)));
     hand.write_all(&[0x90, 60, 100]).unwrap();
     clock.write_all(&[0xF8]).unwrap();
-    assert_eq!(wait(None), Ok(Event::Other(3)));
+    assert_eq!(wait(None), Ok(Event::Other("keyboard", 3)));
+    sticks.write_all(&[0x99, 36]).unwrap();
+    assert_eq!(wait(None), Ok(Event::Other("drums", 2)));
     assert_eq!(wait(None), Ok(Event::Clock(1)));
+    assert_eq!(wait(Some(0)), Ok(Event::Deadline), "nobody plays");
     drop(hand);
     assert_eq!(wait(None), Err("reading the keyboard: EOF".into()));
     told.write_all(&[0]).unwrap();
@@ -63,7 +69,10 @@ fn a_wait_allocates_nothing() {
     clock.write_all(&[0xF8]).unwrap();
     hand.write_all(&[0x90, 60, 100]).unwrap();
     let count = allocations(|| {
-        assert_eq!(cable.wait(None, &mut bytes), Ok(Event::Other(3)));
+        assert_eq!(
+            cable.wait(None, &mut bytes),
+            Ok(Event::Other("keyboard", 3))
+        );
         assert_eq!(cable.wait(Some(HOUR), &mut bytes), Ok(Event::Clock(1)));
         assert_eq!(cable.write(&[0x90, 60, 100]), Ok(()));
     });

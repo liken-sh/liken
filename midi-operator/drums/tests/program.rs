@@ -183,6 +183,11 @@ fn a_form_with_a_mistake_fails_the_build() {
         ),
         (
             "forms/006-own.txt",
+            "each 8 bars: play a\npart a\nsnare 8...\npart a for polka",
+            "006-own.txt: line 4: there's no pattern named \"polka\"",
+        ),
+        (
+            "forms/006-own.txt",
             "each 8 bars: change pattern to rock-in-three",
             "006-own.txt: line 1: the pattern rock-in-three is in 3/4, want one in 4/4",
         ),

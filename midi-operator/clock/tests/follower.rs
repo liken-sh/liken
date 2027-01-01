@@ -94,7 +94,7 @@ impl Part for Diary {
     /// Writes down the key, or what the song says of the chords: 0x80 and the tick of the
     /// bar ask for the chord then and the next one, and 0xFF asks for the bar of a pattern
     /// of 4.
-    fn hear(&mut self, song: &Song, _: &mut Notes, at: Time, byte: u8) {
+    fn hear(&mut self, song: &Song, _: &mut Notes, from: &str, at: Time, byte: u8) {
         let name = |numbers: Option<[u8; 5]>| match numbers.and_then(Chord::from_numbers) {
             Some(chord) => chord.to_string(),
             None => "-".into(),
@@ -110,7 +110,7 @@ impl Part for Diary {
                     name(song.chord_after(position))
                 ),
             ),
-            key => self.note(at, &format!("key {key}")),
+            key => self.note(at, &format!("{from} {key}")),
         }
     }
 }
@@ -157,7 +157,7 @@ fn chords(script: &mut Script, bar: i64, place: i64, length: i64, round: i64, na
 }
 
 fn ask(script: &mut Script, position: u8) {
-    script.other(&[0x80 | position]);
+    script.other("chords", &[0x80 | position]);
 }
 
 /// Leaves out the pages about bars, notes, and stops.
@@ -216,27 +216,59 @@ fn a_tick_before_what_was_due() {
 #[test]
 fn another_input() {
     let (pages, _) = play(|s| {
-        s.other(&[1]); // The clock stands still.
+        s.other("chords", &[1]); // The clock stands still.
         s.wait(SECOND);
         marker(s, 1);
         s.ticks(1, 5 * MILLISECOND);
-        s.other(&[2, 3]);
+        s.other("chords", &[2, 3]);
         s.wait(SECOND);
-        s.other(&[4]);
+        s.other("drums", &[4]);
     });
     // The clock said nothing for half a second, and then looked again.
     assert_eq!(
         pages,
         [
-            "0 key 1",
+            "0 chords 1",
             "1000 bar 1 of 4/4",
-            "1005 key 2",
-            "1005 key 3",
+            "1005 chords 2",
+            "1005 chords 3",
             "1010 wake at 1",
             "1530 stop",
-            "2005 key 4"
+            "2005 drums 4"
         ]
     );
+}
+
+/// A keyboard or other drums can have a clock and programs of their own.
+#[test]
+fn a_clock_on_another_input_moves_nothing() {
+    let song = |s: &mut Script, other: &[u8]| {
+        marker(s, 1);
+        s.ticks(30, INTERVAL);
+        for name in ["chords", "drums"] {
+            s.other(name, other);
+        }
+        s.ticks(30, INTERVAL);
+    };
+    let (quiet, _) = play(|s| song(s, &[]));
+    let (pages, _) = play(|s| {
+        // Ticks, Start, a Bar Marker, Program Change, Control Change, and Stop.
+        song(
+            s,
+            &bytes("F8 F8 FA F0 7F 7F 03 01 07 00 F7 F8 C2 07 B2 03 02 FC"),
+        );
+    });
+    let moved = ["bar ", "wake", "stop", "overdue", "program", "control"];
+    let of_the_song = |page: &&String| {
+        let what = page.split_once(' ').unwrap().1;
+        let is_answer = what.ends_with("pattern");
+        !is_answer
+            && moved
+                .iter()
+                .any(|word| what.starts_with(word) || page.starts_with(word))
+    };
+    let pages: Vec<&String> = pages.iter().filter(of_the_song).collect();
+    assert_eq!(pages, quiet.iter().collect::<Vec<_>>());
 }
 
 /// The sender stood still, and its next tick is almost half a second late.
@@ -275,6 +307,23 @@ fn a_part_ends_soon_after_its_sender() {
             Some(&format!("{} stop", 2 * tick + silence)),
             "a tick of {tick} ms"
         );
+    }
+}
+
+/// A keyboard sends the pressure of a key all the time. The note ends as soon as without it.
+#[test]
+fn a_busy_input_keeps_no_part_going() {
+    for apart in [3, 9, 200] {
+        let (pages, _) = play(|s| {
+            marker(s, 1);
+            s.ticks(3, 10 * MILLISECOND);
+            for _ in 0..SECOND / (apart * MILLISECOND) {
+                s.other("chords", &[0xD0, 64]);
+                s.wait(apart * MILLISECOND);
+            }
+        });
+        let stop = pages.iter().find(|page| page.ends_with(" stop")).unwrap();
+        assert_eq!(stop, "540 stop", "every {apart} ms");
     }
 }
 
@@ -440,9 +489,9 @@ fn the_pattern_without_a_loop_follows_the_number_of_the_bar() {
     let (pages, _) = play(|s| {
         marker(s, 7);
         s.ticks(1, INTERVAL);
-        s.other(&[0xFF]);
+        s.other("chords", &[0xFF]);
         chords(s, 7, 1, 4, 0, "Am");
-        s.other(&[0xFF]);
+        s.other("chords", &[0xFF]);
     });
     assert_eq!(
         answers(&pages),

@@ -30,7 +30,7 @@ pub fn logged<T>(run: impl FnOnce() -> T) -> (T, Vec<String>) {
 #[derive(Clone, Debug)]
 enum Arrival {
     Clock(Vec<u8>),
-    Other(Vec<u8>),
+    Other(&'static str, Vec<u8>),
     EndOfClock,
     EndOfOther,
     Ended,
@@ -43,8 +43,8 @@ enum Arrival {
 /// What comes when. In the text of a script, each line is one step:
 ///
 /// - `t 25000000 96` sends 96 ticks, and waits 25,000,000 ns after each of them.
-/// - `c F0 7F` sends bytes of the clock, and `k 90 3C 64` bytes of the keyboard.
-///   One line is one read.
+/// - `c F0 7F` sends bytes of the clock, `k 90 3C 64` bytes of the keyboard in `chords`, and
+///   `d 99 24 64` bytes of the drums. One line is one read.
 /// - `w 1000` waits 1,000 ns.
 /// - `c.` and `k.` end the clock and the keyboard.
 /// - `x` ends the program, as the end of the script does.
@@ -73,7 +73,8 @@ impl Script {
                 }
                 "w" => script.wait(numbers().sum()),
                 "c" => script.clock(&bytes(rest)),
-                "k" => script.other(&bytes(rest)),
+                "k" => script.other("chords", &bytes(rest)),
+                "d" => script.other("drums", &bytes(rest)),
                 "c." => script.come(Arrival::EndOfClock),
                 "k." => script.come(Arrival::EndOfOther),
                 "x" => script.come(Arrival::Ended),
@@ -99,8 +100,20 @@ impl Script {
         self.come(Arrival::Clock(bytes.to_vec()));
     }
 
-    pub fn other(&mut self, bytes: &[u8]) {
-        self.come(Arrival::Other(bytes.to_vec()));
+    /// Sends bytes of another input, by its name.
+    pub fn other(&mut self, name: &'static str, bytes: &[u8]) {
+        self.come(Arrival::Other(name, bytes.to_vec()));
+    }
+
+    /// Sends what another program wrote, each message some time after it. What comes with a
+    /// tick of the clock comes after the tick.
+    pub fn hear(&mut self, name: &'static str, writes: &[(Time, Vec<u8>)], delay: Time) {
+        for (at, bytes) in writes {
+            let at = at + delay;
+            let place = self.arrivals.partition_point(|(other, _)| *other <= at);
+            let arrival = Arrival::Other(name, bytes.clone());
+            self.arrivals.insert(place, (at, arrival));
+        }
     }
 
     pub fn ticks(&mut self, count: i64, interval: Time) {
@@ -116,6 +129,15 @@ impl Script {
 
     pub fn refuse(&mut self, refusing: bool) {
         self.come(Arrival::Refusing(refusing));
+    }
+
+    /// What was sent, without its times.
+    pub fn messages(&self) -> Vec<Vec<u8>> {
+        let bytes = |(_, arrival): &(Time, Arrival)| match arrival {
+            Arrival::Clock(bytes) | Arrival::Other(_, bytes) => Some(bytes.clone()),
+            _ => None,
+        };
+        self.arrivals.iter().filter_map(bytes).collect()
     }
 
     /// Sends what a sender repeats before each bar.
@@ -265,7 +287,7 @@ impl Inputs for Room {
             };
             match state.script.arrivals.pop_front().map(|(_, what)| what) {
                 Some(Arrival::Clock(data)) => return Ok(Event::Clock(take(data))),
-                Some(Arrival::Other(data)) => return Ok(Event::Other(take(data))),
+                Some(Arrival::Other(name, data)) => return Ok(Event::Other(name, take(data))),
                 Some(Arrival::EndOfClock) => return Err("reading the clock: EOF".into()),
                 Some(Arrival::EndOfOther) => return Err("reading the chords: EOF".into()),
                 Some(Arrival::Refusing(refusing)) => state.refusing = refusing,

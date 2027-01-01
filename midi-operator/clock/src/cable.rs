@@ -1,3 +1,4 @@
+use std::array;
 use std::io::{self, Read, Write};
 use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
@@ -16,8 +17,8 @@ pub const FAREWELL: Time = 500 * MILLISECOND;
 pub enum Event {
     /// So many bytes of the clock.
     Clock(usize),
-    /// So many bytes of the other input, such as a keyboard.
-    Other(usize),
+    /// So many bytes of another input, with its name, such as the keyboard in `chords`.
+    Other(&'static str, usize),
     Deadline,
     /// The program has to end.
     Ended,
@@ -89,11 +90,14 @@ impl Ending {
     }
 }
 
+/// How many inputs a cable can have beside the clock.
+const MOST_OTHERS: usize = 4;
+
 /// An open MIDI device, or any file that a poll can wait for.
 pub struct Cable<F> {
     device: F,
     path: String,
-    other: Option<(&'static str, F, String)>,
+    others: Vec<(&'static str, F, String)>,
     ending: Ending,
     begun: Instant,
     limit: Option<Instant>,
@@ -104,16 +108,20 @@ impl<F: AsFd> Cable<F> {
         Self {
             device,
             path: path.to_owned(),
-            other: None,
+            others: Vec::new(),
             ending,
             begun: Instant::now(),
             limit: None,
         }
     }
 
-    /// Hears one more input. The name is for its errors.
+    /// Hears one more input, up to 4. The name is for its bytes and its errors.
     pub fn with_other(mut self, name: &'static str, device: F, path: &str) -> Self {
-        self.other = Some((name, device, path.to_owned()));
+        assert!(
+            self.others.len() < MOST_OTHERS,
+            "{name} is one input too many"
+        );
+        self.others.push((name, device, path.to_owned()));
         self
     }
 }
@@ -135,17 +143,19 @@ where
             let left = deadline
                 .map(|deadline| Duration::from_nanos((deadline - self.now()).max(0) as u64));
             let late = left == Some(Duration::ZERO);
-            // Without another input, the poll leaves out the last one. An array, because
-            // no wait for a tick may allocate.
-            let (other, count) = match &self.other {
-                Some((_, other, _)) => (other, 3),
-                None => (&self.device, 2),
-            };
-            let mut fds = [
-                PollFd::new(&self.ending.0, PollFlags::IN),
-                PollFd::new(&self.device, PollFlags::IN),
-                PollFd::new(other, PollFlags::IN),
-            ];
+            // The poll leaves out the places that no input has. An array, because no wait for
+            // a tick may allocate.
+            let mut fds: [PollFd; 2 + MOST_OTHERS] = array::from_fn(|place| match place {
+                0 => PollFd::new(&self.ending.0, PollFlags::IN),
+                _ => {
+                    let other = place
+                        .checked_sub(2)
+                        .and_then(|other| self.others.get(other));
+                    let device = other.map_or(&self.device, |(_, device, _)| device);
+                    PollFd::new(device, PollFlags::IN)
+                }
+            });
+            let count = 2 + self.others.len();
             if poll(&mut fds[..count], left.map(timespec).as_ref()).is_err() {
                 continue; // A signal came, and its byte is there now.
             }
@@ -153,12 +163,16 @@ where
             if ready[0] {
                 return Ok(Event::Ended);
             }
-            if let Some((name, other, path)) = &self.other
-                && ready[2]
-                && let Some(length) = read(other, path, buffer)
-                    .map_err(|error| format!("reading the {name}: {error}"))?
+            for ((name, other, path), _) in self
+                .others
+                .iter()
+                .zip(&ready[2..])
+                .filter(|(_, ready)| **ready)
             {
-                return Ok(Event::Other(length));
+                let failed = |error| format!("reading the {name}: {error}");
+                if let Some(length) = read(other, path, buffer).map_err(failed)? {
+                    return Ok(Event::Other(name, length));
+                }
             }
             if late {
                 return Ok(Event::Deadline);

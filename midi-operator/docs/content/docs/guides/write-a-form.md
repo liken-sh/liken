@@ -1,7 +1,7 @@
 ---
 title: Write a form
 weight: 62
-description: "Write a form for the drums of midi-operator: a text that says when the fills, the crashes, and the change to the ride come in the larger circles of a song, such as every 8, 16, and 32 bars. Look at it with the show command, listen to it as MIDI files, and add it to an image. Use when the drums should fill more, less, or differently, when a fill comes in the wrong bar of a chord loop, or when a style needs a form of its own."
+description: "Write a form for the drums or the bass of midi-operator: a text that says when the fills, the crashes, the change to the ride, and the walks of the bass come in the larger circles of a song, such as every 8, 16, and 32 bars. Look at it with the show command, listen to it as MIDI files, and add it to an image. Use when the drums or the bass should do more, less, or something else at the end of a part, when a fill comes in the wrong bar of a chord loop, or when a style needs a form of its own."
 ---
 
 # Write a form
@@ -21,6 +21,9 @@ bars, a crash after it, the ride cymbal for the second half. The image
 The default holds for patterns in 4/4. A few patterns have `plain` as their own default,
 because they're fills already or have room for somebody else. While somebody teaches the
 clock a [chord loop](/docs/guides/follow-a-chord-loop/), the drums always play `plain`.
+
+The bass has forms with the same names and numbers, and [the last section](#a-form-for-the-bass)
+says how they differ.
 
 ## 1. Look at a form
 
@@ -98,6 +101,7 @@ one plays.
 |---|---|
 | `fill` | They play this part every time |
 | `one of a, b, c` | Chance chooses |
+| `the pattern` | They play on, and leave this turn to somebody else |
 | `a, b in turn` | The parts take turns. With `, from either` after it, chance chooses who begins |
 | `a and b` | Both parts play in one bar. They need other beats or other drums, because the second one takes the place of the first |
 | `lift, 1st of 2` | They play the first of two turns, and leave the second one to somebody else, such as the bass |
@@ -116,6 +120,7 @@ the next 16:
 | `pattern to half-time` | The pattern, to another one in the same meter |
 | `bar 2 of 4 to hole` | One bar of every 2 or 4, to a part |
 | `add claps` | A part comes on top of every bar |
+| `add claps in bars 1 2 3 of 4` | It comes on top of these bars only. It can be bars of 2 or 4 |
 | `ghosts to none` | The pattern's snare leaves its ghost notes out |
 
 A line can have several of these, with commas between them.
@@ -143,6 +148,8 @@ makes no such pattern.
 - **`part lift from beat 4`** takes the place of the pattern from beat 4 on, and the pattern
   plays before it. `from beat 4.5` begins on the "and". Without it, the part is the whole bar.
 - **`part space only snare`** takes the place of the snare only, and the other drums go on.
+- **`part lift for disco, train-beat`** has other notes for these patterns. Write it after
+  `part lift`, which is for all the others. It begins on the same beat and takes the same place.
 
 Put a kick under a fill, so that people who play along keep the beat. When a part leaves a
 hi-hat open, the foot closes it on the next beat where the hi-hat has no stroke.
@@ -174,3 +181,53 @@ It writes a MIDI file of 33 bars with that form, that pattern, and a loop of 8 b
 the pattern, you get a file for each one that the form is a default for.
 
 [Run a sequencer](/docs/guides/run-a-sequencer/) shows how to run your image.
+
+## A form for the bass
+
+The image `midi-operator-bass` has the same five forms, and you write one in the same way. Give
+your form the number and the name of the drums' form that it goes with. Then the turns of
+both come in the same bars.
+
+```
+# The bass answers the lift of the drums every 8 bars, and climbs into the second half.
+default for blues
+
+each 8 bars:  play walk
+each 16 bars: play climb, then hard
+strength 5
+
+part walk from beat 3
+root     .... .... 7--- ....
+approach .... .... .... 7---
+
+part climb from beat 3
+third    .... .... 7--- ....
+fifth    .... .... .... 7-..
+approach .... .... .... ..7-
+```
+
+- **A line has a step of the chord and not a drum,** and `-` holds a note.
+  [The README of the bass](https://github.com/liken-sh/liken/blob/main/midi-operator/bass/README.md#the-steps)
+  has the steps. `approach` leads to the next chord, and `next-root` plays its root early.
+- **A chord can change in the middle of a part.** When a chord of the loop begins there and the
+  part has its fifth or its third, the bass plays the root.
+- **The bass plays one note at a time.** When a part begins, a note of the pattern that still
+  sounds ends. An `add` comes only where the bass has a rest, and it ends before the next
+  note.
+- **`then hard`** makes the first note of the next bar a step louder, when it's on beat 1.
+- **`strength`** varies all notes alike.
+- **The bass has no `only`, `then crash`, `time to`, or `ghosts`.** `index` and `show` say so,
+  with the line.
+
+To leave the turn to the drums where they fill, write `play the pattern` for that circle. A bass
+that [hears the drums](https://github.com/liken-sh/liken/blob/main/midi-operator/bass/README.md#what-the-bass-hears)
+then leaves room for the fill, and it always plays the whole part of its own form.
+
+Look at the form with `show` of the image `midi-operator-bass`, copy it to `/forms/` there, and
+end the Dockerfile with `RUN ["/bass", "index"]`. In a clone of the repository, put the form
+into `bass/forms/` and the one of the drums into `drums/forms/`. This writes a MIDI file of both, on
+a loop with a chord for each bar:
+
+```sh
+cargo run -p bass --example preview /tmp/preview forms two-halves half-time-shuffle C F C G
+```

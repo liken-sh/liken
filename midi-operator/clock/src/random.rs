@@ -78,7 +78,8 @@ impl Output for Synthesizer {
 }
 
 /// Plays a part on a random clock, with jumps, stops, silences, other programs and forms,
-/// and bytes that are no message, and with random hands on a keyboard. No note may sound after the Stop.
+/// and bytes that are no message, and with random hands on a keyboard and random drums. No
+/// note may sound after the Stop.
 pub fn play<P: Part>(seed: u64, part: P, channel: u8) {
     const TICK: Time = 20_833_333;
     let synthesizer = Synthesizer::default();
@@ -109,9 +110,10 @@ pub fn play<P: Part>(seed: u64, part: P, channel: u8) {
                 vec![0xF0, 0x7F, 0x7F, 3, 1, low(bar), low(bar >> 7), 0xF7]
             }
             7 | 8 => {
+                let (from, status) = random.one_of(&[("chords", 0x90), ("drums", 0x99)]);
                 for _ in 0..random.below(6) {
-                    for byte in [0x90, 36 + random.below(40) as u8, random.one_of(&[0, 90])] {
-                        to.part.hear(&to.song, &mut to.notes, now, byte);
+                    for byte in [status, 36 + random.below(40) as u8, random.one_of(&[0, 90])] {
+                        to.part.hear(&to.song, &mut to.notes, from, now, byte);
                     }
                 }
                 Vec::new()

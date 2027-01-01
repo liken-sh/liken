@@ -167,6 +167,13 @@ and the port is made from the declared object and never from the cable.
   because the clock can say a bar again at any time. `looped` in `bass/src/player.rs`
   makes that choice. `approach` in a pattern can have another step in the same place,
   so that each line plays without a loop as it did before.
+- **The bass hears the drums as notes, and nothing says "fill now".** `bass/src/drums.rs` decides
+  what a fill is. A stroke comes some milliseconds before or after the tick that the bass gets, so
+  it belongs to the nearest tick, and strokes up to 2 ticks apart are at one place. Hearing only
+  leaves notes out or makes beat 1 louder, and never touches a part of the bass's own form.
+  `bass/tests/band.rs` plays the real drums and the real bass to each other. Run it after any
+  change to a pattern or a form of the drums. `cargo test -p bass --test band -- --nocapture`
+  prints what the bass does in each bar.
 - **A sender may be half a second late.** `beat.go`, `clock/`, and `click/`
   wait for as long as the conductor of `recording-operator` does before they
   take a clock for gone. Change them together.
@@ -202,15 +209,16 @@ and the port is made from the declared object and never from the cable.
   with, and a test compares them. `cargo run -p bass --example preview <directory>` writes
   both as MIDI files, with a hand that comes early or late, and on a chord loop.
 - `grid/src/form.rs` reads the forms and says what each one has for a bar, for the drums and
-  later the bass. `drums/src/forms.rs` turns it into notes. The place of the bar and the program's own
+  the bass. `drums/src/forms.rs` and `bass/src/forms.rs` turn it into notes. The place of the bar and the program's own
   picks decide everything, so a program that starts late agrees with the others. `drums -- show`
-  prints a form, and `cargo run -p drums --example preview <directory>` writes MIDI files.
-- Three files in `drums/testdata/` guard the forms. `plain.txt` has checksums of the drums
+  and `bass -- show` print a form. `cargo run -p drums --example preview <directory>` writes
+  MIDI files of the drums, and `cargo run -p bass --example preview <directory> forms` of both.
+- Three files in the `testdata/` of the drums and of the bass guard the forms. `plain.txt` has checksums of the program
   before there were forms, `prototype.txt` has the bars that the maintainer chose by ear, and
   `forms.txt` has the circles on loops of 1 to 32 bars.
-- The drums and `forms.go` both find the default form of a pattern. `ourdrums_test.go` compares them,
-  with two files in `testdata/` that `cargo run -p drums --example for-the-operator` writes after
-  a change of a pattern or a form.
+- The drums, the bass, and `forms.go` each find the default form of a pattern. `ourprograms_test.go`
+  compares them, with files in `testdata/` that `cargo run -p bass --example for-the-operator`
+  writes after a change of a pattern or a form.
 - `changes/` says when the files in a directory change, for `watch-list`.
 - `matcher.go` and `selection.go` choose the ports. `node.go` and
   `inventory.go` are the part that runs on a machine.

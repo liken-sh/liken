@@ -3,6 +3,8 @@ use std::fs;
 use std::path::Path;
 
 use clock::error_text;
+use clock::log::quoted;
+use grid::form::{self, Named};
 use grid::{Label, Listed, check_labels, files_below};
 
 use crate::Pattern;
@@ -68,13 +70,66 @@ fn texts(directory: &Path) -> Result<BTreeMap<String, String>, String> {
     files_below(directory)?.into_iter().map(read).collect()
 }
 
-/// Writes the list that the operator shows in status.patterns.
-pub fn describe(patterns: &[Pattern]) -> String {
-    grid::describe(patterns.iter().map(|pattern| Listed {
+/// Checks that the patterns and the forms find each other by their names, as for the drums. An
+/// image without forms plays each pattern as it is.
+pub(crate) fn check_names(patterns: &[Pattern], forms: &[Named]) -> Result<(), String> {
+    let names: Vec<&str> = forms.iter().map(|form| &form.name[..]).collect();
+    for pattern in patterns.iter().filter(|_| !forms.is_empty()) {
+        if let Some(name) = &pattern.form
+            && !names.contains(&&name[..])
+        {
+            return Err(format!(
+                "{}: form is {}, want {}",
+                pattern.label.path(),
+                quoted(name),
+                form::either(&names)
+            ));
+        }
+    }
+    for Named { name, form, .. } in forms {
+        let has = |style: &String| patterns.iter().any(|each| each.label.style == *style);
+        if let Some(style) = form.default_for.iter().find(|style| !has(style)) {
+            let mut styles: Vec<&str> = Vec::new();
+            for Pattern { label, .. } in patterns {
+                if !styles.contains(&&label.style[..]) {
+                    styles.push(&label.style);
+                }
+            }
+            return Err(format!(
+                "the form {name}: no pattern has the style {}, want {}",
+                quoted(style),
+                form::either(&styles)
+            ));
+        }
+        for (line, other) in form.all_patterns() {
+            let found = patterns.iter().find(|pattern| pattern.label.name == other);
+            let found = found.ok_or_else(|| {
+                format!(
+                    "the form {name}: line {line}: there's no pattern named {}",
+                    quoted(other)
+                )
+            })?;
+            if let Some((beats, unit)) = form.meter
+                && (found.beats, found.unit) != (beats, unit)
+            {
+                return Err(format!(
+                    "the form {name}: line {line}: the pattern {other} is in {}/{}, want one in {beats}/{unit}",
+                    found.beats, found.unit
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Writes the list that the operator shows in status.patterns and status.forms.
+pub fn describe(patterns: &[Pattern], forms: &[Named]) -> String {
+    let patterns = grid::describe(patterns.iter().map(|pattern| Listed {
         label: &pattern.label,
         beats: pattern.beats,
         unit: pattern.unit,
         quarter_notes_per_minute: pattern.quarter_notes_per_minute,
-        form: None,
-    }))
+        form: pattern.form.as_deref(),
+    }));
+    patterns + &form::describe(forms)
 }

@@ -5,6 +5,7 @@
 !Cargo.lock
 !static-libc.sh
 !*/Cargo.toml
+!bass/forms
 !bass/patterns
 !bass/src
 !chord/src

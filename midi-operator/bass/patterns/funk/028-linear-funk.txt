@@ -1,5 +1,7 @@
 # Only with the kick, so the snare and the hi-hat keep their own places.
 tempo 96
+fill 4, else 2
+form plain
 
 bars 1 3
 root   9--. .... 8... ....

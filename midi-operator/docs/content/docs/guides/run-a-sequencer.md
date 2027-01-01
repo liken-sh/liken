@@ -179,19 +179,8 @@ Each entry takes one more
 
 The port of a `Sequencer` has the
 [attributes](#record-it-or-play-a-second-instrument) `sequencer` and
-`sequencerNamespace`, and an entry of `hears` can select it. Our bass listens to
-the drums with the entry `drums`:
-
-```yaml
-spec:
-  hears:
-    - name: drums
-      selector: >-
-        device.attributes["midi.liken.sh"].sequencer == "drums" &&
-        device.attributes["midi.liken.sh"].sequencerNamespace == "music"
-```
-
-Our drums know no entry for the bass yet, so only the bass listens. An entry that
+`sequencerNamespace`, and an entry of `hears` can select it. Our bass
+[listens to the drums](#a-bass-that-hears-the-drums) in this way. Our drums know no entry for the bass yet, so only the bass listens. An entry that
 a program doesn't know takes a cable and does nothing.
 
 - **Declare them in any order.** The first one plays alone until the second one is
@@ -201,9 +190,6 @@ a program doesn't know takes a cable and does nothing.
 - **A muted one is silent for the other too.** `Hearing` stays `True`, because
   the port is still there.
 - **Each entry takes one more cable,** so two that hear each other take two more.
-  Our drums take one, and a bass that hears a keyboard and the drums takes three.
-  With the one of the program that sends the clock, that's more than one card
-  has, so [add a card](/docs/guides/claim-a-port/#the-number-of-cables).
 
 ## A bass that follows your chords
 
@@ -223,7 +209,7 @@ spec:
     - name: chords
       selector: device.attributes["midi.liken.sh"].vendor == "09e8"
       channel: 1
-  pattern: texas-shuffle
+  pattern: straight-eighths
 ```
 
 [Select a patch](/docs/guides/connect-a-synthesizer/#select-a-patch) with a
@@ -267,7 +253,8 @@ first chord.
   the one of the keys. A pad below middle C would otherwise be a root.
 
 The bass has a pattern for each one of the drums, with the same name. With
-`texas-shuffle` on both, they play together.
+`straight-eighths` on both, they play together. It can also
+[hear the drums](#a-bass-that-hears-the-drums).
 
 ### A bass on a chord loop
 
@@ -275,9 +262,10 @@ A clock can say the chords of a song that goes around, such as `Am F C G`. The
 one of [`recording-operator`](https://liken.sh/recording/docs/guides/play-with-a-midi-clock/#give-the-clock-a-chord-loop)
 does. The bass then plays those chords, and ignores the keyboard:
 
-- **You need no keyboard for it.** Leave out `hears`, and the `Sequencer` needs
-  one cable fewer. In a bar without a loop, a bass with a keyboard follows your
-  hand, and one without a keyboard rests.
+- **You need no keyboard for it.** Leave the entry `chords` out of `hears`, and the
+  `Sequencer` needs one cable fewer. Keep the entry `drums` if you have it. In a bar
+  without a loop, a bass with a keyboard follows your hand, and one without a
+  keyboard rests.
 - **Many of its lines walk to the next chord.** Before a new chord, their last
   note is a half step away from it. Most of the lines for jazz, blues, country,
   soul, and ballads do this, and few of the others.
@@ -287,6 +275,55 @@ does. The bass then plays those chords, and ignores the keyboard:
   the next tick of the clock.
 - **It rests in the bars before the first chord,** when the loop begins with
   empty ones.
+
+### A bass that hears the drums
+
+With the entry `drums`, the bass plays around the fills of the drums. This one
+follows your chords and hears the drums:
+
+```yaml
+apiVersion: midi.liken.sh/v1alpha1
+kind: Sequencer
+metadata:
+  name: bass
+  namespace: music
+spec:
+  image: ghcr.io/liken-sh/midi-operator-bass:<version>
+  clock: band
+  plays:
+    synthesizer: rack
+    channel: 2
+  hears:
+    - name: chords
+      selector: device.attributes["midi.liken.sh"].vendor == "09e8"
+      channel: 1
+    - name: drums
+      selector: >-
+        device.attributes["midi.liken.sh"].sequencer == "drums" &&
+        device.attributes["midi.liken.sh"].sequencerNamespace == "music"
+  pattern: straight-eighths
+  form: trading
+```
+
+Give the drums the same pattern and form, and listen to bar 8:
+
+- **When the drums fill, the bass leaves room.** It leaves out the notes of its
+  pattern that are left in that bar, but not one that leads to another chord, and not
+  the notes of its own form.
+- **It plays the next beat 1 harder,** together with the drums.
+- **It first learns the groove,** and a fill is what's new in it at the end of 4 bars. So
+  it hears none in the first bars of a song, or just after a change of the pattern.
+- **With the form `plain`, the bass plays as if it heard nothing.** That's the default of
+  many patterns, such as `texas-shuffle`, so [choose a form](#choose-a-form) there. In the
+  form `breath`, the bass has a part of its own in each turn, and you hear little of it.
+- **The drums have channel 10.** If yours play on another one, set `channel` in the
+  entry `drums`.
+
+This bass takes three [cables](/docs/guides/claim-a-port/#the-number-of-cables): one for
+the clock and its own notes, and one for each entry. The drums take one, and so does the
+program that sends the clock. That's five, and a card has four. The first card is for
+instruments only, so the machine needs three cards, as in
+[Install](/docs/guides/install/#load-the-midi-modules).
 
 ## Mute it
 

@@ -3,8 +3,7 @@
 #![allow(dead_code)] // Each file of tests uses some of it.
 
 use std::fs;
-use std::iter;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use clock::room::{Room, Script, bytes};
 use clock::{LoopBar, Time};
@@ -166,33 +165,4 @@ pub fn messages(story: &str) -> impl Iterator<Item = (Time, Vec<u8>)> {
         let messages: Vec<_> = messages.chunks(3).map(|each| (at, each.to_vec())).collect();
         messages
     })
-}
-
-/// The directory with the files for the tests of the operator.
-pub fn of_the_operator() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../testdata")
-}
-
-/// The list of the drums, and the form that they name in their log for each pattern and each
-/// value of the Control Change.
-pub fn for_the_operator() -> [(&'static str, String); 2] {
-    let (patterns, forms) = whole();
-    let mut played = String::new();
-    for pattern in &patterns {
-        for number in iter::once(0).chain(forms.iter().map(|form| form.number)) {
-            let mut tune = Tune::of(pattern, 0);
-            tune.program(pattern.label.program as u8);
-            tune.form(number as u8);
-            tune.bar(1);
-            let player = Player::new(patterns.clone(), forms.clone(), as_written(0));
-            let story = tune.play(player.unwrap());
-            let (_, form) = story.split_once(" form=").unwrap();
-            let form = form.split_whitespace().next().unwrap();
-            played += &format!("{} {number} {form}\n", pattern.label.name);
-        }
-    }
-    [
-        ("drums.yaml", drums::describe(&patterns, &forms)),
-        ("drums-forms.txt", played),
-    ]
 }

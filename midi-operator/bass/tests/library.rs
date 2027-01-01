@@ -27,7 +27,7 @@ fn the_patterns_of_a_directory() {
     );
     let patterns = load_patterns(directory.path()).unwrap();
     assert_eq!(
-        describe(&patterns),
+        describe(&patterns, &[]),
         "patterns:\n  - { name: \"halves\", style: \"rock\", program: 1, beats: 4, unit: 4, quarterNotesPerMinute: 100 }\n  \
          - { name: \"waltz\", style: \"jazz\", program: 49, beats: 3, unit: 4, quarterNotesPerMinute: 150 }\n  \
          - { name: \"gallop\", style: \"metal\", program: 101, beats: 4, unit: 4, quarterNotesPerMinute: 160 }\n"

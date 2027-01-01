@@ -1,0 +1,30 @@
+# The bass walks into each new section, and climbs up the chord at the end of 32 bars. In the
+# second half, it pushes into the beats 3 and 1.
+default for rock
+
+each 8 bars:  play walk
+each 16 bars: play walk, then hard, change add push in bars 1 2 3 of 4
+each 32 bars: play climb, then hard
+strength 5
+
+part walk
+root     8--- --.. 8.7- ....
+approach .... .... .... 7---
+
+# The eighths of this one never stop.
+part walk for punk-rock
+root     8.6. 7.6. 8.6. ....
+approach .... .... .... 8.7.
+
+part push
+next-root .... ...7 .... ...7
+
+# The kick of these is straight on beat 3.
+part push for four-on-the-floor, punk-rock
+next-root .... .... .... ...7
+
+part climb
+root     8.8. .... .... ....
+third    .... 7.7. .... ....
+fifth    .... .... 8.8. ....
+approach .... .... .... 8.8.

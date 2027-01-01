@@ -1,5 +1,5 @@
 use clock::Song;
-use grid::form::{Chance, Change, Named, Picks, Place, Then, Turn};
+use grid::form::{Chance, Change, Named, Part, Picks, Place, Then, Turn};
 
 use crate::Pattern;
 use crate::library::{Hit, ticks};
@@ -243,7 +243,7 @@ impl Ready {
             if form.meter != Some((pattern.beats, pattern.unit)) {
                 return Ok(None);
             }
-            let lay = |part| {
+            let lay = |part: &Part| {
                 let hits = Hit::all(&pattern.feel.part(part)?);
                 let only = part.only.iter().filter_map(|drum| voice(drum));
                 Ok(Laid {
@@ -252,7 +252,10 @@ impl Ready {
                     hits,
                 })
             };
-            let parts = form.parts.iter().map(lay);
+            let parts = form
+                .parts
+                .iter()
+                .map(|part| lay(part.on(&pattern.label.name)));
             parts.collect::<Result<Vec<Laid>, String>>().map(Some)
         };
         Ok(Self {

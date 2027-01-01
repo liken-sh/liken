@@ -15,6 +15,8 @@ pub use picture::{letters, show};
 pub use place::Place;
 pub use read::either;
 
+use std::iter;
+
 /// The text of one form.
 #[derive(Clone, Debug)]
 pub struct Form {
@@ -43,6 +45,18 @@ pub struct Part {
     /// What it takes the place of, or nothing for everything.
     pub only: Vec<String>,
     pub lines: Vec<Line>,
+    /// The patterns that it's for, or nothing for all others.
+    patterns: Vec<String>,
+    /// What some patterns have in its place.
+    versions: Vec<Part>,
+}
+
+impl Part {
+    /// The part as it is on a pattern.
+    pub fn on(&self, pattern: &str) -> &Self {
+        let is_for = |each: &&Self| each.patterns.iter().any(|name| name == pattern);
+        self.versions.iter().find(is_for).unwrap_or(self)
+    }
 }
 
 /// One line of notes: the drum or the step, and its characters without the spaces.
@@ -58,6 +72,7 @@ struct Circle {
     bars: i64,
     play: Option<Play>,
     changes: Vec<Change>,
+    reaches: Vec<Reach>, // where each change counts
     then: Then,
     line: usize,
     texts: [String; 2], // what it plays and what it changes, for the picture
@@ -66,7 +81,7 @@ struct Circle {
 /// What the last bar of a circle has.
 #[derive(Clone, Debug)]
 struct Play {
-    /// Each one is a part, or some that play at once.
+    /// Each one is a part, or some that play at once. None is the pattern.
     choices: Vec<Vec<usize>>,
     pick: Pick,
     /// The turn that this program takes, from 0, and how many turns there are.
@@ -79,6 +94,13 @@ enum Pick {
     One,
     /// One after the other. Chance can say which one is the first.
     InTurn { from_either: bool },
+}
+
+/// The bars that a change is for, counted as the bars of a pattern.
+#[derive(Clone, Debug)]
+struct Reach {
+    bars: Vec<i64>,
+    of: i64,
 }
 
 /// What all bars have after a circle, until it ends again.
@@ -127,10 +149,35 @@ impl Form {
         })
     }
 
+    /// Each part as the patterns have it.
+    pub fn all_parts(&self) -> impl Iterator<Item = &Part> {
+        let parts = self.parts.iter();
+        parts.flat_map(|part| iter::once(part).chain(&part.versions))
+    }
+
+    /// The patterns that the form names, with their lines, for a program that knows its patterns.
+    pub fn all_patterns(&self) -> impl Iterator<Item = (usize, &str)> {
+        let changes = self
+            .all_changes()
+            .filter_map(|(line, change)| match change {
+                Change::Pattern(name) => Some((line, &name[..])),
+                _ => None,
+            });
+        changes.chain(self.all_parts().flat_map(|part| {
+            let patterns = part.patterns.iter();
+            patterns.map(|name| (part.line, &name[..]))
+        }))
+    }
+
     /// The styles of `default_for` with their lines, for a program that knows its styles.
     pub fn all_defaults(&self) -> impl Iterator<Item = (usize, &str)> {
         let styles = self.default_for.iter().map(String::as_str);
         self.default_lines.iter().copied().zip(styles)
+    }
+
+    /// What each circle has after its turn, with its line.
+    pub fn all_marks(&self) -> impl Iterator<Item = (usize, Then)> {
+        self.circles.iter().map(|circle| (circle.line, circle.then))
     }
 
     /// Whether the form changes nothing.
@@ -144,7 +191,7 @@ impl Form {
             return Turn::Groove;
         };
         let (turn, turns) = play.turn;
-        if count % turns != turn {
+        if count % turns != turn || play.choices.is_empty() {
             return Turn::Left;
         }
         let pick = picks.of(index);
@@ -169,7 +216,9 @@ impl Form {
         self.circles
             .iter()
             .filter(changed)
-            .flat_map(|circle| &circle.changes)
+            .flat_map(|circle| circle.changes.iter().zip(&circle.reaches))
+            .filter(move |(_, reach)| reach.bars.contains(&at.bar_of(reach.of)))
+            .map(|(change, _)| change)
     }
 
     /// Returns what comes after a bar, if the program played it. Of the circles that end
@@ -183,7 +232,9 @@ impl Form {
                 && match (&circle.play, playing) {
                     (None, _) => true,
                     (Some(_), Some((longest, play, count))) => {
-                        *index == longest && count % play.turn.1 == play.turn.0
+                        *index == longest
+                            && count % play.turn.1 == play.turn.0
+                            && !play.choices.is_empty()
                     }
                     (Some(_), None) => false,
                 }

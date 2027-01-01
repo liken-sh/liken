@@ -1,5 +1,6 @@
 # Octaves: the low one on the kick, and the high one with the open hi-hat.
 tempo 118
+form plain
 
 bars 1 2 3 4
 root   8... 7... 8... 7...

@@ -279,8 +279,7 @@ pub(crate) fn check(form: &Form) -> Result<(), String> {
     }
     let (beats, unit) = form.meter.unwrap_or((4, 4));
     let feel = Feel::straight(120, beats, unit);
-    form.parts
-        .iter()
+    form.all_parts()
         .try_for_each(|part| feel.part(part).map(drop))
 }
 

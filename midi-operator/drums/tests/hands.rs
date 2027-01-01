@@ -123,6 +123,18 @@ fn a_plain_bar_after_a_form_gets_no_foot_that_it_does_not_need() {
     assert_eq!(steps(&bars[2], PEDAL), []);
 }
 
+#[test]
+fn a_part_for_one_pattern() {
+    let pattern = own_pattern("tempo 120\nbar 1\nkick 8888\n");
+    for (name, want) in [("one", 47), ("another", 41)] {
+        let text = "each 2 bars: play a\npart a from beat 4\nfloor-tom ...6\npart a for NAME\nmid-tom ...6";
+        let forms = own_form(&text.replace("NAME", name));
+        let (tune, story) = play(&pattern, &forms, 2);
+        let bars = tune.bars_of(&story);
+        assert_eq!(steps(&bars[1], want), [12], "{name}: {:?}", bars[1]);
+    }
+}
+
 /// The stick is on the hi-hat, so the foot holds it closed.
 #[test]
 fn the_foot_rests_when_the_time_goes_from_the_ride_to_the_hi_hat() {

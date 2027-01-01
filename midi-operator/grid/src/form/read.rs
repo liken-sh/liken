@@ -1,6 +1,6 @@
 use clock::log::quoted;
 
-use super::{Change, Circle, Form, Line, Part, Pick, Play, Then};
+use super::{Change, Circle, Form, Line, Part, Pick, Play, Reach, Then};
 use crate::label::is_word;
 use crate::{Grid, TICKS_PER_QUARTER_NOTE, without_mark};
 
@@ -141,6 +141,7 @@ impl Sheet {
             bars,
             play: None,
             changes: Vec::new(),
+            reaches: Vec::new(),
             then: Then::default(),
             line,
             texts: Default::default(),
@@ -168,7 +169,9 @@ impl Sheet {
                 "play" => circle.play = Some(self.play(line, &all)?),
                 "change" => {
                     for piece in &all {
-                        circle.changes.push(self.change(line, piece)?);
+                        let (change, reach) = self.change(line, piece)?;
+                        circle.changes.push(change);
+                        circle.reaches.push(reach);
                     }
                 }
                 _ => all.iter().try_for_each(|piece| circle.then.add(piece))?,
@@ -187,6 +190,13 @@ impl Sheet {
 
     /// Reads what comes after the word play, such as "fill-a, fill-b in turn, 1st of 2".
     fn play(&mut self, line: usize, pieces: &[&str]) -> Result<Play, String> {
+        if pieces == ["the pattern"] {
+            return Ok(Play {
+                choices: Vec::new(),
+                pick: Pick::One,
+                turn: (0, 1),
+            });
+        }
         let (mut names, mut in_turn, mut one_of) = (Vec::new(), false, false);
         let (mut from_either, mut turn) = (false, (0, 1));
         for (index, piece) in pieces.iter().enumerate() {
@@ -249,9 +259,14 @@ impl Sheet {
         })
     }
 
-    fn change(&mut self, line: usize, piece: &str) -> Result<Change, String> {
+    /// Reads what comes after the word change, and the bars that it's for.
+    fn change(&mut self, line: usize, piece: &str) -> Result<(Change, Reach), String> {
         let words: Vec<&str> = piece.split_whitespace().collect();
-        Ok(match words[..] {
+        let mut reach = Reach {
+            bars: vec![1],
+            of: 1,
+        };
+        let change = match words[..] {
             ["time", "to", drum] => Change::Time(drum.to_owned()),
             ["pattern", "to", name] => Change::Pattern(name.to_owned()),
             ["bar", bar, "of", of, "to", part] => {
@@ -269,6 +284,10 @@ impl Sheet {
                 }
             }
             ["add", part] => Change::Add(self.name(line, part)?),
+            ["add", part, "in", "bars", ref bars @ .., "of", of] => {
+                reach = Reach::read(bars, of)?;
+                Change::Add(self.name(line, part)?)
+            }
             ["ghosts", "to", "none"] => Change::NoGhosts,
             _ => {
                 return Err(format!(
@@ -276,7 +295,8 @@ impl Sheet {
                     quoted(piece)
                 ));
             }
-        })
+        };
+        Ok((change, reach))
     }
 
     /// Returns a number for the name of a part, which [`form`](Self::form) replaces.
@@ -297,6 +317,9 @@ impl Sheet {
             return Err("the part has no name, want one such as: part lift from beat 4".into());
         }
         check_name("part", name)?;
+        if let Some(patterns) = rest[name.len()..].trim().strip_prefix("for ") {
+            return self.begin_version(line, name, patterns);
+        }
         if self.parts.iter().any(|part| part.name == name) {
             return Err(format!("the part {} is there already", quoted(name)));
         }
@@ -312,7 +335,7 @@ impl Sheet {
             ["from", "beat", beat] => self.beat(beat)?,
             _ => {
                 return Err(format!(
-                    "found {}, want from beat 4, only snare, or nothing after the name",
+                    "found {}, want from beat 4, only snare, for a pattern, or nothing after the name",
                     quoted(reach)
                 ));
             }
@@ -323,6 +346,35 @@ impl Sheet {
             from,
             only,
             lines: Vec::new(),
+            patterns: Vec::new(),
+            versions: Vec::new(),
+        });
+        Ok(())
+    }
+
+    /// Begins a part that some patterns have in place of the one with the same name.
+    fn begin_version(&mut self, line: usize, name: &str, patterns: &str) -> Result<(), String> {
+        let patterns: Vec<String> = words(patterns).map(str::to_owned).collect();
+        if patterns.is_empty() {
+            return Err("for has no pattern after it".into());
+        }
+        for pattern in &patterns {
+            check_name("pattern", pattern)?;
+        }
+        let quoted = quoted(name);
+        let mut others = self.parts.iter().filter(|part| part.name == name);
+        let first = others.next().ok_or_else(|| {
+            format!("the part {quoted} is there for some patterns only, want a part {name} for the others before it")
+        })?;
+        let taken = |pattern: &&String| others.clone().any(|part| part.patterns.contains(pattern));
+        if let Some(pattern) = patterns.iter().find(taken) {
+            return Err(format!("the part {quoted} is there already for {pattern}"));
+        }
+        self.parts.push(Part {
+            line,
+            lines: Vec::new(),
+            patterns,
+            ..first.clone()
         });
         Ok(())
     }
@@ -349,6 +401,15 @@ impl Sheet {
 
     /// Finds the parts that the circles name, and puts the circles in order.
     fn form(mut self) -> Result<Form, String> {
+        let is_version = |part: &Part| !part.patterns.is_empty();
+        let (versions, parts): (Vec<Part>, _) = self.parts.into_iter().partition(is_version);
+        self.parts = parts;
+        for version in versions {
+            let mut parts = self.parts.iter_mut();
+            if let Some(part) = parts.find(|part| part.name == version.name) {
+                part.versions.push(version);
+            }
+        }
         let parts: Vec<&str> = self.parts.iter().map(|part| &part.name[..]).collect();
         let find = |(line, name): &(usize, String)| {
             let index = parts.iter().position(|part| part == name);
@@ -425,6 +486,22 @@ impl Part {
         let has_all =
             !other.only.is_empty() && other.only.iter().all(|name| self.only.contains(name));
         self.from <= other.from && (self.only.is_empty() || has_all)
+    }
+}
+
+impl Reach {
+    /// Reads the bars of "in bars 1 2 3 of 4".
+    fn read(bars: &[&str], of: &str) -> Result<Self, String> {
+        let read = || {
+            let of = of.parse().ok().filter(|of| [2, 4].contains(of))?;
+            let bar = |bar: &&str| bar.parse().ok().filter(|bar| (1..=of).contains(bar));
+            let bars: Vec<i64> = bars.iter().map(bar).collect::<Option<_>>()?;
+            (!bars.is_empty()).then_some(Self { bars, of })
+        };
+        read().ok_or_else(|| {
+            let found = quoted(&[&["in", "bars"], bars, &["of", of]].concat().join(" "));
+            format!("found {found}, want bars of 2 or 4, such as in bars 1 2 3 of 4")
+        })
     }
 }
 

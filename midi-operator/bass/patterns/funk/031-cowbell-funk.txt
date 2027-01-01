@@ -1,5 +1,6 @@
 # Short notes with the kick under the cowbell. Bar 4 leaves room for the toms.
 tempo 108
+fill 4, else 2
 
 bars 1 3
 root 9..7 .... ..7- ....

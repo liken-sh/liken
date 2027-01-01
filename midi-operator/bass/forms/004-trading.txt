@@ -1,0 +1,21 @@
+# The bass and the drums take turns. After 16 bars, the bass has a busier line, and both play the
+# big bar after 32.
+default for soul
+
+each 4 bars:  play run, 2nd of 2           # the drums take the 1st
+each 8 bars:  play the pattern             # the drums fill
+each 16 bars: change pattern to four-on-the-snare
+each 32 bars: play big, then hard
+strength 5
+
+part run from beat 3
+root     .... .... 7-.. ....
+third    .... .... ..6- ....
+fifth    .... .... .... 6-..
+octave   .... .... .... ..7-
+approach .... .... .... ..7-
+
+part big
+root     8--- ..9- ---- ....
+octave   .... .... .... ..8-
+approach .... .... .... ..8-

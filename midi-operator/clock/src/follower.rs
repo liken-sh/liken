@@ -39,8 +39,9 @@ pub trait Part {
     fn control(&mut self, _controller: u8, _value: u8) {}
     /// The tempo to expect until two ticks came.
     fn quarter_notes_per_minute(&self) -> i64;
-    /// Takes a byte that came from another input at a time.
-    fn hear(&mut self, _song: &Song, _notes: &mut Notes, _at: Time, _byte: u8) {}
+    /// Takes a byte that came at a time from another input, which has this name. The part
+    /// has to read its messages. A tick or a Start among them moves no song.
+    fn hear(&mut self, _song: &Song, _notes: &mut Notes, _from: &str, _at: Time, _byte: u8) {}
 }
 
 /// Where the song is.
@@ -64,7 +65,9 @@ pub struct Song {
     last_tick: Option<Time>,
     /// The time between the last two ticks.
     pub interval: Time,
-    doubted: bool, // The silence is over, and the last look for ticks isn't.
+    /// The end of the last look for ticks, once the silence is over. Another input can wake the
+    /// follower all the time, and it doesn't move this.
+    last_look: Option<Time>,
     /// All ticks so far.
     pub ticks: u64,
 }
@@ -83,7 +86,7 @@ impl Song {
             now: 0,
             last_tick: None,
             interval: 0,
-            doubted: false,
+            last_look: None,
             ticks: 0,
         }
     }
@@ -182,7 +185,7 @@ impl<P: Part> Follower<P> {
     fn follow(&mut self, inputs: &mut dyn Inputs) -> Result<(), String> {
         let mut input = [0; 256];
         loop {
-            let event = inputs.wait(self.deadline(inputs.now()), &mut input)?;
+            let event = inputs.wait(self.deadline(), &mut input)?;
             let now = inputs.now();
             match event {
                 Event::Ended => {
@@ -194,13 +197,13 @@ impl<P: Part> Follower<P> {
                 Event::Clock(length) => input[..length]
                     .iter()
                     .for_each(|&byte| self.receive(now, byte)),
-                Event::Other(length) => {
+                Event::Other(name, length) => {
                     for &byte in &input[..length] {
-                        self.part.hear(&self.song, &mut self.notes, now, byte);
+                        self.part.hear(&self.song, &mut self.notes, name, now, byte);
                     }
                     self.song.now = now;
                     if self.song.running {
-                        self.part.wake(&self.song, &mut self.notes);
+                        self.wake();
                     }
                 }
                 Event::Deadline => {
@@ -236,12 +239,12 @@ impl<P: Part> Follower<P> {
 
     /// When something has to happen without a byte from the clock. A clock that
     /// stands still has no such time.
-    fn deadline(&self, now: Time) -> Option<Time> {
+    fn deadline(&self) -> Option<Time> {
         if !self.song.running {
             return None;
         }
-        if self.song.doubted {
-            return Some(now + GRACE);
+        if self.song.last_look.is_some() {
+            return self.song.last_look;
         }
         let over = self.song.over();
         Some(self.part.due(&self.song).map_or(over, |due| due.min(over)))
@@ -252,12 +255,14 @@ impl<P: Part> Follower<P> {
         if !self.song.running || self.song.now < self.song.over() {
             return;
         }
-        if self.song.doubted {
-            log::warn("The clock stopped without a Stop", &[]);
-            self.stop();
-            return;
+        match self.song.last_look {
+            None => self.song.last_look = Some(self.song.now + GRACE),
+            Some(end) if end <= self.song.now => {
+                log::warn("The clock stopped without a Stop", &[]);
+                self.stop();
+            }
+            Some(_) => {}
         }
-        self.song.doubted = true;
     }
 
     fn tick(&mut self) {
@@ -270,7 +275,7 @@ impl<P: Part> Follower<P> {
                     / (TICKS_PER_QUARTER_NOTE * self.part.quarter_notes_per_minute())
             }
         };
-        (song.last_tick, song.doubted) = (Some(song.now), false);
+        (song.last_tick, song.last_look) = (Some(song.now), None);
         song.ticks += 1;
         self.part.overdue(&self.song, &mut self.notes);
         // A sender that sends no Bar Markers still counts its bars from Start on.
@@ -300,7 +305,7 @@ impl<P: Part> Follower<P> {
     /// Waits for the next Bar Marker or Start.
     fn stop(&mut self) {
         self.part.stop(&self.song, &mut self.notes);
-        (self.song.running, self.song.begins, self.song.doubted) = (false, false, false);
+        (self.song.running, self.song.begins, self.song.last_look) = (false, false, None);
         self.song.loops = Loops::default(); // The next start has other bars with these numbers.
     }
 

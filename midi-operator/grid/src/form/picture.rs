@@ -97,7 +97,8 @@ impl Form {
         self.circles
             .iter()
             .map(|circle| {
-                let play = circle.play.as_ref().map(|play| part(play.choices[0][0]));
+                let play = circle.play.as_ref().and_then(|play| play.choices.first());
+                let play = play.map(|parts| part(parts[0]));
                 let change = circle.changes.last().map(|change| match change {
                     Change::Time(to) | Change::Pattern(to) => to,
                     Change::Bar { part: index, .. } | Change::Add(index) => part(*index),

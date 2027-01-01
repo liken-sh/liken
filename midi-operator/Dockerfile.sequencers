@@ -66,15 +66,16 @@ COPY --from=drums-files --chown=65534:65534 /sequencer.yaml /sequencer.yaml
 USER 65534:65534
 ENTRYPOINT ["/drums"]
 
-# The second command checks the patterns, and writes /sequencer.yaml.
+# The second command checks the patterns and the forms, and writes /sequencer.yaml.
 FROM build AS bass-files
-RUN cp -r bass/patterns /patterns \
+RUN cp -r bass/patterns bass/forms / \
     && /programs/bass index
 
 FROM scratch AS bass
 COPY --from=build /programs/bass /bass
 COPY --from=build /notices/bass /
 COPY --from=bass-files /patterns /patterns
+COPY --from=bass-files /forms /forms
 # As in the image of the drums, the user can write the list again.
 COPY --from=bass-files --chown=65534:65534 /sequencer.yaml /sequencer.yaml
 USER 65534:65534

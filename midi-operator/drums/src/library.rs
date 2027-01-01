@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use clock::log::quoted;
 use clock::{Song, TICKS_PER_QUARTER_NOTE};
-use grid::form::{self, Change, Form, Named};
+use grid::form::{self, Form, Named};
 use grid::{Label, Listed, check_labels, files_below};
 
 use crate::notation::{self, Feel, Fill, HAT, Stroke};
@@ -318,11 +318,8 @@ pub(crate) fn check_form(patterns: &[Pattern], form: &Form) -> Result<(), String
             ));
         }
     }
-    for (line, change) in form.all_changes() {
-        let Change::Pattern(name) = change else {
-            continue;
-        };
-        let found = patterns.iter().find(|each| each.label.name == *name);
+    for (line, name) in form.all_patterns() {
+        let found = patterns.iter().find(|each| each.label.name == name);
         let found = found
             .ok_or_else(|| format!("line {line}: there's no pattern named {}", quoted(name)))?;
         if let Some((beats, unit)) = form.meter

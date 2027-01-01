@@ -1,2 +1,3 @@
 tempo 100
 like laid-back-soul
+form plain

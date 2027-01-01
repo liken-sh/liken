@@ -1,10 +1,11 @@
-use std::rc::Rc;
-
 use clock::{MILLISECOND, Notes, Part, Song, Time, log};
+use grid::form::{Chance, Named};
 
 use crate::Pattern;
+use crate::drums::{DRUMS_CHANNEL, Drums};
+use crate::forms::Forms;
 use crate::hand::{Hand, SETTLING};
-use crate::notation::{Point, lead_to};
+use crate::notation::{Point, Step, lead_to};
 
 /// A chord as the clock's loop message has it: the root and the bass in half steps above
 /// C, and the third, the fifth, and the seventh in half steps above the root, or 0.
@@ -22,18 +23,54 @@ const TOO_LATE: Time = LATE + SETTLING;
 /// roll.
 const STRAY: Time = 60 * MILLISECOND;
 
-/// Plays one pattern at a time, on a clock and under a chord.
+/// The name of the input that has the drums.
+pub(crate) const DRUMS: &str = "drums";
+
+/// The Control Change that selects a form, as for the drums.
+const FORM_CONTROLLER: u8 = 3;
+
+/// A note of the bass up to so many ticks after a stroke of the drums is on the same step.
+const SAME_STEP: i64 = 2;
+
+/// The inputs that the bass has beside the clock.
+#[derive(Clone, Copy, Debug)]
+pub struct Ears {
+    pub keyboard: bool,
+    /// The channel of the keyboard, from 1 to 16, or nothing for all but the drums' one.
+    pub chords: Option<u8>,
+    /// The channel of the drums, from 1 to 16.
+    pub drums: u8,
+}
+
+impl Ears {
+    /// Without a keyboard. On an input that has drums, they're on channel 10.
+    pub const NONE: Self = Self {
+        keyboard: false,
+        chords: None,
+        drums: DRUMS_CHANNEL,
+    };
+}
+
+/// Plays one pattern at a time, on a clock and under a chord, with a form or without one.
 pub struct Player {
     patterns: Vec<Pattern>,
     by_program: [Option<usize>; 129],
     chosen: usize, // from the next bar on
+
+    forms: Forms,
+    form_number: usize,     // from the next bar on, and 0 is the pattern's default
+    playing: Option<usize>, // the form of this bar, or nothing for the pattern alone
+    drums: Drums,
+    /// The tick of this bar at which the bass heard that the drums fill. The next bar begins
+    /// louder then.
+    filled: Option<i64>,
 
     hand: Hand,
     deaf: bool,             // There is no keyboard.
     chord: Option<Harmony>, // since the last eighth, or of now in a loop
     eighth: Option<Time>,   // when that eighth was
 
-    bar: Rc<[Point]>,
+    bar: Vec<Point>,
     next: usize,  // the first point of the bar that is left
     sounds: bool, // The note below sounds.
     owed: bool,   // It doesn't, because nobody had played a chord.
@@ -42,27 +79,42 @@ pub struct Player {
 
     unswept: bool, // A note began since the last All Notes Off.
     delayed: bool, // It was due in an earlier bar.
+    rests: bool,   // A note was left out since the last tick.
 
-    announced: Option<(usize, i64, i64, &'static str)>,
+    announced: Option<(usize, i64, i64, Option<usize>, &'static str)>,
 }
 
 impl Player {
-    /// Starts with the first pattern, which has the lowest program. `chords` is the
-    /// channel of the keyboard, from 1 to 16, or nothing for all but the drums' one.
-    pub fn new(patterns: Vec<Pattern>, has_keyboard: bool, chords: Option<u8>) -> Self {
+    /// Starts with the first pattern, which has the lowest program, and with its default form.
+    /// Without forms, each pattern plays as it is.
+    pub fn new(
+        patterns: Vec<Pattern>,
+        forms: Vec<Named>,
+        ears: Ears,
+        chance: Box<dyn Chance>,
+    ) -> Result<Self, String> {
+        let forms = Forms::new(forms, &patterns, chance)?;
+        let bars = patterns.iter().flat_map(|pattern| &pattern.bars);
+        let longest = bars.map(|bar| bar.len()).max().unwrap_or(0);
         let mut by_program = [None; 129];
         for (index, pattern) in patterns.iter().enumerate() {
             by_program[pattern.label.program] = Some(index);
         }
-        Self {
+        Ok(Self {
             patterns,
             by_program,
             chosen: 0,
-            hand: Hand::new(chords.map(|channel| channel - 1)),
-            deaf: !has_keyboard,
+            // No bar needs more, because nothing may allocate while the music plays.
+            bar: Vec::with_capacity(forms.most(longest)),
+            forms,
+            form_number: 0,
+            playing: None,
+            drums: Drums::new(ears.drums),
+            filled: None,
+            hand: Hand::new(ears.chords.map(|channel| channel - 1)),
+            deaf: !ears.keyboard,
             chord: None,
             eighth: None,
-            bar: Rc::new([]),
             next: 0,
             sounds: false,
             owed: false,
@@ -70,8 +122,9 @@ impl Player {
             key: 0,
             unswept: false,
             delayed: false,
+            rests: false,
             announced: None,
-        }
+        })
     }
 
     fn pattern(&self) -> &Pattern {
@@ -97,8 +150,12 @@ impl Player {
     /// Sends All Notes Off when the last note of the bar has ended. A synthesizer that
     /// plays one note at a time, with legato, strikes no note anew while it takes an
     /// earlier one for held. So one end that gets lost on the way would silence the bass
-    /// for good. In the rest after the note, the message delays nothing.
+    /// for good. In the rest after the note, the message delays nothing. Where a note was left
+    /// out, others play, so it waits for the next tick.
     fn sweep(&mut self, notes: &mut Notes) {
+        if std::mem::take(&mut self.rests) {
+            return;
+        }
         let has_notes = self.points().iter().any(|point| point.step.is_some());
         if self.unswept && !self.sounds && (self.delayed || !has_notes) {
             notes.end_all();
@@ -130,7 +187,9 @@ impl Player {
         } else if point.eighth {
             self.chord = self.hand.guess(song.now);
         }
-        if point.step.is_some() {
+        let left_out = point.step.is_some() && self.leaves_out(song, &point);
+        self.rests |= left_out;
+        if point.step.is_some() && !left_out {
             self.silence(notes);
             self.note = point;
             self.begin(song, notes);
@@ -207,20 +266,36 @@ impl Player {
     /// The key of the last note in a chord. One that leads goes to the chord of the note
     /// after it, when the bass has another note there.
     fn key_in(&self, song: &Song, chord: Harmony) -> u8 {
-        if self.note.leads
-            && let Some(next) = self.next_chord(song)
-            && next[1] != chord[1]
-        {
-            return lead_to(next);
+        let Some(step) = self.note.step else {
+            return 0;
+        };
+        let next = self.next_chord(song, self.note.tick).unwrap_or(chord);
+        if self.note.leads && next[1] != chord[1] {
+            lead_to(next)
+        } else if step == Step::NextRoot {
+            step.key(next)
+        } else if self.note.own && step != Step::Octave && self.arrives(song, chord) {
+            Step::Root.key(chord)
+        } else {
+            step.key(chord)
         }
-        self.note.step.map_or(0, |step| step.key(chord))
     }
 
-    /// The chord of the next note, as far as the loop says it.
-    fn next_chord(&self, song: &Song) -> Option<Harmony> {
-        match self.points().iter().find(|point| point.step.is_some()) {
+    /// Says whether the loop goes to a chord in the middle of the bar, with the last note or
+    /// while it sounds. A part is for any chords, so it can have its fifth there, and then
+    /// nobody would hear the change.
+    fn arrives(&self, song: &Song, chord: Harmony) -> bool {
+        let before = song.chord_at((self.note.tick - 1).max(0));
+        before.is_some_and(|before| before[1] != chord[1])
+    }
+
+    /// The chord of the note after the one at a tick, as far as the loop says it. Several notes
+    /// in a row can lead to the same one.
+    fn next_chord(&self, song: &Song, tick: i64) -> Option<Harmony> {
+        let mut notes = self.points().iter().filter(|point| point.step.is_some());
+        match notes.find(|point| !point.step.is_some_and(Step::is_ahead) && !point.leads) {
             Some(point) => song.chord_at(point.tick),
-            None => song.chord_after(self.note.tick),
+            None => song.chord_after(tick),
         }
     }
 
@@ -229,6 +304,20 @@ impl Player {
             notes.end(self.key);
         }
         (self.sounds, self.owed) = (false, false);
+    }
+
+    /// Says whether the bass leaves a note out, because the drums fill. It plays what its own form
+    /// has, and what leads to another chord. Only now does the clock say what comes next, so
+    /// this is decided when the note is due.
+    fn leaves_out(&self, song: &Song, point: &Point) -> bool {
+        let after = |heard| point.tick > heard + SAME_STEP;
+        if !self.filled.is_some_and(after) || point.own || point.step.is_some_and(Step::is_ahead) {
+            return false;
+        }
+        // A note can be both the root, say, and the approach to another chord.
+        let next = self.next_chord(song, point.tick);
+        let leads = matches!((self.chord, next), (Some(here), Some(next)) if here[1] != next[1]);
+        !(point.leads && leads)
     }
 
     /// Logs what plays, once for each change. It doesn't log the chords.
@@ -249,24 +338,25 @@ impl Player {
         } else {
             "Silent until somebody plays a chord"
         };
-        let news = Some((self.chosen, song.beats, song.unit, line));
+        let news = Some((self.chosen, song.beats, song.unit, self.playing, line));
         if news == self.announced {
             return;
         }
         self.announced = news;
         let pattern = self.pattern();
-        log::info(
-            line,
-            &[
-                ("pattern", &pattern.label.path()),
-                ("program", &pattern.label.program),
-                (
-                    "patternMeter",
-                    &format!("{}/{}", pattern.beats, pattern.unit),
-                ),
-                ("clockMeter", &format!("{}/{}", song.beats, song.unit)),
-            ],
-        );
+        let (path, form) = (pattern.label.path(), self.forms.name(self.playing));
+        let pattern_meter = format!("{}/{}", pattern.beats, pattern.unit);
+        let clock_meter = format!("{}/{}", song.beats, song.unit);
+        let values: [(&str, &dyn ToString); 5] = [
+            ("pattern", &path),
+            ("program", &pattern.label.program),
+            ("patternMeter", &pattern_meter),
+            ("clockMeter", &clock_meter),
+            ("form", &form),
+        ];
+        // Without forms in the image, there's nothing to say about them.
+        let count = if self.forms.is_empty() { 4 } else { 5 };
+        log::info(line, &values[..count]);
     }
 }
 
@@ -311,12 +401,24 @@ impl Part for Player {
     fn bar(&mut self, song: &Song, notes: &mut Notes) {
         self.silence(notes);
         (self.next, self.delayed) = (0, self.unswept);
-        self.bar = if song.bar_number >= 1 && self.fits(song) {
-            let bars = &self.pattern().bars;
-            bars[song.pattern_bar(bars.len() as i64) as usize].clone()
-        } else {
-            Rc::default()
-        };
+        self.bar.clear();
+        let hard = self.filled.take().is_some();
+        self.playing = None;
+        if song.bar_number >= 1 && self.fits(song) {
+            self.playing = self.forms.playing(self.form_number, self.chosen, song);
+            if self.playing.is_none() {
+                self.bar
+                    .extend_from_slice(self.patterns[self.chosen].bar(song));
+            }
+        }
+        match self.playing {
+            Some(form) => {
+                self.forms
+                    .play(form, &self.patterns, self.chosen, song, hard, &mut self.bar);
+            }
+            None => self.forms.rest(),
+        }
+        self.drums.bar(song);
     }
 
     fn tick(&mut self, song: &Song, notes: &mut Notes) {
@@ -353,6 +455,9 @@ impl Part for Player {
         self.next = self.bar.len();
         self.sweep(notes);
         notes.send();
+        self.forms.forget();
+        self.drums.forget();
+        self.filled = None;
         if song.running {
             self.hand.forget();
             (self.chord, self.eighth) = (None, None);
@@ -361,10 +466,30 @@ impl Part for Player {
 
     /// The bass ignores a number that has no pattern.
     fn program(&mut self, number: usize) {
-        self.chosen = self.by_program[number].unwrap_or(self.chosen);
+        let chosen = self.by_program[number].unwrap_or(self.chosen);
+        if chosen != self.chosen {
+            self.drums.expect_another();
+        }
+        self.chosen = chosen;
     }
 
-    fn hear(&mut self, _song: &Song, _notes: &mut Notes, at: Time, byte: u8) {
-        self.hand.receive(at, byte);
+    /// Takes the number of a form, from the next bar on, as the drums do.
+    fn control(&mut self, controller: u8, value: u8) {
+        let number = usize::from(value);
+        if controller == FORM_CONTROLLER && (number == 0 || self.forms.has(number)) {
+            self.form_number = number;
+        }
+    }
+
+    /// The bass listens to the drums also while it plays no form, so that it knows their groove
+    /// when it does.
+    fn hear(&mut self, song: &Song, _notes: &mut Notes, from: &str, at: Time, byte: u8) {
+        if from != DRUMS {
+            self.hand.receive(at, byte);
+        } else if let Some(heard) = self.drums.receive(song, at, byte)
+            && self.playing.is_some()
+        {
+            self.filled = Some(heard);
+        }
     }
 }

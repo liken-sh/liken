@@ -2,11 +2,19 @@
 //! pattern, to a hand that comes early or late, and to a chord loop:
 //!
 //!     cargo run -p bass --example preview <directory>
+//!
+//! With the word forms, it writes the band on a chord loop instead: the drums and the bass with
+//! a form, where the bass hears the drums, and soft chords. Without more words, these are the
+//! forms of our styles, and the form that no style has:
+//!
+//!     cargo run -p bass --example preview <directory> forms [<form> <pattern> <chord>...]
+
+mod forms;
 
 use std::path::Path;
 use std::{env, fs, iter};
 
-use bass::{Pattern, Player, load_patterns};
+use bass::{Ears, Pattern, Player, load_patterns};
 use chord::Chord;
 use clock::room::{Room, Script, bytes};
 use clock::{LoopBar, LoopChord, MILLISECOND, Time};
@@ -53,7 +61,16 @@ const HANDS: [(&str, Time); 3] = [
 ];
 
 fn main() -> Result<(), String> {
-    let target = env::args().nth(1).ok_or("name a directory for the files")?;
+    let mut arguments = env::args().skip(1);
+    let target = arguments.next().ok_or("name a directory for the files")?;
+    if let Some(word) = arguments.next() {
+        if word != "forms" {
+            return Err(format!(
+                "found {word} after the directory, want forms or nothing"
+            ));
+        }
+        return forms::write(Path::new(&target), &arguments.collect::<Vec<_>>());
+    }
     let crates = Path::new(env!("CARGO_MANIFEST_DIR"));
     for (at, pattern) in load_patterns(&crates.join("patterns"))?.iter().enumerate() {
         let label = &pattern.label;
@@ -83,14 +100,14 @@ fn main() -> Result<(), String> {
         }
         if ["straight-eighths", "texas-shuffle", "cross-stick-ballad"].contains(&&label.name[..]) {
             for (end, hand) in HANDS {
-                write(end, Preview::of_a_hand(alone()?, &drums, hand, false))?;
+                write(end, Preview::of_a_hand(alone()?, &drums, hand, false)?)?;
             }
             write(
                 "-with-a-melody",
-                Preview::of_a_hand(alone()?, &drums, 0, true),
+                Preview::of_a_hand(alone()?, &drums, 0, true)?,
             )?;
         } else {
-            write("", Preview::of_a_hand(alone()?, &drums, 0, false))?;
+            write("", Preview::of_a_hand(alone()?, &drums, 0, false)?)?;
         }
     }
     Ok(())
@@ -151,7 +168,7 @@ impl Preview {
                 &a_bar(names, bar + 2, beats)?.message(),
             );
         }
-        preview.add_bass(Player::new(patterns, false, None));
+        preview.add_bass(alone(patterns, false)?);
         preview.add_drums(drums, |bar, bars| {
             a_bar(names, bar, beats).map_or(0, |said| said.pattern_bar(bars))
         });
@@ -162,7 +179,12 @@ impl Preview {
     }
 
     /// The bass with a hand that plays the tune, early or late.
-    fn of_a_hand(patterns: Vec<Pattern>, drums: &File, hand: Time, melody: bool) -> Self {
+    fn of_a_hand(
+        patterns: Vec<Pattern>,
+        drums: &File,
+        hand: Time,
+        melody: bool,
+    ) -> Result<Self, String> {
         let mut preview = Self::new(&patterns[0], TUNE.len() as i64);
         for bar in 0..=TUNE.len() as i64 {
             preview.begin_bar(bar);
@@ -182,9 +204,9 @@ impl Preview {
                 preview.press(key, 100, down, end.min(down + bar / 4 + 30 * MILLISECOND));
             }
         }
-        preview.add_bass(Player::new(patterns, true, None));
+        preview.add_bass(alone(patterns, true)?);
         preview.add_drums(drums, |bar, bars| (bar - 1) % bars);
-        preview
+        Ok(preview)
     }
 
     /// The time when a bar begins, from 0.
@@ -249,7 +271,7 @@ impl Preview {
             now = at;
             match from {
                 From::Clock => script.clock(&message),
-                From::Keyboard => script.other(&message),
+                From::Keyboard => script.other("chords", &message),
             }
         }
         script.wait(self.bar(self.file.length / self.file.bar_length()) - now);
@@ -312,6 +334,15 @@ impl Preview {
         self.file.notes.sort_by_key(|note| note.start);
         self.file.bytes()
     }
+}
+
+/// The bass without forms.
+fn alone(patterns: Vec<Pattern>, keyboard: bool) -> Result<Player, String> {
+    let ears = Ears {
+        keyboard,
+        ..Ears::NONE
+    };
+    Player::new(patterns, Vec::new(), ears, Box::new(|_: usize| 0))
 }
 
 /// What the clock says about a bar of a loop that begins with bar 1.
