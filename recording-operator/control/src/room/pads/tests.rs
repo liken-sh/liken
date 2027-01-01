@@ -16,6 +16,7 @@ const ENTER: u8 = 41;
 const LEFT: u8 = 36;
 const RIGHT: u8 = 37;
 const BEAT: u8 = 38;
+const ESC: u8 = 43;
 const NO_KEY: u8 = 60;
 
 /// A line of the listener: when it was made, when it arrives, and its channel with the notes.
@@ -81,12 +82,17 @@ fn wired(codes: BTreeMap<i64, u16>) -> PadReader {
     PadReader::new(Some(wiring), at(-3_600_000))
 }
 
+/// The pads of a new `Recorder`, and one more that leaves a page.
 fn usual() -> PadReader {
     let pads = mapped(&recording::Pads::default());
     let codes = pads
         .iter()
         .map(|pad| (pad.note, code_of(&pad.key).unwrap()));
-    wired(codes.collect())
+    wired(
+        codes
+            .chain([(ESC.into(), code_of("esc").unwrap())])
+            .collect(),
+    )
 }
 
 fn say(press: &KeyPress) -> String {
@@ -138,7 +144,7 @@ fn read(lines: &[Line]) -> Read {
 fn a_hit_presses_its_key_once() {
     let (soft_enter, neighbor) = (struck(ENTER, 20, 1000), struck(SPACE, 110, 1002));
     let again = |moment| drums(moment + 10, vec![struck(SPACE, 90, moment)]);
-    let cases: [(&str, Vec<Line>, &str); 22] = [
+    let cases: [(&str, Vec<Line>, &str); 24] = [
         ("a hit", vec![drums(1010, vec![space()])], "space at 1005"),
         (
             "a hit that is over in its first line",
@@ -188,6 +194,22 @@ fn a_hit_presses_its_key_once() {
                 again(2400),
             ],
             "space at 1005",
+        ),
+        (
+            "two quick hits of the pad that opens the songs",
+            vec![
+                drums(1010, vec![struck(ENTER, 90, 1000)]),
+                drums(1210, vec![struck(ENTER, 90, 1200)]),
+            ],
+            "enter at 1005",
+        ),
+        (
+            "two quick hits of the pad that leaves a page",
+            vec![
+                drums(1010, vec![struck(ESC, 90, 1000)]),
+                drums(1210, vec![struck(ESC, 90, 1200)]),
+            ],
+            "esc at 1005",
         ),
         (
             "two quick hits of a key that can come again",
@@ -387,9 +409,18 @@ fn a_roll_presses_the_space_bar_once() {
 }
 
 #[test]
-fn a_roll_counts_once_only_for_a_key_that_ends_or_deletes_something() {
-    let once = ["space", "backspace", "delete", "x", "j", "l"];
-    let again = ["b", "left", "down", "=", "]", "m", "enter"];
+fn a_roll_counts_once_only_for_a_key_that_ends_deletes_or_leaves_something() {
+    let once = [
+        "space",
+        "enter",
+        "esc",
+        "backspace",
+        "delete",
+        "x",
+        "j",
+        "l",
+    ];
+    let again = ["b", "left", "down", "=", "]", "m"];
     let counts = once.map(|key| (key, 1)).into_iter();
     for (key, want) in counts.chain(again.map(|key| (key, 8))) {
         let mut reader = wired([(50, code_of(key).unwrap())].into());

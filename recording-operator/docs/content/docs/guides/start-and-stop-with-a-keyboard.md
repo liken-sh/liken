@@ -712,9 +712,10 @@ What the command prints also shows these:
   with one hit and ends it with the next. Every second hit would do nothing, so
   set it to momentary in the editor.
 - **A pad that you hold prints line after line.** The keyboard repeats the note, which is
-  often a button named Note Repeat. Turn it off. The pads for `space`, `backspace`,
-  `delete`, `x`, `j`, and `l` take only the first hit of such a roll, but one slower than 0.7
-  seconds a note still starts and ends recordings, and the other keys take each hit.
+  often a button named Note Repeat. Turn it off. The pads for `space`, `enter`, `esc`,
+  `backspace`, `delete`, `x`, `j`, and `l` take only the first hit of such a roll, but one
+  slower than 0.7 seconds a note still starts and ends recordings, and the other keys take each
+  hit.
 - **The piano keys have the same channel as the pads.** Then a low piano key would also
   stop a recording. Give the pads a channel of their own on the keyboard.
 
@@ -729,7 +730,9 @@ What the command prints also shows these:
   pages, it could end what the other key began, so it does nothing and the screen says so.
 - **After a hit of the pad for `space`, wait 0.7 seconds** before you hit it again. A hit
   before that does nothing and starts the wait again, so drumming on the pad doesn't start and
-  end recordings. `backspace`, `delete`, `x`, `j`, and `l` have the same rule. The keys of
+  end recordings. `backspace`, `delete`, `x`, `j`, and `l` have the same rule, and so do
+  `enter` and `esc`: a second hit of `enter` by accident would open a song and end the music
+  of the live view. The keys of
   the computer keyboard don't have it. When the screen lost the pads for a moment, these pads
   also do nothing in the first 0.7 seconds after that, because a hit could belong to a roll
   that began before. If the header said `the pads don't work`, it says so until they work.

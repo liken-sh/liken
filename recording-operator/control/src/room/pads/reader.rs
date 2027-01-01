@@ -34,14 +34,15 @@ const CLOCK_UNKNOWN: &str = "the first line took too long to tell the time of th
 const CLOCK_JUMPED: &str =
     "the clock of the listener is another one than before, so nobody knows how old its lines are";
 
-/// Says whether a key begins, ends, or throws away something. Many keyboards repeat the note of
-/// a pad that somebody holds, and people drum on a pad. A computer keyboard marks its repeats,
-/// and these keys ignore them. Of a roll on a pad, they take only the first hit. The other keys
-/// have no such rule, because people hit b and the arrows fast on purpose.
+/// Says whether a key begins, ends, or throws away something, or goes to another page, where the
+/// next hit would do something else. Many keyboards repeat the note of a pad that somebody
+/// holds, and people drum on a pad. A computer keyboard marks its repeats, and these keys ignore
+/// them. Of a roll on a pad, they take only the first hit. The other keys have no such rule,
+/// because people hit b and the arrows fast on purpose.
 fn is_once(code: u16) -> bool {
     matches!(
         name_of(code),
-        "space" | "backspace" | "delete" | "x" | "j" | "l"
+        "space" | "enter" | "esc" | "backspace" | "delete" | "x" | "j" | "l"
     )
 }
 
