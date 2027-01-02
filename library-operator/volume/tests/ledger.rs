@@ -296,6 +296,16 @@ fn an_id_that_looks_like_another_value_keeps_its_text() {
 }
 
 #[test]
+fn an_id_in_quotes_keeps_its_zeros_in_a_ledger() {
+    let text = "items:\n    - path: .\n      id: {tmdb: \"007\"}\n";
+
+    let read = volume::Ledger::parse(text.as_bytes(), "identity").unwrap();
+
+    assert_eq!(read.item_at(".").unwrap().id, Ids::from([("tmdb", "007")]));
+    assert_eq!(read.to_yaml(), text);
+}
+
+#[test]
 fn the_file_of_a_person_reads_back() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("contributor.yaml");
