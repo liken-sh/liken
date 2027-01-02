@@ -552,6 +552,17 @@ fn verify(authority: &Authority, leaf: &Leaf) -> Result<ServerCertVerified, rust
     )
 }
 
+/// The message of a refusal over the CA file. A failure says how the
+/// verification ended, and leaves out what it returned.
+#[track_caller]
+fn refusal(result: Result<ServerCertVerified, rustls::Error>) -> String {
+    match result {
+        Err(rustls::Error::General(message)) => message,
+        Err(_) => panic!("the client read the CA file, and then refused the broker's certificate"),
+        Ok(_) => panic!("the client accepted a broker that it has no CA for"),
+    }
+}
+
 /// A pod has no trust volume when its `Broker` is external and names no CA.
 #[test]
 fn a_broker_with_no_trust_volume_is_checked_against_the_mozilla_roots() {
@@ -583,11 +594,7 @@ fn a_missing_ca_file_in_the_trust_volume_refuses_the_broker() {
 
     let result = verify(&authority(&files), &world.broker);
 
-    let Err(rustls::Error::General(message)) = result else {
-        panic!(
-            "verifying with no CA file in the trust volume gave {result:?}, want a General error"
-        );
-    };
+    let message = refusal(result);
     assert!(
         message.starts_with(&format!(
             "reading the broker's CA {}: ",
@@ -606,9 +613,7 @@ fn a_ca_file_that_cannot_be_read_refuses_the_broker_and_names_the_file() {
 
     let result = verify(&authority(&files), &world.broker);
 
-    let Err(rustls::Error::General(message)) = result else {
-        panic!("verifying with a directory as the CA file gave {result:?}, want a General error");
-    };
+    let message = refusal(result);
     assert!(
         message.starts_with(&format!(
             "reading the broker's CA {}: ",
@@ -626,9 +631,7 @@ fn a_damaged_ca_file_refuses_the_broker_and_names_the_file() {
 
     let result = verify(&authority(&files), &world.broker);
 
-    let Err(rustls::Error::General(message)) = result else {
-        panic!("verifying with a damaged CA file gave {result:?}, want a General error");
-    };
+    let message = refusal(result);
     assert!(
         message.starts_with(&format!(
             "reading the broker's CA {}: ",
@@ -661,7 +664,7 @@ fn a_ca_file_that_signs_the_broker_accepts_it() {
 
     let result = verify(&authority(&world.scratch.files()), &world.broker);
 
-    assert!(result.is_ok(), "verifying the broker gave {result:?}");
+    assert_eq!(result.err(), None);
 }
 
 #[test]
