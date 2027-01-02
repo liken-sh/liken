@@ -1,0 +1,2067 @@
+{
+  "Names": [
+    {
+      "Fact": "poster",
+      "Key": "x/y.jpg",
+      "File": "poster.jpg",
+      "Season": 0
+    },
+    {
+      "Fact": "poster",
+      "Key": "x/Season 1/The.Long.Ward.S01E02.mkv",
+      "File": "poster.jpg",
+      "Season": 1
+    },
+    {
+      "Fact": "poster",
+      "Key": "x/no ending",
+      "File": "poster.jpg",
+      "Season": 12
+    },
+    {
+      "Fact": "poster",
+      "Key": "x/.a",
+      "File": "poster.jpg",
+      "Season": 123
+    },
+    {
+      "Fact": "backdrop",
+      "Key": "x/y.jpg",
+      "File": "fanart.jpg",
+      "Season": 0
+    },
+    {
+      "Fact": "backdrop",
+      "Key": "x/Season 1/The.Long.Ward.S01E02.mkv",
+      "File": "fanart.jpg",
+      "Season": 1
+    },
+    {
+      "Fact": "backdrop",
+      "Key": "x/no ending",
+      "File": "fanart.jpg",
+      "Season": 12
+    },
+    {
+      "Fact": "backdrop",
+      "Key": "x/.a",
+      "File": "fanart.jpg",
+      "Season": 123
+    },
+    {
+      "Fact": "logo",
+      "Key": "x/y.jpg",
+      "File": "clearlogo.png",
+      "Season": 0
+    },
+    {
+      "Fact": "logo",
+      "Key": "x/Season 1/The.Long.Ward.S01E02.mkv",
+      "File": "clearlogo.png",
+      "Season": 1
+    },
+    {
+      "Fact": "logo",
+      "Key": "x/no ending",
+      "File": "clearlogo.png",
+      "Season": 12
+    },
+    {
+      "Fact": "logo",
+      "Key": "x/.a",
+      "File": "clearlogo.png",
+      "Season": 123
+    },
+    {
+      "Fact": "clearart",
+      "Key": "x/y.jpg",
+      "File": "clearart.png",
+      "Season": 0
+    },
+    {
+      "Fact": "clearart",
+      "Key": "x/Season 1/The.Long.Ward.S01E02.mkv",
+      "File": "clearart.png",
+      "Season": 1
+    },
+    {
+      "Fact": "clearart",
+      "Key": "x/no ending",
+      "File": "clearart.png",
+      "Season": 12
+    },
+    {
+      "Fact": "clearart",
+      "Key": "x/.a",
+      "File": "clearart.png",
+      "Season": 123
+    },
+    {
+      "Fact": "banner",
+      "Key": "x/y.jpg",
+      "File": "banner.jpg",
+      "Season": 0
+    },
+    {
+      "Fact": "banner",
+      "Key": "x/Season 1/The.Long.Ward.S01E02.mkv",
+      "File": "banner.jpg",
+      "Season": 1
+    },
+    {
+      "Fact": "banner",
+      "Key": "x/no ending",
+      "File": "banner.jpg",
+      "Season": 12
+    },
+    {
+      "Fact": "banner",
+      "Key": "x/.a",
+      "File": "banner.jpg",
+      "Season": 123
+    },
+    {
+      "Fact": "landscape",
+      "Key": "x/y.jpg",
+      "File": "landscape.jpg",
+      "Season": 0
+    },
+    {
+      "Fact": "landscape",
+      "Key": "x/Season 1/The.Long.Ward.S01E02.mkv",
+      "File": "landscape.jpg",
+      "Season": 1
+    },
+    {
+      "Fact": "landscape",
+      "Key": "x/no ending",
+      "File": "landscape.jpg",
+      "Season": 12
+    },
+    {
+      "Fact": "landscape",
+      "Key": "x/.a",
+      "File": "landscape.jpg",
+      "Season": 123
+    },
+    {
+      "Fact": "discart",
+      "Key": "x/y.jpg",
+      "File": "disc.png",
+      "Season": 0
+    },
+    {
+      "Fact": "discart",
+      "Key": "x/Season 1/The.Long.Ward.S01E02.mkv",
+      "File": "disc.png",
+      "Season": 1
+    },
+    {
+      "Fact": "discart",
+      "Key": "x/no ending",
+      "File": "disc.png",
+      "Season": 12
+    },
+    {
+      "Fact": "discart",
+      "Key": "x/.a",
+      "File": "disc.png",
+      "Season": 123
+    },
+    {
+      "Fact": "season-poster",
+      "Key": "x/y.jpg",
+      "File": "season-specials-poster.jpg",
+      "Season": 0
+    },
+    {
+      "Fact": "season-poster",
+      "Key": "x/Season 1/The.Long.Ward.S01E02.mkv",
+      "File": "season01-poster.jpg",
+      "Season": 1
+    },
+    {
+      "Fact": "season-poster",
+      "Key": "x/no ending",
+      "File": "season12-poster.jpg",
+      "Season": 12
+    },
+    {
+      "Fact": "season-poster",
+      "Key": "x/.a",
+      "File": "season123-poster.jpg",
+      "Season": 123
+    },
+    {
+      "Fact": "season-banner",
+      "Key": "x/y.jpg",
+      "File": "season-specials-banner.jpg",
+      "Season": 0
+    },
+    {
+      "Fact": "season-banner",
+      "Key": "x/Season 1/The.Long.Ward.S01E02.mkv",
+      "File": "season01-banner.jpg",
+      "Season": 1
+    },
+    {
+      "Fact": "season-banner",
+      "Key": "x/no ending",
+      "File": "season12-banner.jpg",
+      "Season": 12
+    },
+    {
+      "Fact": "season-banner",
+      "Key": "x/.a",
+      "File": "season123-banner.jpg",
+      "Season": 123
+    },
+    {
+      "Fact": "episode-thumb",
+      "Key": "x/y.jpg",
+      "File": "y-thumb.jpg",
+      "Season": 0
+    },
+    {
+      "Fact": "episode-thumb",
+      "Key": "x/Season 1/The.Long.Ward.S01E02.mkv",
+      "File": "The.Long.Ward.S01E02-thumb.jpg",
+      "Season": 1
+    },
+    {
+      "Fact": "episode-thumb",
+      "Key": "x/no ending",
+      "File": "no ending-thumb.jpg",
+      "Season": 12
+    },
+    {
+      "Fact": "episode-thumb",
+      "Key": "x/.a",
+      "File": "-thumb.jpg",
+      "Season": 123
+    }
+  ],
+  "Asks": [
+    {
+      "Provider": "fanart",
+      "Fact": "poster",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/v3/movies/1002": "art/fanart-movie.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/movies/1002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/a-fr.jpg",
+          "Language": "fr",
+          "Votes": 90
+        },
+        {
+          "URL": "https://assets.example.org/a-en.jpg",
+          "Language": "en",
+          "Votes": 7
+        },
+        {
+          "URL": "https://assets.example.org/a-en-2.jpg",
+          "Language": "en",
+          "Votes": 7
+        }
+      ],
+      "Chosen": "https://assets.example.org/a-en.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "poster",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": " 800002 "
+      },
+      "Shows": {},
+      "Answers": {
+        "/v3/tv/800002": "art/fanart-series.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/tv/800002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/p.jpg",
+          "Language": "en",
+          "Votes": 2
+        }
+      ],
+      "Chosen": "https://assets.example.org/p.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "poster",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/movie/1002/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/movie/1002/images",
+        "https://tmdb.example.org/3/configuration"
+      ],
+      "Candidates": [
+        {
+          "URL": "https://image.example.org/t/p/w780/p-none.jpg",
+          "Language": "",
+          "Votes": 9.5
+        },
+        {
+          "URL": "https://image.example.org/t/p/w780/p-en.jpg",
+          "Language": "en",
+          "Votes": 5.3
+        },
+        {
+          "URL": "https://image.example.org/t/p/w780/p-en-2.jpg",
+          "Language": "en",
+          "Votes": 5.312
+        }
+      ],
+      "Chosen": "https://image.example.org/t/p/w780/p-en-2.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "poster",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 3,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/tv/1002/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/episode/3/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/tv/1002/images",
+        "https://tmdb.example.org/3/configuration"
+      ],
+      "Candidates": [
+        {
+          "URL": "https://image.example.org/t/p/w780/p-none.jpg",
+          "Language": "",
+          "Votes": 9.5
+        },
+        {
+          "URL": "https://image.example.org/t/p/w780/p-en.jpg",
+          "Language": "en",
+          "Votes": 5.3
+        },
+        {
+          "URL": "https://image.example.org/t/p/w780/p-en-2.jpg",
+          "Language": "en",
+          "Votes": 5.312
+        }
+      ],
+      "Chosen": "https://image.example.org/t/p/w780/p-en-2.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "poster",
+      "Kind": "movies",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "poster",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002",
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [
+        "https://tvmaze.example.org/lookup/shows?imdb=tt9001002",
+        "https://tvmaze.example.org/shows/77/images"
+      ],
+      "Candidates": [
+        {
+          "URL": "https://static.example.org/p2.jpg",
+          "Language": "",
+          "Votes": 0
+        },
+        {
+          "URL": "https://static.example.org/p1.jpg",
+          "Language": "",
+          "Votes": 0
+        }
+      ],
+      "Chosen": "https://static.example.org/p2.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "backdrop",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/v3/movies/1002": "art/fanart-movie.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/movies/1002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/b-en.jpg",
+          "Language": "en",
+          "Votes": 30
+        },
+        {
+          "URL": "https://assets.example.org/b-none.jpg",
+          "Language": "",
+          "Votes": 3
+        },
+        {
+          "URL": "https://assets.example.org/b-empty.jpg",
+          "Language": "",
+          "Votes": 4
+        }
+      ],
+      "Chosen": "https://assets.example.org/b-empty.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "backdrop",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": " 800002 "
+      },
+      "Shows": {},
+      "Answers": {
+        "/v3/tv/800002": "art/fanart-series.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/tv/800002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/s.jpg",
+          "Language": "",
+          "Votes": 2
+        }
+      ],
+      "Chosen": "https://assets.example.org/s.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "backdrop",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/movie/1002/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/movie/1002/images",
+        "https://tmdb.example.org/3/configuration"
+      ],
+      "Candidates": [
+        {
+          "URL": "https://image.example.org/t/p/original/b-en.jpg",
+          "Language": "en",
+          "Votes": 8
+        },
+        {
+          "URL": "https://image.example.org/t/p/original/b-none.jpg",
+          "Language": "",
+          "Votes": 1
+        },
+        {
+          "URL": "https://image.example.org/t/p/original/b-none-2.jpg",
+          "Language": "",
+          "Votes": 1
+        }
+      ],
+      "Chosen": "https://image.example.org/t/p/original/b-none.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "backdrop",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 3,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/tv/1002/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/episode/3/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/tv/1002/images",
+        "https://tmdb.example.org/3/configuration"
+      ],
+      "Candidates": [
+        {
+          "URL": "https://image.example.org/t/p/original/b-en.jpg",
+          "Language": "en",
+          "Votes": 8
+        },
+        {
+          "URL": "https://image.example.org/t/p/original/b-none.jpg",
+          "Language": "",
+          "Votes": 1
+        },
+        {
+          "URL": "https://image.example.org/t/p/original/b-none-2.jpg",
+          "Language": "",
+          "Votes": 1
+        }
+      ],
+      "Chosen": "https://image.example.org/t/p/original/b-none.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "backdrop",
+      "Kind": "movies",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "backdrop",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002",
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [
+        "https://tvmaze.example.org/lookup/shows?imdb=tt9001002",
+        "https://tvmaze.example.org/shows/77/images"
+      ],
+      "Candidates": [
+        {
+          "URL": "https://static.example.org/b.jpg",
+          "Language": "",
+          "Votes": 0
+        }
+      ],
+      "Chosen": "https://static.example.org/b.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "logo",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/v3/movies/1002": "art/fanart-movie.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/movies/1002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/c.png",
+          "Language": "de",
+          "Votes": 5
+        },
+        {
+          "URL": "https://assets.example.org/c-odd.png",
+          "Language": "es",
+          "Votes": 0
+        },
+        {
+          "URL": "https://assets.example.org/c-most.png",
+          "Language": "es",
+          "Votes": 9
+        }
+      ],
+      "Chosen": "https://assets.example.org/c-most.png",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "logo",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": " 800002 "
+      },
+      "Shows": {},
+      "Answers": {
+        "/v3/tv/800002": "art/fanart-series.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/tv/800002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/l.png",
+          "Language": "en",
+          "Votes": 2
+        }
+      ],
+      "Chosen": "https://assets.example.org/l.png",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "logo",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/movie/1002/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/movie/1002/images",
+        "https://tmdb.example.org/3/configuration"
+      ],
+      "Candidates": [
+        {
+          "URL": "https://image.example.org/t/p/w500/l.png",
+          "Language": "ja",
+          "Votes": 0
+        },
+        {
+          "URL": "https://image.example.org/t/p/w500/l2.svg",
+          "Language": "ko",
+          "Votes": 0
+        }
+      ],
+      "Chosen": "https://image.example.org/t/p/w500/l.png",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "logo",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 3,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/tv/1002/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/episode/3/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/tv/1002/images",
+        "https://tmdb.example.org/3/configuration"
+      ],
+      "Candidates": [
+        {
+          "URL": "https://image.example.org/t/p/w500/l.png",
+          "Language": "ja",
+          "Votes": 0
+        },
+        {
+          "URL": "https://image.example.org/t/p/w500/l2.svg",
+          "Language": "ko",
+          "Votes": 0
+        }
+      ],
+      "Chosen": "https://image.example.org/t/p/w500/l.png",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "logo",
+      "Kind": "movies",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "logo",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002",
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "clearart",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/v3/movies/1002": "art/fanart-movie.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/movies/1002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/d.png",
+          "Language": "en",
+          "Votes": 2
+        }
+      ],
+      "Chosen": "https://assets.example.org/d.png",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "clearart",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": " 800002 "
+      },
+      "Shows": {},
+      "Answers": {
+        "/v3/tv/800002": "art/fanart-series.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/tv/800002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/ca.png",
+          "Language": "en",
+          "Votes": 9
+        }
+      ],
+      "Chosen": "https://assets.example.org/ca.png",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "clearart",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/movie/1002/images": "art/tmdb-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "clearart",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 3,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/tv/1002/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/episode/3/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/images": "art/tmdb-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "clearart",
+      "Kind": "movies",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "clearart",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002",
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "banner",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/v3/movies/1002": "art/fanart-movie.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/movies/1002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/e.jpg",
+          "Language": "",
+          "Votes": 1
+        }
+      ],
+      "Chosen": "https://assets.example.org/e.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "banner",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": " 800002 "
+      },
+      "Shows": {},
+      "Answers": {
+        "/v3/tv/800002": "art/fanart-series.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/tv/800002?api_key="
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "banner",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/movie/1002/images": "art/tmdb-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "banner",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 3,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/tv/1002/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/episode/3/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/images": "art/tmdb-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "banner",
+      "Kind": "movies",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "banner",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002",
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [
+        "https://tvmaze.example.org/lookup/shows?imdb=tt9001002",
+        "https://tvmaze.example.org/shows/77/images"
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "landscape",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/v3/movies/1002": "art/fanart-movie.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/movies/1002?api_key="
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "landscape",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": " 800002 "
+      },
+      "Shows": {},
+      "Answers": {
+        "/v3/tv/800002": "art/fanart-series.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/tv/800002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/t.jpg",
+          "Language": "",
+          "Votes": 9
+        }
+      ],
+      "Chosen": "https://assets.example.org/t.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "landscape",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/movie/1002/images": "art/tmdb-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "landscape",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 3,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/tv/1002/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/episode/3/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/images": "art/tmdb-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "landscape",
+      "Kind": "movies",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "landscape",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002",
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "discart",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/v3/movies/1002": "art/fanart-movie.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/movies/1002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/g.png",
+          "Language": "en",
+          "Votes": -1
+        }
+      ],
+      "Chosen": "https://assets.example.org/g.png",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "discart",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": " 800002 "
+      },
+      "Shows": {},
+      "Answers": {
+        "/v3/tv/800002": "art/fanart-series.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/tv/800002?api_key="
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "discart",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/movie/1002/images": "art/tmdb-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "discart",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 3,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/tv/1002/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/episode/3/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/images": "art/tmdb-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "discart",
+      "Kind": "movies",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "discart",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002",
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "season-poster",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/v3/movies/1002": "art/fanart-movie.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/movies/1002?api_key="
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "season-poster",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": " 800002 "
+      },
+      "Shows": {},
+      "Answers": {
+        "/v3/tv/800002": "art/fanart-series.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/tv/800002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/s2.jpg",
+          "Language": "en",
+          "Votes": 3
+        },
+        {
+          "URL": "https://assets.example.org/all.jpg",
+          "Language": "en",
+          "Votes": 2
+        }
+      ],
+      "Chosen": "https://assets.example.org/s2.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "season-poster",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/movie/1002/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/tv/1002/season/0/images"
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": "tmdb /3/tv/1002/season/0/images: 404: no such page"
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "season-poster",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 3,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/tv/1002/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/episode/3/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/tv/1002/season/2/images",
+        "https://tmdb.example.org/3/configuration"
+      ],
+      "Candidates": [
+        {
+          "URL": "https://image.example.org/t/p/w780/p-none.jpg",
+          "Language": "",
+          "Votes": 9.5
+        },
+        {
+          "URL": "https://image.example.org/t/p/w780/p-en.jpg",
+          "Language": "en",
+          "Votes": 5.3
+        },
+        {
+          "URL": "https://image.example.org/t/p/w780/p-en-2.jpg",
+          "Language": "en",
+          "Votes": 5.312
+        }
+      ],
+      "Chosen": "https://image.example.org/t/p/w780/p-en-2.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "season-poster",
+      "Kind": "movies",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "season-poster",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002",
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "season-banner",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/v3/movies/1002": "art/fanart-movie.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/movies/1002?api_key="
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "season-banner",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": " 800002 "
+      },
+      "Shows": {},
+      "Answers": {
+        "/v3/tv/800002": "art/fanart-series.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/tv/800002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/b2.jpg",
+          "Language": "en",
+          "Votes": 3
+        }
+      ],
+      "Chosen": "https://assets.example.org/b2.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "season-banner",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/movie/1002/images": "art/tmdb-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "season-banner",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 3,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/tv/1002/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/episode/3/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/images": "art/tmdb-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "season-banner",
+      "Kind": "movies",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "season-banner",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002",
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "episode-thumb",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/v3/movies/1002": "art/fanart-movie.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/movies/1002?api_key="
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "episode-thumb",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": " 800002 "
+      },
+      "Shows": {},
+      "Answers": {
+        "/v3/tv/800002": "art/fanart-series.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/tv/800002?api_key="
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "episode-thumb",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/movie/1002/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/tv/1002/season/0/episode/0/images"
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": "tmdb /3/tv/1002/season/0/episode/0/images: 404: no such page"
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "episode-thumb",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 3,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/tv/1002/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/episode/3/images": "art/tmdb-images.json",
+        "/3/tv/1002/season/2/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/tv/1002/season/2/episode/3/images",
+        "https://tmdb.example.org/3/configuration"
+      ],
+      "Candidates": [
+        {
+          "URL": "https://image.example.org/t/p/original/s.jpg",
+          "Language": "",
+          "Votes": 0
+        }
+      ],
+      "Chosen": "https://image.example.org/t/p/original/s.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "episode-thumb",
+      "Kind": "movies",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "episode-thumb",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002",
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json",
+        "/shows/77/images": "art/tvmaze-images.json"
+      },
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "poster",
+      "Kind": "movies",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002",
+        "tmdb": " "
+      },
+      "Shows": {},
+      "Answers": {},
+      "Asked": [
+        "https://fanart.example.org/v3/movies/tt9001002?api_key="
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "poster",
+      "Kind": "movies",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {},
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "poster",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {},
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "season-poster",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 1,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": "800002"
+      },
+      "Shows": {
+        "tmdb": {
+          "ID": "2001",
+          "Season": 1
+        },
+        "tvdb": {
+          "ID": "800009",
+          "Season": 4
+        }
+      },
+      "Answers": {
+        "/v3/tv/800009": "art/fanart-series.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/tv/800009?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/all.jpg",
+          "Language": "en",
+          "Votes": 2
+        }
+      ],
+      "Chosen": "https://assets.example.org/all.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "fanart",
+      "Fact": "season-poster",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/v3/tv/800002": "art/fanart-series.json"
+      },
+      "Asked": [
+        "https://fanart.example.org/v3/tv/800002?api_key="
+      ],
+      "Candidates": [
+        {
+          "URL": "https://assets.example.org/all.jpg",
+          "Language": "en",
+          "Votes": 2
+        },
+        {
+          "URL": "https://assets.example.org/s0.jpg",
+          "Language": "en",
+          "Votes": 2
+        }
+      ],
+      "Chosen": "https://assets.example.org/all.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "season-poster",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {
+        "tmdb": {
+          "ID": "2001",
+          "Season": 1
+        },
+        "tvdb": {
+          "ID": "800009",
+          "Season": 4
+        }
+      },
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/tv/2001/season/1/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/tv/2001/season/1/images",
+        "https://tmdb.example.org/3/configuration"
+      ],
+      "Candidates": [
+        {
+          "URL": "https://image.example.org/t/p/w780/p-none.jpg",
+          "Language": "",
+          "Votes": 9.5
+        },
+        {
+          "URL": "https://image.example.org/t/p/w780/p-en.jpg",
+          "Language": "en",
+          "Votes": 5.3
+        },
+        {
+          "URL": "https://image.example.org/t/p/w780/p-en-2.jpg",
+          "Language": "en",
+          "Votes": 5.312
+        }
+      ],
+      "Chosen": "https://image.example.org/t/p/w780/p-en-2.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "episode-thumb",
+      "Kind": "series",
+      "TMDb": "1002",
+      "Season": 2,
+      "Episode": 5,
+      "IDs": {},
+      "Shows": {
+        "tmdb": {
+          "ID": "2001",
+          "Season": 1
+        },
+        "tvdb": {
+          "ID": "800009",
+          "Season": 4
+        }
+      },
+      "Answers": {
+        "/3/configuration": "art/tmdb-configuration.json",
+        "/3/tv/2001/season/1/episode/5/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/tv/2001/season/1/episode/5/images",
+        "https://tmdb.example.org/3/configuration"
+      ],
+      "Candidates": [
+        {
+          "URL": "https://image.example.org/t/p/original/s.jpg",
+          "Language": "",
+          "Votes": 0
+        }
+      ],
+      "Chosen": "https://image.example.org/t/p/original/s.jpg",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "poster",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/movie/1002/images": "art/tmdb-no-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/movie/1002/images"
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "poster",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {},
+      "Asked": [
+        "https://tmdb.example.org/3/movie/1002/images"
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": "tmdb /3/movie/1002/images: 404: no such page"
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "poster",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/movie/1002/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/movie/1002/images",
+        "https://tmdb.example.org/3/configuration"
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": "tmdb /3/configuration: 404: no such page"
+    },
+    {
+      "Provider": "tmdb",
+      "Fact": "poster",
+      "Kind": "movies",
+      "TMDb": "1002",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {
+        "/3/configuration": "art/tmdb-no-host.json",
+        "/3/movie/1002/images": "art/tmdb-images.json"
+      },
+      "Asked": [
+        "https://tmdb.example.org/3/movie/1002/images",
+        "https://tmdb.example.org/3/configuration"
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": "tmdb /3/configuration: the answer names no image host"
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "poster",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "imdb": "tt9001002",
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {},
+      "Asked": [
+        "https://tvmaze.example.org/lookup/shows?imdb=tt9001002",
+        "https://tvmaze.example.org/lookup/shows?thetvdb=800002"
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "poster",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-show.json"
+      },
+      "Asked": [
+        "https://tvmaze.example.org/lookup/shows?thetvdb=800002",
+        "https://tvmaze.example.org/shows/77/images"
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": "tvmaze /shows/77/images: 404: no such page"
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "poster",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {
+        "tvdb": "800002"
+      },
+      "Shows": {},
+      "Answers": {
+        "/lookup/shows": "art/tvmaze-no-show.json"
+      },
+      "Asked": [
+        "https://tvmaze.example.org/lookup/shows?thetvdb=800002"
+      ],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    },
+    {
+      "Provider": "tvmaze",
+      "Fact": "poster",
+      "Kind": "series",
+      "TMDb": "",
+      "Season": 0,
+      "Episode": 0,
+      "IDs": {},
+      "Shows": {},
+      "Answers": {},
+      "Asked": [],
+      "Candidates": [],
+      "Chosen": "",
+      "Error": ""
+    }
+  ]
+}

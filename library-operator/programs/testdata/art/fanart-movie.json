@@ -1,0 +1,10 @@
+{"name":"Harbor Lights","tmdb_id":"1002","imdb_id":"tt9001002",
+"movieposter":[{"id":"1","url":"https://assets.example.org/a-fr.jpg","lang":"fr","likes":"90"},{"id":"2","url":"https://assets.example.org/a-en.jpg","lang":"en","likes":"7"},{"id":"3","url":"https://assets.example.org/a-en-2.jpg","lang":"en","likes":"7"},{"id":"4","url":"","lang":"en","likes":"70"}],
+"moviebackground":[{"id":"5","url":"https://assets.example.org/b-en.jpg","lang":"en","likes":"30"},{"id":"6","url":"https://assets.example.org/b-none.jpg","lang":"00","likes":"3"},{"id":"7","url":"https://assets.example.org/b-empty.jpg","lang":"","likes":"4"}],
+"hdmovielogo":[],
+"movielogo":[{"id":"8","url":"https://assets.example.org/c.png","lang":"de","likes":"5"},{"id":"9","url":"https://assets.example.org/c-odd.png","lang":"es","likes":"many"},{"id":"10","url":"https://assets.example.org/c-most.png","lang":"es","likes":" 9 "}],
+"hdmovieclearart":[{"id":"11","url":"https://assets.example.org/d.png","lang":"en","likes":"2"}],
+"movieart":[{"id":"12","url":"https://assets.example.org/d-low.png","lang":"en","likes":"200"}],
+"moviebanner":[{"id":"13","url":"https://assets.example.org/e.jpg","lang":"","likes":"1"}],
+"moviethumb":[{"id":"14","url":"  ","lang":"en","likes":"1"}],
+"moviedisc":[{"id":"15","url":"https://assets.example.org/g.png","lang":"en","likes":"-1","disc":"1","disc_type":"bluray"}]}

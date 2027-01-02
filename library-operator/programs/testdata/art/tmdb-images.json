@@ -1,0 +1,5 @@
+{"id":1002,
+"posters":[{"file_path":"/p-none.jpg","iso_639_1":null,"vote_average":9.5,"vote_count":3},{"file_path":"/p-en.jpg","iso_639_1":"en","vote_average":5.3,"vote_count":12},{"file_path":"/p-en-2.jpg","iso_639_1":"en","vote_average":5.312,"vote_count":1},{"file_path":"","iso_639_1":"en","vote_average":10}],
+"backdrops":[{"file_path":"/b-en.jpg","iso_639_1":"en","vote_average":8},{"file_path":"/b-none.jpg","iso_639_1":null,"vote_average":1},{"file_path":"/b-none-2.jpg","iso_639_1":"","vote_average":1}],
+"logos":[{"file_path":"/l.png","iso_639_1":"ja","vote_average":0},{"file_path":"/l2.svg","iso_639_1":"ko","vote_average":0}],
+"stills":[{"file_path":"/s.jpg","vote_average":0,"vote_count":0}]}

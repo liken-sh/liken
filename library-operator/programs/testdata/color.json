@@ -1,0 +1,290 @@
+[
+  {
+    "tiles": "color.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 240,
+        "height": 135,
+        "colors": "YCbCr",
+        "samples": "9e184ef4dcb909cb18662e42c509eda7e1219a5618247af8d37f46c7c55165a0",
+        "error": ""
+      },
+      {
+        "name": "1.jpg",
+        "width": 240,
+        "height": 135,
+        "colors": "YCbCr",
+        "samples": "ce955d06d852d992a3dee35e0fc1bb06900511dca176cb902fc0ef2afc4a1a1f",
+        "error": ""
+      }
+    ],
+    "pictures": 18,
+    "colorless": 0,
+    "error": ""
+  },
+  {
+    "tiles": "cut-short.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 0,
+        "height": 0,
+        "colors": "",
+        "samples": "",
+        "error": "invalid JPEG format: short Huffman data"
+      }
+    ],
+    "pictures": 0,
+    "colorless": 0,
+    "error": "sheet 0.jpg: invalid JPEG format: short Huffman data"
+  },
+  {
+    "tiles": "drained.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 240,
+        "height": 135,
+        "colors": "YCbCr",
+        "samples": "0e569171c53b86c3c8560fee82cc573805436cd34c4b526469f30f125e0ff33f",
+        "error": ""
+      },
+      {
+        "name": "1.jpg",
+        "width": 240,
+        "height": 135,
+        "colors": "YCbCr",
+        "samples": "a9167276a633d76702c73555e6156d3adcb7bb8227fda834297f6cc854a5b956",
+        "error": ""
+      }
+    ],
+    "pictures": 18,
+    "colorless": 0,
+    "error": ""
+  },
+  {
+    "tiles": "empty.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 0,
+        "height": 0,
+        "colors": "",
+        "samples": "",
+        "error": "EOF"
+      }
+    ],
+    "pictures": 0,
+    "colorless": 0,
+    "error": "sheet 0.jpg: EOF"
+  },
+  {
+    "tiles": "faint.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 240,
+        "height": 135,
+        "colors": "YCbCr",
+        "samples": "d2a6a6f21d0a7f8f6c8cc73e6a5ce86bde3c3e0674f719cd1f3a5d9596c67abe",
+        "error": ""
+      }
+    ],
+    "pictures": 9,
+    "colorless": 0,
+    "error": ""
+  },
+  {
+    "tiles": "film.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 240,
+        "height": 135,
+        "colors": "YCbCr",
+        "samples": "da968586a6e387efb8916b3256b8b615417eb6495bd88eae36790ea299f69f66",
+        "error": ""
+      }
+    ],
+    "pictures": 8,
+    "colorless": 8,
+    "error": ""
+  },
+  {
+    "tiles": "full-color-samples.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 240,
+        "height": 135,
+        "colors": "YCbCr",
+        "samples": "850e80b1e74c66d9238b4ba3016f6c4907c593a83665322c2ef8350465525974",
+        "error": ""
+      }
+    ],
+    "pictures": 9,
+    "colorless": 0,
+    "error": ""
+  },
+  {
+    "tiles": "gray.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 240,
+        "height": 135,
+        "colors": "Gray",
+        "samples": "cf2214c461fcb043d491ee0d22ccde3c792e20ba75e0f26b9bc4b62560f14c2d",
+        "error": ""
+      }
+    ],
+    "pictures": 9,
+    "colorless": 9,
+    "error": ""
+  },
+  {
+    "tiles": "inks.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 0,
+        "height": 0,
+        "colors": "",
+        "samples": "",
+        "error": "the sheet is a progressive JPEG or one in four inks"
+      }
+    ],
+    "pictures": 0,
+    "colorless": 0,
+    "error": "sheet 0.jpg: the sheet is a progressive JPEG or one in four inks"
+  },
+  {
+    "tiles": "no-end.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 0,
+        "height": 0,
+        "colors": "",
+        "samples": "",
+        "error": "unexpected EOF"
+      }
+    ],
+    "pictures": 0,
+    "colorless": 0,
+    "error": "sheet 0.jpg: unexpected EOF"
+  },
+  {
+    "tiles": "no-picture.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 0,
+        "height": 0,
+        "colors": "",
+        "samples": "",
+        "error": "EOF"
+      }
+    ],
+    "pictures": 0,
+    "colorless": 0,
+    "error": "sheet 0.jpg: EOF"
+  },
+  {
+    "tiles": "only-a-header.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 0,
+        "height": 0,
+        "colors": "",
+        "samples": "",
+        "error": "EOF"
+      }
+    ],
+    "pictures": 0,
+    "colorless": 0,
+    "error": "sheet 0.jpg: EOF"
+  },
+  {
+    "tiles": "progressive.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 0,
+        "height": 0,
+        "colors": "",
+        "samples": "",
+        "error": "the sheet is a progressive JPEG or one in four inks"
+      }
+    ],
+    "pictures": 0,
+    "colorless": 0,
+    "error": "sheet 0.jpg: the sheet is a progressive JPEG or one in four inks"
+  },
+  {
+    "tiles": "restarts.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 240,
+        "height": 135,
+        "colors": "YCbCr",
+        "samples": "1abac857d0802af77ca772b0e0729810165f8e161971098f5b4523fee3704d81",
+        "error": ""
+      }
+    ],
+    "pictures": 9,
+    "colorless": 0,
+    "error": ""
+  },
+  {
+    "tiles": "rgb.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 240,
+        "height": 135,
+        "colors": "Rgb",
+        "samples": "182aa757ce084aa715838aed096343e525b4e9d258f8b3c0a275a772d82b55c9",
+        "error": ""
+      }
+    ],
+    "pictures": 9,
+    "colorless": 0,
+    "error": ""
+  },
+  {
+    "tiles": "sepia.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 240,
+        "height": 135,
+        "colors": "YCbCr",
+        "samples": "742877d5dfb50ea7f4253c73d3981b0cd16d83f8625d5f2c713b499aefa6b278",
+        "error": ""
+      }
+    ],
+    "pictures": 9,
+    "colorless": 9,
+    "error": ""
+  },
+  {
+    "tiles": "too-small.trickplay",
+    "sheets": [
+      {
+        "name": "0.jpg",
+        "width": 240,
+        "height": 135,
+        "colors": "YCbCr",
+        "samples": "0e569171c53b86c3c8560fee82cc573805436cd34c4b526469f30f125e0ff33f",
+        "error": ""
+      }
+    ],
+    "pictures": 0,
+    "colorless": 0,
+    "error": "sheet 0.jpg: a sheet of 240x135 pixels is too small for a grid of 9x9"
+  }
+]

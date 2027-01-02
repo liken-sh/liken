@@ -6,6 +6,7 @@ mod answer;
 pub mod archive;
 pub mod credited;
 pub mod dates;
+pub mod fanart;
 pub mod imdb;
 pub mod introdb;
 pub mod omdb;

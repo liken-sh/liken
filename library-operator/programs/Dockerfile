@@ -62,7 +62,8 @@ COPY --from=notices cargo.sh /
 # touch makes the sources newer than the empty ones, so cargo compiles them
 # again. cargo.sh copies the license files of the standard library and of
 # each linked crate. It runs in the same RUN as the build because a cache
-# mount exists only during the RUN that mounts it.
+# mount exists only during the RUN that mounts it. The decoder of the sheets is
+# a port of a part of Go, so the license of Go goes with it.
 #
 # The program gives its version to a metadata provider that asks its clients
 # for one.
@@ -75,6 +76,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cargo auditable build --release --locked \
     && cp "target/$CARGO_BUILD_TARGET/release/library-operator-programs" /library-operator-programs \
     && sh /cargo.sh /notices \
+    && install -D -m 644 src/facts/color/jpeg/LICENSE-go /notices/usr/share/doc/go/LICENSE \
     && sh /static-libc.sh /notices
 
 FROM scratch

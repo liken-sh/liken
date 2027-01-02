@@ -1,0 +1,10 @@
+{"name":"The Long Ward","thetvdb_id":"800002",
+"tvposter":[{"id":"1","url":"https://assets.example.org/p.jpg","lang":"en","likes":"2"}],
+"showbackground":[{"id":"2","url":"https://assets.example.org/s.jpg","lang":"","likes":"2","season":"all"}],
+"hdtvlogo":[{"id":"3","url":"https://assets.example.org/l.png","lang":"en","likes":"2"}],
+"clearlogo":[{"id":"4","url":"https://assets.example.org/l-low.png","lang":"en","likes":"9"}],
+"clearart":[{"id":"5","url":"https://assets.example.org/ca.png","lang":"en","likes":"9"}],
+"tvbanner":null,
+"tvthumb":[{"id":"6","url":"https://assets.example.org/t.jpg","lang":null,"likes":"9"}],
+"seasonposter":[{"id":"7","url":"https://assets.example.org/s1.jpg","lang":"en","likes":"1","season":"1"},{"id":"8","url":"https://assets.example.org/s2.jpg","lang":"en","likes":"3","season":"2"},{"id":"9","url":"https://assets.example.org/all.jpg","lang":"en","likes":"2","season":"all"},{"id":"10","url":"https://assets.example.org/s0.jpg","lang":"en","likes":"2","season":"0"}],
+"seasonbanner":[{"id":"11","url":"https://assets.example.org/b2.jpg","lang":"en","likes":"3","season":"2"}]}

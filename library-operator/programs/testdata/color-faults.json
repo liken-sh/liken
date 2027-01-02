@@ -1,0 +1,206 @@
+[
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 0,
+    "byte": 0,
+    "error": "invalid JPEG format: missing SOI marker"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 3,
+    "byte": 1,
+    "error": "invalid JPEG format: unknown marker"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 3,
+    "byte": 194,
+    "error": "the sheet is a progressive JPEG or one in four inks"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 3,
+    "byte": 218,
+    "error": "invalid JPEG format: missing SOF marker"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 3,
+    "byte": 217,
+    "error": "invalid JPEG format: missing SOS marker"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 4,
+    "byte": 1,
+    "error": "invalid JPEG format: uninitialized Huffman table"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 4,
+    "byte": 49,
+    "error": "EOF"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 5,
+    "byte": 0,
+    "error": "invalid JPEG format: short segment length"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 40,
+    "byte": 1,
+    "error": "EOF"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 41,
+    "byte": 4,
+    "error": "invalid JPEG format: DQT has wrong length"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 42,
+    "byte": 34,
+    "error": "invalid JPEG format: bad Pq value"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 109,
+    "byte": 1,
+    "error": "EOF"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 110,
+    "byte": 3,
+    "error": "invalid JPEG format: DHT has wrong length"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 111,
+    "byte": 4,
+    "error": "invalid JPEG format: bad Th value"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 112,
+    "byte": 0,
+    "error": "invalid JPEG format: bad Huffman code"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 112,
+    "byte": 3,
+    "error": "invalid JPEG format: Huffman table has excessive length"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 128,
+    "byte": 17,
+    "error": "unsupported JPEG feature: excessive DC component"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 134,
+    "byte": 16,
+    "error": "invalid JPEG format: missing 0xff00 sequence"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 291,
+    "byte": 194,
+    "error": "the sheet is a progressive JPEG or one in four inks"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 294,
+    "byte": 0,
+    "error": "unsupported JPEG feature: precision"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 299,
+    "byte": 0,
+    "error": "invalid JPEG format: SOF has wrong length"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 300,
+    "byte": 0,
+    "error": "invalid JPEG format: unknown component selector"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 300,
+    "byte": 2,
+    "error": "invalid JPEG format: repeated component identifier"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 301,
+    "byte": 0,
+    "error": "invalid JPEG format: luma/chroma subsampling ratio"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 301,
+    "byte": 49,
+    "error": "unsupported JPEG feature: luma/chroma subsampling ratio"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 301,
+    "byte": 68,
+    "error": "invalid JPEG format: total sampling factors too large"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 310,
+    "byte": 194,
+    "error": "invalid JPEG format: multiple SOF markers"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 311,
+    "byte": 1,
+    "error": "invalid JPEG format: SOS has wrong length"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 313,
+    "byte": 0,
+    "error": "invalid JPEG format: SOS length inconsistent with number of components"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 314,
+    "byte": 2,
+    "error": "invalid JPEG format: repeated component selector"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 315,
+    "byte": 2,
+    "error": "invalid JPEG format: bad Ta value"
+  },
+  {
+    "sheet": "color.trickplay/80 - 3x3/0.jpg",
+    "at": 315,
+    "byte": 34,
+    "error": "invalid JPEG format: bad Td value"
+  },
+  {
+    "sheet": "restarts.trickplay/80 - 3x3/0.jpg",
+    "at": 181,
+    "byte": 1,
+    "error": "invalid JPEG format: bad RST marker"
+  },
+  {
+    "sheet": "restarts.trickplay/80 - 3x3/0.jpg",
+    "at": 629,
+    "byte": 1,
+    "error": "invalid JPEG format: DRI has wrong length"
+  }
+]

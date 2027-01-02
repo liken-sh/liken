@@ -6,6 +6,8 @@
 //! each, also where it found nothing.
 
 mod arrival;
+mod art;
+mod color;
 mod columns;
 pub mod contributors;
 mod dialogue;
