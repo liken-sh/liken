@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,11 +61,57 @@ func newSide(ctx context.Context, set *settings, name, from string) (*side, erro
 		return nil, err
 	}
 	s.agent, err = startAgent(ctx, s.catalogDirectory(), filepath.Join(set.component, "schema", "catalog.sql"))
+	if err != nil {
+		return nil, err
+	}
+	// The time when a file changed is when it arrived, in whole seconds, and
+	// the lists of work are in that order. So all files of the copy change in
+	// one second.
+	if err := s.arriveTogether(nextSecond()); err != nil {
+		return nil, err
+	}
 	// A program can keep the time of a file in whole seconds. The run begins
 	// with a second, so such a time also says whether the file is older.
-	s.began = time.Now().Truncate(time.Second).Add(time.Second)
-	time.Sleep(time.Until(s.began))
-	return s, err
+	s.began = nextSecond()
+	return s, nil
+}
+
+// nextSecond waits for the next whole second. The clock that the kernel gives
+// the files is up to one tick late, which is 10 ms at most.
+func nextSecond() time.Time {
+	next := time.Now().Truncate(time.Second).Add(time.Second)
+	time.Sleep(time.Until(next.Add(10 * time.Millisecond)))
+	return next
+}
+
+// arriveTogether gives each file its own mode again, which the kernel counts
+// as a change. It tries again when it did not end in the second that began.
+func (s *side) arriveTogether(second time.Time) error {
+	var files []string
+	modes := map[string]fs.FileMode{}
+	err := filepath.WalkDir(s.claim("media"), func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || !entry.Type().IsRegular() {
+			return err
+		}
+		info, err := entry.Info()
+		files, modes[path] = append(files, path), info.Mode()
+		return err
+	})
+	for range 10 {
+		if err != nil {
+			return err
+		}
+		for _, path := range files {
+			if err := os.Chmod(path, modes[path]); err != nil {
+				return err
+			}
+		}
+		if time.Since(second) < time.Second {
+			return nil
+		}
+		second = nextSecond()
+	}
+	return fmt.Errorf("the %d files of %s can't change in one second", len(files), s.name)
 }
 
 // What the operator has on the bus before a run.
@@ -162,6 +209,7 @@ func (s *side) step(ctx context.Context, one step, p program) (stepOutcome, erro
 	if one.mode() == "report" {
 		finished = s.reported
 	}
+	before := s.failures()
 	limited, stop := context.WithTimeout(ctx, s.settings.limit)
 	defer stop()
 	used, err := s.run(limited, one.container, p, s.settings.speedOf(one), finished)
@@ -173,6 +221,11 @@ func (s *side) step(ctx context.Context, one step, p program) (stepOutcome, erro
 		return stepOutcome{}, fmt.Errorf("%w; its log is %s", err, log)
 	}
 	result := stepOutcome{Name: one.name(), Code: used.Code, used: used}
+	for phase, failure := range s.failures() {
+		if _, held := before[phase]; !held {
+			result.Failure = failure
+		}
+	}
 	asked := s.providers.take()
 	for at := range asked {
 		if body, isJSON := jsonByValue([]byte(asked[at].Body), s.began); isJSON {
@@ -189,6 +242,17 @@ func (s *side) step(ctx context.Context, one step, p program) (stepOutcome, erro
 		result.Tools = append(result.Tools, string(bytes.TrimSpace(line)))
 	}
 	return result, nil
+}
+
+// failures reads the marks of the phases that failed.
+func (s *side) failures() map[string]string {
+	held := map[string]string{}
+	marks, _ := filepath.Glob(filepath.Join(s.at("/phases"), "*.failed"))
+	for _, path := range marks {
+		text, _ := os.ReadFile(path)
+		held[filepath.Base(path)] = string(text)
+	}
+	return held
 }
 
 // inOrder writes the requests to one provider after another, each in the order
@@ -256,6 +320,10 @@ func (s *side) outcomeWith(catalog reader, steps []stepOutcome) (outcome, error)
 	var err error
 	if result.Tables, err = readTables(catalog, s.began); err != nil {
 		return result, err
+	}
+	names := namesOf(result.Tables)
+	for at := range steps {
+		steps[at].Named = linesWith(names, steps[at].used.Output)
 	}
 	for _, claim := range []string{"media", "art"} {
 		if err := readFiles(result.Files, claim, s.claim(claim), s.began); err != nil {

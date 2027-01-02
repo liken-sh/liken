@@ -64,3 +64,32 @@ func TestTheLargeLibraryHasItsNumbers(t *testing.T) {
 		t.Errorf("the library has %d films and %d episodes, want 1750 and 8580", len(w.Films), episodes)
 	}
 }
+
+// A walk that can't read one file fails, and then no phase after it works. So
+// only the library "unreadable" has such a file.
+func TestTheWalkCanReadEveryFileButInOneLibrary(t *testing.T) {
+	for name, size := range map[string]librarySize{
+		"small":      librarySizes["small"],
+		"unreadable": librarySizes["unreadable"],
+		// Every form of a film is in the first 300 of the large library.
+		"large": {Films: 300, Series: 10, Episodes: 40, People: 200},
+	} {
+		root := t.TempDir()
+		if err := makeWorld(size, 1).write(root).err; err != nil {
+			t.Fatal(err)
+		}
+		found := 0
+		err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+			if entry.IsDir() && filepath.Ext(path) == ".nfo" {
+				found++
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (found > 0) != size.Unreadable {
+			t.Errorf("the library %s has %d folders with the name of an .nfo file", name, found)
+		}
+	}
+}

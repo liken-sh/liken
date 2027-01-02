@@ -197,34 +197,48 @@ func (s *sandbox) run(ctx context.Context, c container, p program, speed int, fi
 	cmd.Stdout, cmd.Stderr = &output, &output
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 
+	var terminate func(*os.Process)
+	if finished != nil {
+		waiting, stop := context.WithCancel(ctx)
+		defer stop()
+		terminate = func(running *os.Process) {
+			finished(waiting)
+			if waiting.Err() == nil {
+				_ = running.Signal(syscall.SIGTERM)
+			}
+		}
+	}
+	result, err := measure(cmd, terminate)
+	if err != nil {
+		return result, fmt.Errorf("running %s: %w", c.Name, err)
+	}
+	result.Output = output.String()
+	return result, ctx.Err()
+}
+
+// measure runs a program to its end, and runs beside it with its process
+// where one is given. A program that ends with an error code has ended.
+func measure(cmd *exec.Cmd, beside func(*os.Process)) (ended, error) {
 	began := time.Now()
 	if err := cmd.Start(); err != nil {
-		return ended{}, fmt.Errorf("starting %s: %w", c.Name, err)
+		return ended{}, err
 	}
 	over := make(chan struct{})
 	var watching sync.WaitGroup
 	var peak int64
 	watching.Go(func() { peak = watchMemory(cmd.Process.Pid, over) })
-	if finished != nil {
-		waiting, stop := context.WithCancel(ctx)
-		defer stop()
-		go func() {
-			finished(waiting)
-			if waiting.Err() == nil {
-				_ = cmd.Process.Signal(syscall.SIGTERM)
-			}
-		}()
+	if beside != nil {
+		go beside(cmd.Process)
 	}
-	err = cmd.Wait()
+	err := cmd.Wait()
 	close(over)
 	watching.Wait()
-	result := ended{Code: cmd.ProcessState.ExitCode(), Output: output.String(), Took: time.Since(began), Peak: peak,
-		CPU: cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()}
+	result := ended{Code: cmd.ProcessState.ExitCode(), Took: time.Since(began), Peak: peak, CPU: cmd.ProcessState.UserTime() + cmd.ProcessState.SystemTime()}
 	var exit *exec.ExitError
-	if err != nil && !errors.As(err, &exit) {
-		return result, err
+	if errors.As(err, &exit) {
+		return result, nil
 	}
-	return result, ctx.Err()
+	return result, err
 }
 
 // place moves the volumes of a container to their paths, and returns what

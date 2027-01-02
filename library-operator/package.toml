@@ -24,6 +24,15 @@ run = "make test-go"
 timeout = 20
 coverage = ["coverage.out"]
 
+# The programs of a library's Jobs, on an invented library with stand-ins for
+# the providers, against the recording of what they did before.
+# CI saves the modules that any Go job of the component downloaded, so this
+# one downloads what the tests and the tools need too.
+[[jobs]]
+name = "comparison"
+toolchain = "go"
+run = "go list -deps -test ./... tool > /dev/null && make test-comparison COMPARISON=/tmp/comparison REFERENCE=/tmp/comparison/program CANDIDATE=/tmp/comparison/program"
+
 # The link check, the generated skills, and the site build.
 [[jobs]]
 name = "docs"

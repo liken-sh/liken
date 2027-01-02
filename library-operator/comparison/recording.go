@@ -7,24 +7,134 @@ package main
 import (
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // recording is a complete run of the small library: the Jobs, the same Jobs a
 // second time, and the cleanup after the first run.
 type recording struct {
-	First   outcome `json:"first"`
-	Again   outcome `json:"again"`
-	Cleanup outcome `json:"cleanup"`
+	First, Again, Cleanup outcome
 }
 
-// record runs one program through everything.
-func (s *settings) record(ctx context.Context, out io.Writer, start string, choose func(step) program) (recording, error) {
+// stored is a recording as the file has it. The second run and the cleanup
+// leave most things as the first run does, so the file has only what they
+// change.
+type stored struct {
+	First   outcome `json:"first"`
+	Again   changed `json:"again"`
+	Cleanup changed `json:"cleanup"`
+}
+
+type changed struct {
+	outcome
+	GoneRows  map[string][]string `json:"goneRows,omitempty"` // the keys by table
+	GoneFiles []string            `json:"goneFiles,omitempty"`
+}
+
+// later is the same state as a later run sees it.
+func (o outcome) later() outcome {
+	return o.with(func(text string) string { return strings.ReplaceAll(text, inThisRun, beforeThisRun) })
+}
+
+func (o outcome) copied() outcome { return o.with(func(text string) string { return text }) }
+
+// with copies the rows and the files, with each text changed.
+func (o outcome) with(earlier func(string) string) outcome {
+	seen := outcome{Tables: map[string]map[string]map[string]string{}, Files: map[string]file{}}
+	for table, rows := range o.Tables {
+		seen.Tables[table] = map[string]map[string]string{}
+		for key, row := range rows {
+			columns := map[string]string{}
+			for name, value := range row {
+				columns[name] = earlier(value)
+			}
+			seen.Tables[table][key] = columns
+		}
+	}
+	for path, one := range o.Files {
+		one.Time, one.Content = earlier(one.Time), earlier(one.Content)
+		seen.Files[path] = one
+	}
+	return seen
+}
+
+// from returns what is another thing in o than in base.
+func (o outcome) from(base outcome) changed {
+	c := changed{outcome: outcome{Steps: o.Steps, Tables: map[string]map[string]map[string]string{}, Files: map[string]file{}}, GoneRows: map[string][]string{}}
+	for _, table := range union(base.Tables, o.Tables) {
+		for _, key := range union(base.Tables[table], o.Tables[table]) {
+			row, held := o.Tables[table][key]
+			if !held {
+				c.GoneRows[table] = append(c.GoneRows[table], key)
+			} else if before, known := base.Tables[table][key]; !known || !maps.Equal(before, row) {
+				if c.Tables[table] == nil {
+					c.Tables[table] = map[string]map[string]string{}
+				}
+				c.Tables[table][key] = row
+			}
+		}
+	}
+	for _, path := range union(base.Files, o.Files) {
+		one, held := o.Files[path]
+		if !held {
+			c.GoneFiles = append(c.GoneFiles, path)
+		} else if before, known := base.Files[path]; !known || compareFile(path, base.Files, o.Files) != nil || before.Kind != one.Kind {
+			c.Files[path] = one
+		}
+	}
+	return c
+}
+
+// on puts the changes into base, which has to be a copy.
+func (c changed) on(base outcome) outcome {
+	base.Steps = c.Steps
+	for table, keys := range c.GoneRows {
+		for _, key := range keys {
+			delete(base.Tables[table], key)
+		}
+	}
+	for table, rows := range c.Tables {
+		if base.Tables[table] == nil {
+			base.Tables[table] = map[string]map[string]string{}
+		}
+		maps.Copy(base.Tables[table], rows)
+	}
+	for _, path := range c.GoneFiles {
+		delete(base.Files, path)
+	}
+	maps.Copy(base.Files, c.Files)
+	return base
+}
+
+// The longest text of a file that a recording has in full. Of a longer one it
+// has the start and the SHA-256, which finds the same differences. The text
+// itself is in the volumes of the run that differs.
+const recordedText = 400
+
+func (o outcome) shortened() outcome {
+	files := map[string]file{}
+	for path, one := range o.Files {
+		if len(one.Content) > recordedText {
+			one.Content = fmt.Sprintf("sha256 %x of %s...", sha256.Sum256([]byte(one.Content)), strings.ToValidUTF8(one.Content[:60], "?"))
+		}
+		files[path] = one
+	}
+	o.Files = files
+	return o
+}
+
+// record runs one program through everything. afterFirst, where it is set, gets
+// the side after the first run, with what a recording keeps of a state.
+func (s *settings) record(ctx context.Context, out io.Writer, start string, choose func(step) program,
+	afterFirst func(one *side, done []stepOutcome, kept func(outcome) outcome) error) (recording, error) {
 	var made recording
 	one, err := newSide(ctx, s, "first", start)
 	if err != nil {
@@ -34,18 +144,24 @@ func (s *settings) record(ctx context.Context, out io.Writer, start string, choo
 	if err != nil {
 		return made, err
 	}
+	kept := func(state outcome) outcome { return state.since(library).shortened() }
 	run := func(its *side, todo []step) (outcome, error) {
 		done, err := its.do(ctx, todo, choose, nil)
 		if err != nil {
 			return outcome{}, err
 		}
 		result, err := its.outcome(done)
-		return result.since(library), err
+		return kept(result), err
 	}
 	if made.First, err = run(one, s.steps); err != nil {
 		return made, err
 	}
 	printUsage(out, made.First.Steps, made.First.Steps, choose, s.steps)
+	if afterFirst != nil {
+		if err := afterFirst(one, made.First.Steps, kept); err != nil {
+			return made, err
+		}
+	}
 	after := filepath.Join(s.run, "after")
 	if err := one.save(after); err != nil {
 		return made, err
@@ -92,21 +208,25 @@ func writeRecording(path string, made recording) error {
 	}
 	encoder := json.NewEncoder(packed)
 	encoder.SetEscapeHTML(false)
-	return errors.Join(encoder.Encode(made), packed.Close(), to.Close())
+	return errors.Join(encoder.Encode(stored{First: made.First, Again: made.Again.from(made.First.later()), Cleanup: made.Cleanup.from(made.First)}), packed.Close(), to.Close())
 }
 
 func readRecording(path string) (recording, error) {
-	var held recording
+	var made recording
+	var held stored
 	from, err := os.Open(path)
 	if err != nil {
-		return held, err
+		return made, err
 	}
 	defer from.Close()
 	packed, err := gzip.NewReader(from)
 	if err != nil {
-		return held, err
+		return made, err
 	}
-	return held, json.NewDecoder(packed).Decode(&held)
+	if err := json.NewDecoder(packed).Decode(&held); err != nil {
+		return made, err
+	}
+	return recording{First: held.First, Again: held.Again.on(held.First.later()), Cleanup: held.Cleanup.on(held.First.copied())}, nil
 }
 
 // check compares a program with the recording.
@@ -115,19 +235,31 @@ func (s *settings) check(ctx context.Context, out io.Writer, start string, choos
 	if err != nil {
 		return false, err
 	}
-	got, err := s.record(ctx, out, start, choose)
+	allow, err := s.allowedFor(s.steps, choose)
 	if err != nil {
 		return false, err
 	}
 	same := true
-	for _, part := range []struct {
+	var plant func(*side, []stepOutcome, func(outcome) outcome) error
+	if s.plant {
+		plant = func(one *side, done []stepOutcome, kept func(outcome) outcome) (err error) {
+			same, err = one.plantOn(ctx, out, done, func(state outcome) []difference { return allow.rest(compare(want.First, kept(state))) })
+			return err
+		}
+	}
+	got, err := s.record(ctx, out, start, choose, plant)
+	if err != nil {
+		return false, err
+	}
+	for at, part := range []struct {
 		name      string
 		want, got outcome
 	}{{"first run", want.First, got.First}, {"second run", want.Again, got.Again}, {"cleanup", want.Cleanup, got.Cleanup}} {
-		found := compare(part.want, part.got)
-		fmt.Fprintf(out, "%s: %d differences (%d rows, %d files)\n", part.name, len(found), rowCount(part.want), len(part.want.Files))
+		all := compare(part.want, part.got)
+		found := allow.rest(all)
+		fmt.Fprintf(out, "%s: %d differences (%d rows, %d files)%s\n", part.name, len(found), rowCount(part.want), len(part.want.Files), besides(all, found))
 		report(out, found, s.examples)
-		same = same && len(found) == 0
+		same = same && len(found) == 0 && (at > 0 || allow.gone(out, all) == 0)
 	}
 	return same, nil
 }

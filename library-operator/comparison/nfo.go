@@ -92,7 +92,7 @@ func (w *world) writeFilmNFO(v *volume, f *film, name string) {
 // writeBrokenNFO writes each form of a file that a reader can refuse, or can
 // read on where it must not.
 func (w *world) writeBrokenNFO(v *volume, path, text string, form int) {
-	switch form % 14 {
+	switch form % brokenForms {
 	case 0:
 		v.text(path, "")
 	case 1:
@@ -124,10 +124,11 @@ func (w *world) writeBrokenNFO(v *volume, path, text string, form int) {
 		v.text(path, strings.Replace(text, "<year>", "<year>about ", 1))
 	case 12:
 		v.text(path, strings.Replace(text, "<title>", "<br><title>", 1))
-	case 13:
-		v.text(path+"/a file in a folder", "")
 	}
 }
+
+// The forms of a broken file that writeBrokenNFO has.
+const brokenForms = 13
 
 func (w *world) seriesNFO(s *series) string {
 	var out strings.Builder

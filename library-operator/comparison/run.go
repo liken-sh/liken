@@ -38,7 +38,7 @@ func (s *settings) compare(ctx context.Context, out io.Writer) (same bool, err e
 		return false, err
 	}
 	fmt.Fprintf(out, "the %s library is in %s (%s)\n", s.size, start, time.Since(began).Round(time.Millisecond))
-	if s.plant {
+	if s.plant && s.recording == "" {
 		same, err = s.plantFaults(ctx, out, start)
 		return same, err
 	}
@@ -48,7 +48,7 @@ func (s *settings) compare(ctx context.Context, out io.Writer) (same bool, err e
 			return false, err
 		}
 		if s.write {
-			made, err := s.record(ctx, out, start, reference)
+			made, err := s.record(ctx, out, start, reference, nil)
 			if err != nil {
 				return false, err
 			}
@@ -197,6 +197,10 @@ func (s *settings) compareFrom(ctx context.Context, out io.Writer, from string, 
 	if err != nil {
 		return false, err
 	}
+	allow, err := s.allowedFor(todo, candidate)
+	if err != nil {
+		return false, err
+	}
 	var want, got outcome
 	var right, other *side
 	first := func(name string, into **side, result *outcome, choose func(step) program) func() error {
@@ -218,12 +222,17 @@ func (s *settings) compareFrom(ctx context.Context, out io.Writer, from string, 
 		return false, err
 	}
 	printUsage(out, want.Steps, got.Steps, candidate, todo)
-	found := compare(want, got)
-	fmt.Fprintf(out, "%sfirst run: %d differences (%d rows, %d files)\n", prefix, len(found), rowCount(want), len(want.Files))
-	report(out, found, s.examples)
-	same := len(found) == 0
+	all := compare(want, got)
+	found := allow.rest(all)
+	fmt.Fprintf(out, "%sfirst run: %d differences (%d rows, %d files)%s\n", prefix, len(found), rowCount(want), len(want.Files), besides(all, found))
+	if reportStopped(out, want.Steps, got.Steps) {
+		report(out, found, 0)
+	} else {
+		report(out, found, s.examples)
+	}
+	same := len(found) == 0 && allow.gone(out, all) == 0
 	if s.second && todo[0].mode() != "cleanup" {
-		equal, err := s.compareSecond(ctx, out, prefix, todo, [2]*side{right, other}, reference, candidate)
+		equal, err := s.compareSecond(ctx, out, prefix, todo, [2]*side{right, other}, reference, candidate, allow)
 		if err != nil {
 			return false, err
 		}
@@ -256,10 +265,32 @@ func (s *settings) compareCleanup(ctx context.Context, out io.Writer, sides [2]*
 	if err := both(run(0, reference), run(1, candidate)); err != nil {
 		return false, err
 	}
-	found := compare(results[0], results[1])
-	fmt.Fprintf(out, "cleanup: %d differences (%d rows are left)\n", len(found), rowCount(results[0]))
+	// What the steps before it left in the volumes is still there.
+	allow, err := s.allowedFor(slices.Concat(s.steps, s.last), candidate)
+	if err != nil {
+		return false, err
+	}
+	all := compare(results[0], results[1])
+	found := allow.rest(all)
+	fmt.Fprintf(out, "cleanup: %d differences (%d rows are left)%s\n", len(found), rowCount(results[0]), besides(all, found))
 	report(out, found, s.examples)
 	return len(found) == 0, nil
+}
+
+// changedOnlyIn returns the changes whose place is not one of other's.
+func changedOnlyIn(changes, other []difference) []difference {
+	held := map[[2]string]bool{}
+	for _, one := range other {
+		held[[2]string{one.Kind, one.Where}] = true
+	}
+	return slices.DeleteFunc(slices.Clone(changes), func(one difference) bool { return held[[2]string{one.Kind, one.Where}] })
+}
+
+func besides(all, rest []difference) string {
+	if len(all) == len(rest) {
+		return ""
+	}
+	return fmt.Sprintf(", and %d that are intended", len(all)-len(rest))
 }
 
 func rowCount(o outcome) int {
@@ -274,7 +305,7 @@ func rowCount(o outcome) int {
 // each after the other one. The reference after itself says what a second run
 // does, and the other three must do the same.
 func (s *settings) compareSecond(ctx context.Context, out io.Writer, prefix string, todo []step, sides [2]*side,
-	reference, candidate func(step) program) (bool, error) {
+	reference, candidate func(step) program, allow allowed) (bool, error) {
 	todo = again(todo)
 	type second struct {
 		name   string
@@ -323,15 +354,16 @@ func (s *settings) compareSecond(ctx context.Context, out io.Writer, prefix stri
 	// again where a provider failed. The same program does the same.
 	fmt.Fprintf(out, "%sa second run of the reference changes %d things\n", prefix, len(runs[0].change))
 	for _, one := range runs[1:] {
-		found := compare(runs[0].result, one.result)
-		fmt.Fprintf(out, "%s%s: %d differences, and it changes %d things\n", prefix, one.name, len(found), len(one.change))
+		all := compare(runs[0].result, one.result)
+		found := allow.rest(all)
+		fmt.Fprintf(out, "%s%s: %d differences, and it changes %d things%s\n", prefix, one.name, len(found), len(one.change), besides(all, found))
 		report(out, found, s.examples)
-		if len(found) > 0 || len(one.change) != len(runs[0].change) {
-			same = false
-			if len(found) == 0 {
-				report(out, one.change, s.examples)
-			}
+		more, fewer := allow.rest(changedOnlyIn(one.change, runs[0].change)), allow.rest(changedOnlyIn(runs[0].change, one.change))
+		if len(more)+len(fewer) > 0 {
+			fmt.Fprintf(out, "  it changes %d things that the reference doesn't, and leaves %d that the reference changes\n", len(more), len(fewer))
+			report(out, append(more, fewer...), s.examples)
 		}
+		same = same && len(found)+len(more)+len(fewer) == 0
 	}
 	return same, nil
 }

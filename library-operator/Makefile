@@ -193,16 +193,16 @@ compare-fact:
 	$(COMPARE) -ported all -only $(FACT) $(FLAGS)
 
 # What CI checks: the program of this checkout does what the recording says,
-# and the comparison finds each fault that it plants. The recording is the
-# small library, and `make record-comparison` writes it again after a change
-# of what the programs do. The chroot of a program needs root.
+# and the recording has enough to find each fault that the comparison plants.
+# The recording is of the small library, and `make record-comparison` writes it
+# again after a change of what the programs do. The chroot of a program needs
+# root.
 RECORDING := comparison/testdata/small.json.gz
 AS_ROOT := $(if $(filter 0,$(shell id -u)),,sudo)
 
 .PHONY: test-comparison
 test-comparison: comparison-program $(REFERENCE)
-	$(AS_ROOT) $(COMPARE) -recording $(RECORDING)
-	$(AS_ROOT) $(COMPARE) -jobs films -plant
+	$(AS_ROOT) $(COMPARE) -recording $(RECORDING) -plant
 
 .PHONY: record-comparison
 record-comparison: comparison-program $(REFERENCE)

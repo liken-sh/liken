@@ -3,11 +3,13 @@ package main
 // plant.go proves that the comparison finds what it has to find. It runs the
 // same program on both sides, which gives no difference. Then it makes one
 // fault at a time on the candidate's side, and each must be found as the kind
-// of difference that it is.
+// of difference that it is. With a recording, the faults are found against the
+// recording, so it can't lose what the comparison has to find.
 
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -132,7 +134,7 @@ var faults = []fault{
 	{"a ledger has another result", "bytes of files", onFile("poster.yaml", replaced("result", "Result"))},
 	{"a file has another mode", "modes of files", onFile(".nfo", func(path string) error { return os.Chmod(path, 0o600) })},
 	{"a file has another owner", "owners of files", onFile(".nfo", func(path string) error { return os.Chown(path, 1234, 1234) })},
-	{"a file is written again with the same bytes", "times of files", onFile(".srt", func(path string) error { return os.Chtimes(path, time.Now(), time.Now()) })},
+	{"a file is written again with the same bytes", "times of files", onFile(".mkv", func(path string) error { return os.Chtimes(path, time.Now(), time.Now()) })},
 	{"a request is missing", "requests", onStep(func(s *stepOutcome) bool {
 		if len(s.Requests) < 2 {
 			return false
@@ -184,7 +186,14 @@ func (s *settings) plantFaults(ctx context.Context, out io.Writer, start string)
 	if err != nil {
 		return false, err
 	}
-	writer, err := sql.Open("sqlite", "file:"+filepath.Join(right.catalogDirectory(), "database.sqlite")+"?_pragma=busy_timeout(30000)")
+	found, err := right.plantOn(ctx, out, done, func(seen outcome) []difference { return compare(want, seen) })
+	return found, errors.Join(err, right.close())
+}
+
+// plantOn makes each fault in the state of a side and takes it back. find is
+// the comparison that has to find it.
+func (s *side) plantOn(ctx context.Context, out io.Writer, done []stepOutcome, find func(outcome) []difference) (bool, error) {
+	writer, err := sql.Open("sqlite", "file:"+filepath.Join(s.catalogDirectory(), "database.sqlite")+"?_pragma=busy_timeout(30000)")
 	if err != nil {
 		return false, err
 	}
@@ -193,31 +202,37 @@ func (s *settings) plantFaults(ctx context.Context, out io.Writer, start string)
 	all := slices.Concat(faults, []fault{{"nothing", "", func(plot) (func(), error) { return func() {}, nil }}})
 	same := true
 	for _, one := range all {
-		found, err := right.withFault(ctx, writer, one, want)
+		got, err := s.withFault(ctx, writer, one, done)
 		if err != nil {
 			return false, fmt.Errorf("%s: %w", one.name, err)
 		}
-		held := slices.ContainsFunc(found, func(d difference) bool { return d.Kind == one.kind })
+		found := find(got)
+		held := slices.ContainsFunc(found, func(d difference) bool {
+			// A recording says "removed" of a file that is gone, and leaves out a
+			// file that the right program didn't change. So the kind can be another
+			// one for a file.
+			return d.Kind == one.kind || s.settings.recording != "" && strings.HasSuffix(one.kind, "files") && strings.HasSuffix(d.Kind, "files")
+		})
 		if one.kind == "" {
 			held = len(found) == 0
 		}
 		fmt.Fprintf(out, "%-50s %s\n", one.name, map[bool]string{true: fmt.Sprintf("found, with %d differences", len(found)), false: "NOT FOUND"}[held])
 		if !held {
 			same = false
-			report(out, found, s.examples)
+			report(out, found, s.settings.examples)
 		}
 	}
-	return same, right.close()
+	return same, nil
 }
 
-func (s *side) withFault(ctx context.Context, writer *sql.DB, one fault, want outcome) ([]difference, error) {
+func (s *side) withFault(ctx context.Context, writer *sql.DB, one fault, done []stepOutcome) (outcome, error) {
 	change, err := writer.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return outcome{}, err
 	}
 	defer func() { _ = change.Rollback() }()
-	steps := make([]stepOutcome, len(want.Steps))
-	for at, held := range want.Steps {
+	steps := make([]stepOutcome, len(done))
+	for at, held := range done {
 		held.Requests, held.Tools, held.Messages = slices.Clone(held.Requests), slices.Clone(held.Tools), slices.Clone(held.Messages)
 		steps[at] = held
 	}
@@ -226,11 +241,7 @@ func (s *side) withFault(ctx context.Context, writer *sql.DB, one fault, want ou
 		defer undo()
 	}
 	if err != nil {
-		return nil, err
+		return outcome{}, err
 	}
-	got, err := s.outcomeWith(change, steps)
-	if err != nil {
-		return nil, err
-	}
-	return compare(want, got), nil
+	return s.outcomeWith(change, steps)
 }

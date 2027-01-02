@@ -119,6 +119,7 @@ func (w *world) writeStore(v *volume) {
 
 func (w *world) writeUnreadable(v *volume) {
 	v.text("films/.contributors/zz/zz-top/contributor.yaml", "name: [broken\n")
+	v.text("films/A Folder for a File (1981)/movie.nfo/a file in a folder", "")
 	v.write("films/1/2/3/4/5/6/7/8/Deep Film (1980)/Deep Film (1980).mkv", videoFile(v.rng, 90, 0))
 }
 

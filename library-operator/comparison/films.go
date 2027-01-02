@@ -103,6 +103,15 @@ func (w *world) writeOddFolders(v *volume) {
 	v.write("films/Loose Film (1988).mkv", videoFile(v.rng, 90, 2))
 	v.text("films/notes.txt", "a file of a person")
 	v.text("films/Empty Folder/.keep", "")
+	// Each form of a broken .nfo file, which the small library has too few films
+	// for.
+	for form := range brokenForms {
+		one := w.Films[2]
+		one.Title, one.TMDb, one.IMDb = fmt.Sprintf("Torn Page %d", form), 600+form, fmt.Sprintf("tt%07d", 8800000+form)
+		folder := fmt.Sprintf("films/%s (%d)", one.Title, one.Year)
+		v.write(fmt.Sprintf("%s/%s (%d).mkv", folder, one.Title, one.Year), videoFile(v.rng, 90, 0))
+		w.writeBrokenNFO(v, folder+"/movie.nfo", w.filmNFO(&one), form)
+	}
 	// Names with bytes that are not UTF-8, as an old share holds them.
 	v.write("films/Caf\xe9 Latin (1971)/Caf\xe9 Latin (1971).mkv", videoFile(v.rng, 80, 0))
 	v.text("films/Caf\xe9 Latin (1971)/movie.nfo", "<movie><title>Café Latin</title><year>1971</year></movie>")

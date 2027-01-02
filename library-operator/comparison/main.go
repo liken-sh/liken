@@ -3,7 +3,14 @@
 // catalog, in the files, in the requests to the providers, in the messages on
 // the bus, and in how each container ends.
 //
-// It needs root and Linux. The Makefile of library-operator has its targets.
+// It needs root and Linux. The Makefile of library-operator has its targets:
+//
+//	make comparison                                     # builds the two programs
+//	make compare PORTED=all                             # every Job
+//	make compare-fact FACT=films/nfo:overview+tagline   # two facts of one container
+//
+// The comparison with a real library is the command "comparison shadow"
+// (shadow.go).
 package main
 
 import (
@@ -32,6 +39,7 @@ type settings struct {
 	component string // the directory library-operator
 	work      string
 	run       string // the directory of this run, under work
+	held      []*os.File
 	size      string
 	seed      uint64
 	speed     int
@@ -52,11 +60,16 @@ type settings struct {
 	last  []step // the containers that delete the libraries from the catalog
 }
 
-// speedOf is how fast the monotonic clock of a container runs. A phase that
-// reads every video has a limit on its time, and at a high speed a large
-// library would reach it on one side and not on the other.
+// speedOf is how fast the monotonic clock of a container runs. A phase with a
+// limit on its time would reach it at a high speed on a busy machine, and then
+// leave work that the other side does. In a large library that is every phase
+// that reads the videos.
 func (s *settings) speedOf(one step) int {
-	if limited := []string{"probe", "color", "dialogue", "trailer-files"}; s.size == "large" && slices.Contains(limited, one.Name) {
+	limited := []string{"color", "dialogue"}
+	if s.size == "large" {
+		limited = append(limited, "probe", "trailer-files")
+	}
+	if slices.Contains(limited, one.Name) {
 		return min(s.speed, 5)
 	}
 	return s.speed
@@ -70,12 +83,22 @@ func main() {
 		fmt.Println(path)
 		return
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if len(os.Args) > 1 && os.Args[1] == "shadow" {
+		same, err := runShadow(ctx, os.Args[2:], os.Stdout)
+		end(err)
+		if !same {
+			os.Exit(1)
+		}
+		return
+	}
 	var set settings
 	flag.StringVar(&set.component, "component", ".", "the directory library-operator of a checkout")
 	flag.StringVar(&set.work, "work", "/work/comparison", "the directory for the libraries, the saved states, and the runs")
 	flag.StringVar(&set.size, "size", "small", "the library: small, unreadable, or large")
 	flag.Uint64Var(&set.seed, "seed", 1, "the seed of the library")
-	flag.IntVar(&set.speed, "speed", 50, "how many times faster than the real clock the programs wait")
+	flag.IntVar(&set.speed, "speed", 20, "how many times faster than the real clock the programs wait")
 	flag.DurationVar(&set.limit, "limit", 30*time.Minute, "how long one container can take")
 	flag.StringVar(&set.reference, "reference", "", "the program that is right, built with the clock of the comparison")
 	flag.StringVar(&set.candidate, "candidate", "", "the program to compare with it, or nothing to compare the reference with itself")
@@ -89,8 +112,6 @@ func main() {
 	flag.BoolVar(&set.write, "write", false, "write the file of -recording from what the reference does")
 	flag.Parse()
 
-	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	defer stop()
 	same, err := set.compare(ctx, os.Stdout)
 	end(err)
 	if !same {
@@ -135,12 +156,32 @@ func (s *settings) prepare() error {
 		return err
 	}
 	s.run = filepath.Join(s.work, "runs", time.Now().Format("0102-150405")+fmt.Sprintf("-%d", os.Getpid()))
-	return os.MkdirAll(s.run, 0o755)
+	return errors.Join(os.MkdirAll(s.run, 0o755), s.use(s.run))
 }
 
 // The runs that stay on the disk, and the builds of the comparison whose
 // states do. A run has some copies of the library.
 const keptRuns = 3
+
+// use holds a directory for as long as this process runs, so another run that
+// makes room leaves it alone.
+func (s *settings) use(dir string) error {
+	opened, err := os.Open(dir)
+	if err != nil {
+		return err
+	}
+	s.held = append(s.held, opened)
+	return syscall.Flock(int(opened.Fd()), syscall.LOCK_SH)
+}
+
+func inUse(dir string) bool {
+	opened, err := os.Open(dir)
+	if err != nil {
+		return false
+	}
+	defer opened.Close()
+	return errors.Is(syscall.Flock(int(opened.Fd()), syscall.LOCK_EX|syscall.LOCK_NB), syscall.EWOULDBLOCK)
+}
 
 func (s *settings) removeOldRuns() error {
 	for _, kind := range []string{"runs", "states"} {
@@ -160,7 +201,11 @@ func (s *settings) removeOldRuns() error {
 		}
 		slices.SortFunc(held, func(one, other os.DirEntry) int { return age(other).Compare(age(one)) })
 		for _, old := range held[min(keptRuns-1, len(held)):] {
-			if err := os.RemoveAll(filepath.Join(s.work, kind, old.Name())); err != nil {
+			dir := filepath.Join(s.work, kind, old.Name())
+			if inUse(dir) {
+				continue
+			}
+			if err := os.RemoveAll(dir); err != nil {
 				return err
 			}
 		}
@@ -186,6 +231,9 @@ func (s *settings) library() (string, error) {
 		return "", err
 	}
 	path := filepath.Join(s.work, "states", fmt.Sprintf("%s-%d-%s", s.size, s.seed, sum), "start")
+	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), s.use(filepath.Dir(path))); err != nil {
+		return "", err
+	}
 	if _, err := os.Stat(path); err == nil {
 		return path, nil
 	}

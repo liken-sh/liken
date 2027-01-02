@@ -132,15 +132,46 @@ func TestARecordingHasOnlyWhatTheRunChanged(t *testing.T) {
 }
 
 func TestARecordingIsReadAsItWasWritten(t *testing.T) {
+	made := recording{First: sample(), Again: sample().later(), Cleanup: sample()}
+	made.First.changeFile(func(f *file) { f.Time, f.Content = inThisRun, strings.Repeat("long ", 200) })
+	made.First = made.First.shortened()
+	made.Again.Tables["movies"][`"a"`]["title"] = `"another"`
+	delete(made.Again.Tables["movies"], `"b"`)
+	made.Again.Files[`"new"`] = file{Kind: "file"}
+	made.Cleanup.Tables["movies"] = nil
+	delete(made.Cleanup.Files, `"a.nfo"`)
 	path := t.TempDir() + "/recording.json.gz"
-	if err := writeRecording(path, recording{First: sample(), Again: sample(), Cleanup: outcome{}}); err != nil {
+	if err := writeRecording(path, made); err != nil {
 		t.Fatal(err)
 	}
 	held, err := readRecording(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if found := compare(sample(), held.First); len(found) != 0 {
-		t.Errorf("the recording differs: %+v", found)
+	for name, pair := range map[string][2]outcome{"first": {made.First, held.First}, "again": {made.Again, held.Again}, "cleanup": {made.Cleanup, held.Cleanup}} {
+		if found := compare(pair[0], pair[1]); len(found) != 0 {
+			t.Errorf("the %s run of the recording differs: %+v", name, found)
+		}
+	}
+}
+
+func TestAShortenedTextKeepsTheDifference(t *testing.T) {
+	one, other := sample(), sample()
+	one.changeFile(func(f *file) { f.Content = strings.Repeat("a", 5000) + "x" })
+	other.changeFile(func(f *file) { f.Content = strings.Repeat("a", 5000) + "y" })
+	if found := compare(one.shortened(), other.shortened()); len(found) != 1 || found[0].Kind != "bytes of files" {
+		t.Errorf("compare = %+v, want the file", found)
+	}
+}
+
+func TestAFailedPhaseIsADifferenceWithItsLog(t *testing.T) {
+	want := outcome{Steps: []stepOutcome{{Name: "films/arrival"}}}
+	got := outcome{Steps: []stepOutcome{{Name: "films/arrival", Failure: "no volume", used: ended{Output: "started\nno volume\n"}}}}
+	if found := compare(want, got); len(found) != 1 || found[0].Kind != "failures of a phase" {
+		t.Errorf("compare = %+v, want the failure", found)
+	}
+	var out bytes.Buffer
+	if !reportStopped(&out, want.Steps, got.Steps) || !strings.Contains(out.String(), "    started\n    no volume\n") {
+		t.Errorf("reportStopped wrote %q, want the end of the log", out.String())
 	}
 }

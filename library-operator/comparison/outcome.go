@@ -39,6 +39,11 @@ type stepOutcome struct {
 	Requests []string `json:"requests,omitempty"`
 	Messages []string `json:"messages,omitempty"`
 	Tools    []string `json:"tools,omitempty"`
+	// What the container says about a failure of its phase, which the close
+	// container puts in the status of the Library. Its exit code is 0 then.
+	Failure string `json:"failure,omitempty"`
+	// The lines of the log that have a name of the library.
+	Named []string `json:"named,omitempty"`
 
 	used ended
 }
@@ -62,6 +67,11 @@ var (
 	writtenUntil = time.Date(2029, 12, 1, 0, 0, 0, 0, time.UTC)
 )
 
+const (
+	inThisRun     = "written in this run"
+	beforeThisRun = "written before this run"
+)
+
 // written says when a file was written, in words where a program wrote it:
 // in this run, or before it. A run starts at began.
 func written(at, began time.Time) string {
@@ -69,9 +79,9 @@ func written(at, began time.Time) string {
 	case at.Before(writtenFrom) || at.After(writtenUntil):
 		return at.UTC().Format(time.RFC3339Nano)
 	case at.Before(began):
-		return "written before this run"
+		return beforeThisRun
 	}
-	return "written in this run"
+	return inThisRun
 }
 
 // numbered is a number as the comparison sees it. A number that is a time in

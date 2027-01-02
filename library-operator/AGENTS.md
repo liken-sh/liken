@@ -82,6 +82,13 @@ a plan here and name the component that implements it.
   `programs/testdata/`, and the tests of both read it, so change both together.
   `testdata/walk/volume.txtar` is a small volume with the files that are hard to
   read, and `rows.json` beside it has every row that they become.
+- `comparison/` runs two builds of the programs of the `Job`s on copies of an
+  invented library, with stand-ins for the providers, `ffprobe`, and
+  `ffmpeg`, and it compares everything that they leave. `make test-comparison`
+  runs the programs of this checkout against the recording of what they did
+  before. After a change of what they do, `make record-comparison` writes the
+  recording again. Both need root. The head of `comparison/main.go` says how
+  to compare one fact.
 - `container/` is the crate that a program has its environment, its clock, the
   signal that ends it, and its log from.
 - `programs/src/jellyfin/` is the program of the Jellyfin pod and of its

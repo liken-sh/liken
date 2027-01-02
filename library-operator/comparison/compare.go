@@ -53,6 +53,12 @@ func compareSteps(want, got []stepOutcome) []difference {
 		if step.Code != other.Code {
 			found = append(found, difference{"exit codes", step.Name, fmt.Sprint(step.Code), fmt.Sprint(other.Code)})
 		}
+		if step.Failure != other.Failure {
+			found = append(found, difference{"failures of a phase", step.Name, step.Failure, other.Failure})
+		}
+		for _, line := range without(other.Named, step.Named) {
+			found = append(found, difference{"names of the library in a log", step.Name, absent, line})
+		}
 		found = append(found, compareLists("requests", step.Name, step.Requests, other.Requests)...)
 		found = append(found, compareLists("messages on the bus", step.Name, step.Messages, other.Messages)...)
 		found = append(found, compareLists("calls of a tool", step.Name, step.Tools, other.Tools)...)
@@ -183,15 +189,15 @@ func changes(before, after outcome) []difference {
 
 // report writes the differences by kind, with some of each.
 func report(out io.Writer, found []difference, examples int) {
-	if examples == 0 {
-		return
-	}
 	kinds := map[string][]difference{}
 	for _, one := range found {
 		kinds[one.Kind] = append(kinds[one.Kind], one)
 	}
 	for _, kind := range union(kinds, nil) {
 		fmt.Fprintf(out, "  %s: %d\n", kind, len(kinds[kind]))
+		if examples == 0 {
+			continue
+		}
 		for at, one := range kinds[kind] {
 			if at == examples {
 				fmt.Fprintf(out, "    and %d more\n", len(kinds[kind])-examples)
@@ -201,6 +207,25 @@ func report(out io.Writer, found []difference, examples int) {
 			fmt.Fprintf(out, "    %s\n      reference: %s\n      candidate: %s\n", one.Where, want, got)
 		}
 	}
+}
+
+// reportStopped prints why the candidate stopped early, where it did, because
+// then every row and every file that it didn't write is a difference. It
+// returns whether a container stopped.
+func reportStopped(out io.Writer, want, got []stepOutcome) bool {
+	stopped := false
+	for at, one := range got {
+		if at >= len(want) || one.Code == want[at].Code && one.Failure == want[at].Failure {
+			continue
+		}
+		stopped = true
+		lines := strings.Split(strings.TrimSpace(one.used.Output), "\n")
+		fmt.Fprintf(out, "  %s of the candidate stopped with the exit code %d. The end of its log:\n", one.Name, one.Code)
+		for _, line := range lines[max(0, len(lines)-5):] {
+			fmt.Fprintf(out, "    %s\n", line)
+		}
+	}
+	return stopped
 }
 
 // around cuts two long texts to the part where they start to differ.
