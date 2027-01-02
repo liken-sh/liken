@@ -47,6 +47,17 @@ func placeAnswer(root, video string, start any, confidence float64) string {
 	return string(line) + "\n"
 }
 
+// A video with a reading under a root, and the marks of its folder.
+func seedReadVideo(t *testing.T, root, video, marks string) {
+	t.Helper()
+	folder := filepath.Join(root, filepath.Dir(video))
+	writeFile(t, filepath.Join(root, video), "video")
+	writeFile(t, filepath.Join(folder, likenDirectory, titlesRecordsDirectory, filepath.Base(video)+".jsonl"), "{}\n")
+	if marks != "" {
+		writeFile(t, filepath.Join(folder, likenDirectory, likenLedgerName(factMarks)), marks)
+	}
+}
+
 // The titles library of five films in the catalog and on a volume with a
 // model. A, B, and E have a reading on the volume, C has a reading the
 // catalog names and the volume does not hold, and D has none. The catalog

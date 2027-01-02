@@ -2,7 +2,17 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use titles::{Error, place, read, train, trees};
+use container::clock::Clock;
+use container::ending::Ending;
+use container::environment::Environment;
+use container::log::Log;
+use titles::worker::{self, OpenVino};
+use titles::{Error, fit, place, read, train, trees};
+use volume::Volume;
+use work::decode::DEVICES;
+use work::limit::Limit;
+use work::pass::Pass;
+use work::words::Words;
 
 const USAGE: &str = "usage:
   titles read <video>... [--models DIR] [--device cpu|gpu|auto] [--threads N] [--cache DIR]
@@ -12,6 +22,13 @@ const USAGE: &str = "usage:
                          [--trees N]
   titles place <video>... --model FILE [--videos FILE] [--records DIR] [--credits FILE]
                          [--marks FILE] [--threads N]
+  titles worker
+  titles fit
+
+worker is the container of a worker Job's pod. It takes its video and its settings from the
+environment that library-operator gives it, runs read, and writes the ledger. fit is the container
+of a Library's fit Job. It runs train on the marks and the readings of the Library, and publishes
+what it fitted.
 
 read decodes the last --window seconds of each video (900 by default), and writes the text it
 finds in each second to .liken/titles/<video>.jsonl beside the video. --records names a
@@ -83,10 +100,16 @@ impl Args {
     }
 }
 
-fn run() -> Result<(), Error> {
+fn run(ending: &Ending) -> Result<(), Error> {
     let mut raw = std::env::args().skip(1);
     let command = raw.next().ok_or(USAGE)?;
     let args = Args::parse(raw)?;
+    let pass = Pass {
+        volume: &Volume::new("titles"),
+        host: &std::env::var("HOSTNAME").unwrap_or_default(),
+        limit: &Limit::until_the_end(ending),
+        words: &Words::printed(),
+    };
     match command.as_str() {
         "read" => {
             let settings = read::Settings {
@@ -100,7 +123,7 @@ fn run() -> Result<(), Error> {
                 records: args.path("records"),
             };
             for video in &args.paths {
-                println!("{}", read::run(video, &settings)?.display());
+                println!("{}", read::run(video, &settings, &pass)?.display());
             }
         }
         "train" => {
@@ -109,9 +132,9 @@ fn run() -> Result<(), Error> {
                 .ok_or("name the labels file with --labels")?;
             let text = std::fs::read_to_string(&labels)
                 .map_err(|e| format!("{}: {e}", labels.display()))?;
+            let out = args.path("out").ok_or("name the model file with --out")?;
             let settings = train::Settings {
                 records: args.path("records"),
-                out: args.path("out").ok_or("name the model file with --out")?,
                 placements: args.path("placements"),
                 trees: trees::Settings {
                     trees: args.number("trees", trees::Settings::default().trees)?,
@@ -119,7 +142,8 @@ fn run() -> Result<(), Error> {
                     ..trees::Settings::default()
                 },
             };
-            let model = train::run(&train::labels(&text)?, &settings)?;
+            let model = train::run(&train::labels(&text)?, &settings, &pass)?;
+            model.save(&out, pass.volume)?;
             println!(
                 "{}",
                 serde_json::to_string(&(&model.trained, &model.held_out, model.temperature))?
@@ -167,11 +191,51 @@ fn run() -> Result<(), Error> {
     Ok(())
 }
 
+// The container of a worker Job's pod, which the operator configures.
+fn work(environment: &Environment, log: &Log, ending: &Ending) -> Result<(), String> {
+    let passes = OpenVino {
+        models: environment.text("TITLES_MODELS").into(),
+    };
+    work::worker::run(
+        environment,
+        log,
+        ending,
+        &Clock::of_the_machine(),
+        worker::FACT,
+        |worker, video| worker::work(worker, video, &passes, DEVICES.as_ref()),
+    )
+}
+
 fn main() -> ExitCode {
-    match run() {
+    // The kernel drops a signal that process 1 of a container doesn't handle,
+    // so this comes first.
+    let ending = match Ending::on_signals() {
+        Ok(ending) => ending,
+        Err(error) => {
+            eprintln!("titles: handling the signals: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let (environment, log) = (Environment::of_the_process(), Log::to_stdout());
+    let ran = match std::env::args().nth(1).as_deref() {
+        Some("worker") => work(&environment, &log, &ending),
+        Some("fit") => {
+            return fit::run(&environment, &log, &ending, &Clock::of_the_machine());
+        }
+        _ => {
+            return match run(&ending) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("titles: {error}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+    };
+    match ran {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("titles: {error}");
+            log.line(&error);
             ExitCode::FAILURE
         }
     }

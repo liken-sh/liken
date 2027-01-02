@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -308,5 +309,26 @@ func TestAStoppedRunMeasuresNothing(t *testing.T) {
 
 	if _, err := measureColors(ctx, directory); !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, want the reason the run stopped", err)
+	}
+}
+
+// The numbered files are the sheets, in the order ffmpeg wrote them. A name
+// that is not a number, and a directory, are neither.
+func TestTheSheetsOfARunAreItsNumberedFiles(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"0.jpg", "2.jpg", "10.jpg", "cover.jpg", "notes.txt"} {
+		writeFile(t, filepath.Join(dir, name), "sheet")
+	}
+	writeFile(t, filepath.Join(dir, "0.jpg.d", "inside"), "not a sheet")
+
+	sheets, err := sheetsIn(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(sheets, []string{"0.jpg", "2.jpg", "10.jpg"}) {
+		t.Errorf("sheets = %v, want the numbered files in number order", sheets)
+	}
+	if _, err := sheetsIn(filepath.Join(dir, "gone")); err == nil {
+		t.Error("a directory that is not there read as no sheets, want an error")
 	}
 }

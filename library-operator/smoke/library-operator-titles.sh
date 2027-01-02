@@ -7,16 +7,16 @@
 #            ghcr.io/liken-sh/library-operator-titles:2026.11.14-001.
 #            The image must be in the local Docker daemon.
 #
-# The tool opens OpenVINO, its CPU plugin, and the models when `read`
-# runs, not when it starts, so only a read proves them. The image's own
+# The tool opens OpenVINO, its CPU plugin, and the models when a reading
+# starts, not when it starts, so only a read proves them. The image's own
 # ffmpeg makes a short test video in a movie folder, with the time of
 # each frame drawn on it, and the worker runs on it the way a pod of the
-# worker Job runs: the pod program reads its one video from the bus,
-# runs `titles read`, and writes the ledger. A worker pod reads the
+# worker Job runs: it reads its one video from the bus, reads the text in
+# it, and writes the ledger. A worker pod reads the
 # retained message at its index from the broker, and this script stands
 # in for the broker with a server that holds that one message, because
 # the broker is upstream's, and the session the pod speaks is proved by
-# the Go tests and on a test cluster.
+# the tests of the crate work and on a test cluster.
 set -euo pipefail
 
 image=$1
@@ -127,6 +127,8 @@ while True:
                 if body[4:4 + filter_length].decode() == topic:
                     name = topic.encode()
                     conn.sendall(packet(0x31, struct.pack(">H", len(name)) + name + payload))
+            elif kind == 0xA0:
+                conn.sendall(packet(0xB0, body[:2]))
             elif kind == 0xC0:
                 conn.sendall(packet(0xD0, b""))
             elif kind == 0xE0:
@@ -146,10 +148,19 @@ if ! read -r -t 5 port <&"$ready"; then
 fi
 exec {ready}<&-
 
-run --network host --entrypoint /library-operator-pod \
+run --network host \
   --env LIBRARY_FACT=titles --env LIBRARY_KIND=movies --env LIBRARY_ROOT= \
   --env LIBRARY_NAMESPACE=smoke --env LIBRARY_NAME=movies \
   --env LIBRARY_BUS_ADDRESS="mqtt://127.0.0.1:$port" --env LIBRARY_WORK_LIST="$list" \
   --env JOB_COMPLETION_INDEX=0 --env JOB_NAME=smoke "$image" worker
 grep -q 'result: found' "$work/$title/.liken/titles.yaml"
 test -s "$reading"
+
+# The Job that places the end titles runs the Go program of this image,
+# which reads its work from its environment. Without one it says what it
+# needs and ends.
+if run --entrypoint /library-operator-pod "$image" titles-place > "$work/place.txt" 2>&1; then
+  echo "$image: the placing of the end titles ran with no environment" >&2
+  exit 1
+fi
+grep -q LIBRARY_CATALOG_DATABASE "$work/place.txt"

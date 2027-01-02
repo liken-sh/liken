@@ -14,10 +14,19 @@ path = "src/lib.rs"
 name = "titles"
 path = "src/main.rs"
 
+[lints.rust]
+unsafe_code = "deny"
+
 # Every version is exact, so a build from this manifest resolves the same
 # crates the lock file names. The versions match the appearances crate's,
 # because `ci pins` fails when two copies of a crate version disagree.
 [dependencies]
+# The environment, the clock, the end, and the log of a program.
+container = { path = "../container" }
+# Every write on the media volume, and the ledgers.
+volume = { path = "../volume" }
+# The video of a pod, its attempt, and its rescan, and the frames of ffmpeg.
+work = { path = "../work" }
 # runtime-linking opens libopenvino_c.so when the program starts, not when
 # it links. The build needs no OpenVINO installation, and train and place
 # run with no OpenVINO at all.
@@ -28,3 +37,23 @@ serde_json = "=1.0.157"
 # place looks for in the text.
 serde_yaml_ng = "=0.10.0"
 sha2 = "=0.11.3"
+
+[dev-dependencies]
+work = { path = "../work", features = ["recorded"] }
+tempfile = "=3.27.0"
+
+# The crate is its own workspace, so cargo doesn't look for one in a directory
+# above it.
+[workspace]
+resolver = "3"
+
+# The tests fit models, which takes a minute without the optimizer.
+[profile.test]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

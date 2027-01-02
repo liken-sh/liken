@@ -111,7 +111,9 @@ updates:
       - /library-operator/programs
       - /library-operator/progress
       - /library-operator/titles
+      - /library-operator/trickplay
       - /library-operator/volume
+      - /library-operator/work
       - /media-operator
       - /media-operator/player
       - /media-screen

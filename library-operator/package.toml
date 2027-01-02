@@ -89,23 +89,42 @@ dir = "volume"
 run = "make test"
 coverage = ["coverage-volume.xml"]
 
-# `appearances`, the tool that finds the credited people on screen. Its
+# `work`, what each worker of a heavy fact does around its tool: the video
+# from the bus, the attempt in the ledger, and the rescan.
+[[jobs]]
+name = "rust-work"
+toolchain = "rust"
+dir = "work"
+run = "make test"
+coverage = ["coverage-work.xml"]
+
+# `trickplay`, the worker that makes the sheets of thumbnails. Its tests run
+# shell scripts in place of ffmpeg, so the job needs no ffmpeg.
+[[jobs]]
+name = "rust-trickplay"
+toolchain = "rust"
+dir = "trickplay"
+run = "make test"
+coverage = ["coverage-trickplay.xml"]
+
+# `appearances`, the worker that finds the credited people on screen. Its
 # unit tests load no model, so the job needs no OpenVINO and no GPU.
-# The crate has no coverage floor yet.
 [[jobs]]
 name = "rust-appearances"
 toolchain = "rust"
 dir = "appearances"
 run = "make test"
+coverage = ["coverage-appearances.xml"]
 
-# `titles`, the tool that finds where the end titles of a video start.
-# Its unit tests load no model and decode no video, so the job needs no
-# OpenVINO and no ffmpeg. The crate has no coverage floor yet.
+# `titles`, the worker that reads the text at the end of a video, and the fit
+# of the model that finds where the end titles start. Its unit tests load no
+# model and decode no video, so the job needs no OpenVINO and no ffmpeg.
 [[jobs]]
 name = "rust-titles"
 toolchain = "rust"
 dir = "titles"
 run = "make test"
+coverage = ["coverage-titles.xml"]
 
 # The hooks in .pre-commit-config.yaml: the formatters, the linters,
 # and the hygiene checks. The jobs above run the tests and the
@@ -114,7 +133,7 @@ run = "make test"
 name = "prek"
 toolchain = "prek"
 # The go and rust jobs run the same checks as these hooks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-media-browser", "cargo-fmt-container", "cargo-fmt-programs", "cargo-fmt-volume"]
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-media-browser", "cargo-fmt-container", "cargo-fmt-programs", "cargo-fmt-volume", "cargo-fmt-work", "cargo-fmt-trickplay", "cargo-fmt-appearances", "cargo-fmt-titles"]
 
 [outputs]
 deploy = "deploy"
@@ -122,12 +141,13 @@ deploy = "deploy"
 # them.
 exclude = ["examples/"]
 
-# Every image that builds from this module's go.mod takes the shared
+# Every image that builds a Go program of this module takes the shared
 # kubernetes module, mqtt-operator, and sqlite-operator as build contexts,
 # because go.mod replaces them with the directories beside this one. The
-# media browser image builds from its own directory alone. Every image that builds a Rust binary takes toolchains as a build
-# context, for the cargo-auditable that toolchains/cargo-auditable/fetch.sh
-# pins.
+# media browser image builds from its own directory alone. Every image that
+# builds a Rust binary takes toolchains as a build context, for the
+# cargo-auditable that toolchains/cargo-auditable/fetch.sh pins, and the
+# images of the workers take mqtt-client, which they link.
 [[outputs.images]]
 name = "library-operator"
 description = "library-operator, which keeps a catalog of films and series and puts a media browser on every screen."
@@ -146,9 +166,9 @@ smoke = "library-operator/smoke/library-operator-programs.sh"
 
 [[outputs.images]]
 name = "library-operator-ffmpeg"
-description = "library-operator's pod program on the ffmpeg image, for the Jobs that probe a media file and make its trickplay images."
+description = "library-operator's pod program and its trickplay worker on the ffmpeg image, for the Jobs that probe a media file and make its trickplay images."
 file = "Dockerfile.ffmpeg"
-contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", sqlite = "sqlite-operator", notices = "notices" }
+contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", sqlite = "sqlite-operator", mqtt-client = "mqtt-client", notices = "notices", toolchains = "toolchains" }
 smoke = "library-operator/smoke/library-operator-ffmpeg.sh"
 
 [[outputs.images]]
@@ -160,27 +180,25 @@ contexts = { brand = "brand", media-screen = "media-screen", notices = "notices"
 smoke = "library-operator/smoke/library-operator-media-browser.sh"
 
 # The image of `appearances` builds on the ffmpeg base and pulls the face
-# models as an OCI artifact by digest. It carries the pod program beside
-# the tool, so it builds from this module's Go files like the ffmpeg
-# image, and takes the crate's directory as a named context. The
-# context manifest is toolchains/manifest, for image-sbom, which writes
-# the image's SBOM record of OpenVINO and the models.
+# models as an OCI artifact by digest. The context manifest is
+# toolchains/manifest, for image-sbom, which writes the image's SBOM record
+# of OpenVINO and the models.
 [[outputs.images]]
 name = "library-operator-appearances"
 description = "The appearances tool, OpenVINO, and two face models on the ffmpeg image, for the Job that finds credited people in keyframes."
 file = "Dockerfile.appearances"
-contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", sqlite = "sqlite-operator", appearances = "library-operator/appearances", notices = "notices", toolchains = "toolchains", manifest = "toolchains/manifest" }
+contexts = { mqtt-client = "mqtt-client", notices = "notices", toolchains = "toolchains", manifest = "toolchains/manifest" }
 smoke = "library-operator/smoke/library-operator-appearances.sh"
 
 # The image of `titles` builds on the ffmpeg base and pulls the text
 # models as an OCI artifact by digest, as the image of `appearances`
-# does. It carries the pod program beside the tool, and takes the
-# crate's directory as a named context.
+# does. It has the pod program too, for the Job that places the end titles,
+# so it builds from this module's Go files like the ffmpeg image.
 [[outputs.images]]
 name = "library-operator-titles"
 description = "The titles tool, OpenVINO, and two text models on the ffmpeg image, for the Job that reads the text at the end of each video."
 file = "Dockerfile.titles"
-contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", sqlite = "sqlite-operator", titles = "library-operator/titles", notices = "notices", toolchains = "toolchains", manifest = "toolchains/manifest" }
+contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", sqlite = "sqlite-operator", mqtt-client = "mqtt-client", notices = "notices", toolchains = "toolchains", manifest = "toolchains/manifest" }
 smoke = "library-operator/smoke/library-operator-titles.sh"
 
 # The CLI image carries the same version as the operator, so the base

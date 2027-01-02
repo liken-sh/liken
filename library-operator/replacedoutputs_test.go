@@ -1,14 +1,13 @@
 package main
 
 // What the facts do with a file that replaced another at the same path: the
-// probe records the replacement, the trickplay worker and the art phase
-// replace an output made for the earlier file and keep one made for this
-// file, and the marks phase drops every span of the earlier file.
+// probe records the replacement, the art phase replaces an output made for the
+// earlier file and keeps one made for this file, and the marks phase drops
+// every span of the earlier file.
 
 import (
 	"context"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -74,65 +73,6 @@ func TestTheProbeRecordsWhenAFileWasReplaced(t *testing.T) {
 			})
 		})
 	}
-}
-
-// Tiles older than the replacement were made from the earlier file. The
-// worker decodes the new file and replaces the whole directory.
-func TestTheTrickplayWorkerReplacesTilesOfTheEarlierFile(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		episode := seedEnrichedEpisode(t)
-		episode.replace(t)
-		episode.replacedAt(t, episode.made.Add(30*time.Minute))
-		standInFFmpeg(t, 2)
-		work, _ := testFactWorker(t, trickplayWorker, libraryKindSeries, episode.root)
-
-		built := work.trickplayOne(t.Context(), workItem{Path: episode.path, DurationMs: 1050000})
-
-		if !built {
-			t.Error("the worker reported no tiles written")
-		}
-		sheets := namesIn(t, filepath.Join(episode.tiles, trickplayTilesFolder()))
-		if len(sheets) != 2 {
-			t.Errorf("the tiles folder holds %v, want the two new sheets", sheets)
-		}
-		if got := readFileString(t, filepath.Join(episode.tiles, trickplayTilesFolder(), "0.jpg")); got == "a sheet of the first encode" {
-			t.Error("the sheet of the earlier file is still there")
-		}
-		for _, name := range namesIn(t, episode.season) {
-			if strings.Contains(name, likenTempMark) {
-				t.Errorf("the worker left %s on the volume", name)
-			}
-		}
-	})
-}
-
-// Tiles made after the replacement are tiles of this file, whoever made
-// them, Jellyfin included. The worker records them and decodes nothing.
-func TestTheTrickplayWorkerKeepsTilesMadeAfterTheReplacement(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		episode := seedEnrichedEpisode(t)
-		episode.replace(t)
-		episode.replacedAt(t, episode.made.Add(30*time.Minute))
-		now := time.Now()
-		for _, output := range []string{filepath.Join(episode.tiles, trickplayTilesFolder()), episode.tiles} {
-			setModified(t, output, now)
-		}
-		standInFFmpeg(t, 2)
-		work, _ := testFactWorker(t, trickplayWorker, libraryKindSeries, episode.root)
-
-		built := work.trickplayOne(t.Context(), workItem{Path: episode.path, DurationMs: 1050000})
-
-		if built {
-			t.Error("the worker decoded a file whose tiles are its own")
-		}
-		if got := readFileString(t, filepath.Join(episode.tiles, trickplayTilesFolder(), "0.jpg")); got != "a sheet of the first encode" {
-			t.Errorf("the sheet reads %q, want the bytes the other tool wrote", got)
-		}
-		ledger := artLedger(t, episode.season, factTrickplay)
-		if item, held := ledger.itemAt(replacedEntry); !held || !item.Provider.is(artProviderExisting) {
-			t.Errorf("items = %+v, want the entry that says the tiles were there", ledger.Items)
-		}
-	})
 }
 
 // The episode's still, asked of the fixture's series on TMDb.
@@ -210,19 +150,14 @@ func TestTheMarksPhaseDropsEverySpanOfTheEarlierFile(t *testing.T) {
 	})
 }
 
-// The two doors that replace an output refuse every path but the one they
-// exist for, and keep an output newer than the replacement.
-func TestTheReplaceDoorsRefuseAnythingElse(t *testing.T) {
+// The door that replaces an output refuses every path but the one it exists
+// for, and keeps an output newer than the replacement.
+func TestTheReplaceDoorRefusesAnythingElse(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		root := t.TempDir()
 		writer := newVolumeWriter("job")
 		before := time.Now().Add(time.Hour).Unix()
 
-		folder := filepath.Join(root, "movie.mkv.d")
-		writeFile(t, filepath.Join(folder, "keep.txt"), "a person's file")
-		if _, err := writer.replaceEarlierTree(folder, before); err == nil {
-			t.Error("the tree door took a directory with no trickplay name")
-		}
 		poster := filepath.Join(root, "poster.jpg")
 		writeFile(t, poster, "a person's poster")
 		if _, err := writer.replaceEarlierFile(poster, []byte("new"), before); err == nil {
@@ -237,9 +172,6 @@ func TestTheReplaceDoorsRefuseAnythingElse(t *testing.T) {
 		written, err := writer.replaceEarlierFile(thumb, []byte("new"), time.Now().Add(-time.Hour).Unix())
 		if err != nil || written {
 			t.Errorf("written = %t, err = %v, want the newer file kept", written, err)
-		}
-		if _, err := os.Stat(folder); err != nil {
-			t.Error(err)
 		}
 	})
 }

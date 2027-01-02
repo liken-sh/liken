@@ -2,20 +2,24 @@
 # end of a video. It holds the tool, OpenVINO's runtime for the CPU, and
 # the two text models, on liken's ffmpeg base, which carries the ffmpeg
 # and ffprobe that the tool runs to decode the video. The titles worker
-# Job runs on this image: its container runs the operator's pod program,
-# which runs the tool on each video of the work list and writes the
-# ledger.
+# Job runs on this image: its container runs `/titles worker`, which reads
+# the one video of the pod and writes the ledger. The Job that fits the
+# model runs `/titles fit`.
 #
-# The build context is this component's directory, as for
-# Dockerfile.ffmpeg, so the pod program builds from the module's Go
-# files. The crate comes in as the named context titles, because the
-# component's .dockerignore keeps it out of every Go build. The bake
-# file at the top of the repository gives this build the ffmpeg image of
-# the same commit as the named context ffmpeg, and the shared kubernetes
-# module as the named context kubernetes. Every file that comes from
-# outside the repository is pinned: the Go, Rust, Debian, and oras
-# images by the digests that toolchains/images.toml gives, OpenVINO by
-# sha256, and the models by the digest of their OCI artifact.
+# The Job that places the end titles runs on this image too. Its container
+# runs the pod build of the Go program, which runs `/titles place` and
+# writes what it finds to the catalog. The image has the Go program for that
+# Job alone.
+#
+# The build context is this component's directory, and
+# Dockerfile.titles.dockerignore names the files that the build reads. The
+# crate mqtt-client comes from outside it, as the named context mqtt-client,
+# and so do the modules that the Go program links. The bake file at the top
+# of the repository gives this build the ffmpeg image of the same commit as
+# the named context ffmpeg. Every file that comes from outside the
+# repository is pinned: the Go, Rust, Debian, and oras images by the digests
+# that toolchains/images.toml gives, OpenVINO by sha256, and the models by
+# the digest of their OCI artifact.
 
 # The pod program, built the way Dockerfile.ffmpeg builds it, which says
 # why each step is there.
@@ -39,15 +43,22 @@ COPY --from=notices go.sh /
 RUN CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
 
 FROM rust AS build
-WORKDIR /src
+WORKDIR /library-operator/titles
 
-# The manifest, the lock file, and the toolchain pin come first, so a
-# source edit reuses the cached dependency layer. A stub library and a
-# stub binary give cargo something to compile the dependencies against.
-COPY --from=titles Cargo.toml Cargo.lock rust-toolchain.toml ./
-RUN mkdir src \
-    && echo 'fn main() {}' > src/main.rs \
-    && : > src/lib.rs
+# The manifests, the lock file, and the toolchain pin come first, so a
+# source edit reuses the cached dependency layer. The crate links four
+# others of this repository by path, so each lands at the same place
+# relative to this one as in the repository. Stub sources give cargo
+# something to compile the dependencies against.
+COPY titles/Cargo.toml titles/Cargo.lock titles/rust-toolchain.toml ./
+COPY container/Cargo.toml /library-operator/container/
+COPY volume/Cargo.toml /library-operator/volume/
+COPY work/Cargo.toml /library-operator/work/
+COPY --from=mqtt-client Cargo.toml /mqtt-client/
+RUN for crate in . ../container ../volume ../work /mqtt-client; do \
+        mkdir "$crate/src" && : > "$crate/src/lib.rs" || exit 1; \
+    done \
+    && echo 'fn main() {}' > src/main.rs
 
 # cargo-auditable records the crate graph of the build in the binary's
 # `.dep-v0` section, so syft and Trivy list the crates from the image.
@@ -65,23 +76,28 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     cargo auditable build --release --locked
 
-COPY --from=titles src/ ./src/
+COPY titles/src/ ./src/
+COPY container/src/ /library-operator/container/src/
+COPY volume/src/ /library-operator/volume/src/
+COPY work/src/ /library-operator/work/src/
+COPY --from=mqtt-client src/ /mqtt-client/src/
 
 COPY --from=notices cargo.sh /
-# The touch marks the crate's own sources newer than the stub build, so
-# cargo compiles them again and leaves the dependencies as they are. Then
-# cargo.sh copies the license files of the standard library and of each
-# crate that the binary links, which notices/cargo.sh says the image
-# needs. It runs here because the crate sources are in the registry
+# The touch marks the sources of the five crates newer than the stub
+# build, so cargo compiles them again and leaves the other dependencies as
+# they are. Then cargo.sh copies the license files of the standard library
+# and of each crate that the binary links, which notices/cargo.sh says the
+# image needs. It runs here because the crate sources are in the registry
 # cache, which only this RUN mounts.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    touch src/main.rs src/lib.rs \
+    touch src/main.rs src/lib.rs ../container/src/lib.rs ../volume/src/lib.rs \
+        ../work/src/lib.rs /mqtt-client/src/lib.rs \
     && cargo auditable build --release --locked \
     && sh /cargo.sh /notices
 
-# The inference runtime. The binary opens libopenvino_c.so when `read`
-# starts, so the build above needs no OpenVINO, and this stage collects
+# The inference runtime. The binary opens libopenvino_c.so when a
+# reading starts, so the build above needs no OpenVINO, and this stage collects
 # the runtime that the image loads. The builder is the same Debian image
 # as the bases', and the closure script checks that its glibc is the
 # base's.
@@ -98,7 +114,7 @@ ADD --checksum=sha256:017f02ec14ca05fd9bbe450d136984ea36c921b328e0e60ca201884771
 # The tree of the ffmpeg image, so the closure can check that every
 # library it adds loads against the base's own libraries.
 COPY --from=ffmpeg / /base/
-COPY --from=titles inference-closure.sh /
+COPY titles/inference-closure.sh /
 RUN sh /inference-closure.sh /out /base /openvino.tgz
 
 # The models. Their weights are not in the repository, so a workstation
@@ -111,7 +127,7 @@ RUN sh /inference-closure.sh /out /base /openvino.tgz
 FROM oras AS models
 ARG MODELS_REPOSITORY=ghcr.io/liken-sh/library-operator-titles-models
 ARG MODELS_PLAIN_HTTP=false
-COPY --from=titles models/digest models/models.sha256 /pin/
+COPY titles/models/digest titles/models/models.sha256 /pin/
 RUN oras pull --plain-http="$MODELS_PLAIN_HTTP" --output /models \
         "$MODELS_REPOSITORY@$(cat /pin/digest)" \
     && cd /models \
@@ -128,7 +144,7 @@ WORKDIR /src
 COPY --from=manifest . ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /image-sbom ./image-sbom
 COPY pin.toml /pins/openvino.toml
-COPY --from=titles models/pin.toml /pins/models.toml
+COPY titles/models/pin.toml /pins/models.toml
 RUN /image-sbom -out /library-operator-titles.cdx.json /pins/openvino.toml /pins/models.toml
 
 # The ffmpeg base is a closure on scratch, with no shell, so every
@@ -138,10 +154,12 @@ COPY --from=runtime /out /
 # The license files and the notice travel with the weights.
 COPY --from=models /models /usr/share/titles/models
 COPY --from=record /library-operator-titles.cdx.json /usr/share/doc/liken/library-operator-titles.cdx.json
-COPY --from=build /src/target/release/titles /titles
+COPY --from=build /library-operator/titles/target/release/titles /titles
 COPY --from=build /notices /
 # The worker makes one kind of request, the rescan, over plain HTTP to the
 # operator's service inside the cluster, so the image needs no trust store.
+
+# The program of the Job that places the end titles.
 COPY --from=pod /library-operator-pod /library-operator-pod
 COPY --from=pod /notices /
 
@@ -154,5 +172,5 @@ ENV LD_LIBRARY_PATH=/opt/openvino/lib \
     TITLES_MODELS=/usr/share/titles/models \
     PATH=/usr/bin
 # The entrypoint is the tool, so a person runs it from the image with no
-# other argument. The worker Job names the pod program as its command.
+# other argument. Each Job names its own command.
 ENTRYPOINT ["/titles"]

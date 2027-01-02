@@ -1,0 +1,295 @@
+[
+ {
+  "name": "a film",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/titles.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "read --window 900 --threads 2 --decode-threads 2 {root}/One (2001)/One (2001).mkv"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: reading the end of path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a film on the render node",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "renderNode": true,
+  "tool": "",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/titles.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "read --window 900 --threads 2 --decode-threads 2 --hwaccel vaapi {root}/One (2001)/One (2001).mkv"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: reading the end of path:831ac054fafa, 17m30s long, decoding on {devices}/renderD128",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "an episode",
+  "kind": "series",
+  "video": "Low Tide/Season 01/e1.mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "before": [
+   {
+    "path": "Low Tide/Season 01/e1.mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "Low Tide/Season 01/.liken/titles.yaml",
+    "text": "attempts:\n    - path: e1.mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "Low Tide/Season 01/e1.mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "read --window 360 --threads 2 --decode-threads 2 {root}/Low Tide/Season 01/e1.mkv"
+  ],
+  "rescans": [
+   "Low Tide"
+  ],
+  "log": [
+   "library.liken.sh: reading the end of path:46cb9b187513, 17m30s long, decoding in software",
+   "library.liken.sh: asked the operator to rescan path:187482ad3f1c"
+  ]
+ },
+ {
+  "name": "a read that fails",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "titles: ffmpeg exited with exit status: 1",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/titles.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n      reason: 'titles: ffmpeg exited with exit status: 1'\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "read --window 900 --threads 2 --decode-threads 2 {root}/One (2001)/One (2001).mkv"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: reading the end of path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not read the end of path:831ac054fafa: titles read: exit status 1: titles: ffmpeg exited with exit status: 1",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a read that fails with the words of ffmpeg",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "Invalid data found when processing input\ntitles: ffmpeg decoded no frame",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/titles.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n      reason: |-\n        Invalid data found when processing input\n        titles: ffmpeg decoded no frame\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "read --window 900 --threads 2 --decode-threads 2 {root}/One (2001)/One (2001).mkv"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: reading the end of path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not read the end of path:831ac054fafa: titles read: exit status 1: titles: ffmpeg decoded no frame",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a long error",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\ntitles: the last line",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/titles.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n      reason: |-\n        xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n        titles: the last line\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "read --window 900 --threads 2 --decode-threads 2 {root}/One (2001)/One (2001).mkv"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: reading the end of path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not read the end of path:831ac054fafa: titles read: exit status 1: titles: the last line",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "stopped",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "stopped": true,
+  "tool": "",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/titles/One (2001).mkv.jsonl.partial-a1-41",
+    "text": "{}"
+   },
+   {
+    "path": "One (2001)/.liken/titles/One (2001).mkv.jsonl.partial-b2-41",
+    "text": "{}"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/titles/One (2001).mkv.jsonl.partial-b2-41",
+    "text": "{}"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [],
+  "rescans": [],
+  "log": [
+   "library.liken.sh: reading the end of path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: stopped in the middle of path:831ac054fafa, which stays for the next worker"
+  ]
+ },
+ {
+  "name": "the last try",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "lastTry": true,
+  "tool": "",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/titles.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "read --window 900 --threads 2 --decode-threads 2 {root}/One (2001)/One (2001).mkv"
+  ],
+  "rescans": [
+   "One (2001)",
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: the earlier pods of index 0 ended with no answer for path:831ac054fafa, so an error stands until this one answers",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b",
+   "library.liken.sh: reading the end of path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ }
+]

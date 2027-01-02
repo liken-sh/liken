@@ -13,14 +13,17 @@
 // standard error in the same order, and the reader pairs the two streams
 // frame by frame.
 
-use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::Command;
 use std::sync::mpsc::{Receiver, channel};
-use std::thread;
 
 use serde::Deserialize;
+use work::command;
+use work::frames::Frames;
+use work::limit::Limit;
+use work::pass::Pass;
 
+use crate::detect::Settings;
 use crate::picture::Picture;
 use crate::runtime::Error;
 
@@ -48,15 +51,16 @@ struct ProbeFormat {
     duration: String,
 }
 
-pub fn probe(video: &Path) -> Result<Probe, Error> {
-    let output = Command::new("ffprobe")
+pub fn probe(video: &Path, limit: &Limit) -> Result<Probe, Error> {
+    let mut ffprobe = Command::new("ffprobe");
+    ffprobe
         .args(["-v", "error", "-select_streams", "v:0"])
         .args(["-show_entries", "stream=width,height:format=duration"])
         .args(["-of", "json"])
-        .arg(video)
-        .output()?;
+        .arg(video);
+    let output = command::output(&mut ffprobe, limit)?;
     if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).into());
+        return Err(output.stderr.into());
     }
     parse_probe(&output.stdout)
 }
@@ -103,9 +107,8 @@ struct FrameInfo {
 }
 
 pub struct Samples {
-    child: Child,
-    stdout: ChildStdout,
-    frames: Receiver<FrameInfo>,
+    frames: Frames,
+    times: Receiver<FrameInfo>,
     width: usize,
     height: usize,
 }
@@ -113,11 +116,12 @@ pub struct Samples {
 impl Samples {
     pub fn open(
         video: &Path,
-        width: usize,
-        height: usize,
-        hwaccel: Option<&str>,
-        threads: usize,
+        (width, height): (usize, usize),
+        settings: &Settings,
+        pass: &Pass,
     ) -> Result<Self, Error> {
+        let hwaccel = settings.hwaccel.as_deref();
+        let threads = settings.decode_threads;
         let mut command = Command::new("ffmpeg");
         command.args(["-hide_banner", "-nostdin", "-loglevel", "info"]);
         // ffmpeg starts one decoding thread for each core it sees, and a
@@ -125,12 +129,13 @@ impl Samples {
         // its own frames, so a 4K HEVC decode on a 22-thread machine held
         // 1.7 GB. A fixed count bounds the memory.
         command.args(["-threads", &threads.to_string()]);
-        let scale_on_gpu = hwaccel == Some("vaapi") && gpu_scales(video, width, height, threads);
+        let scale_on_gpu =
+            hwaccel == Some("vaapi") && gpu_scales(video, width, height, threads, pass.limit);
         if hwaccel == Some("vaapi") && !scale_on_gpu {
-            eprintln!(
+            pass.say(&format!(
                 "{}: the GPU cannot scale these frames, so the CPU scales them",
                 video.display()
-            );
+            ));
         }
         let (input, filter) = decoding(hwaccel, scale_on_gpu, width, height);
         command
@@ -142,37 +147,24 @@ impl Samples {
             // Without passthrough, ffmpeg duplicates frames to fill a
             // constant rate, and each copy would count as another sample.
             .args(["-fps_mode", "passthrough"])
-            .args(["-pix_fmt", "bgr24", "-f", "rawvideo", "-"])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let mut child = command.spawn()?;
-        let stdout = child.stdout.take().ok_or("ffmpeg has no stdout")?;
-        let stderr = child.stderr.take().ok_or("ffmpeg has no stderr")?;
-        let (send, frames) = channel();
-        thread::spawn(move || {
-            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-                if let Some(frame) = showinfo(&line)
-                    && send.send(frame).is_err()
-                {
-                    break;
-                }
+            .args(["-pix_fmt", "bgr24", "-f", "rawvideo", "-"]);
+        let (send, times) = channel();
+        let frames = Frames::open(&mut command, pass.limit, move |line| {
+            if let Some(frame) = showinfo(line) {
+                // The reader of the times can end before ffmpeg does.
+                let _ = send.send(frame);
             }
-        });
+        })?;
         Ok(Samples {
-            child,
-            stdout,
             frames,
+            times,
             width,
             height,
         })
     }
 
-    pub fn finish(mut self) -> Result<(), Error> {
-        let status = self.child.wait()?;
-        if !status.success() {
-            return Err(format!("ffmpeg exited with {status}").into());
-        }
-        Ok(())
+    pub fn finish(self) -> Result<(), Error> {
+        Ok(self.frames.finish()?)
     }
 }
 
@@ -180,15 +172,12 @@ impl Iterator for Samples {
     type Item = Result<Sample, Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let mut bgr = vec![0u8; self.width * self.height * 3];
-        match self.stdout.read_exact(&mut bgr) {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return None,
-            Err(e) => return Some(Err(e.into())),
-        }
-        let frame = match self.frames.recv() {
-            Ok(frame) => frame,
-            Err(_) => return Some(Err("ffmpeg wrote a frame with no showinfo time".into())),
+        let bgr = match self.frames.read(self.width * self.height * 3) {
+            Ok(frame) => frame?,
+            Err(error) => return Some(Err(error.into())),
+        };
+        let Ok(frame) = self.times.recv() else {
+            return Some(Err("ffmpeg wrote a frame with no showinfo time".into()));
         };
         Some(Ok(Sample {
             time: frame.time,
@@ -215,8 +204,9 @@ fn select() -> String {
 // decodes the video's first 2 seconds through the same chain, and costs
 // about a second. On a 10-bit film, a GPU decode with the scale on the CPU
 // ran at 4.8 times real time, and a software decode at 2.5.
-fn gpu_scales(video: &Path, width: usize, height: usize, threads: usize) -> bool {
-    Command::new("ffmpeg")
+fn gpu_scales(video: &Path, width: usize, height: usize, threads: usize, limit: &Limit) -> bool {
+    let mut ffmpeg = Command::new("ffmpeg");
+    ffmpeg
         .args(["-v", "error", "-nostdin", "-threads", &threads.to_string()])
         .args(["-hwaccel", "vaapi", "-hwaccel_output_format", "vaapi"])
         .args(["-t", "2", "-i"])
@@ -226,11 +216,8 @@ fn gpu_scales(video: &Path, width: usize, height: usize, threads: usize) -> bool
         .arg(format!(
             "scale_vaapi=w={width}:h={height}:format=nv12,hwdownload,format=nv12"
         ))
-        .args(["-f", "null", "-"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
+        .args(["-f", "null", "-"]);
+    command::output(&mut ffmpeg, limit).is_ok_and(|output| output.status.success())
 }
 
 // The decoder's options and the filter chain that picks the samples and

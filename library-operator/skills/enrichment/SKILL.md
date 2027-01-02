@@ -636,9 +636,10 @@ cast of its series. No source records an episode's guest stars yet, so
 a guest star has no headshot to match. A title whose cast has no
 headshot waits until the headshot fact writes one.
 
-For each video, the worker runs two passes of the `appearances` tool:
+For each video, the worker runs two passes. The commands
+`appearances detect` and `appearances match` run one of them alone:
 
-1. `appearances detect` decodes every frame of the video with `ffmpeg`,
+1. The detect pass decodes every frame of the video with `ffmpeg`,
    finds the faces with the YuNet detector in every keyframe and in a
    frame every second, embeds each face with the SFace model, and
    writes the detections record `.liken/appearances/<file>.jsonl`
@@ -651,7 +652,7 @@ For each video, the worker runs two passes of the `appearances` tool:
    of the image, the worker uses it and does not decode again. A record
    of any other format holds the keyframes alone, so the worker decodes
    its video again.
-2. `appearances match` embeds the headshot of each actor that the
+2. The match pass embeds the headshot of each actor that the
    title folder's `.liken/credits.yaml` names, and names the faces in
    two passes. The headshot pass names a face for the closest actor when
    the similarity is at least 0.363, the threshold OpenCV publishes for
@@ -713,7 +714,7 @@ the closest other actor's similarity. A face named `by` `film` can be
 under the threshold. The ledger holds only the counts, because a walk
 reads every ledger of a folder on each pass, and the faces of one film
 would make the ledger entry about 700 KB. A failed pass is an `error`
-attempt whose `reason` holds the tool's own error text, and the worker
+attempt whose `reason` holds the error of the pass, and the worker
 tries the file again after a day.
 
 The match also writes `.liken/appearances/<file>.spans.json` beside
@@ -825,18 +826,18 @@ several nodes at once, as
 A video is in the gap when it is the main video of a title and the
 probe gave it a length. A database's mark for the video is not needed.
 
-For each video, the worker runs `titles read`. The tool decodes the end
-of the video with `ffmpeg` at one frame a second. A text detector finds
+For each video, the worker decodes the end of the video with `ffmpeg` at
+one frame a second, as the command `titles read` does. A text detector finds
 the text in each frame, and a text reader reads the lines of every
-eighth frame. The tool writes the reading to
+eighth frame. The worker writes the reading to
 `.liken/titles/<file>.jsonl` beside the video: a header with the file's
 size, the part of the video that it read, and the two models, and then
 one line for each second, with the share of the frame that text
 covers, how dark the frame is, how much it changed, and the lines that
 the reader read. The worker writes its attempt to `.liken/titles.yaml`.
 A reading stays until the file at its path is replaced. A read that
-fails is asked again after a day, and its attempt holds the tool's own
-error. To read the failed videos again sooner, such as after a release
+fails is asked again after a day, and its attempt holds the error of the
+read. To read the failed videos again sooner, such as after a release
 that fixes the tool, set `spec.retry.titles` to the current time. To
 read every video again, set `spec.refresh.titles`. The
 [When a fact asks again](#when-a-fact-asks-again) section describes
@@ -855,10 +856,10 @@ when the library holds 100 such videos of 30 films and series. The
 count of films and series is there because the episodes of one series
 show one style of titles. It starts another fit each time the count
 has grown by half. The `Job` is one pod on the same image. It reads the
-readings and the marks ledgers from the volume, runs `titles train`,
-and writes the model to `.liken/titles/model.json` under the library's
+readings and the marks ledgers from the volume, fits the model,
+and writes it to `.liken/titles/model.json` under the library's
 root. The model belongs to the whole `Library`, so the close container
-that removes the other files of the root's `.liken/` keeps it. `train` leaves out the marks that a first model placed far from
+that removes the other files of the root's `.liken/` keeps it. The fit leaves out the marks that a first model placed far from
 and was sure about, because a share of the providers' marks is wrong.
 It scores the model on videos it was not fitted on, each without its
 film or series, and a model that places under 30% of them within 30
@@ -876,7 +877,7 @@ The `EndTitlesModel` condition of the `Library` reports the model:
 | `False` | `WaitingForMarks` | Too few videos have a reading and a mark, and the message gives the count. |
 | `False` | `Fitting` | The first fit runs. |
 | `False` | `Rejected` | The last fit gave a model under the floor, and the library has no model. |
-| `False` | `FitFailed` | The last fit failed, and the message holds the tool's own error. |
+| `False` | `FitFailed` | The last fit failed, and the message holds its error. |
 
 `status.titlesModels` holds the score: the videos the model was fitted
 on, the marks left out, and the percent of the scored videos placed

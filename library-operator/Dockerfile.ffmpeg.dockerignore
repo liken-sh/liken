@@ -1,0 +1,20 @@
+# The files that Dockerfile.ffmpeg reads, and nothing else, so a change to
+# any other file builds no new image.
+*
+!container/Cargo.toml
+!container/src
+!volume/Cargo.toml
+!volume/src
+!work/Cargo.toml
+!work/src
+!trickplay/Cargo.toml
+!trickplay/src
+!trickplay/Cargo.lock
+!trickplay/rust-toolchain.toml
+# The sources of the Go program.
+!go.mod
+!go.sum
+!*.go
+!subtitletracks
+!schema
+**/*_test.go

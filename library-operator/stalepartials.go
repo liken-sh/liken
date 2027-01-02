@@ -29,8 +29,8 @@ import (
 // How long a partial file must go unchanged before the sweep removes it. A
 // writer changes its partial file as it writes, so the age counts from the
 // last write and not from the start. The longest writer is the appearances
-// tool's detect pass, which decodes a whole feature and which
-// appearancesDetectTimeout stops after 6 hours. The ledgers and the matches
+// worker's detect pass, which decodes a whole feature and which ends after 6
+// hours at most. The ledgers and the matches
 // file take seconds. A day is four times the longest writer, so the sweep
 // never removes a file that a live writer still holds.
 const stalePartialAge = 24 * time.Hour

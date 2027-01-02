@@ -9,9 +9,9 @@ package main
 // directory except one: the titles directory.
 //
 // The titles directory at the root holds the Library's titles model, which
-// the fit Job writes (titlesfitrun.go) and which belongs to the whole
-// Library, not to a title. It also holds the candidate of a fit that runs
-// while a close does, until the fit renames the candidate onto the model.
+// the fit Job writes (titles/src/fit.rs) and which belongs to the whole
+// Library, not to a title. It also holds the temporary file of a fit that
+// runs while a close does, until the fit renames the file onto the model.
 // Without the exception, each library Job would remove the model, and no fit
 // would start again until the Library's count of marked videos grew by half.
 //

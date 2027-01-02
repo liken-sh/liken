@@ -1,0 +1,41 @@
+# The worker of the trickplay fact: one pass of ffmpeg over a video, which makes
+# the sheets of thumbnails that a player shows while a person scrubs.
+[package]
+name = "trickplay"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "trickplay"
+path = "src/lib.rs"
+
+[[bin]]
+name = "trickplay"
+path = "src/main.rs"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[dependencies]
+# The environment, the clock, the end, and the log of a program.
+container = { path = "../container" }
+# Every write on the media volume, and the record of the probe.
+volume = { path = "../volume" }
+# The video of a pod, its attempt, and its rescan.
+work = { path = "../work" }
+
+[dev-dependencies]
+work = { path = "../work", features = ["recorded"] }
+tempfile = "=3.27.0"
+
+# The crate is its own workspace, so cargo doesn't look for one in a directory
+# above it.
+[workspace]
+resolver = "3"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

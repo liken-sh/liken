@@ -8,6 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use work::limit::Limit;
 
 use crate::picture::Picture;
 use crate::record::Model;
@@ -63,6 +64,17 @@ pub enum Headshot {
     NoFace,
 }
 
+impl Headshot {
+    // The word that every file has for it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Headshot::Found => "found",
+            Headshot::Missing => "missing",
+            Headshot::NoFace => "no-face",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Person {
     pub contributor: String,
@@ -111,9 +123,11 @@ pub fn build(
     embedder_model: &Model,
     detector: &mut Detector,
     embedder: &mut Embedder,
+    limit: &Limit,
 ) -> Result<Gallery, Error> {
     let mut people = Vec::new();
     for actor in actors {
+        limit.check()?;
         let mut person = Person {
             contributor: actor.contributor.clone(),
             name: actor.name.clone(),

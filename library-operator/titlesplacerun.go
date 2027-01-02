@@ -31,6 +31,9 @@ import (
 	"time"
 )
 
+// The model's file, in .liken/titles/ under the Library's root.
+const titlesModelName = "model.json"
+
 // One placing container: the Library it places for, its volume and its
 // copy of the catalog, the model it places with, and how it reaches the
 // broker.

@@ -4,16 +4,21 @@
 // each file, and everything that depends on a model of where the titles
 // start works from the reading.
 
+use std::fs::File;
+use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+use work::pass::{Pass, json_line};
 
 use crate::Error;
 use crate::engine::Engine;
 use crate::frames::{self, Frames};
 use crate::networks::{self, Detector, Reader};
 use crate::picture;
-use crate::reading::{self, Header, Line, Range, Second, Writer};
+use crate::reading::{self, Header, Line, Range, Second};
 
+#[derive(Clone)]
 pub struct Settings {
     pub models: PathBuf,
     pub device: String,
@@ -51,7 +56,8 @@ struct Timing {
 
 // Reads one video and returns the path of its reading. A reading that is
 // current for the video's size and the two models is left as it is.
-pub fn run(video: &Path, settings: &Settings) -> Result<PathBuf, Error> {
+pub fn run(video: &Path, settings: &Settings, pass: &Pass) -> Result<PathBuf, Error> {
+    pass.limit.check()?;
     let started = Instant::now();
     let size = std::fs::metadata(video)
         .map_err(|e| format!("{}: {e}", video.display()))?
@@ -62,7 +68,7 @@ pub fn run(video: &Path, settings: &Settings) -> Result<PathBuf, Error> {
     if reading::current(&path, size, &detector_model, &reader_model) {
         return Ok(path);
     }
-    let probe = frames::probe(video)?;
+    let probe = frames::probe(video, pass.limit)?;
     let (width, height) = frames::decoded_size(&probe);
     let start = frames::window_start(probe.duration, settings.window);
 
@@ -96,39 +102,37 @@ pub fn run(video: &Path, settings: &Settings) -> Result<PathBuf, Error> {
     // core, so the read falls back to it here.
     let mut hwaccel = settings.hwaccel.as_deref();
     let timing = loop {
-        let mut writer = Writer::create(&path, &header)?;
-        let frames = Frames::open(
-            video,
-            start,
-            (width, height),
-            hwaccel,
-            settings.decode_threads,
-        )?;
-        match pass(
-            frames,
-            start,
-            &mut engine,
-            &mut detector,
-            &mut reader,
-            &mut writer,
-        ) {
-            Ok(timing) => {
-                writer.land()?;
-                break timing;
-            }
-            Err(error) if hwaccel.is_some() => {
-                writer.discard();
-                eprintln!("{}: {error}; decoding in software", video.display());
+        let read = pass.write_lines(&path, |out| {
+            json_line(out, &header)?;
+            let frames = Frames::open(
+                video,
+                start,
+                (width, height),
+                hwaccel,
+                settings.decode_threads,
+                pass.limit,
+            )?;
+            let mut networks = Networks {
+                engine: &mut engine,
+                detector: &mut detector,
+                reader: &mut reader,
+            };
+            read(frames, start, &mut networks, out, pass)
+        });
+        match read {
+            Ok(timing) => break timing,
+            Err(error) if hwaccel.is_some() && pass.limit.check().is_ok() => {
+                pass.say(&format!(
+                    "{}: {error}; decoding in software",
+                    video.display()
+                ));
                 hwaccel = None;
             }
-            Err(error) => {
-                writer.discard();
-                return Err(error);
-            }
+            Err(error) => return Err(error),
         }
     };
     let per = |total: Duration, count: usize| total.as_secs_f64() * 1000.0 / count.max(1) as f64;
-    eprintln!(
+    pass.say(&format!(
         "{}: {} seconds from {start} on {} at {width}x{height}, wall {:.1}s; \
          detect {:.1} ms/frame; {} frames read, {} lines, {:.1} ms/line",
         header.video,
@@ -139,20 +143,24 @@ pub fn run(video: &Path, settings: &Settings) -> Result<PathBuf, Error> {
         timing.reads,
         timing.lines,
         per(timing.read, timing.lines),
-    );
+    ));
     Ok(path)
 }
 
-fn pass(
-    frames: Frames,
+struct Networks<'a> {
+    engine: &'a mut Engine,
+    detector: &'a mut Detector,
+    reader: &'a mut Reader,
+}
+
+fn read(
+    mut frames: Frames,
     start: f64,
-    engine: &mut Engine,
-    detector: &mut Detector,
-    reader: &mut Reader,
-    writer: &mut Writer,
+    networks: &mut Networks,
+    out: &mut BufWriter<File>,
+    pass: &Pass,
 ) -> Result<Timing, Error> {
     let mut timing = Timing::default();
-    let mut frames = frames;
     let mut last_read = f64::MIN;
     let mut before: Option<Vec<f32>> = None;
     for frame in frames.by_ref() {
@@ -160,7 +168,7 @@ fn pass(
         let t = start + timing.frames as f64;
         let half = frame.halved();
         let clock = Instant::now();
-        let found = detector.detect(&half)?;
+        let found = networks.detector.detect(&half)?;
         timing.detect += clock.elapsed();
         let (bright, dark) = half.light();
         let grid = half.gray_grid();
@@ -175,7 +183,8 @@ fn pass(
             largest.sort_by(|a, b| a.center_y().total_cmp(&b.center_y()));
             let mut read = Vec::new();
             for text in &largest {
-                if let Some((words, confidence)) = reader.read(engine, &frame, text)?
+                if let Some((words, confidence)) =
+                    networks.reader.read(networks.engine, &frame, text)?
                     && confidence >= LINE_CONFIDENCE
                     && !words.is_empty()
                 {
@@ -189,7 +198,7 @@ fn pass(
             last_read = t;
             lines = Some(read);
         }
-        writer.second(&Second {
+        let second = Second {
             t,
             coverage: (found.coverage * 100000.0).round() / 100000.0,
             boxes: found.boxes,
@@ -197,10 +206,11 @@ fn pass(
             dark: (dark * 10000.0).round() / 10000.0,
             change: (change * 100000.0).round() / 100000.0,
             lines,
-        })?;
+        };
+        json_line(out, &second)?;
         timing.frames += 1;
     }
-    frames.finish()?;
+    frames.finish(pass)?;
     if timing.frames == 0 {
         return Err("ffmpeg decoded no frame".into());
     }

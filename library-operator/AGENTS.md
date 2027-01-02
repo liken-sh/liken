@@ -12,7 +12,8 @@ component that has a Kubernetes credential. It writes every status
 and creates every pod, `Job`, and `Play`. It serves the webhook that
 Radarr, Sonarr, and Jellyfin post to, and it starts a scan of the
 folder that each post names. The pods and `Job`s run the pod build of
-this program, which is the same code built with the tag `pod`.
+this program, which is the same code built with the tag `pod`, except for
+the workers of the heavy facts, which are Rust programs of their own.
 
 Each `Catalog` has two `Database`s of `sqlite-operator`: one for the
 catalog, and one for the progress store, the database of each person's
@@ -105,6 +106,16 @@ a plan here and name the component that implements it.
   inside each of these programs, so its memory counts for their
   containers, and `maxReaders` in `storefile.go` bounds the connections of
   each. A read must not start another read while it takes its rows.
+- `work/` is the crate that the workers of the heavy facts share: the video
+  from the bus, the decision to pass over it, the attempt in the ledger, and
+  the rescan. `trickplay/`, `appearances/`, and `titles/` are the workers,
+  one program each, and the fit of the titles model is `titles fit`. The
+  operator names the command of each in `factworkers.go` and
+  `titlesfitjob.go`. Their `testdata/worker.json` has runs of a worker with
+  the files before and after, and `workerledgers_test.go` reads the same
+  ledgers, because the scan in Go reads what a worker writes.
+- The version of the tone mapping is in `trickplaytones.go` and in
+  `trickplay/src/tones.rs`. Change both together, or the gap never closes.
 - `cli/facts.go` has a copy of the operator's `factVocabulary`, so
   when you add a fact to the operator, add it there too.
 - The browser marks the subtitle track that a film will show. It and

@@ -6,7 +6,7 @@ package main
 //
 // The report of a Library carries the count of videos a fit can learn from
 // (titlesfit.go), and the fit Job publishes what it fitted on the bus
-// (titlesfitrun.go). A pass starts a fit when the count has passed the
+// (titles/src/fit.rs). A pass starts a fit when the count has passed the
 // floors, or has grown by half over the count of the last fit, and no fit of
 // the Library runs. The last fit's count comes from the broker's retained
 // result, and from the Library's status where the broker holds none, so a
@@ -18,6 +18,51 @@ import (
 	"strconv"
 	"time"
 )
+
+// The worker label of a fit Job, and the name of its container.
+const titlesFitMode = "titles-fit"
+
+// How long the fit may run. Plan 96 measured minutes for a library of 1,297
+// marked videos, and the fit's cost grows with the videos, so the timeout
+// bounds only a fit that hangs.
+const titlesFitTimeout = 6 * time.Hour
+
+// What one fit left, and the payload of its message on the bus.
+type titlesFit struct {
+	// The titles the model places.
+	Kind string `json:"kind"`
+	// fitted for a model that took the Library's name, rejected for one
+	// under the floor, and failed for a fit that wrote none.
+	Result string `json:"result"`
+	// Why the fit was rejected or failed, in a sentence.
+	Reason string    `json:"reason,omitempty"`
+	Job    string    `json:"job,omitempty"`
+	At     time.Time `json:"at"`
+	// The videos with a reading and a mark that the run found, and their
+	// films and series. A fit counts its growth from these.
+	Marked titlesMarked `json:"marked"`
+	// The videos the model was fitted on, and the marks the fit left out
+	// because a first model placed their titles far from them and was sure.
+	Videos  int `json:"videos"`
+	LeftOut int `json:"leftOut"`
+	// How close the fit placed the videos it was not fitted on to their
+	// marks: how many of them, the share within 3, 10, and 30 seconds, and
+	// the median distance in seconds.
+	HeldOut  int     `json:"heldOut"`
+	Within3  float64 `json:"within3"`
+	Within10 float64 `json:"within10"`
+	Within30 float64 `json:"within30"`
+	Median   float64 `json:"median"`
+}
+
+const (
+	titlesFitFitted   = "fitted"
+	titlesFitRejected = "rejected"
+	titlesFitFailed   = "failed"
+)
+
+// The kind of titles the tool places, in the word its model file states.
+const titlesKindEnd = "end-titles"
 
 // The annotation a fit Job carries with the count of marked videos it was
 // started on, so a pass reads which count a Job that is still listed answers,
@@ -206,9 +251,9 @@ func buildTitlesFitJob(library *Library, images jobImages, bus busEndpoint, mark
 	created time.Time) *Job {
 	return buildTitlesJob(library, images, titlesJobSpec{
 		mode:        titlesFitMode,
+		command:     []string{"/titles", "fit"},
 		timeout:     titlesFitTimeout,
 		annotations: map[string]string{titlesMarkedAnnotation: strconv.Itoa(marked.Videos)},
-		scratch:     titlesFitScratch,
 		env:         bus.env(),
 		resources:   library.Spec.containerResources(titlesFitMode),
 	}, created)

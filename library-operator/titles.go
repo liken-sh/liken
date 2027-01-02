@@ -2,17 +2,11 @@ package main
 
 // The titles fact: the text on screen in each second of the end of a video,
 // which is what the end titles are placed from (plan 96). The gap is the
-// main videos with a length and no reading. The worker runs `titles read`
-// on each one (titlestool.go), and the tool writes the reading to
-// .liken/titles/<file>.jsonl beside the file. The fact asks no provider and
+// main videos with a length and no reading. The worker is the program in
+// titles/, which writes the reading to .liken/titles/<file>.jsonl beside the
+// file. The fact asks no provider and
 // writes nothing into the .nfo. It runs in a worker Job of its own
 // (factworkers.go), because the read decodes minutes of every video.
-
-import (
-	"context"
-	"path/filepath"
-	"time"
-)
 
 // What the container asks for and the memory it may take. Plan 96 holds the
 // measured runs that the two values come from. The request is one core,
@@ -22,14 +16,6 @@ import (
 const (
 	titlesMemoryLimit = "1536Mi"
 	titlesCPURequest  = "1"
-)
-
-// How much of the end of a video the tool reads, by the kind of Library. The
-// end titles of a film can run past ten minutes, and those of an episode
-// seldom pass two, so an episode's read is shorter and costs less.
-const (
-	titlesFilmWindow    = 15 * time.Minute
-	titlesEpisodeWindow = 6 * time.Minute
 )
 
 // The titles worker. It runs where the Library turns the fact on, on the
@@ -48,7 +34,7 @@ var titlesWorker = factWorker{
 	gpuClaimTemplate: func(library *Library) string { return library.Spec.Titles.GPUResourceClaimTemplate },
 	parallelism:      func(library *Library) int { return podsOf(library.Spec.Titles.Parallelism) },
 	videosPerJob:     func(library *Library) int { return library.Spec.Titles.VideosPerJob },
-	work:             func(ctx context.Context, run *factWorkerRun, item workItem) { run.titlesOne(ctx, item) },
+	command:          []string{"/titles", "worker"},
 }
 
 // The gap. A main video the probe gave a length to, with no answer: no found
@@ -71,44 +57,4 @@ func titlesGapSQL() string {
 		`AND ` + gapClause(factTitles, "path",
 		`path NOT IN (SELECT item FROM attempts WHERE library = ?1 AND `+attemptFactColumn+
 			` = '`+factTitles+`' AND result = '`+attemptFound+`')`)
-}
-
-// How much of the end of a video of this Library the tool reads.
-func titlesWindow(kind string) time.Duration {
-	if kind == libraryKindSeries {
-		return titlesEpisodeWindow
-	}
-	return titlesFilmWindow
-}
-
-// One file. The tool reads the end of the video and writes the reading, or
-// leaves a reading of the same file by the same models as it is. The attempt
-// goes into the folder's ledger, whatever the outcome.
-//
-// A worker Job that is deleted or replaced stops its run in the middle of a
-// video, and the tool's error is then the kill and not a fact about the
-// video. An attempt would answer the video and hold it out of the gap, so a
-// stopped run records nothing, and the video goes to the next worker. The
-// last try of an index is the one exception: its error attempt was written
-// before the work started, and it stands (factworkerrun.go). The killed tool
-// leaves its partial reading, and the run removes the ones this pod wrote.
-func (w *factWorkerRun) titlesOne(ctx context.Context, item workItem) {
-	absolute := filepath.Join(w.root, item.Path)
-	folder, entry := likenFolderFor(w.kind, absolute)
-	hardware := renderNode() != ""
-	w.logf("reading the end of %s, %s long, %s", w.named(absolute), item.duration().Round(time.Second), decoderName())
-	err := runTitles(ctx, readArgs(absolute, titlesWindow(w.kind), hardware)...)
-	if err != nil && ctx.Err() != nil {
-		w.logf("stopped in the middle of %s, which stays for the next worker", w.named(absolute))
-		w.removeOwnPartials(filepath.Join(filepath.Dir(absolute), likenDirectory, titlesRecordsDirectory))
-		return
-	}
-	attempt := likenAttempt{Path: entry, At: time.Now().UTC(), Result: attemptFound}
-	if err != nil {
-		w.logf("could not read the end of %s: %v", w.named(absolute), err)
-		attempt.Result, attempt.Reason = attemptError, titlesReason(err)
-	}
-	_ = w.updateLedger(folder, entry, func(ledger *likenLedger) {
-		ledger.noteAttempt(attempt)
-	})
 }

@@ -15,6 +15,7 @@
 use std::thread;
 
 use serde::{Deserialize, Serialize};
+use work::limit::Cut;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -291,14 +292,16 @@ fn best_split(leaf: &Leaf, width: usize, settings: &Settings) -> Option<Split> {
 
 // Fits a forest. `bins` holds the bin of each value, `width` values a
 // row. `rows` are the rows to fit on, so one binned matrix serves every
-// fold. `labels` has one entry for each row of the matrix.
+// fold. `labels` has one entry for each row of the matrix. `go_on` is asked
+// before each tree, and its error ends the fit.
 pub fn fit(
     bins: &[u8],
     edges: &[Vec<f32>],
     labels: &[bool],
     rows: &[u32],
     settings: &Settings,
-) -> Forest {
+    go_on: &dyn Fn() -> Result<(), Cut>,
+) -> Result<Forest, Cut> {
     let width = edges.len();
     let positive = rows.iter().filter(|row| labels[**row as usize]).count() as f64;
     let share = (positive / rows.len().max(1) as f64).clamp(1e-3, 1.0 - 1e-3);
@@ -308,6 +311,7 @@ pub fn fit(
     let mut weight = vec![0f32; labels.len()];
     let mut trees = Vec::with_capacity(settings.trees);
     for _ in 0..settings.trees {
+        go_on()?;
         for &row in rows {
             let row = row as usize;
             let probability = 1.0 / (1.0 + (-odds[row]).exp());
@@ -331,7 +335,7 @@ pub fn fit(
         }
         trees.push(tree);
     }
-    Forest { base, trees }
+    Ok(Forest { base, trees })
 }
 
 fn grow(
@@ -426,7 +430,7 @@ mod tests {
             ..Settings::default()
         };
         (
-            fit(&binned, &edges, &labels, &all, &settings),
+            fit(&binned, &edges, &labels, &all, &settings, &|| Ok(())).unwrap(),
             values,
             labels,
         )

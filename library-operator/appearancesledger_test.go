@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,7 +15,7 @@ import (
 // one, and a person with no headshot.
 func sampleAppearances() appearancesEntry {
 	return appearancesEntry{
-		Path: appearancesFile, Size: 4831838208,
+		Path: "Paper Lanterns (1961).mkv", Size: 4831838208,
 		Embedder:  detectionsModel{Name: "face_recognition_sface_2021dec", SHA256: "0ba9fbfa"},
 		Threshold: 0.363, Margin: 0.05,
 		Gallery: []appearancesPerson{
@@ -32,7 +33,7 @@ func TestTheAppearancesLedgerHoldsTheCountsAndNoFace(t *testing.T) {
 	writer := newVolumeWriter("movies-appearances")
 
 	err := writer.updateLikenLedger(folder, factAppearances, func(ledger *likenLedger) {
-		ledger.noteAppearances(sampleAppearances())
+		ledger.Appearances = []appearancesEntry{sampleAppearances()}
 	})
 
 	if err != nil {
@@ -56,28 +57,17 @@ func TestTheAppearancesLedgerHoldsTheCountsAndNoFace(t *testing.T) {
 	if strings.Contains(text, "observations") {
 		t.Errorf("ledger holds observations:\n%s", text)
 	}
-	read := appearancesLedgerOf(t, folder)
+	read, err := readLikenLedger(folder, factAppearances)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(read.Appearances) != 1 || !sameAppearances(read.Appearances[0], sampleAppearances()) {
 		t.Errorf("read back %+v, want %+v", read.Appearances, sampleAppearances())
 	}
 }
 
-// A second answer for one file replaces the first, and an answer for another
-// file joins it.
-func TestOneFileHoldsOneAppearancesEntry(t *testing.T) {
-	ledger := likenLedger{}
-	first := sampleAppearances()
-	second := sampleAppearances()
-	second.Named = appearancesNamed{}
-	other := sampleAppearances()
-	other.Path = appearancesEpisode
-
-	for _, entry := range []appearancesEntry{first, other, second} {
-		ledger.noteAppearances(entry)
-	}
-
-	if len(ledger.Appearances) != 2 || ledger.Appearances[0].Named != (appearancesNamed{}) ||
-		ledger.Appearances[1].Path != appearancesEpisode {
-		t.Errorf("appearances = %+v, want the second answer for the file and the other file's", ledger.Appearances)
-	}
+func sameAppearances(a, b appearancesEntry) bool {
+	left, _ := json.Marshal(a)
+	right, _ := json.Marshal(b)
+	return string(left) == string(right)
 }

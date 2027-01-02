@@ -5,6 +5,8 @@
 /media-browser/target/
 /appearances/target/
 /titles/target/
+/work/target/
+/trickplay/target/
 /nfo/target/
 /progress/target/
 /container/target/
@@ -23,6 +25,10 @@
 /coverage-media-browser.xml
 /coverage-nfo.xml
 /coverage-progress.xml
+/coverage-work.xml
+/coverage-trickplay.xml
+/coverage-appearances.xml
+/coverage-titles.xml
 /coverage-container.xml
 /coverage-programs.xml
 /coverage-volume.xml

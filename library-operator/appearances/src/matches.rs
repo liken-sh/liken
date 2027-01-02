@@ -27,6 +27,9 @@ use std::io::BufReader;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use volume::Volume;
+use work::pass::Pass;
+use work::words::Words;
 
 use crate::gallery::{self, Gallery, HEADSHOT_SIDE, Headshot};
 use crate::knn_guard;
@@ -244,7 +247,12 @@ pub fn inputs(gallery: &Gallery, rule: Rule) -> Inputs {
 }
 
 // The matches file of each record the gallery can be compared with.
-pub fn matches(gallery: &Gallery, records: &[Record], rule: Rule) -> Result<Vec<Matches>, Error> {
+pub fn matches(
+    gallery: &Gallery,
+    records: &[Record],
+    rule: Rule,
+    words: &Words,
+) -> Result<Vec<Matches>, Error> {
     let inputs = inputs(gallery, rule);
     let mut files = Vec::new();
     for record in records {
@@ -253,24 +261,24 @@ pub fn matches(gallery: &Gallery, records: &[Record], rule: Rule) -> Result<Vec<
         // A season folder holds one record per episode, and one stale
         // record must not keep the others from a match.
         if record.header.embedder != gallery.embedder {
-            eprintln!(
+            words.say(&format!(
                 "{}: left out, because it was embedded by {} {}, and the gallery by {} {}",
                 record.header.video,
                 record.header.embedder.name,
                 record.header.embedder.sha256,
                 gallery.embedder.name,
                 gallery.embedder.sha256
-            );
+            ));
             continue;
         }
         let observations = observe(record, gallery, rule)?;
         let film = observations.iter().filter(|o| o.by == By::Film).count();
-        eprintln!(
+        words.say(&format!(
             "{}: {} faces named, {} of them by the film pass",
             record.header.video,
             observations.len(),
             film
-        );
+        ));
         files.push(Matches {
             format: FORMAT.into(),
             video: record.header.video.clone(),
@@ -298,6 +306,7 @@ pub fn run(
     device: &str,
     threads: usize,
     rule: Rule,
+    pass: &Pass,
 ) -> Result<Summary, Error> {
     let root =
         gallery::library_root(title).ok_or("no .contributors/ folder at or above the title")?;
@@ -321,29 +330,32 @@ pub fn run(
         &embedder_file.model,
         &mut detector,
         &mut embedder,
+        pass.limit,
     )?;
     let written = gallery_path(title);
-    let directory = written.parent().unwrap();
-    record::make_dirs(directory)?;
-    fs::write(&written, serde_json::to_vec_pretty(&gallery)?)?;
-    record::adopt_owner(&written, directory);
+    pass.volume.make_directory(written.parent().unwrap())?;
+    pass.volume
+        .write(&written, &serde_json::to_vec_pretty(&gallery)?)?;
     let records = records(title)?;
-    let found = matches(&gallery, &records, rule)?;
-    write_files(title, &root, &gallery, &records, &found)?;
+    pass.limit.check()?;
+    let found = matches(&gallery, &records, rule, pass.words)?;
+    pass.limit.check()?;
+    write_files(title, &root, &gallery, &records, &found, pass.volume)?;
     Ok(summary::summary(&inputs(&gallery, rule), &found))
 }
 
 // The matches file and the player's file of each video. Each is written
 // whole on every match, so it always follows the latest gallery and the
 // latest rule, and a file that names nobody still replaces an older one.
-// Each is written beside its final name and renamed into place, so a
-// reader never sees half a file.
+// A reader never sees half a file, because the door to the volume renames
+// each into place.
 fn write_files(
     title: &Path,
     root: &Path,
     gallery: &Gallery,
     records: &[Record],
     found: &[Matches],
+    volume: &Volume,
 ) -> Result<(), Error> {
     let entries: HashMap<String, player::Entry> = gallery
         .people
@@ -354,7 +366,7 @@ fn write_files(
         let Some(file) = found.iter().find(|f| f.video == record.header.video) else {
             continue;
         };
-        write_whole(&path(title, &file.video), &serde_json::to_vec(file)?)?;
+        volume.write(&path(title, &file.video), &serde_json::to_vec(file)?)?;
         let spans = player::spans(
             record,
             &file.observations,
@@ -362,18 +374,11 @@ fn write_files(
             &entries,
             player::released(title, &record.header.video),
         );
-        write_whole(
+        volume.write(
             &player::path(title, &record.header.video),
             &serde_json::to_vec(&spans)?,
         )?;
     }
-    Ok(())
-}
-
-fn write_whole(path: &Path, bytes: &[u8]) -> Result<(), Error> {
-    let partial = record::partial(path);
-    fs::write(&partial, bytes)?;
-    record::land(&partial, path)?;
     Ok(())
 }
 
@@ -527,7 +532,7 @@ mod tests {
 
     #[test]
     fn matches_carry_each_files_size_and_the_gallery_inputs() {
-        let matches = matches(&gallery(), &[record()], RULE).unwrap();
+        let matches = matches(&gallery(), &[record()], RULE, &Words::kept()).unwrap();
         assert_eq!(
             (matches[0].format.as_str(), matches[0].size),
             (FORMAT, 1234)
@@ -556,7 +561,7 @@ mod tests {
         let mut other = record();
         other.header.video = "other.mkv".into();
         other.header.embedder.sha256 = "ff".into();
-        let matches = matches(&gallery(), &[record(), other], RULE).unwrap();
+        let matches = matches(&gallery(), &[record(), other], RULE, &Words::kept()).unwrap();
         let videos: Vec<&str> = matches.iter().map(|m| m.video.as_str()).collect();
         assert_eq!(videos, ["film.mkv"]);
     }

@@ -37,7 +37,7 @@ type appearancesEntry struct {
 	// How many different people the faces name.
 	People int `yaml:"people"`
 	// The final run of the detections record's samples with no face
-	// (appearancesfaceless.go). An entry that holds none was written before
+	// (appearances/src/faceless.rs). An entry that holds none was written before
 	// the worker read the run, and the walk opens its file to the worker
 	// again, which reads the record already on the volume and decodes
 	// nothing.
@@ -96,15 +96,4 @@ func flowNode(value any) (*yaml.Node, error) {
 	}
 	node.Style = yaml.FlowStyle
 	return node, nil
-}
-
-// One path holds one answer, the latest, as every list in a ledger does.
-func (l *likenLedger) noteAppearances(entry appearancesEntry) {
-	for at, held := range l.Appearances {
-		if held.Path == entry.Path {
-			l.Appearances[at] = entry
-			return
-		}
-	}
-	l.Appearances = append(l.Appearances, entry)
 }

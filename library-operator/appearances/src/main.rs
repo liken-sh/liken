@@ -2,7 +2,17 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use appearances::matcher::{self, Rule};
+use appearances::worker::{self, OpenVino};
 use appearances::{detect, matches, review, runtime::Error};
+use container::clock::Clock;
+use container::ending::Ending;
+use container::environment::Environment;
+use container::log::Log;
+use volume::Volume;
+use work::decode::DEVICES;
+use work::limit::Limit;
+use work::pass::Pass;
+use work::words::Words;
 
 const USAGE: &str = "usage:
   appearances detect <video>... [--models DIR] [--device auto|cpu|gpu] [--threads N]
@@ -12,6 +22,10 @@ const USAGE: &str = "usage:
                     [--credits FILE] [--threshold X] [--margin X]
   appearances review <title folder>... [--threshold X] [--margin X] [--out DIR] [--sheets N]
                      [--play]
+  appearances worker
+
+worker is the container of a worker Job's pod. It takes its video and its settings from the
+environment that library-operator gives it, runs detect and match, and writes the ledger.
 
 --models defaults to $APPEARANCES_MODELS. --device defaults to auto, which takes an Intel GPU
 when OpenVINO finds one. --threads sets the CPU's inference threads and defaults to 1.
@@ -85,12 +99,18 @@ impl Args {
     }
 }
 
-fn run() -> Result<(), Error> {
+fn run(ending: &Ending) -> Result<(), Error> {
     let mut raw = std::env::args().skip(1);
     let command = raw.next().ok_or(USAGE)?;
     let args = Args::parse(raw)?;
     let device = args.get("device").unwrap_or("auto").to_string();
     let threads = args.number("threads", 1)?;
+    let pass = Pass {
+        volume: &Volume::new("appearances"),
+        host: &std::env::var("HOSTNAME").unwrap_or_default(),
+        limit: &Limit::until_the_end(ending),
+        words: &Words::printed(),
+    };
     match command.as_str() {
         "detect" => {
             let settings = detect::Settings {
@@ -98,13 +118,13 @@ fn run() -> Result<(), Error> {
                 device,
                 threads,
                 cache: args.get("cache").map(PathBuf::from),
-                decode_width: args.number("decode-width", 1280)?,
-                detect_width: args.number("detect-width", 1280)?,
+                decode_width: args.number("decode-width", detect::WIDTH)?,
+                detect_width: args.number("detect-width", detect::WIDTH)?,
                 hwaccel: args.get("hwaccel").map(String::from),
                 decode_threads: args.number("decode-threads", 2)?,
             };
             for video in &args.paths {
-                println!("{}", detect::run(video, &settings)?.display());
+                println!("{}", detect::run(video, &settings, &pass)?.display());
             }
         }
         "match" => {
@@ -112,8 +132,8 @@ fn run() -> Result<(), Error> {
             let rule = args.rule()?;
             let credits = args.get("credits").map(PathBuf::from);
             for title in &args.paths {
-                let found =
-                    matches::run(title, credits.as_deref(), &models, &device, threads, rule)?;
+                let credits = credits.as_deref();
+                let found = matches::run(title, credits, &models, &device, threads, rule, &pass)?;
                 println!("{}", serde_json::to_string(&found)?);
             }
         }
@@ -133,8 +153,43 @@ fn run() -> Result<(), Error> {
     Ok(())
 }
 
+// The container of a worker Job's pod, which the operator configures.
+fn work(ending: &Ending) -> Result<(), String> {
+    let environment = Environment::of_the_process();
+    let models = PathBuf::from(environment.text("APPEARANCES_MODELS"));
+    let passes = OpenVino {
+        models: models.clone(),
+    };
+    work::worker::run(
+        &environment,
+        &Log::to_stdout(),
+        ending,
+        &Clock::of_the_machine(),
+        worker::FACT,
+        |worker, video| worker::work(worker, video, &passes, &models, DEVICES.as_ref()),
+    )
+}
+
 fn main() -> ExitCode {
-    match run() {
+    // The kernel drops a signal that process 1 of a container doesn't handle,
+    // so this comes first.
+    let ending = match Ending::on_signals() {
+        Ok(ending) => ending,
+        Err(error) => {
+            eprintln!("appearances: handling the signals: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if std::env::args().nth(1).as_deref() == Some("worker") {
+        return match work(&ending) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                Log::to_stdout().line(&error);
+                ExitCode::FAILURE
+            }
+        };
+    }
+    match run(&ending) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("appearances: {error}");

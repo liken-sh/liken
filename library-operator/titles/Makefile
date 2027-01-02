@@ -7,8 +7,13 @@
 # current.
 .DELETE_ON_ERROR:
 
+# The minimum percentage of lines that the tests cover. Raise it when the
+# tests cover more, and don't lower it.
+COVERAGE_FLOOR := 76
+
 .PHONY: test
 test:
 	cargo fmt --check
-	cargo clippy --all-targets -- -D warnings
-	cargo test
+	cargo clippy --all-targets --locked -- -D warnings
+	cargo llvm-cov --all-targets --locked --fail-under-lines $(COVERAGE_FLOOR)
+	cargo llvm-cov report --cobertura --output-path ../coverage-titles.xml

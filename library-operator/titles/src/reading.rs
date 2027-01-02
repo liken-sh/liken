@@ -8,9 +8,8 @@
 // for each second, at `.liken/titles/<video>.jsonl` beside the video, or
 // under another directory for a library that only reads.
 
-use std::fs::{self, File};
-use std::io::{BufRead, BufReader, BufWriter, Read, Write};
-use std::os::unix::fs::MetadataExt;
+use std::fs::File;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -142,76 +141,6 @@ pub fn current(path: &Path, size: u64, detector: &Model, reader: &Model) -> bool
     })
 }
 
-// The name a file has while it is written: its own name, then the host
-// and the process that write it. The operator removes a partial file that
-// a killed run left by this mark, and a pod's host name is its own, so the
-// mark says which run wrote the file.
-pub fn partial(path: &Path) -> PathBuf {
-    let host = std::env::var("HOSTNAME").unwrap_or_default();
-    let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(format!(".partial-{host}-{}", std::process::id()));
-    path.with_file_name(name)
-}
-
-// A reading as it is written. The lines go to a partial file, which takes
-// the reading's name only when `land` is called, so no reader finds half a
-// reading under the name.
-pub struct Writer {
-    out: BufWriter<File>,
-    partial: PathBuf,
-    path: PathBuf,
-}
-
-impl Writer {
-    pub fn create(path: &Path, header: &Header) -> Result<Writer, Error> {
-        let folder = path.parent().ok_or("the reading has no folder")?;
-        fs::create_dir_all(folder)?;
-        let partial = partial(path);
-        let mut out = BufWriter::new(File::create(&partial)?);
-        writeln!(out, "{}", serde_json::to_string(header)?)?;
-        Ok(Writer {
-            out,
-            partial,
-            path: path.to_path_buf(),
-        })
-    }
-
-    pub fn second(&mut self, second: &Second) -> Result<(), Error> {
-        writeln!(self.out, "{}", serde_json::to_string(second)?)?;
-        Ok(())
-    }
-
-    pub fn land(mut self) -> Result<PathBuf, Error> {
-        self.out.flush()?;
-        drop(self.out);
-        adopt_owner(&self.partial);
-        fs::rename(&self.partial, &self.path)?;
-        Ok(self.path)
-    }
-
-    // Removes the partial file of a read that failed.
-    pub fn discard(self) {
-        drop(self.out);
-        let _ = fs::remove_file(&self.partial);
-    }
-}
-
-// Gives a file the owner of the library folder that holds its `.liken`
-// directory. The worker runs as root, and the tools that manage a library
-// run as the user who owns its folders, so a file that root owns would be
-// one they cannot replace. The change fails for a user who is not root,
-// and the file then keeps that user, who made it.
-fn adopt_owner(file: &Path) {
-    let folder = file
-        .ancestors()
-        .find(|a| a.file_name().is_some_and(|n| n == ".liken"));
-    if let Some(Ok(owner)) = folder.and_then(Path::parent).map(fs::metadata) {
-        for path in file.ancestors().take(3) {
-            let _ = std::os::unix::fs::chown(path, Some(owner.uid()), Some(owner.gid()));
-        }
-    }
-}
-
 // The SHA-256 of a file's bytes, in hex. A model's hash tells two models
 // apart: boxes from two detectors do not compare, so a reading names the
 // models that made it.
@@ -247,6 +176,8 @@ pub fn model(directory: &Path, name: &str) -> Result<(PathBuf, Model), Error> {
 
 #[cfg(test)]
 pub mod tests {
+    use std::fs;
+
     use super::*;
 
     pub fn scratch(name: &str) -> PathBuf {
@@ -289,6 +220,17 @@ pub mod tests {
         }
     }
 
+    // Writes a reading, as `read` leaves one.
+    pub fn write(target: &Path, header: &Header, seconds: &[Second]) {
+        let seconds = seconds.iter().map(|s| serde_json::to_string(s).unwrap());
+        let lines: Vec<String> = [serde_json::to_string(header).unwrap()]
+            .into_iter()
+            .chain(seconds)
+            .collect();
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(target, lines.join("\n") + "\n").unwrap();
+    }
+
     #[test]
     fn path_is_beside_the_video_or_under_the_records_directory() {
         let video = Path::new("/library/Film [2000]/film.mkv");
@@ -303,16 +245,13 @@ pub mod tests {
     }
 
     #[test]
-    fn a_landed_reading_loads_as_it_was_written() {
+    fn a_reading_loads_as_it_was_written() {
         let folder = scratch("round-trip");
         let target = path(&folder.join("film.mkv"), None);
         let mut read = second(41.0);
         read.boxes = vec![TextBox(0.5, 0.5, 0.25, 0.05)];
         read.lines = Some(vec![Line("Directed by".into(), 0.97, 0.5, 0.05)]);
-        let mut writer = Writer::create(&target, &header()).unwrap();
-        writer.second(&second(40.0)).unwrap();
-        writer.second(&read).unwrap();
-        writer.land().unwrap();
+        write(&target, &header(), &[second(40.0), read.clone()]);
         let loaded = load(&target).unwrap();
         assert_eq!(loaded.header, header());
         assert_eq!(loaded.seconds, vec![second(40.0), read]);
@@ -328,18 +267,10 @@ pub mod tests {
     }
 
     #[test]
-    fn a_discarded_reading_leaves_no_file() {
-        let folder = scratch("discard");
-        let target = path(&folder.join("film.mkv"), None);
-        Writer::create(&target, &header()).unwrap().discard();
-        assert_eq!(fs::read_dir(target.parent().unwrap()).unwrap().count(), 0);
-    }
-
-    #[test]
     fn current_is_true_only_for_the_same_size_and_models() {
         let folder = scratch("current");
         let target = path(&folder.join("film.mkv"), None);
-        Writer::create(&target, &header()).unwrap().land().unwrap();
+        write(&target, &header(), &[]);
         let (detector, reader) = (header().detector, header().reader);
         assert!(current(&target, 10, &detector, &reader));
         assert!(!current(&target, 11, &detector, &reader));

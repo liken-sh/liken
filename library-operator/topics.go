@@ -54,7 +54,7 @@ func libraryStatusTopic(base, namespace, name string) string {
 }
 
 // Carries what the last fit of one Library's titles model left
-// (titlesfitrun.go). The fit Job publishes it retained, so an operator that
+// (titles/src/fit.rs). The fit Job publishes it retained, so an operator that
 // restarts reads the last fit back from the broker.
 func titlesFitTopic(base, namespace, name string) string {
 	return base + "/libraries/" + namespace + "/" + name + "/" + libraryTitlesFitKind

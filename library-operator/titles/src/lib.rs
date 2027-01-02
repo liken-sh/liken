@@ -9,6 +9,7 @@ pub mod changepoint;
 pub mod ctc;
 pub mod each;
 pub mod engine;
+pub mod fit;
 pub mod frames;
 pub mod model;
 pub mod networks;
@@ -23,5 +24,6 @@ pub mod textboxes;
 pub mod train;
 pub mod trees;
 pub mod words;
+pub mod worker;
 
 pub type Error = Box<dyn std::error::Error>;

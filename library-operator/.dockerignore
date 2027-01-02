@@ -1,14 +1,11 @@
 # The Go images copy go.mod, go.sum, the Go sources in this directory and in
 # subtitletracks/ and cli/, the schemas in schema/, and nothing else.
 # Everything below is documentation, plans, manifests, examples, test data,
-# smoke scripts, generated skills, a workstation's build output, or the
-# source of an image with its own context (the Rust trees of the media
-# browser, of `programs`, and of the crates that it links, `appearances`,
-# and `titles`). Sending any
-# of it to the daemon costs the build time and no Go build reads it. A
-# change to any of it must not rebuild the Go images, and CI selects
-# images by what this file leaves in. The cargo target directory is the
-# large one, gigabytes on a workstation.
+# smoke scripts, generated skills, a workstation's build output, or a Rust
+# crate. Sending any of it to the daemon costs the build time and no Go
+# build reads it. A change to any of it must not rebuild the Go images, and
+# CI selects images by what this file leaves in. A cargo target directory
+# has gigabytes on a workstation.
 deploy
 docs
 examples
@@ -18,11 +15,13 @@ local
 media-browser
 container
 nfo
-progress
 programs
+progress
+trickplay
+volume
+work
 appearances
 titles
-volume
 skills
 smoke
 coverage.out

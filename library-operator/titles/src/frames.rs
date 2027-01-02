@@ -7,11 +7,14 @@
 // frame for each second from the seek, so frame n is n seconds after the
 // window's start, and the stream needs no times.
 
-use std::io::Read;
 use std::path::Path;
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::Command;
+use std::sync::mpsc::{Receiver, channel};
 
 use serde::Deserialize;
+use work::command;
+use work::limit::Limit;
+use work::pass::Pass;
 
 use crate::Error;
 use crate::picture::Picture;
@@ -56,31 +59,29 @@ struct ProbeFormat {
 // stderr and ffprobe still exits with 0, so any report there fails the
 // probe with ffprobe's words. A reading of such a file would place the end
 // titles in the middle of the film.
-pub fn probe(video: &Path) -> Result<Probe, Error> {
-    let output = Command::new("ffprobe")
+pub fn probe(video: &Path, limit: &Limit) -> Result<Probe, Error> {
+    let mut ffprobe = Command::new("ffprobe");
+    ffprobe
         .args(["-v", "error", "-select_streams", "v:0"])
         .args(["-show_entries", "stream=width,height:format=duration"])
         .args(["-of", "json"])
-        .arg(video)
-        .output()?;
+        .arg(video);
+    let output = command::output(&mut ffprobe, limit)?;
     if !output.status.success() {
-        return Err(String::from_utf8_lossy(&output.stderr).into());
+        return Err(output.stderr.into());
     }
     let container = parse_probe(&output.stdout)?;
-    let packets = Command::new("ffprobe")
+    let mut ffprobe = Command::new("ffprobe");
+    ffprobe
         .args(["-v", "error", "-select_streams", "v:0"])
         .args(["-read_intervals", &format!("{}%", container.duration)])
         .args(["-show_entries", "packet=pts_time,duration_time"])
         .args(["-of", "csv=p=0"])
-        .arg(video)
-        .output()?;
-    let report = String::from_utf8_lossy(&packets.stderr);
-    if !packets.status.success() || !report.trim().is_empty() {
-        return Err(format!(
-            "ffprobe could not read the end of the video stream: {}",
-            report.trim()
-        )
-        .into());
+        .arg(video);
+    let packets = command::output(&mut ffprobe, limit)?;
+    let report = packets.stderr.trim();
+    if !packets.status.success() || !report.is_empty() {
+        return Err(format!("ffprobe could not read the end of the video stream: {report}").into());
     }
     let duration = video_end(&String::from_utf8_lossy(&packets.stdout))
         .ok_or("the video stream has no packet at the end of the file")?;
@@ -146,8 +147,9 @@ pub fn window_start(duration: f64, window: f64) -> f64 {
 }
 
 pub struct Frames {
-    child: Child,
-    stdout: ChildStdout,
+    frames: work::frames::Frames,
+    // What ffmpeg wrote on stderr.
+    said: Receiver<String>,
     width: usize,
     height: usize,
 }
@@ -159,6 +161,7 @@ impl Frames {
         (width, height): (usize, usize),
         hwaccel: Option<&str>,
         threads: usize,
+        limit: &Limit,
     ) -> Result<Self, Error> {
         let mut command = Command::new("ffmpeg");
         command.args(["-hide_banner", "-nostdin", "-loglevel", "error"]);
@@ -174,25 +177,26 @@ impl Frames {
             .arg(video)
             .args(["-map", "0:v:0", "-an", "-sn", "-dn"])
             .args(["-vf", &filter])
-            .args(["-pix_fmt", "bgr24", "-f", "rawvideo", "-"])
-            .stdout(Stdio::piped())
-            .stderr(Stdio::inherit());
-        let mut child = command.spawn()?;
-        let stdout = child.stdout.take().ok_or("ffmpeg has no stdout")?;
+            .args(["-pix_fmt", "bgr24", "-f", "rawvideo", "-"]);
+        let (send, said) = channel();
+        let frames = work::frames::Frames::open(&mut command, limit, move |line| {
+            // The reader of the lines can end before ffmpeg does.
+            let _ = send.send(line.to_string());
+        })?;
         Ok(Frames {
-            child,
-            stdout,
+            frames,
+            said,
             width,
             height,
         })
     }
 
-    pub fn finish(mut self) -> Result<(), Error> {
-        let status = self.child.wait()?;
-        if !status.success() {
-            return Err(format!("ffmpeg exited with {status}").into());
+    pub fn finish(self, pass: &Pass) -> Result<(), Error> {
+        let finished = self.frames.finish();
+        for line in self.said {
+            pass.say(&line);
         }
-        Ok(())
+        Ok(finished?)
     }
 }
 
@@ -200,11 +204,9 @@ impl Iterator for Frames {
     type Item = Result<Picture, Error>;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let mut bgr = vec![0u8; self.width * self.height * 3];
-        match self.stdout.read_exact(&mut bgr) {
-            Ok(()) => Some(Ok(Picture::new(self.width, self.height, bgr))),
-            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => None,
-            Err(e) => Some(Err(e.into())),
+        match self.frames.read(self.width * self.height * 3) {
+            Ok(frame) => Some(Ok(Picture::new(self.width, self.height, frame?))),
+            Err(error) => Some(Err(error.into())),
         }
     }
 }

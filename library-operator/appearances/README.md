@@ -18,11 +18,16 @@ of [plan 75](../plans/completed/75-scene-level-cast-appearances.md).
   `liken` display uses on pause to
   `.liken/appearances/<video>.spans.json`. It prints a title summary as
   one line of JSON on standard output and takes 1 to 5 seconds for a
-  film. The operator reads the summary and records its attempts in
-  `.liken/appearances.yaml`, like the other ledgers in `.liken/`.
+  film. The worker writes the summary into the ledger
+  `.liken/appearances.yaml`.
   For a season folder, use `--credits FILE` to point to the series'
   credits file, because the credits fact records the cast at the
   series level.
+- `appearances worker` is the container of a worker `Job`'s pod. It reads
+  its video from the bus, runs both passes on it, writes the attempt and
+  the summary to `.liken/appearances.yaml`, and asks the operator to
+  rescan the title folder. It reads its settings from the environment that
+  the operator sets.
 - `appearances review <title folder>` is a development tool. It runs no
   model and writes nothing into the title's folder.
 
@@ -61,7 +66,7 @@ The first line of `<video>.jsonl` is the header. It names the format,
 `liken.sh/appearances/detections/v2`, the video file's name, and its
 `size` in bytes, read when `detect` starts. The library treats a file
 whose size differs from its probe record as another file, so the
-operator compares `size` with the probe record to tell whether the
+worker compares `size` with the file's to tell whether the
 detections still describe the file on the volume. The header also names
 the detector and the embedder with the SHA-256 of each model file, the
 device, the decoded frame size, and the video's length.
@@ -88,7 +93,7 @@ faces scored from 0.8 to 0.9 were real faces in profile, in shadow, or in
 a helmet. Under 0.8 the detections included equipment and the backs of
 heads.
 
-`match` reads only this format. The operator reads a record of any other
+`match` reads only this format. The worker takes a record of any other
 format as stale and decodes the video again.
 
 ### The cost of a sample every second
@@ -238,22 +243,20 @@ pub struct FileSummary {
 }
 ```
 
-The operator writes the summary, not the faces, into the ledger. The
+The worker writes the summary, not the faces, into the ledger. The
 walk reads every ledger of a folder on each pass, and the faces of one
 film made a ledger entry of about 680 KB, against about 5 KB for the
 summary.
 
-`gallery` lists every credited actor in billing order. The operator
-compares each `sha256` with the headshot file to see that a headshot
-changed, and compares each file's `size` with the probe record to see
-that the video changed. Either change means the answer is stale.
+`gallery` lists every credited actor in billing order. Each `sha256` is
+the hash of the headshot file that the match read, and each file's
+`size` is the size of the video that the detections came from.
 
 `match` leaves out a detections record that another embedder wrote,
 because its vectors cannot be compared with the gallery's, and names it
 on standard error. A season folder holds one record per episode, so one
-stale record does not stop the match of the others. The operator reads
-a file with no part in the summary as no answer, and runs detect again
-on it.
+stale record does not stop the match of the others. The worker records
+an error for a video with no part in the summary.
 
 The matches file records `similarity` and `runner_up` to three
 decimals, so a reader can apply a higher threshold or margin to the
@@ -264,7 +267,7 @@ be under the threshold, and its `runner_up` can be higher than its
 
 `match` still reads `.liken/credits.yaml`, which the credits fact
 writes, so the crate keeps `serde_yaml_ng`. The tool reads the cast from
-the volume, the same source the operator reads, and a review on a
+the volume, the same source the scan reads, and a review on a
 workstation needs no operator to supply it.
 
 ## The spans file

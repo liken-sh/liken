@@ -3,53 +3,36 @@
 # for the CPU and an Intel GPU, Intel's OpenCL runtime for the GPU, and
 # the two face models, on liken's ffmpeg base, which carries the ffmpeg
 # and ffprobe that the tool runs to decode keyframes. The appearances
-# worker Job runs on this image: its container runs the operator's pod
-# program, which runs the tool on each video of the work list and writes
-# the ledger.
+# worker Job runs on this image: its container runs `/appearances worker`,
+# which finds the people in the one video of the pod and writes the ledger.
 #
-# The build context is this component's directory, as for
-# Dockerfile.ffmpeg, so the pod program builds from the module's Go
-# files. The crate comes in as the named context appearances, because the
-# component's .dockerignore keeps it out of every Go build. The bake file
-# at the top of the repository gives this build the ffmpeg image of the
-# same commit as the named context ffmpeg, and the shared kubernetes
-# module as the named context kubernetes. Every file that comes from
-# outside the repository is pinned: the Go, Rust, Debian, and oras
-# images by the digests that toolchains/images.toml gives, OpenVINO and
-# Intel's packages by sha256, and the models by the digest of their OCI
-# artifact.
-
-# The pod program, built the way Dockerfile.ffmpeg builds it, which says
-# why each step is there.
-FROM golang AS pod
-ENV GOPROXY="https://proxy.golang.org|direct"
-WORKDIR /src
-COPY go.mod go.sum ./
-COPY --from=kubernetes go.mod go.sum /kubernetes/
-COPY --from=mqtt go.mod /mqtt-operator/
-COPY --from=sqlite go.mod /sqlite-operator/
-RUN go mod download
-COPY --from=kubernetes . /kubernetes/
-COPY --from=sqlite notify/ /sqlite-operator/notify/
-COPY *.go ./
-COPY subtitletracks/ ./subtitletracks/
-COPY schema/ ./schema/
-RUN CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /library-operator-pod .
-# The license files of the Go standard library and of each module that
-# the binary links. notices/go.sh says why the image needs them.
-COPY --from=notices go.sh /
-RUN CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
+# The build context is this component's directory, and
+# Dockerfile.appearances.dockerignore names the files that the build reads.
+# The crate mqtt-client comes from outside it, as the named context
+# mqtt-client. The bake file at the top of the repository gives this build
+# the ffmpeg image of the same commit as the named context ffmpeg. Every
+# file that comes from outside the repository is pinned: the Go, Rust,
+# Debian, and oras images by the digests that toolchains/images.toml gives,
+# OpenVINO and Intel's packages by sha256, and the models by the digest of
+# their OCI artifact.
 
 FROM rust AS build
-WORKDIR /src
+WORKDIR /library-operator/appearances
 
-# The manifest, the lock file, and the toolchain pin come first, so a
-# source edit reuses the cached dependency layer. A stub library and a
-# stub binary give cargo something to compile the dependencies against.
-COPY --from=appearances Cargo.toml Cargo.lock rust-toolchain.toml ./
-RUN mkdir src \
-    && echo 'fn main() {}' > src/main.rs \
-    && : > src/lib.rs
+# The manifests, the lock file, and the toolchain pin come first, so a
+# source edit reuses the cached dependency layer. The crate links four
+# others of this repository by path, so each lands at the same place
+# relative to this one as in the repository. Stub sources give cargo
+# something to compile the dependencies against.
+COPY appearances/Cargo.toml appearances/Cargo.lock appearances/rust-toolchain.toml ./
+COPY container/Cargo.toml /library-operator/container/
+COPY volume/Cargo.toml /library-operator/volume/
+COPY work/Cargo.toml /library-operator/work/
+COPY --from=mqtt-client Cargo.toml /mqtt-client/
+RUN for crate in . ../container ../volume ../work /mqtt-client; do \
+        mkdir "$crate/src" && : > "$crate/src/lib.rs" || exit 1; \
+    done \
+    && echo 'fn main() {}' > src/main.rs
 
 # cargo-auditable records the crate graph of the build in the binary's
 # `.dep-v0` section, so syft and Trivy list the crates from the image.
@@ -68,19 +51,24 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo auditable build --release --locked
 
 # The review command embeds the mpv overlay script from dev/.
-COPY --from=appearances src/ ./src/
-COPY --from=appearances dev/ ./dev/
+COPY appearances/dev/ ./dev/
+COPY appearances/src/ ./src/
+COPY container/src/ /library-operator/container/src/
+COPY volume/src/ /library-operator/volume/src/
+COPY work/src/ /library-operator/work/src/
+COPY --from=mqtt-client src/ /mqtt-client/src/
 
 COPY --from=notices cargo.sh /
-# The touch marks the crate's own sources newer than the stub build, so
-# cargo compiles them again and leaves the dependencies as they are.
-# Then cargo.sh copies the license files of the standard library and of
-# each crate that the binary links, which notices/cargo.sh says the image
-# needs. It runs here because the crate sources are in the registry
+# The touch marks the sources of the five crates newer than the stub
+# build, so cargo compiles them again and leaves the other dependencies as
+# they are. Then cargo.sh copies the license files of the standard library
+# and of each crate that the binary links, which notices/cargo.sh says the
+# image needs. It runs here because the crate sources are in the registry
 # cache, which only this RUN mounts.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    touch src/main.rs src/lib.rs \
+    touch src/main.rs src/lib.rs ../container/src/lib.rs ../volume/src/lib.rs \
+        ../work/src/lib.rs /mqtt-client/src/lib.rs \
     && cargo auditable build --release --locked \
     && sh /cargo.sh /notices
 
@@ -118,7 +106,7 @@ ADD --checksum=sha256:aec09bf2e1f30f6bfb79597a42b3f7d9935c5835c5cfbf863f28ceff48
 # The tree of the ffmpeg image, so the closure can check that every
 # library it adds loads against the base's own libraries.
 COPY --from=ffmpeg / /base/
-COPY --from=appearances inference-closure.sh /
+COPY appearances/inference-closure.sh /
 RUN sh /inference-closure.sh /out /base /openvino.tgz /debs/*.deb
 
 # The models. Their weights are not in the repository, so a workstation
@@ -131,7 +119,7 @@ RUN sh /inference-closure.sh /out /base /openvino.tgz /debs/*.deb
 FROM oras AS models
 ARG MODELS_REPOSITORY=ghcr.io/liken-sh/library-operator-appearances-models
 ARG MODELS_PLAIN_HTTP=false
-COPY --from=appearances models/digest models/models.sha256 /pin/
+COPY appearances/models/digest appearances/models/models.sha256 /pin/
 RUN oras pull --plain-http="$MODELS_PLAIN_HTTP" --output /models \
         "$MODELS_REPOSITORY@$(cat /pin/digest)" \
     && cd /models \
@@ -150,7 +138,7 @@ WORKDIR /src
 COPY --from=manifest . ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /image-sbom ./image-sbom
 COPY pin.toml /pins/openvino.toml
-COPY --from=appearances models/pin.toml /pins/models.toml
+COPY appearances/models/pin.toml /pins/models.toml
 RUN /image-sbom -out /library-operator-appearances.cdx.json /pins/openvino.toml /pins/models.toml
 
 # The ffmpeg base is a closure on scratch, with no shell, so every
@@ -160,21 +148,20 @@ COPY --from=runtime /out /
 # The license files and the notice travel with the weights.
 COPY --from=models /models /usr/share/appearances/models
 COPY --from=record /library-operator-appearances.cdx.json /usr/share/doc/liken/library-operator-appearances.cdx.json
-COPY --from=build /src/target/release/appearances /appearances
+COPY --from=build /library-operator/appearances/target/release/appearances /appearances
 COPY --from=build /notices /
 # The worker makes one kind of request, the rescan, over plain HTTP to the
 # operator's service inside the cluster, so the image needs no trust store.
-COPY --from=pod /library-operator-pod /library-operator-pod
-COPY --from=pod /notices /
 
 # The OpenVINO runtime and Intel's graphics compiler are outside the
 # directories that the loader searches, and the binary searches
 # LD_LIBRARY_PATH for libopenvino_c.so. The tool runs ffmpeg and ffprobe
-# by name, and a scratch image carries no PATH. The pod program reads
-# APPEARANCES_MODELS to hash the models a detections record names.
+# by name, and a scratch image carries no PATH. The tool reads
+# APPEARANCES_MODELS for the directory of its models.
 ENV LD_LIBRARY_PATH=/opt/openvino/lib:/usr/local/lib \
     APPEARANCES_MODELS=/usr/share/appearances/models \
     PATH=/usr/bin
 # The entrypoint is the tool, so a person runs it from the image with no
-# other argument. The worker Job names the pod program as its command.
+# other argument. The worker Job names the tool and its
+# subcommand `worker` as its command.
 ENTRYPOINT ["/appearances"]

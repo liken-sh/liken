@@ -165,17 +165,6 @@ func (w *volumeWriter) removeTemporary(path string) error {
 	return os.Remove(path)
 }
 
-// removeToolPartial removes a partial file that a tool this pod ran left
-// when it was killed. The appearances tool names each partial file for its
-// host, and a pod's host name is its own, so the mark proves that this pod's
-// run wrote the file and that no other run is still writing it.
-func (w *volumeWriter) removeToolPartial(path, host string) error {
-	if host == "" || !strings.Contains(filepath.Base(path), ".partial-"+host+"-") {
-		return fmt.Errorf("refusing to remove %s: it carries no partial mark of host %q", path, host)
-	}
-	return os.Remove(path)
-}
-
 // removeStalePartial removes a partial file that a stopped writer left under
 // a .liken directory, of any writer, on any host. The age is what proves that
 // no writer still holds the file: a writer changes its partial file as it
@@ -222,92 +211,6 @@ func (w *volumeWriter) removeDatasetCopy(path string) error {
 	return os.Remove(path)
 }
 
-// The WebVTT map earlier releases of the trickplay fact wrote beside the sheets.
-const trickplayMapName = "tiles.vtt"
-
-// Whether a path names that map, and only that map: the file name, inside a
-// layout folder, inside a .trickplay directory. A person's subtitle named
-// tiles.vtt sits beside a video and never two levels under a .trickplay.
-func isTrickplayMap(path string) bool {
-	if filepath.Base(path) != trickplayMapName {
-		return false
-	}
-	return filepath.Ext(filepath.Dir(filepath.Dir(path))) == trickplayExtension
-}
-
-// The second remove in the enrichers. It takes the map alone and refuses every
-// other path, so the guard above is the whole rule.
-func (w *volumeWriter) removeTrickplayMap(path string) error {
-	if !isTrickplayMap(path) {
-		return fmt.Errorf("refusing to remove %s: it is no %s under a %s directory",
-			path, trickplayMapName, trickplayExtension)
-	}
-	return os.Remove(path)
-}
-
-// The staging door for a tool that writes its own files. The directory carries
-// the temporary mark, so the remove below takes it and the scanner reads
-// nothing under it as a title's file. A staging a crashed run left behind goes
-// first, so the tool never reads that run's output as its own.
-func (w *volumeWriter) stageTree(target string) (string, error) {
-	staging := w.temporary(target)
-	if err := w.removeTemporaryTree(staging); err != nil {
-		return "", err
-	}
-	if err := w.makeDirectory(staging); err != nil {
-		return "", err
-	}
-	return staging, nil
-}
-
-// The create door for a whole directory. Every file in the staged tree and
-// every directory of it reaches the disk, then one rename lands the tree under
-// its real name, so a reader sees the whole directory or none of it. The Lstat
-// is what refuses a target that is there: it decides, because a rename onto an
-// existing empty directory would succeed and take it. The rename's own failure
-// on a directory that holds files is the backstop for the window between the
-// two, where another writer created the target. A failure takes the staged
-// tree with it, and the answer says whether this call landed it.
-func (w *volumeWriter) createTree(target string) (bool, error) {
-	staging := w.temporary(target)
-	if _, err := os.Lstat(target); err == nil {
-		return false, w.removeTemporaryTree(staging)
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return false, err
-	}
-	adoptTreeOwner(staging, filepath.Dir(target))
-	if err := syncTree(staging); err != nil {
-		_ = w.removeTemporaryTree(staging)
-		return false, err
-	}
-	if err := os.Rename(staging, target); err != nil {
-		_ = w.removeTemporaryTree(staging)
-		return false, err
-	}
-	return true, nil
-}
-
-// Every file first, then the directory that names it, so the rename above
-// lands a tree whose bytes and whose entries are both on the disk.
-func syncTree(directory string) error {
-	entries, err := os.ReadDir(directory)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		under := filepath.Join(directory, entry.Name())
-		if entry.IsDir() {
-			err = syncTree(under)
-		} else {
-			err = syncPath(under)
-		}
-		if err != nil {
-			return err
-		}
-	}
-	return syncPath(directory)
-}
-
 // One open and one sync. A directory answers this call the way a file does,
 // which is how the entries under it reach the disk.
 func syncPath(path string) error {
@@ -317,17 +220,6 @@ func syncPath(path string) error {
 	}
 	defer file.Close()
 	return file.Sync()
-}
-
-// The remove that takes a staging directory and everything under it. It
-// refuses every name that does not carry the temporary mark, the rule
-// removeTemporary holds, so the files under a name a person wrote are out of
-// reach of this binary.
-func (w *volumeWriter) removeTemporaryTree(path string) error {
-	if !strings.Contains(filepath.Base(path), likenTempMark) {
-		return fmt.Errorf("refusing to remove %s: it carries no %s mark", path, likenTempMark)
-	}
-	return os.RemoveAll(path)
 }
 
 // A .liken directory does not exist until the first fact writes into it,
@@ -490,55 +382,6 @@ func (w *volumeWriter) replaceOwnFile(target string, data []byte, written time.T
 	return true, w.write(target, data)
 }
 
-// The replace door for a tile directory that shows an earlier file, which
-// the trickplay worker staged a new tree for. The tiles of an earlier encode
-// place each thumbnail at that encode's times, so they are not this file's
-// tiles. The door takes the directory only while it is older than before,
-// the second the new file took the path. A directory at or after that
-// second was made for this file, by Jellyfin or by an earlier run, and the
-// door keeps it and clears the staging. It refuses every name but a
-// trickplay directory's.
-//
-// The earlier tree moves aside under a temporary name, the staged tree takes
-// the real name, and then the earlier tree goes. A failure between the two
-// renames moves the earlier tree back, so a reader finds a whole directory
-// at the real name at every step except the moment between the renames.
-func (w *volumeWriter) replaceEarlierTree(target string, before int64) (bool, error) {
-	if !strings.EqualFold(filepath.Ext(target), trickplayExtension) {
-		return false, fmt.Errorf("refusing to replace %s: it is no %s directory", target, trickplayExtension)
-	}
-	staging := w.temporary(target)
-	info, err := os.Lstat(target)
-	if errors.Is(err, fs.ErrNotExist) {
-		return w.createTree(target)
-	}
-	if err != nil {
-		return false, err
-	}
-	if !info.IsDir() || info.ModTime().Unix() >= before {
-		return false, w.removeTemporaryTree(staging)
-	}
-	adoptTreeOwner(staging, filepath.Dir(target))
-	if err := syncTree(staging); err != nil {
-		_ = w.removeTemporaryTree(staging)
-		return false, err
-	}
-	earlier := w.temporary(target + ".earlier")
-	if err := w.removeTemporaryTree(earlier); err != nil {
-		return false, err
-	}
-	if err := os.Rename(target, earlier); err != nil {
-		_ = w.removeTemporaryTree(staging)
-		return false, err
-	}
-	if err := os.Rename(staging, target); err != nil {
-		_ = os.Rename(earlier, target)
-		_ = w.removeTemporaryTree(staging)
-		return false, err
-	}
-	return true, w.removeTemporaryTree(earlier)
-}
-
 // The remove of one tile directory of a gone video (plan 101). The path is
 // built here from the title and the entry, and the door refuses an entry that
 // names anything but a .trickplay directory in the title or in one folder of
@@ -674,11 +517,11 @@ func (w *volumeWriter) removeDialogueText(folder, text string) error {
 
 // The remove of a temporary beside the media that a stopped writer left: a
 // name with the temporary mark, outside every .liken directory, which has
-// gone unchanged for staleTemporaryAge. The aside tree of
-// replaceEarlierTree stays while its tile directory is missing and a video
-// of the folder still derives that directory's name, because it is then the
-// only copy of that video's tiles. The answer says whether this call removed
-// the temporary.
+// gone unchanged for staleTemporaryAge. The tiles that the trickplay worker
+// moved aside stay while their own directory is missing and a video of the
+// folder still derives that directory's name, because they are then the only
+// copy of that video's tiles. The answer says whether this call removed the
+// temporary.
 func (w *volumeWriter) removeStaleTemporary(path string, now time.Time) (bool, error) {
 	if !strings.Contains(filepath.Base(path), likenTempMark) || slices.Contains(splitPath(path), likenDirectory) {
 		return false, fmt.Errorf("refusing to remove %s: it is no temporary beside the media", path)

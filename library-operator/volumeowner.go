@@ -31,15 +31,6 @@ func adoptOwner(path, directory string) {
 	_ = os.Lchown(path, int(owner.Uid), int(owner.Gid))
 }
 
-// The same for a staged tree and everything under it, before the rename lands
-// it, so no reader sees the tree under its real name with the wrong owner.
-func adoptTreeOwner(root, directory string) {
-	_ = filepath.WalkDir(root, func(path string, _ fs.DirEntry, _ error) error {
-		adoptOwner(path, directory)
-		return nil
-	})
-}
-
 // Make a directory and each missing directory above it, up to the folder that
 // holds it, and give every directory it made the owner of the nearest one that
 // was already there.

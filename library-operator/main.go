@@ -46,12 +46,6 @@ func main() {
 		case closeMode:
 			runClose()
 			return
-		case workerMode:
-			runWorker()
-			return
-		case titlesFitMode:
-			runTitlesFit()
-			return
 		case titlesPlaceMode:
 			runTitlesPlace()
 			return

@@ -1,0 +1,849 @@
+[
+ {
+  "name": "a film",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: One (2001).mkv\n      size: 5\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: Ada Quill, headshot: found, sha256: ab12}\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      unmatched:\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      named: {headshot: 2, film: 1}\n      people: 1\n      faceless:\n        start: 3001\n        end: 9001\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/One (2001).mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: named 3 faces of 1 person in path:831ac054fafa, and 1 of the 2 credited actors cannot be matched",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "two people, and a ledger with another film",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":2}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: Other.mkv\n      size: 9\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: 'Ada: Quill', headshot: found, sha256: \"0123\"}\n      named: {headshot: 0, film: 0}\n      people: 0\nattempts:\n    - path: Other.mkv\n      at: 2023-11-14T22:13:11Z\n      result: found\n    - path: One (2001).mkv\n      at: 2023-11-14T22:13:11Z\n      result: error\n      reason: earlier\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: One (2001).mkv\n      size: 5\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: Ada Quill, headshot: found, sha256: ab12}\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      unmatched:\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      named: {headshot: 2, film: 1}\n      people: 2\n      faceless:\n        start: 3001\n        end: 9001\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/One (2001).mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: named 3 faces of 2 people in path:831ac054fafa, and 1 of the 2 credited actors cannot be matched",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "on the render node",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "renderNode": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: One (2001).mkv\n      size: 5\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: Ada Quill, headshot: found, sha256: ab12}\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      unmatched:\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      named: {headshot: 2, film: 1}\n      people: 1\n      faceless:\n        start: 3001\n        end: 9001\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 --hwaccel vaapi --cache /var/cache/appearances {root}/One (2001)/One (2001).mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding on {devices}/renderD128",
+   "library.liken.sh: named 3 faces of 1 person in path:831ac054fafa, and 1 of the 2 credited actors cannot be matched",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "the render node refuses",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "renderNode": true,
+  "tool": "refuse the render node",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: One (2001).mkv\n      size: 5\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: Ada Quill, headshot: found, sha256: ab12}\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      unmatched:\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      named: {headshot: 2, film: 1}\n      people: 1\n      faceless:\n        start: 3001\n        end: 9001\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 --hwaccel vaapi --cache /var/cache/appearances {root}/One (2001)/One (2001).mkv",
+   "detect --device auto --decode-threads 2 --cache /var/cache/appearances {root}/One (2001)/One (2001).mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding on {devices}/renderD128",
+   "library.liken.sh: the detect pass on path:831ac054fafa failed with the render node's decoder, and runs again with a software decode: appearances detect: exit status 1: appearances: ffmpeg exited with exit status: 1",
+   "library.liken.sh: named 3 faces of 1 person in path:831ac054fafa, and 1 of the 2 credited actors cannot be matched",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a record that is current",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: One (2001).mkv\n      size: 5\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: Ada Quill, headshot: found, sha256: ab12}\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      unmatched:\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      named: {headshot: 2, film: 1}\n      people: 1\n      faceless:\n        start: 3001\n        end: 9001\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: reading the faces found before in path:831ac054fafa",
+   "library.liken.sh: named 3 faces of 1 person in path:831ac054fafa, and 1 of the 2 credited actors cannot be matched",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a record of another size",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":6,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: One (2001).mkv\n      size: 5\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: Ada Quill, headshot: found, sha256: ab12}\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      unmatched:\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      named: {headshot: 2, film: 1}\n      people: 1\n      faceless:\n        start: 3001\n        end: 9001\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/One (2001).mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: named 3 faces of 1 person in path:831ac054fafa, and 1 of the 2 credited actors cannot be matched",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a record of another embedder",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"da925a30e31f7fdaa7044e3e5ba4ae17670de82d677b0e7adf5700428a137a36\"}}\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: One (2001).mkv\n      size: 5\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: Ada Quill, headshot: found, sha256: ab12}\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      unmatched:\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      named: {headshot: 2, film: 1}\n      people: 1\n      faceless:\n        start: 3001\n        end: 9001\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/One (2001).mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: named 3 faces of 1 person in path:831ac054fafa, and 1 of the 2 credited actors cannot be matched",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a record of the format before",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v1\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: One (2001).mkv\n      size: 5\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: Ada Quill, headshot: found, sha256: ab12}\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      unmatched:\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      named: {headshot: 2, film: 1}\n      people: 1\n      faceless:\n        start: 3001\n        end: 9001\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/One (2001).mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: named 3 faces of 1 person in path:831ac054fafa, and 1 of the 2 credited actors cannot be matched",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a record that is no JSON",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "x\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: One (2001).mkv\n      size: 5\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: Ada Quill, headshot: found, sha256: ab12}\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      unmatched:\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      named: {headshot: 2, film: 1}\n      people: 1\n      faceless:\n        start: 3001\n        end: 9001\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/One (2001).mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: named 3 faces of 1 person in path:831ac054fafa, and 1 of the 2 credited actors cannot be matched",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "detect fails",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n      reason: 'appearances: ffmpeg exited with exit status: 1'\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/One (2001).mkv"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not find the faces in path:831ac054fafa: appearances detect: exit status 1: appearances: ffmpeg exited with exit status: 1",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "detect fails, and the ledger has an answer",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: Other.mkv\n      size: 9\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: 'Ada: Quill', headshot: found, sha256: \"0123\"}\n      named: {headshot: 0, film: 0}\n      people: 0\nattempts:\n    - path: Other.mkv\n      at: 2023-11-14T22:13:11Z\n      result: found\n    - path: One (2001).mkv\n      at: 2023-11-14T22:13:11Z\n      result: error\n      reason: earlier\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n      reason: 'appearances: ffmpeg exited with exit status: 1'\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/One (2001).mkv"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not find the faces in path:831ac054fafa: appearances detect: exit status 1: appearances: ffmpeg exited with exit status: 1",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "match fails",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n      reason: 'appearances: no .contributors/ folder at or above the title'\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/One (2001).mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not match the faces of path:831ac054fafa: appearances match: exit status 1: appearances: no .contributors/ folder at or above the title",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "match names another file",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"another.mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n      reason: the match named no detections record of the file\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/One (2001).mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not read the match of path:831ac054fafa: the match named no detections record of the file",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "match names another size",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":6,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n      reason: the match read a detections record of another size, 6 bytes against 5\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/One (2001).mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not read the match of path:831ac054fafa: the match read a detections record of another size, 6 bytes against 5",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a sample that is no JSON",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\nfaces\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\nfaces\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n      reason: 'reading a sample of {root}/One (2001)/.liken/appearances/One (2001).mkv.jsonl: invalid character ''c'' in literal false (expecting ''l'')'\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/One (2001).mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not read the faceless end of path:831ac054fafa: reading a sample of path:80fda1b3fa2a: invalid character 'c' in literal false (expecting 'l')",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "an episode",
+  "kind": "series",
+  "video": "Low Tide/Season 01/e1.mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"e1.mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "Low Tide/Season 01/e1.mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "Low Tide/Season 01/.liken/appearances/e1.mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "Low Tide/Season 01/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: e1.mkv\n      size: 5\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: Ada Quill, headshot: found, sha256: ab12}\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      unmatched:\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      named: {headshot: 2, film: 1}\n      people: 1\n      faceless:\n        start: 3001\n        end: 9001\nattempts:\n    - path: e1.mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "Low Tide/Season 01/e1.mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/Low Tide/Season 01/e1.mkv",
+   "match --device cpu --credits {root}/Low Tide/.liken/credits.yaml {root}/Low Tide/Season 01"
+  ],
+  "rescans": [
+   "Low Tide"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:46cb9b187513, 17m30s long, decoding in software",
+   "library.liken.sh: named 3 faces of 1 person in path:46cb9b187513, and 1 of the 2 credited actors cannot be matched",
+   "library.liken.sh: asked the operator to rescan path:187482ad3f1c"
+  ]
+ },
+ {
+  "name": "a video in an extras folder",
+  "kind": "movies",
+  "video": "One (2001)/Extras/m.mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"m.mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/Extras/m.mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: Extras/m.mkv\n      size: 5\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: Ada Quill, headshot: found, sha256: ab12}\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      unmatched:\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      named: {headshot: 2, film: 1}\n      people: 1\n      faceless:\n        start: 3001\n        end: 9001\nattempts:\n    - path: Extras/m.mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/Extras/.liken/appearances/m.mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/Extras/m.mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/Extras/m.mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)/Extras"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: finding faces in path:c4e825bf6e64, 17m30s long, decoding in software",
+   "library.liken.sh: named 3 faces of 1 person in path:c4e825bf6e64, and 1 of the 2 credited actors cannot be matched",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "stopped",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "stopped": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl.partial-a1-41",
+    "text": "{}"
+   },
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl.partial-b2-41",
+    "text": "{}"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl.partial-b2-41",
+    "text": "{}"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [],
+  "rescans": [],
+  "log": [
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not find the faces in path:831ac054fafa: appearances detect: context canceled: ",
+   "library.liken.sh: stopped in the middle of path:831ac054fafa, which stays for the next worker"
+  ]
+ },
+ {
+  "name": "the last try",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "lastTry": true,
+  "tool": "",
+  "detect": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n",
+  "match": "{\"format\":\"liken.sh/appearances/summary/v1\",\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"},\"threshold\":0.363,\"margin\":0.05,\"gallery\":[{\"contributor\":\".contributors/ad/ada-quill\",\"name\":\"Ada Quill\",\"headshot\":\"found\",\"sha256\":\"ab12\"},{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"unmatched\":[{\"contributor\":\".contributors/bo/bo-reyes\",\"name\":\"Bo Reyes\",\"headshot\":\"missing\"}],\"files\":{\"One (2001).mkv\":{\"size\":5,\"named\":{\"headshot\":2,\"film\":1},\"people\":1}}}",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/appearances/One (2001).mkv.jsonl",
+    "text": "{\"format\":\"liken.sh/appearances/detections/v2\",\"size\":5,\"detector\":{\"name\":\"face_detection_yunet_2023mar\",\"sha256\":\"f2b3cbe41413047352141e5b863d87e696ec4f52b503040dba3a5700acd529a0\"},\"embedder\":{\"name\":\"face_recognition_sface_2021dec\",\"sha256\":\"87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905\"}}\n{\"time\":0.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":1.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":2.001,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":3.001,\"faces\":[]}\n{\"time\":4.001,\"faces\":[]}\n{\"time\":5.001,\"faces\":[]}\n{\"time\":6.001,\"faces\":[]}\n{\"time\":7.5,\"keyframe\":true,\"faces\":[{\"x\":1,\"y\":2,\"w\":30,\"h\":40,\"score\":0.9,\"landmarks\":[],\"embedding\":\"AA==\"}]}\n{\"time\":7.001,\"faces\":[]}\n{\"time\":8.001,\"faces\":[]}\n{\"time\":9.001,\"faces\":[]}\n"
+   },
+   {
+    "path": "One (2001)/.liken/appearances.yaml",
+    "text": "appearances:\n    - path: One (2001).mkv\n      size: 5\n      embedder: {name: face_recognition_sface_2021dec, sha256: 87c2de5924ee7b220a8f496bccd026eec57cd04d3f1e4259010d6ea4c1b91905}\n      threshold: 0.363\n      margin: 0.05\n      gallery:\n        - {contributor: .contributors/ad/ada-quill, name: Ada Quill, headshot: found, sha256: ab12}\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      unmatched:\n        - {contributor: .contributors/bo/bo-reyes, name: Bo Reyes, headshot: missing}\n      named: {headshot: 2, film: 1}\n      people: 1\n      faceless:\n        start: 3001\n        end: 9001\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "detect --device auto --decode-threads 2 {root}/One (2001)/One (2001).mkv",
+   "match --device cpu --credits {root}/One (2001)/.liken/credits.yaml {root}/One (2001)"
+  ],
+  "rescans": [
+   "One (2001)",
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: the earlier pods of index 0 ended with no answer for path:831ac054fafa, so an error stands until this one answers",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b",
+   "library.liken.sh: finding faces in path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: named 3 faces of 1 person in path:831ac054fafa, and 1 of the 2 credited actors cannot be matched",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ }
+]

@@ -1,26 +1,20 @@
-# The appearances image builds the pod program from the Go sources, as
-# the Go images do, and writes its SBOM record from pin.toml, which
-# .dockerignore keeps out of every other build. So this file leaves out
-# what .dockerignore leaves out, except pin.toml. Every entry below
-# repeats one of .dockerignore, which says why each one stays out.
-deploy
-docs
-examples
-plans
-testdata
-local
-media-browser
-container
-nfo
-progress
-programs
-appearances
-titles
-skills
-smoke
-coverage.out
-coverage-media-browser.xml
-README.md
-LICENSE
-/library-operator
-latest.sh
+# The files that Dockerfile.appearances reads, and nothing else, so a change
+# to any other file builds no new image.
+*
+!container/Cargo.toml
+!container/src
+!volume/Cargo.toml
+!volume/src
+!work/Cargo.toml
+!work/src
+!appearances/Cargo.toml
+!appearances/src
+!appearances/Cargo.lock
+!appearances/rust-toolchain.toml
+!appearances/dev
+!appearances/inference-closure.sh
+!appearances/models/digest
+!appearances/models/models.sha256
+!appearances/models/pin.toml
+# The manifest of the pins of OpenVINO.
+!pin.toml

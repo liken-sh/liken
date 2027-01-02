@@ -1,6 +1,7 @@
 package main
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -194,7 +195,7 @@ func TestAWorkerPodReadsItsVideoFromTheBus(t *testing.T) {
 			t.Errorf("%s = %q, want %q", name, env[name], value)
 		}
 	}
-	if container.Image != testFFmpegImage || container.Command[1] != workerMode || env[libraryWebhookVariable] == "" {
+	if container.Image != testFFmpegImage || !slices.Equal(container.Command, []string{"/trickplay"}) || env[libraryWebhookVariable] == "" {
 		t.Errorf("container = %s %v with %v, want the ffmpeg image in worker mode", container.Image,
 			container.Command, env)
 	}
@@ -220,5 +221,20 @@ func TestARunningWorkerHoldsNoDeparture(t *testing.T) {
 
 	if blocker := departureBlocker([]Job{running}, nil, "house", "movies"); blocker.reason != "" {
 		t.Errorf("departure = %+v, want nothing held back", blocker)
+	}
+}
+
+// Each pod of a worker reads how many pods of its index failed before it,
+// from the annotation the Job controller sets.
+func TestAWorkerPodReadsItsIndexFailures(t *testing.T) {
+	pod := buildFactWorkerJob(trickplayMovies(), trickplayWorker, jobImages{}, testJobBus, "", enrichedRun(),
+		3, testNow).Spec.Template
+
+	held := slices.ContainsFunc(pod.Spec.Containers[0].Env, func(variable EnvVar) bool {
+		return variable.Name == indexFailuresVariable && variable.ValueFrom != nil &&
+			variable.ValueFrom.FieldRef.FieldPath == jobIndexFailureCountFieldPath
+	})
+	if !held {
+		t.Errorf("env = %+v, want %s from the downward API", pod.Spec.Containers[0].Env, indexFailuresVariable)
 	}
 }

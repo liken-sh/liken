@@ -2,8 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"io"
-	"strings"
 	"testing"
 )
 
@@ -117,56 +115,5 @@ func TestTheOperatorReadsAParallelismTheSchemaAdmits(t *testing.T) {
 				t.Errorf("the operator reads %d videos at once, want 16", got)
 			}
 		})
-	}
-}
-
-// A pod with no index, or no list, is a Job to repair, so the container
-// fails before it reads the bus.
-func TestAWorkerWithNoIndexOrListFails(t *testing.T) {
-	cases := []struct {
-		name  string
-		index string
-		list  string
-		want  string
-	}{
-		{name: "no index", list: "movies-walk-1", want: completionIndexVariable},
-		{name: "an index that is not a number", index: "first", list: "movies-walk-1", want: completionIndexVariable},
-		{name: "no list", index: "0", want: workListVariable},
-	}
-	for _, one := range cases {
-		t.Run(one.name, func(t *testing.T) {
-			t.Setenv(libraryFactVariable, factAppearances)
-			t.Setenv(completionIndexVariable, one.index)
-			t.Setenv(workListVariable, one.list)
-
-			_, err := newFactWorkerRun(io.Discard)
-
-			if err == nil || !strings.Contains(err.Error(), one.want) {
-				t.Errorf("newFactWorkerRun = %v, want %s refused", err, one.want)
-			}
-		})
-	}
-}
-
-// A pod reads its list and index, and marks its temporaries with its index.
-func TestAWorkerReadsItsIndexOutOfTheEnvironment(t *testing.T) {
-	t.Setenv(libraryFactVariable, factAppearances)
-	t.Setenv(libraryNamespaceVariable, "house")
-	t.Setenv(libraryNameVariable, "series")
-	t.Setenv(jobNameVariable, "series-appearances-1")
-	t.Setenv(completionIndexVariable, "41")
-	t.Setenv(workListVariable, "series-walk-1")
-
-	work, err := newFactWorkerRun(io.Discard)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if work.list != testWorkList || work.index != 41 || work.base != defaultTopicBase {
-		t.Errorf("worker reads %+v at index %d under %q, want %+v at 41", work.list, work.index, work.base,
-			testWorkList)
-	}
-	if work.writer.job != "series-appearances-1-appearances-41" {
-		t.Errorf("writer = %q, want the Job's name, the fact, and the index", work.writer.job)
 	}
 }

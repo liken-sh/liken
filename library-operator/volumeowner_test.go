@@ -97,25 +97,6 @@ func TestEveryWriteTakesTheOwnerOfTheFolderItLandsIn(t *testing.T) {
 			landed: []string{".liken", ".liken/overview.yaml"},
 		},
 		{
-			name: "a staged tree",
-			write: func(t *testing.T, writer *volumeWriter, folder string) {
-				target := filepath.Join(folder, "Film [1999].trickplay")
-				staging, err := writer.stageTree(target)
-				if err != nil {
-					t.Fatal(err)
-				}
-				tiles := filepath.Join(staging, "320 - 10x10")
-				if err := os.MkdirAll(tiles, volumeDirectoryPerm); err != nil {
-					t.Fatal(err)
-				}
-				writeFile(t, filepath.Join(tiles, "0.jpg"), "tile")
-				if _, err := writer.createTree(target); err != nil {
-					t.Fatal(err)
-				}
-			},
-			landed: []string{"Film [1999].trickplay", "Film [1999].trickplay/320 - 10x10", "Film [1999].trickplay/320 - 10x10/0.jpg"},
-		},
-		{
 			name: "a pulled file in a new trailers directory",
 			write: func(t *testing.T, writer *volumeWriter, folder string) {
 				directory := filepath.Join(folder, trailersFolderName)
@@ -198,10 +179,6 @@ func TestAWriteNeverMakesTheFolderOfATitleThatIsGone(t *testing.T) {
 		}},
 		{"a trailers directory", func(writer *volumeWriter, folder string) error {
 			return writer.makeDirectory(filepath.Join(folder, trailersFolderName))
-		}},
-		{"staged tiles", func(writer *volumeWriter, folder string) error {
-			_, err := writer.stageTree(filepath.Join(folder, "Film.trickplay"))
-			return err
 		}},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -1216,7 +1216,7 @@ target "library-operator-programs" {
 }
 
 target "library-operator-ffmpeg" {
-  description = "library-operator's pod program on the ffmpeg image, for the Jobs that probe a media file and make its trickplay images."
+  description = "library-operator's pod program and its trickplay worker on the ffmpeg image, for the Jobs that probe a media file and make its trickplay images."
   context    = "library-operator"
   dockerfile = "Dockerfile.ffmpeg"
   platforms  = ["linux/amd64"]
@@ -1225,8 +1225,11 @@ target "library-operator-ffmpeg" {
     "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
     "kubernetes" = "kubernetes"
     "mqtt" = "mqtt-operator"
+    "mqtt-client" = "mqtt-client"
     "notices" = "notices"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
     "sqlite" = "sqlite-operator"
+    "toolchains" = "toolchains"
     "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
   }
   args = {
@@ -1266,17 +1269,14 @@ target "library-operator-appearances" {
   dockerfile = "Dockerfile.appearances"
   platforms  = ["linux/amd64"]
   contexts = {
-    "appearances" = "library-operator/appearances"
     "debian" = "docker-image://debian:sid-slim@sha256:519babd7eb8bea95d110bfcd2c322c1a4ddb453dcba0aec454073917eec5d28a"
     "ffmpeg" = PUBLISHED_FFMPEG != "" ? "docker-image://${PUBLISHED_FFMPEG}" : "target:ffmpeg"
     "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
-    "kubernetes" = "kubernetes"
     "manifest" = "toolchains/manifest"
-    "mqtt" = "mqtt-operator"
+    "mqtt-client" = "mqtt-client"
     "notices" = "notices"
     "oras" = "docker-image://ghcr.io/oras-project/oras:v1.5.0@sha256:c5ae490bc6a3a095a6400107134433414bce6bf7f95610eaff1b82d8c935d4d4"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
-    "sqlite" = "sqlite-operator"
     "toolchains" = "toolchains"
   }
   args = {
@@ -1299,11 +1299,11 @@ target "library-operator-titles" {
     "kubernetes" = "kubernetes"
     "manifest" = "toolchains/manifest"
     "mqtt" = "mqtt-operator"
+    "mqtt-client" = "mqtt-client"
     "notices" = "notices"
     "oras" = "docker-image://ghcr.io/oras-project/oras:v1.5.0@sha256:c5ae490bc6a3a095a6400107134433414bce6bf7f95610eaff1b82d8c935d4d4"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
     "sqlite" = "sqlite-operator"
-    "titles" = "library-operator/titles"
     "toolchains" = "toolchains"
   }
   args = {

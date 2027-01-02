@@ -338,8 +338,8 @@ func newestChange(path string) (time.Time, error) {
 	return newest, err
 }
 
-// The aside tree of replaceEarlierTree, and the tile directory it was moved
-// from. A worker that stopped between its two renames leaves the aside tree
+// The tiles that the trickplay worker moved aside for new ones, and the
+// directory that they came from. A worker that stopped between its two renames leaves the aside tree
 // as the only copy of the tiles, so it stays while that directory is missing
 // and its video is there.
 func asideTreeTiles(path string) (string, bool) {

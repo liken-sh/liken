@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -64,18 +65,15 @@ func TestThePassStartsAFitWhenTheCountIsDue(t *testing.T) {
 		"to fit the titles model, because 120 videos of 35 films and series have a reading")
 	job := created[0]
 	container := job.Spec.Template.Spec.Containers[0]
-	if container.Image != operator.titlesImage || container.Command[1] != titlesFitMode ||
+	if container.Image != operator.titlesImage || !slices.Equal(container.Command, []string{"/titles", "fit"}) ||
 		job.Metadata.Annotations[titlesMarkedAnnotation] != "120" {
 		t.Errorf("job = %+v, want the fit on the titles image, annotated with the count", job)
 	}
 	if container.Resources.Limits["memory"] != titlesFitMemoryLimit {
 		t.Errorf("memory limit = %q, want %s", container.Resources.Limits["memory"], titlesFitMemoryLimit)
 	}
-	volumes := job.Spec.Template.Spec.Volumes
-	if len(volumes) != 2 || volumes[1].EmptyDir == nil || len(container.VolumeMounts) != 2 ||
-		container.VolumeMounts[1].MountPath != titlesFitScratch {
-		t.Errorf("volumes = %+v mounted at %+v, want the scratch emptyDir at %s", volumes,
-			container.VolumeMounts, titlesFitScratch)
+	if volumes := job.Spec.Template.Spec.Volumes; len(volumes) != 1 || len(container.VolumeMounts) != 1 {
+		t.Errorf("volumes = %+v mounted at %+v, want the library's volume alone", volumes, container.VolumeMounts)
 	}
 }
 

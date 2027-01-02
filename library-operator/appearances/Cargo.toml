@@ -13,9 +13,18 @@ path = "src/lib.rs"
 name = "appearances"
 path = "src/main.rs"
 
+[lints.rust]
+unsafe_code = "deny"
+
 # Every version is exact, so a build from this manifest resolves the same
 # crates the lock file names.
 [dependencies]
+# The environment, the clock, the end, and the log of a program.
+container = { path = "../container" }
+# Every write on the media volume, and the ledgers.
+volume = { path = "../volume" }
+# The video of a pod, its attempt, and its rescan, and the frames of ffmpeg.
+work = { path = "../work" }
 # runtime-linking opens libopenvino_c.so when the program starts, not when
 # it links. The build needs no OpenVINO installation, and the binary links
 # only the C library, so the OpenVINO libraries stay in the image that runs
@@ -36,3 +45,19 @@ image = { version = "=0.25.10", default-features = false, features = [
     "png",
 ] }
 sha2 = "=0.11.3"
+
+[dev-dependencies]
+work = { path = "../work", features = ["recorded"] }
+tempfile = "=3.27.0"
+
+# The crate is its own workspace, so cargo doesn't look for one in a directory
+# above it.
+[workspace]
+resolver = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

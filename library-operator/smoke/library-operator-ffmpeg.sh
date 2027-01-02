@@ -18,6 +18,7 @@ image=$1
 # as notices/check.sh describes.
 "$(dirname "$0")/../../notices/check.sh" "$image" \
   usr/share/doc/go/LICENSE \
+  usr/share/doc/rust/COPYRIGHT-library.html \
   usr/share/doc/mozilla-ca/copyright
 
 work=$(mktemp -d)
@@ -31,3 +32,12 @@ docker run --rm --entrypoint /usr/bin/ffmpeg "$image" -version
 # so the output goes to a file first.
 docker run --rm --entrypoint /usr/bin/ffmpeg "$image" -hwaccels > "$work/hwaccels.txt"
 grep -q vaapi "$work/hwaccels.txt"
+
+# The trickplay worker reads its work from its environment, and it has no
+# flag. Without an environment it says what it needs and ends, which
+# proves that it loads its libraries.
+if docker run --rm --entrypoint /trickplay "$image" > "$work/trickplay.txt" 2>&1; then
+  echo "$image: /trickplay ran with no environment" >&2
+  exit 1
+fi
+grep -q LIBRARY_FACT "$work/trickplay.txt"

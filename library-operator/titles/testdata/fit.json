@@ -1,0 +1,792 @@
+[
+ {
+  "name": "a model that is good",
+  "kind": "movies",
+  "before": [
+   {
+    "path": "A (2001)/.liken/titles/a.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "A (2001)/.liken/marks.yaml",
+    "text": "marks:\n    - path: a.mkv\n      kind: credits\n      start: 5000000\n      source: introdb\n    - path: a.mkv\n      kind: credits\n      start: 5400000\n      source: theintrodb\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/b.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/marks.yaml",
+    "text": "marks:\n    - path: b.mkv\n      kind: credits\n      start: 6100500\n      source: introdb\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/x.mkv.jsonl.partial-host-41",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/.y.mkv.jsonl.liken-tmp-x.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "C (2003)/.liken/titles/c.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "C (2003)/.liken/marks.yaml",
+    "text": "marks:\n    - path: c.mkv\n      kind: intro\n      start: 1000\n      source: theintrodb\n"
+   },
+   {
+    "path": "D (2004)/.liken/titles/d.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "D (2004)/.liken/marks.yaml",
+    "text": "marks: ["
+   },
+   {
+    "path": "E (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "E (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: estimate\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: introdb\n"
+   },
+   {
+    "path": "G (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1\n      source: introdb\n"
+   }
+  ],
+  "model": "{\"format\":\"liken.sh/titles/model/v1\",\"held_out\":{\"median\":2.5,\"videos\":4,\"within_10\":0.75,\"within_3\":0.5,\"within_30\":0.8},\"kind\":\"end-titles\",\"trained\":{\"groups\":2,\"left_out\":1,\"seconds\":900,\"videos\":3}}",
+  "after": [
+   {
+    "path": ".liken/titles/model.json",
+    "text": "{\"format\":\"liken.sh/titles/model/v1\",\"held_out\":{\"median\":2.5,\"videos\":4,\"within_10\":0.75,\"within_3\":0.5,\"within_30\":0.8},\"kind\":\"end-titles\",\"trained\":{\"groups\":2,\"left_out\":1,\"seconds\":900,\"videos\":3}}"
+   },
+   {
+    "path": "A (2001)/.liken/marks.yaml",
+    "text": "marks:\n    - path: a.mkv\n      kind: credits\n      start: 5000000\n      source: introdb\n    - path: a.mkv\n      kind: credits\n      start: 5400000\n      source: theintrodb\n"
+   },
+   {
+    "path": "A (2001)/.liken/titles/a.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/marks.yaml",
+    "text": "marks:\n    - path: b.mkv\n      kind: credits\n      start: 6100500\n      source: introdb\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/.y.mkv.jsonl.liken-tmp-x.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/b.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/x.mkv.jsonl.partial-host-41",
+    "text": "{}\n"
+   },
+   {
+    "path": "C (2003)/.liken/marks.yaml",
+    "text": "marks:\n    - path: c.mkv\n      kind: intro\n      start: 1000\n      source: theintrodb\n"
+   },
+   {
+    "path": "C (2003)/.liken/titles/c.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "D (2004)/.liken/marks.yaml",
+    "text": "marks: ["
+   },
+   {
+    "path": "D (2004)/.liken/titles/d.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "E (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: estimate\n"
+   },
+   {
+    "path": "E (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1\n      source: introdb\n"
+   },
+   {
+    "path": "G (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: introdb\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   }
+  ],
+  "labels": "{root}/A (2001)/a.mkv\t5400.000\t{root}/A (2001)/a.mkv\n{root}/B (2002)/b.mkv\t6100.500\t{root}/B (2002)/b.mkv\n{root}/G (2005)/e.mkv\t0.001\t{root}/G (2005)/e.mkv\n{root}/G-1 (2005)/e.mkv\t1.000\t{root}/G-1 (2005)/e.mkv\n",
+  "published": {
+   "kind": "end-titles",
+   "result": "fitted",
+   "job": "movies-titles-fit-1",
+   "at": "2026-11-14T12:00:00.0000005Z",
+   "marked": {
+    "videos": 4,
+    "groups": 4
+   },
+   "videos": 3,
+   "leftOut": 1,
+   "heldOut": 4,
+   "within3": 0.5,
+   "within10": 0.75,
+   "within30": 0.8,
+   "median": 2.5
+  },
+  "log": [
+   "library.liken.sh: fitting the titles model on 4 videos of 4 films and series",
+   "library.liken.sh: fitted the titles model on 3 videos, and it placed 75% of the 4 held-out videos within 10 seconds of their marks and 80% within 30"
+  ]
+ },
+ {
+  "name": "a model at the floor",
+  "kind": "movies",
+  "before": [
+   {
+    "path": ".liken/titles/model.json",
+    "text": "the model before"
+   },
+   {
+    "path": ".liken/titles/.model.json.liken-tmp-movies-titles-fit-0",
+    "text": "half"
+   },
+   {
+    "path": "A (2001)/.liken/titles/a.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "A (2001)/.liken/marks.yaml",
+    "text": "marks:\n    - path: a.mkv\n      kind: credits\n      start: 5000000\n      source: introdb\n    - path: a.mkv\n      kind: credits\n      start: 5400000\n      source: theintrodb\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/b.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/marks.yaml",
+    "text": "marks:\n    - path: b.mkv\n      kind: credits\n      start: 6100500\n      source: introdb\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/x.mkv.jsonl.partial-host-41",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/.y.mkv.jsonl.liken-tmp-x.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "C (2003)/.liken/titles/c.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "C (2003)/.liken/marks.yaml",
+    "text": "marks:\n    - path: c.mkv\n      kind: intro\n      start: 1000\n      source: theintrodb\n"
+   },
+   {
+    "path": "D (2004)/.liken/titles/d.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "D (2004)/.liken/marks.yaml",
+    "text": "marks: ["
+   },
+   {
+    "path": "E (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "E (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: estimate\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: introdb\n"
+   },
+   {
+    "path": "G (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1\n      source: introdb\n"
+   }
+  ],
+  "model": "{\"format\":\"liken.sh/titles/model/v1\",\"held_out\":{\"median\":2.5,\"videos\":4,\"within_10\":0.75,\"within_3\":0.5,\"within_30\":0.3},\"kind\":\"end-titles\",\"trained\":{\"groups\":2,\"left_out\":1,\"seconds\":900,\"videos\":3}}",
+  "after": [
+   {
+    "path": ".liken/titles/model.json",
+    "text": "{\"format\":\"liken.sh/titles/model/v1\",\"held_out\":{\"median\":2.5,\"videos\":4,\"within_10\":0.75,\"within_3\":0.5,\"within_30\":0.3},\"kind\":\"end-titles\",\"trained\":{\"groups\":2,\"left_out\":1,\"seconds\":900,\"videos\":3}}"
+   },
+   {
+    "path": "A (2001)/.liken/marks.yaml",
+    "text": "marks:\n    - path: a.mkv\n      kind: credits\n      start: 5000000\n      source: introdb\n    - path: a.mkv\n      kind: credits\n      start: 5400000\n      source: theintrodb\n"
+   },
+   {
+    "path": "A (2001)/.liken/titles/a.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/marks.yaml",
+    "text": "marks:\n    - path: b.mkv\n      kind: credits\n      start: 6100500\n      source: introdb\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/.y.mkv.jsonl.liken-tmp-x.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/b.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/x.mkv.jsonl.partial-host-41",
+    "text": "{}\n"
+   },
+   {
+    "path": "C (2003)/.liken/marks.yaml",
+    "text": "marks:\n    - path: c.mkv\n      kind: intro\n      start: 1000\n      source: theintrodb\n"
+   },
+   {
+    "path": "C (2003)/.liken/titles/c.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "D (2004)/.liken/marks.yaml",
+    "text": "marks: ["
+   },
+   {
+    "path": "D (2004)/.liken/titles/d.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "E (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: estimate\n"
+   },
+   {
+    "path": "E (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1\n      source: introdb\n"
+   },
+   {
+    "path": "G (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: introdb\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   }
+  ],
+  "labels": "{root}/A (2001)/a.mkv\t5400.000\t{root}/A (2001)/a.mkv\n{root}/B (2002)/b.mkv\t6100.500\t{root}/B (2002)/b.mkv\n{root}/G (2005)/e.mkv\t0.001\t{root}/G (2005)/e.mkv\n{root}/G-1 (2005)/e.mkv\t1.000\t{root}/G-1 (2005)/e.mkv\n",
+  "published": {
+   "kind": "end-titles",
+   "result": "fitted",
+   "job": "movies-titles-fit-1",
+   "at": "2026-11-14T12:00:00.0000005Z",
+   "marked": {
+    "videos": 4,
+    "groups": 4
+   },
+   "videos": 3,
+   "leftOut": 1,
+   "heldOut": 4,
+   "within3": 0.5,
+   "within10": 0.75,
+   "within30": 0.3,
+   "median": 2.5
+  },
+  "log": [
+   "library.liken.sh: fitting the titles model on 4 videos of 4 films and series",
+   "library.liken.sh: fitted the titles model on 3 videos, and it placed 75% of the 4 held-out videos within 10 seconds of their marks and 30% within 30"
+  ]
+ },
+ {
+  "name": "a model under the floor",
+  "kind": "movies",
+  "before": [
+   {
+    "path": ".liken/titles/model.json",
+    "text": "the model before"
+   },
+   {
+    "path": ".liken/titles/.model.json.liken-tmp-movies-titles-fit-0",
+    "text": "half"
+   },
+   {
+    "path": "A (2001)/.liken/titles/a.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "A (2001)/.liken/marks.yaml",
+    "text": "marks:\n    - path: a.mkv\n      kind: credits\n      start: 5000000\n      source: introdb\n    - path: a.mkv\n      kind: credits\n      start: 5400000\n      source: theintrodb\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/b.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/marks.yaml",
+    "text": "marks:\n    - path: b.mkv\n      kind: credits\n      start: 6100500\n      source: introdb\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/x.mkv.jsonl.partial-host-41",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/.y.mkv.jsonl.liken-tmp-x.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "C (2003)/.liken/titles/c.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "C (2003)/.liken/marks.yaml",
+    "text": "marks:\n    - path: c.mkv\n      kind: intro\n      start: 1000\n      source: theintrodb\n"
+   },
+   {
+    "path": "D (2004)/.liken/titles/d.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "D (2004)/.liken/marks.yaml",
+    "text": "marks: ["
+   },
+   {
+    "path": "E (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "E (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: estimate\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: introdb\n"
+   },
+   {
+    "path": "G (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1\n      source: introdb\n"
+   }
+  ],
+  "model": "{\"format\":\"liken.sh/titles/model/v1\",\"held_out\":{\"median\":2.5,\"videos\":4,\"within_10\":0.75,\"within_3\":0.5,\"within_30\":0.2},\"kind\":\"end-titles\",\"trained\":{\"groups\":2,\"left_out\":1,\"seconds\":900,\"videos\":3}}",
+  "after": [
+   {
+    "path": ".liken/titles/model.json",
+    "text": "the model before"
+   },
+   {
+    "path": "A (2001)/.liken/marks.yaml",
+    "text": "marks:\n    - path: a.mkv\n      kind: credits\n      start: 5000000\n      source: introdb\n    - path: a.mkv\n      kind: credits\n      start: 5400000\n      source: theintrodb\n"
+   },
+   {
+    "path": "A (2001)/.liken/titles/a.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/marks.yaml",
+    "text": "marks:\n    - path: b.mkv\n      kind: credits\n      start: 6100500\n      source: introdb\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/.y.mkv.jsonl.liken-tmp-x.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/b.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/x.mkv.jsonl.partial-host-41",
+    "text": "{}\n"
+   },
+   {
+    "path": "C (2003)/.liken/marks.yaml",
+    "text": "marks:\n    - path: c.mkv\n      kind: intro\n      start: 1000\n      source: theintrodb\n"
+   },
+   {
+    "path": "C (2003)/.liken/titles/c.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "D (2004)/.liken/marks.yaml",
+    "text": "marks: ["
+   },
+   {
+    "path": "D (2004)/.liken/titles/d.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "E (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: estimate\n"
+   },
+   {
+    "path": "E (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1\n      source: introdb\n"
+   },
+   {
+    "path": "G (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: introdb\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   }
+  ],
+  "labels": "{root}/A (2001)/a.mkv\t5400.000\t{root}/A (2001)/a.mkv\n{root}/B (2002)/b.mkv\t6100.500\t{root}/B (2002)/b.mkv\n{root}/G (2005)/e.mkv\t0.001\t{root}/G (2005)/e.mkv\n{root}/G-1 (2005)/e.mkv\t1.000\t{root}/G-1 (2005)/e.mkv\n",
+  "published": {
+   "kind": "end-titles",
+   "result": "rejected",
+   "reason": "the model placed 20% of the 4 held-out videos within 30 seconds of their marks, under the floor of 30%",
+   "job": "movies-titles-fit-1",
+   "at": "2026-11-14T12:00:00.0000005Z",
+   "marked": {
+    "videos": 4,
+    "groups": 4
+   },
+   "videos": 3,
+   "leftOut": 1,
+   "heldOut": 4,
+   "within3": 0.5,
+   "within10": 0.75,
+   "within30": 0.2,
+   "median": 2.5
+  },
+  "log": [
+   "library.liken.sh: fitting the titles model on 4 videos of 4 films and series",
+   "library.liken.sh: left the model as it was: the model placed 20% of the 4 held-out videos within 30 seconds of their marks, under the floor of 30%"
+  ]
+ },
+ {
+  "name": "a fit that fails",
+  "kind": "movies",
+  "before": [
+   {
+    "path": ".liken/titles/model.json",
+    "text": "the model before"
+   },
+   {
+    "path": ".liken/titles/.model.json.liken-tmp-movies-titles-fit-0",
+    "text": "half"
+   },
+   {
+    "path": "A (2001)/.liken/titles/a.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "A (2001)/.liken/marks.yaml",
+    "text": "marks:\n    - path: a.mkv\n      kind: credits\n      start: 5000000\n      source: introdb\n    - path: a.mkv\n      kind: credits\n      start: 5400000\n      source: theintrodb\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/b.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/marks.yaml",
+    "text": "marks:\n    - path: b.mkv\n      kind: credits\n      start: 6100500\n      source: introdb\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/x.mkv.jsonl.partial-host-41",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/.y.mkv.jsonl.liken-tmp-x.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "C (2003)/.liken/titles/c.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "C (2003)/.liken/marks.yaml",
+    "text": "marks:\n    - path: c.mkv\n      kind: intro\n      start: 1000\n      source: theintrodb\n"
+   },
+   {
+    "path": "D (2004)/.liken/titles/d.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "D (2004)/.liken/marks.yaml",
+    "text": "marks: ["
+   },
+   {
+    "path": "E (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "E (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: estimate\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: introdb\n"
+   },
+   {
+    "path": "G (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1\n      source: introdb\n"
+   }
+  ],
+  "model": "",
+  "after": [
+   {
+    "path": ".liken/titles/model.json",
+    "text": "the model before"
+   },
+   {
+    "path": "A (2001)/.liken/marks.yaml",
+    "text": "marks:\n    - path: a.mkv\n      kind: credits\n      start: 5000000\n      source: introdb\n    - path: a.mkv\n      kind: credits\n      start: 5400000\n      source: theintrodb\n"
+   },
+   {
+    "path": "A (2001)/.liken/titles/a.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/marks.yaml",
+    "text": "marks:\n    - path: b.mkv\n      kind: credits\n      start: 6100500\n      source: introdb\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/.y.mkv.jsonl.liken-tmp-x.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/b.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "B (2002)/.liken/titles/x.mkv.jsonl.partial-host-41",
+    "text": "{}\n"
+   },
+   {
+    "path": "C (2003)/.liken/marks.yaml",
+    "text": "marks:\n    - path: c.mkv\n      kind: intro\n      start: 1000\n      source: theintrodb\n"
+   },
+   {
+    "path": "C (2003)/.liken/titles/c.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "D (2004)/.liken/marks.yaml",
+    "text": "marks: ["
+   },
+   {
+    "path": "D (2004)/.liken/titles/d.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "E (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: estimate\n"
+   },
+   {
+    "path": "E (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1\n      source: introdb\n"
+   },
+   {
+    "path": "G (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/marks.yaml",
+    "text": "marks:\n    - path: e.mkv\n      kind: credits\n      start: 1000\n      source: introdb\n"
+   },
+   {
+    "path": "G-1 (2005)/.liken/titles/e.mkv.jsonl",
+    "text": "{}\n"
+   }
+  ],
+  "labels": "{root}/A (2001)/a.mkv\t5400.000\t{root}/A (2001)/a.mkv\n{root}/B (2002)/b.mkv\t6100.500\t{root}/B (2002)/b.mkv\n{root}/G (2005)/e.mkv\t0.001\t{root}/G (2005)/e.mkv\n{root}/G-1 (2005)/e.mkv\t1.000\t{root}/G-1 (2005)/e.mkv\n",
+  "published": {
+   "kind": "end-titles",
+   "result": "failed",
+   "reason": "titles: too few videos have a reading",
+   "job": "movies-titles-fit-1",
+   "at": "2026-11-14T12:00:00.0000005Z",
+   "marked": {
+    "videos": 4,
+    "groups": 4
+   },
+   "videos": 0,
+   "leftOut": 0,
+   "heldOut": 0,
+   "within3": 0,
+   "within10": 0,
+   "within30": 0,
+   "median": 0
+  },
+  "log": [
+   "library.liken.sh: fitting the titles model on 4 videos of 4 films and series",
+   "library.liken.sh: could not fit the titles model: titles train: exit status 1: titles: too few videos have a reading"
+  ]
+ },
+ {
+  "name": "the episodes of a series",
+  "kind": "series",
+  "before": [
+   {
+    "path": "Show/Season 01/.liken/titles/s01e01.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "Show/Season 01/.liken/marks.yaml",
+    "text": "marks:\n    - path: s01e01.mkv\n      kind: credits\n      start: 1300000\n      source: introdb\n"
+   },
+   {
+    "path": "Show/Season 02/.liken/titles/s02e01.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "Show/Season 02/.liken/marks.yaml",
+    "text": "marks:\n    - path: s02e01.mkv\n      kind: credits\n      start: 1310000\n      source: introdb\n"
+   }
+  ],
+  "model": "{\"format\":\"liken.sh/titles/model/v1\",\"held_out\":{\"median\":2.5,\"videos\":4,\"within_10\":0.75,\"within_3\":0.5,\"within_30\":0.995},\"kind\":\"end-titles\",\"trained\":{\"groups\":2,\"left_out\":1,\"seconds\":900,\"videos\":3}}",
+  "after": [
+   {
+    "path": ".liken/titles/model.json",
+    "text": "{\"format\":\"liken.sh/titles/model/v1\",\"held_out\":{\"median\":2.5,\"videos\":4,\"within_10\":0.75,\"within_3\":0.5,\"within_30\":0.995},\"kind\":\"end-titles\",\"trained\":{\"groups\":2,\"left_out\":1,\"seconds\":900,\"videos\":3}}"
+   },
+   {
+    "path": "Show/Season 01/.liken/marks.yaml",
+    "text": "marks:\n    - path: s01e01.mkv\n      kind: credits\n      start: 1300000\n      source: introdb\n"
+   },
+   {
+    "path": "Show/Season 01/.liken/titles/s01e01.mkv.jsonl",
+    "text": "{}\n"
+   },
+   {
+    "path": "Show/Season 02/.liken/marks.yaml",
+    "text": "marks:\n    - path: s02e01.mkv\n      kind: credits\n      start: 1310000\n      source: introdb\n"
+   },
+   {
+    "path": "Show/Season 02/.liken/titles/s02e01.mkv.jsonl",
+    "text": "{}\n"
+   }
+  ],
+  "labels": "{root}/Show/Season 01/s01e01.mkv\t1300.000\t{root}/Show\n{root}/Show/Season 02/s02e01.mkv\t1310.000\t{root}/Show\n",
+  "published": {
+   "kind": "end-titles",
+   "result": "fitted",
+   "job": "movies-titles-fit-1",
+   "at": "2026-11-14T12:00:00.0000005Z",
+   "marked": {
+    "videos": 2,
+    "groups": 1
+   },
+   "videos": 3,
+   "leftOut": 1,
+   "heldOut": 4,
+   "within3": 0.5,
+   "within10": 0.75,
+   "within30": 0.995,
+   "median": 2.5
+  },
+  "log": [
+   "library.liken.sh: fitting the titles model on 2 videos of 1 films and series",
+   "library.liken.sh: fitted the titles model on 3 videos, and it placed 75% of the 4 held-out videos within 10 seconds of their marks and 100% within 30"
+  ]
+ },
+ {
+  "name": "a library without a reading",
+  "kind": "movies",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "model": "",
+  "after": [
+   {
+    "path": ".liken/titles/",
+    "text": ""
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "labels": "",
+  "published": {
+   "kind": "end-titles",
+   "result": "failed",
+   "reason": "titles: too few videos have a reading",
+   "job": "movies-titles-fit-1",
+   "at": "2026-11-14T12:00:00.0000005Z",
+   "marked": {
+    "videos": 0,
+    "groups": 0
+   },
+   "videos": 0,
+   "leftOut": 0,
+   "heldOut": 0,
+   "within3": 0,
+   "within10": 0,
+   "within30": 0,
+   "median": 0
+  },
+  "log": [
+   "library.liken.sh: fitting the titles model on 0 videos of 0 films and series",
+   "library.liken.sh: could not fit the titles model: titles train: exit status 1: titles: too few videos have a reading"
+  ]
+ }
+]

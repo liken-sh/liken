@@ -8,6 +8,7 @@ use std::fs;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
+use volume::Volume;
 
 use crate::Error;
 use crate::signals;
@@ -96,13 +97,10 @@ impl Model {
         Ok(model)
     }
 
-    // Writes the model under its name in one rename, so a `place` that
-    // starts during a `train` reads the old model or the new one.
-    pub fn save(&self, path: &Path) -> Result<(), Error> {
-        let partial = crate::reading::partial(path);
-        fs::write(&partial, serde_json::to_string(self)?)?;
-        fs::rename(&partial, path)?;
-        Ok(())
+    // The door to the volume gives the file its name in one rename, so a
+    // `place` that starts during a fit reads the old model or the new one.
+    pub fn save(&self, path: &Path, volume: &Volume) -> Result<(), Error> {
+        Ok(volume.write(path, serde_json::to_string(self)?.as_bytes())?)
     }
 }
 
@@ -159,7 +157,7 @@ pub mod tests {
     #[test]
     fn a_saved_model_loads_as_it_was() {
         let path = scratch("model").join("model.json");
-        model().save(&path).unwrap();
+        model().save(&path, &Volume::new("test")).unwrap();
         assert_eq!(Model::load(&path).unwrap(), model());
     }
 
@@ -168,7 +166,7 @@ pub mod tests {
         let path = scratch("model-columns").join("model.json");
         let mut other = model();
         other.columns.pop();
-        other.save(&path).unwrap();
+        other.save(&path, &Volume::new("test")).unwrap();
         assert!(
             Model::load(&path)
                 .unwrap_err()
@@ -182,7 +180,7 @@ pub mod tests {
         let path = scratch("model-kind").join("model.json");
         let mut other = model();
         other.kind = "main-titles".into();
-        other.save(&path).unwrap();
+        other.save(&path, &Volume::new("test")).unwrap();
         assert!(
             Model::load(&path)
                 .unwrap_err()

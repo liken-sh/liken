@@ -6,6 +6,7 @@
 // in mpv.
 
 pub mod detect;
+pub mod faceless;
 pub mod frames;
 pub mod gallery;
 pub mod knn_guard;
@@ -20,4 +21,5 @@ pub mod runtime;
 pub mod sheets;
 pub mod spans;
 pub mod summary;
+pub mod worker;
 pub mod yunet;

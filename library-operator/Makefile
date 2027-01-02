@@ -20,7 +20,7 @@
 .DELETE_ON_ERROR:
 
 .PHONY: test
-test: test-go test-media-browser test-nfo test-progress test-container test-programs test-volume test-docs
+test: test-go test-media-browser test-nfo test-progress test-container test-programs test-volume test-workers test-docs
 
 # One run of the tests gives both the race check and the coverage
 # profile, because -race with -covermode=atomic does both.
@@ -78,6 +78,14 @@ test-programs:
 test-volume:
 	$(MAKE) -C volume test
 
+# The workers of the heavy facts, and what they share.
+.PHONY: test-workers
+test-workers:
+	$(MAKE) -C work test
+	$(MAKE) -C trickplay test
+	$(MAKE) -C appearances test
+	$(MAKE) -C titles test
+
 .PHONY: test-docs
 test-docs:
 # The reference pages are generated and committed, so a checkout
@@ -119,13 +127,16 @@ test-docs:
 # and needs nothing installed. -root names the tree the inputs
 # describe, which is this directory.
 COVERAGE_INPUTS := coverage.out coverage-media-browser.xml coverage-nfo.xml coverage-progress.xml \
-	coverage-container.xml coverage-programs.xml
+	coverage-container.xml coverage-programs.xml \
+	coverage-work.xml coverage-trickplay.xml coverage-appearances.xml coverage-titles.xml
 
 .PHONY: coverage-report
 coverage-report:
 	cd docs && go tool coverage -title library-operator -root .. \
 		-label Go -label "Rust (media-browser)" -label "Rust (nfo)" -label "Rust (progress)" \
 		-label "Rust (container)" -label "Rust (programs)" \
+		-label "Rust (work)" -label "Rust (trickplay)" \
+		-label "Rust (appearances)" -label "Rust (titles)" \
 		-out ../coverage.html \
 		$(addprefix ../,$(COVERAGE_INPUTS))
 

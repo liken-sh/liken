@@ -88,6 +88,11 @@ func foldTitlesResult[T comparable](desk *titlesResults[T], topic, namespace, na
 	desk.fold(namespace, name, result)
 }
 
+// How long the publish of a result may take. It is a connect, one message,
+// and its answer, so a broker that takes longer is one the pod cannot reach,
+// and the pod fails for the Job to retry.
+const titlesPublishTimeout = time.Minute
+
 // Publishes one result retained, so an operator that restarts reads the last
 // result of each Library back from the broker. The client identifier names
 // the container's role and the Job, so the session does not take over
@@ -98,7 +103,7 @@ func publishTitlesResult(ctx context.Context, dial func(context.Context) (net.Co
 	if err != nil {
 		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, workItemTimeout)
+	ctx, cancel := context.WithTimeout(ctx, titlesPublishTimeout)
 	defer cancel()
 	session, err := openBusSession(ctx, dial, client)
 	if err != nil {
@@ -111,12 +116,13 @@ func publishTitlesResult(ctx context.Context, dial func(context.Context) (net.Co
 	return session.flush()
 }
 
-// What one Job of the titles model states of its own: the role, how long it
-// may run, what it asks for, the annotations the trigger reads back, the
-// directory of its scratch emptyDir, and the environment beside the
-// Library's.
+// What one Job of the titles model states of its own: the role, the program
+// of the image, how long it may run, what it asks for, the annotations the
+// trigger reads back, the directory of its scratch emptyDir, which is empty
+// where it needs none, and the environment beside the Library's.
 type titlesJobSpec struct {
 	mode        string
+	command     []string
 	timeout     time.Duration
 	resources   ResourceRequirements
 	annotations map[string]string
@@ -129,7 +135,7 @@ type titlesJobSpec struct {
 
 // One Job of the titles model, owned by the Library so the garbage collector
 // takes it with the Library. It is one pod on the titles image, on the volume
-// the phases write, and an emptyDir for the files the run writes for the
+// the phases write, and an emptyDir where the run writes files for the
 // tool. The pod holds no Kubernetes credential: it publishes its result on
 // the bus.
 func buildTitlesJob(library *Library, images jobImages, spec titlesJobSpec, created time.Time) *Job {
@@ -157,18 +163,22 @@ func buildTitlesJob(library *Library, images jobImages, spec titlesJobSpec, crea
 		RestartPolicy:                 "Never",
 		TerminationGracePeriodSeconds: &grace,
 		AutomountServiceAccountToken:  &noToken,
-		Volumes:                       []Volume{volume, {Name: scratchVolumeName, EmptyDir: &EmptyDirVolumeSource{}}},
+		Volumes:                       []Volume{volume},
 		Containers: []Container{{
 			Name:    spec.mode,
 			Image:   images.titles,
-			Command: []string{podBinary, spec.mode},
+			Command: spec.command,
 			Env:     append(env, spec.env...),
 			VolumeMounts: []VolumeMount{
-				{Name: phaseVolumeOf(library), MountPath: libraryMountPath, ReadOnly: spec.readOnly},
-				{Name: scratchVolumeName, MountPath: spec.scratch}},
+				{Name: phaseVolumeOf(library), MountPath: libraryMountPath, ReadOnly: spec.readOnly}},
 			Resources:       spec.resources,
 			SecurityContext: unprivileged(),
 		}},
+	}
+	if spec.scratch != "" {
+		pod.Volumes = append(pod.Volumes, Volume{Name: scratchVolumeName, EmptyDir: &EmptyDirVolumeSource{}})
+		pod.Containers[0].VolumeMounts = append(pod.Containers[0].VolumeMounts,
+			VolumeMount{Name: scratchVolumeName, MountPath: spec.scratch})
 	}
 	return &Job{
 		APIVersion: batchAPIVersion,

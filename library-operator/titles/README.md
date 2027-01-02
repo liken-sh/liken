@@ -25,6 +25,17 @@ the design.
   `N` threads. It takes well under a second for a video, so it runs
   again over every reading when the model changes.
 
+Two more commands are the containers of a `Job`'s pod, and read their
+settings from the environment that the operator sets:
+
+- `titles worker` reads its video from the bus, does what `read` does,
+  writes the attempt to `.liken/titles.yaml`, and asks the operator to
+  rescan the title folder.
+- `titles fit` makes the labels from the marks ledgers of a library, does
+  what `train` does, writes the model to `.liken/titles/model.json` under
+  the library's root when it places enough videos, and publishes the
+  result on the bus.
+
 Each cluster trains the placement model on its own library. The
 repository includes neither a trained placement model nor a video
 list.
@@ -149,7 +160,7 @@ second, and a mark that the picture contradicts is overruled.
 
 `train` reads a file of labels, one video a line: the video's path, the
 second its end titles start, and the name of its film or series, with
-tabs between them. The operator writes that file from the marks that
+tabs between them. `titles fit` makes the same labels from the marks that
 the two databases gave. `train` then:
 
 1. Fits five models, each without a fifth of the films and series, and

@@ -19,6 +19,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 )
 
 const (
@@ -369,4 +372,36 @@ func fitTint(cells []labCell) (a, b tintCurve) {
 		a[row], b[row] = system[row][3]/system[row][row], system[row][4]/system[row][row]
 	}
 	return a, b
+}
+
+// The extension of a trickplay sheet.
+const sheetExtension = ".jpg"
+
+// The sheets of one folder, in the order of their numbers. A name that is
+// not a number is not a sheet.
+func sheetsIn(directory string) ([]string, error) {
+	entries, err := os.ReadDir(directory)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || filepath.Ext(name) != sheetExtension {
+			continue
+		}
+		if _, err := strconv.Atoi(strings.TrimSuffix(name, sheetExtension)); err != nil {
+			continue
+		}
+		names = append(names, name)
+	}
+	slices.SortFunc(names, func(a, b string) int { return sheetIndex(a) - sheetIndex(b) })
+	return names, nil
+}
+
+// A name that reached the list above parses, so a failure here is impossible
+// and reads as the first sheet.
+func sheetIndex(name string) int {
+	index, _ := strconv.Atoi(strings.TrimSuffix(name, sheetExtension))
+	return index
 }

@@ -27,6 +27,20 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
 
+// The environment of a worker container beside the Library's own: the one
+// fact it runs, the address of the Library's webhook on the operator, the
+// library Job whose list it works, and the time that Job's enrich run
+// finished, in RFC 3339, which is the time the gap counts from. The Job
+// controller sets the index in each pod of an Indexed Job, and the downward
+// API gives the pod how many pods of its index failed before it.
+const (
+	libraryFactVariable    = "LIBRARY_FACT"
+	libraryWebhookVariable = "LIBRARY_WEBHOOK"
+	workListVariable       = "LIBRARY_WORK_LIST"
+	gapSinceVariable       = "LIBRARY_GAP_SINCE"
+	indexFailuresVariable  = "JOB_INDEX_FAILURES"
+)
+
 // How long a worker Job may run before Kubernetes ends it. A worker holds no
 // gate, so the deadline bounds only a worker that hangs. A list after a
 // requested re-render can hold days of decoding, so a healthy worker can
@@ -267,7 +281,7 @@ func factWorkerPod(library *Library, worker factWorker, images jobImages, bus bu
 	container := Container{
 		Name:            worker.fact,
 		Image:           worker.image(images),
-		Command:         []string{podBinary, workerMode},
+		Command:         worker.command,
 		Env:             append(env, bus.env()...),
 		VolumeMounts:    []VolumeMount{{Name: phaseVolumeOf(library), MountPath: libraryMountPath}},
 		Resources:       worker.resources(library),

@@ -13,6 +13,8 @@
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 
+use work::pass::Pass;
+
 use crate::Error;
 use crate::changepoint::Placement;
 use crate::each::each;
@@ -24,7 +26,6 @@ use crate::trees::{self, Forest};
 
 pub struct Settings {
     pub records: Option<PathBuf>,
-    pub out: PathBuf,
     // Where to write the placement of each held-out video, for a person
     // who wants to look at the ones that are far from their mark.
     pub placements: Option<PathBuf>,
@@ -119,7 +120,12 @@ struct Set {
 }
 
 impl Set {
-    fn load(labels: &[Label], records: Option<&Path>, threads: usize) -> Result<Set, Error> {
+    fn load(
+        labels: &[Label],
+        records: Option<&Path>,
+        threads: usize,
+        pass: &Pass,
+    ) -> Result<Set, Error> {
         // The columns' edges come from one row in seven of every reading.
         // The whole matrix as floats would be 600 bytes a second, and as
         // bins it is 146.
@@ -137,6 +143,7 @@ impl Set {
         }
         let edges = trees::edges(&sample, WIDTH);
         drop(sample);
+        pass.limit.check()?;
         let binned = each(labels, threads, |label| {
             matrix_of(label, records).map(|(matrix, duration)| {
                 (trees::bins(&matrix.values, &edges), matrix.times, duration)
@@ -184,7 +191,12 @@ impl Set {
     // that `keep` names. A video is in a forest's share or out of it by a
     // hash of its place and the forest's number, so two trainings on the
     // same videos fit the same forests.
-    fn fit(&self, keep: impl Fn(&Video) -> bool, settings: &trees::Settings) -> Forest {
+    fn fit(
+        &self,
+        keep: impl Fn(&Video) -> bool,
+        settings: &trees::Settings,
+        pass: &Pass,
+    ) -> Result<Forest, Error> {
         let forests = (0..BAGS)
             .map(|bag| {
                 let rows = self.rows(|video| {
@@ -193,10 +205,17 @@ impl Set {
                         >> 33;
                     keep(video) && (BAGS == 1 || draw % 100 < BAG_SHARE)
                 });
-                trees::fit(&self.bins, &self.edges, &self.started, &rows, settings)
+                trees::fit(
+                    &self.bins,
+                    &self.edges,
+                    &self.started,
+                    &rows,
+                    settings,
+                    &|| pass.limit.check(),
+                )
             })
-            .collect();
-        trees::mean(forests)
+            .collect::<Result<_, _>>()?;
+        Ok(trees::mean(forests))
     }
 
     // The model's answers for one video. A forest splits on a column's
@@ -227,7 +246,12 @@ impl Set {
 
     // Every video's answers from a forest fitted without its fold and
     // without the videos in `left_out`.
-    fn held_out(&self, left_out: &HashSet<usize>, settings: &trees::Settings) -> Vec<Item> {
+    fn held_out(
+        &self,
+        left_out: &HashSet<usize>,
+        settings: &trees::Settings,
+        pass: &Pass,
+    ) -> Result<Vec<Item>, Error> {
         let mut items: Vec<Option<Item>> = self.videos.iter().map(|_| None).collect();
         for fold in 0..FOLDS {
             let rows =
@@ -238,23 +262,23 @@ impl Set {
             let forest = self.fit(
                 |video| video.fold != fold && !left_out.contains(&video.first_row),
                 settings,
-            );
+                pass,
+            )?;
             for (index, video) in self.videos.iter().enumerate() {
                 if video.fold == fold {
                     items[index] = Some(self.item(video, &forest));
                 }
             }
-            eprintln!(
+            pass.say(&format!(
                 "fold {} of {FOLDS}: fitted on {} seconds",
                 fold + 1,
                 rows.len()
-            );
+            ));
         }
         // A fold that holds every video has nothing to fit on, and its
         // videos then have no answers.
-        self.videos
-            .iter()
-            .zip(items)
+        let items = self.videos.iter().zip(items);
+        Ok(items
             .map(|(video, item)| {
                 item.unwrap_or_else(|| Item {
                     video: video.label.video.clone(),
@@ -264,7 +288,7 @@ impl Set {
                     mark: None,
                 })
             })
-            .collect()
+            .collect())
     }
 
     // The distance from each placement to its video's mark. A reading
@@ -319,15 +343,20 @@ fn lag(set: &Set, placed: &[Placement]) -> f64 {
     (near[near.len() / 2] * 10.0).round() / 10.0
 }
 
-pub fn run(labels: &[Label], settings: &Settings) -> Result<Model, Error> {
-    let set = Set::load(labels, settings.records.as_deref(), settings.trees.threads)?;
-    eprintln!(
+pub fn run(labels: &[Label], settings: &Settings, pass: &Pass) -> Result<Model, Error> {
+    let set = Set::load(
+        labels,
+        settings.records.as_deref(),
+        settings.trees.threads,
+        pass,
+    )?;
+    pass.say(&format!(
         "{} of {} labeled videos have a reading",
         set.videos.len(),
         labels.len()
-    );
+    ));
 
-    let first = set.held_out(&HashSet::new(), &settings.trees);
+    let first = set.held_out(&HashSet::new(), &settings.trees, pass)?;
     let placed = place::place(&first, FIRST_TEMPERATURE, 0.0);
     let left_out: HashSet<usize> = set
         .videos
@@ -338,12 +367,12 @@ pub fn run(labels: &[Label], settings: &Settings) -> Result<Model, Error> {
         })
         .map(|(video, _)| video.first_row)
         .collect();
-    eprintln!(
+    pass.say(&format!(
         "{} marks are far from a sure placement, and the next fits leave them out",
         left_out.len()
-    );
+    ));
 
-    let mut second = set.held_out(&left_out, &settings.trees);
+    let mut second = set.held_out(&left_out, &settings.trees, pass)?;
     let temperature = temperature(&set, &second);
     let lag = lag(&set, &place::place(&second, temperature, 0.0));
     let placed = place::place(&second, temperature, lag);
@@ -380,13 +409,14 @@ pub fn run(labels: &[Label], settings: &Settings) -> Result<Model, Error> {
     let forest = set.fit(
         |video| !left_out.contains(&video.first_row),
         &settings.trees,
-    );
+        pass,
+    )?;
     let groups: BTreeSet<&str> = set
         .videos
         .iter()
         .map(|video| video.label.group.as_str())
         .collect();
-    let model = Model {
+    Ok(Model {
         format: model::FORMAT.into(),
         kind: model::END_TITLES.into(),
         trained: Trained {
@@ -400,16 +430,16 @@ pub fn run(labels: &[Label], settings: &Settings) -> Result<Model, Error> {
         lag,
         columns: signals::columns(),
         forest,
-    };
-    model.save(&settings.out)?;
-    Ok(model)
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use work::recorded::with_pass;
+
     use super::*;
-    use crate::reading::tests::{header, scratch, second};
-    use crate::reading::{Header, Range, Writer};
+    use crate::reading::tests::{header, scratch, second, write};
+    use crate::reading::{Header, Range};
     use crate::textboxes::TextBox;
 
     #[test]
@@ -446,17 +476,17 @@ mod tests {
                     ranges: vec![Range(0.0, 300.0)],
                     ..header()
                 };
-                let mut writer = Writer::create(&reading::path(&video, None), &header).unwrap();
-                for t in 0..300 {
+                let row = |t: i32| {
                     let mut row = second(t as f64);
                     if t >= start || (t + n) % 50 < 3 {
                         row.boxes = vec![TextBox(0.5, 0.5, 0.4, 0.05)];
                         row.coverage = 0.02;
                     }
                     row.dark = if t >= start { 0.9 } else { 0.2 };
-                    writer.second(&row).unwrap();
-                }
-                writer.land().unwrap();
+                    row
+                };
+                let seconds: Vec<_> = (0..300).map(row).collect();
+                write(&reading::path(&video, None), &header, &seconds);
                 Label {
                     video,
                     start: (start + if n % 10 == 0 { 100 } else { 0 }) as f64,
@@ -469,7 +499,6 @@ mod tests {
     fn settings(folder: &Path) -> Settings {
         Settings {
             records: None,
-            out: folder.join("model.json"),
             placements: Some(folder.join("placements.tsv")),
             trees: trees::Settings {
                 trees: 30,
@@ -481,13 +510,12 @@ mod tests {
     #[test]
     fn run_fits_a_model_that_places_videos_it_did_not_see() {
         let folder = scratch("train");
-        let model = run(&library(&folder), &settings(&folder)).unwrap();
+        let model = with_pass(|pass| run(&library(&folder), &settings(&folder), pass)).unwrap();
         assert_eq!(model.held_out.videos, 40);
         // The four late marks are the only placements far from a mark.
         assert_eq!(model.held_out.within_10, 0.9);
         assert_eq!(model.trained.left_out, 4);
         assert_eq!((model.trained.videos, model.trained.groups), (36, 40));
-        assert_eq!(Model::load(&folder.join("model.json")).unwrap(), model);
         let placements = std::fs::read_to_string(folder.join("placements.tsv")).unwrap();
         assert_eq!(placements.lines().count(), 40);
     }
@@ -500,6 +528,6 @@ mod tests {
             start: 10.0,
             group: "absent".into(),
         };
-        assert!(run(&[absent], &settings(&folder)).is_err());
+        assert!(with_pass(|pass| run(&[absent], &settings(&folder), pass)).is_err());
     }
 }

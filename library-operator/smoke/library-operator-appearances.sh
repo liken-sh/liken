@@ -11,13 +11,13 @@
 # not when it starts, so only a run of the passes proves them. The
 # image's own ffmpeg makes a short test video with no faces in a movie
 # folder, and the worker runs on it the way a pod of the worker Job runs:
-# the pod program reads its one video from the bus, runs detect and
+# it reads its one video from the bus, runs the passes of detect and
 # match, and writes the ledger. A worker pod reads the retained message
 # at its index from the broker, and this script stands in for the broker
 # with a server that holds that one message, because the broker is
-# upstream's, and the session the pod speaks is proved by the Go tests
-# and on a test cluster. --device auto loads the GPU plugin and Intel's OpenCL runtime
-# to look for a GPU. The runner has none, so the models run on the CPU,
+# upstream's, and the session the pod speaks is proved by the tests of the
+# crate work and on a test cluster. --device auto loads the GPU plugin and
+# Intel's OpenCL runtime to look for a GPU. The runner has none, so the models run on the CPU,
 # and the GPU's compiler is proved on hardware.
 set -euo pipefail
 
@@ -27,7 +27,6 @@ image=$1
 # as notices/check.sh describes, and the SBOM record of OpenVINO and
 # the models, in which syft finds no package of its own.
 "$(dirname "$0")/../../notices/check.sh" "$image" \
-  usr/share/doc/go/LICENSE \
   usr/share/doc/rust/COPYRIGHT-library.html \
   usr/share/doc/openvino/EULA.txt \
   usr/share/doc/intel-graphics-compiler/NOTICES.txt \
@@ -126,6 +125,8 @@ while True:
                 if body[4:4 + filter_length].decode() == topic:
                     name = topic.encode()
                     conn.sendall(packet(0x31, struct.pack(">H", len(name)) + name + payload))
+            elif kind == 0xA0:
+                conn.sendall(packet(0xB0, body[:2]))
             elif kind == 0xC0:
                 conn.sendall(packet(0xD0, b""))
             elif kind == 0xE0:
@@ -145,7 +146,7 @@ if ! read -r -t 5 port <&"$ready"; then
 fi
 exec {ready}<&-
 
-run --network host --entrypoint /library-operator-pod \
+run --network host \
   --env LIBRARY_FACT=appearances --env LIBRARY_KIND=movies --env LIBRARY_ROOT= \
   --env LIBRARY_NAMESPACE=smoke --env LIBRARY_NAME=movies \
   --env LIBRARY_BUS_ADDRESS="mqtt://127.0.0.1:$port" --env LIBRARY_WORK_LIST="$list" \

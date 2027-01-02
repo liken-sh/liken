@@ -159,10 +159,11 @@ pub fn run(
 
 #[cfg(test)]
 mod tests {
+    use volume::Volume;
+
     use super::*;
     use crate::model::tests::model;
-    use crate::reading::Writer;
-    use crate::reading::tests::{header, scratch, second};
+    use crate::reading::tests::{header, scratch, second, write};
     use crate::textboxes::TextBox;
 
     // An episode of 400 seconds whose answers say the titles start
@@ -235,17 +236,13 @@ mod tests {
     fn run_places_a_video_from_its_reading_and_the_model() {
         let folder = scratch("place");
         let video = folder.join("film.mkv");
-        let mut writer = Writer::create(&reading::path(&video, None), &header()).unwrap();
-        for t in 40..100 {
-            let mut row = second(t as f64);
-            if t >= 70 {
-                row.boxes = vec![TextBox(0.5, 0.5, 0.4, 0.05)];
-            }
-            writer.second(&row).unwrap();
+        let mut seconds: Vec<_> = (40..100).map(|t| second(t as f64)).collect();
+        for row in &mut seconds[30..] {
+            row.boxes = vec![TextBox(0.5, 0.5, 0.4, 0.05)];
         }
-        writer.land().unwrap();
+        write(&reading::path(&video, None), &header(), &seconds);
         let path = folder.join("model.json");
-        model().save(&path).unwrap();
+        model().save(&path, &Volume::new("test")).unwrap();
         let answers = run(
             std::slice::from_ref(&video),
             &path,

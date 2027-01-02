@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"slices"
 	"testing"
 )
@@ -134,4 +136,18 @@ func TestAListOperationOnALostConnectionFails(t *testing.T) {
 			}
 		})
 	}
+}
+
+// The video at one index of a list, as a worker reads it, and whether the
+// broker holds one.
+func readWorkItem(session *busSession, base string, list workList, index int) (workItem, bool, error) {
+	payload, held, err := session.readRetained(list.itemTopic(base, index))
+	if err != nil || !held {
+		return workItem{}, false, err
+	}
+	var item workItem
+	if err := json.Unmarshal(payload, &item); err != nil || item.Path == "" {
+		return workItem{}, false, fmt.Errorf("the item at index %d is not a video: %q", index, payload)
+	}
+	return item, true, nil
 }

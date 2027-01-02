@@ -37,11 +37,6 @@ type workItem struct {
 	arrived    int64
 }
 
-// The length of the video, which says how many thumbnails cover it.
-func (i workItem) duration() time.Duration {
-	return time.Duration(i.DurationMs) * time.Millisecond
-}
-
 // One fact's gap out of the local copy of the catalog. A worker fact's gap
 // query selects the path, the size, the length, and the arrival of each
 // video, in that order.

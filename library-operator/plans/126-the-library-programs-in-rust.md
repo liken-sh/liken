@@ -1,7 +1,8 @@
 # 126, The library programs in Rust
 
-Proposed on 2027-01-02. Partly built: the shared crates exist, and the modes `jellyfin` and
-`jellyfin-backfill` run in pods from the image `library-operator-programs`. This is the part of `library-operator` in [root plan
+Proposed on 2027-01-02. Partly built: the shared crates exist, the modes `jellyfin` and
+`jellyfin-backfill` run in pods from the image `library-operator-programs`, and the workers of the
+heavy facts are programs of their own. This is the part of `library-operator` in [root plan
 112](../../plans/112-go-for-the-operators-and-rust-for-their-programs.md).
 
 ## The problem
@@ -28,10 +29,11 @@ Nobody has measured the Rust programs with a large library yet.
 | Crate | What it does | Who uses it |
 | --- | --- | --- |
 | `sqlite-operator/client/` | The client of `notify.sock`; opens a copy with the right settings; writes, waits until the rows are safe on other machines, and writes again | The programs here, and the media browser |
-| `library-operator/volume/` | The only way to write to a media volume: a temporary file and a rename, the owner, the locks, the ledgers in `.liken/` | The programs, `appearances`, `titles` |
+| `library-operator/volume/` | The only way to write to a media volume: a temporary file and a rename, the owner, the locks, the ledgers in `.liken/` | The programs, `trickplay`, `appearances`, `titles` |
 | `library-operator/nfo/` | Reads and edits `.nfo` files | The programs |
 | `library-operator/progress/` | The messages of plays, marks, and recommendations, and the rule for what is watched | The recorder, `jellyfin`, the media browser |
-| `library-operator/work/` | One item of an indexed `Job`: reads it from the bus, decides to pass over it, and notes the attempt | The programs, `appearances`, `titles` |
+| `library-operator/work/` | One item of an indexed `Job`: reads it from the bus, decides to pass over it, notes the attempt, and asks for the rescan | `trickplay`, `appearances`, `titles` |
+| `library-operator/trickplay/` | The worker that makes the thumbnails, as a program of its own: it needs no store and no `.nfo` file | |
 | `library-operator/programs/` | The program, with a mode for each role | |
 
 The client of the bus is `mqtt-client`, which [`media-operator` plan
@@ -47,9 +49,12 @@ would store it many times. What a mode doesn't run is never read into memory.
 | --- | --- |
 | `library-operator` | The operator alone |
 | `library-operator-programs`, new | The program, on `scratch`: for the recorder, `jellyfin`, the reporter, the walk, and most phases |
-| `library-operator-ffmpeg` | ffmpeg and the same program, for `probe`, `trailer-files`, and `trickplay` |
+| `library-operator-ffmpeg` | ffmpeg, the same program for `probe` and `trailer-files`, and `trickplay` |
 | `library-operator-appearances` | One program, the tool and its worker in one process |
 | `library-operator-titles` | The tool with its worker and `titles-fit`, and the program for `titles-place`, which writes the catalog |
+
+Until `titles-place` is a mode of the program, the titles image has the Go pod program for it. The
+change that moves `titles-place` takes the Go program out of `Dockerfile.titles`.
 
 With an image of its own, a machine that only runs a phase doesn't pull the operator. The operator
 finds each image by its own tag, as it does now.

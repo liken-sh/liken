@@ -1,10 +1,13 @@
-# The image the two file facts run on: the same pod build of the program as
-# Dockerfile's, on liken's ffmpeg base, which carries Debian's ffmpeg and
-# ffprobe and the VA-API drivers on scratch. The probe container of the enricher Job and the
-# container of the trickplay Job take this image, and every other container
-# takes the operator's own.
+# The image of the two facts that read a video with ffmpeg, on liken's ffmpeg
+# base, which carries Debian's ffmpeg and ffprobe and the VA-API drivers on
+# scratch. The probe container of the enricher Job runs the same pod build of
+# the Go program as Dockerfile's, and the container of the trickplay Job runs
+# `/trickplay`. Every other container takes another image.
+#
+# The build context is this component's directory, and
+# Dockerfile.ffmpeg.dockerignore names the files that the build reads.
 
-FROM golang AS build
+FROM golang AS pod
 # proxy.golang.org sometimes drops a module download partway through
 # the stream. With the default comma, `go` tries the origin only when
 # the proxy answers 404 or 410, so a dropped stream fails the build.
@@ -42,20 +45,77 @@ RUN CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w -X main.version=$
 COPY --from=notices go.sh /
 RUN CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
 
+FROM rust AS trickplay
+WORKDIR /library-operator/trickplay
+
+# The manifests, the lock file, and the toolchain pin come first, so a
+# source edit reuses the cached dependency layer. The crate links four
+# others of this repository by path, so each lands at the same place
+# relative to this one as in the repository. Stub sources give cargo
+# something to compile the dependencies against.
+COPY trickplay/Cargo.toml trickplay/Cargo.lock trickplay/rust-toolchain.toml ./
+COPY container/Cargo.toml /library-operator/container/
+COPY volume/Cargo.toml /library-operator/volume/
+COPY work/Cargo.toml /library-operator/work/
+COPY --from=mqtt-client Cargo.toml /mqtt-client/
+RUN for crate in . ../container ../volume ../work /mqtt-client; do \
+        mkdir "$crate/src" && : > "$crate/src/lib.rs" || exit 1; \
+    done \
+    && echo 'fn main() {}' > src/main.rs
+
+# cargo-auditable records the crate graph of the build in the binary's
+# `.dep-v0` section, so syft and Trivy list the crates from the image.
+# toolchains/cargo-auditable/fetch.sh pins the tool and says why. Every
+# build below runs through it, the stub build too, so the dependencies
+# compile once under the same wrapper that the real build uses.
+COPY --from=toolchains pin.sh /toolchains/
+COPY --from=toolchains cargo-auditable/fetch.sh /toolchains/cargo-auditable/
+RUN bash /toolchains/cargo-auditable/fetch.sh /usr/local/cargo/bin
+
+# The cache mounts hold the crate registry and the git checkouts between
+# builds, so a rebuild on a workstation downloads no crate a second time.
+# --locked builds the versions the lock file names and never rewrites it.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo auditable build --release --locked
+
+COPY trickplay/src/ ./src/
+COPY container/src/ /library-operator/container/src/
+COPY volume/src/ /library-operator/volume/src/
+COPY work/src/ /library-operator/work/src/
+COPY --from=mqtt-client src/ /mqtt-client/src/
+
+COPY --from=notices cargo.sh /
+# The touch marks the sources of the five crates newer than the stub
+# build, so cargo compiles them again and leaves the other dependencies as
+# they are. Then cargo.sh copies the license files of the standard library
+# and of each crate that the binary links, which notices/cargo.sh says the
+# image needs. It runs here because the crate sources are in the registry
+# cache, which only this RUN mounts.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    touch src/main.rs src/lib.rs ../container/src/lib.rs ../volume/src/lib.rs \
+        ../work/src/lib.rs /mqtt-client/src/lib.rs \
+    && cargo auditable build --release --locked \
+    && sh /cargo.sh /notices
+
 # The bake file at the top of the repository gives this build the ffmpeg
 # image of the same commit as the named context ffmpeg. display-operator's
 # capture container builds on the same image, so a node that runs both holds
 # one copy of the drivers.
 FROM ffmpeg
-COPY --from=build /library-operator-pod /library-operator-pod
-COPY --from=build /notices /
+COPY --from=pod /library-operator-pod /library-operator-pod
+COPY --from=pod /notices /
+COPY --from=trickplay /library-operator/trickplay/target/release/trickplay /trickplay
+COPY --from=trickplay /notices /
 # A scratch image carries no trust store, and every TLS call fails without
 # one. The bundle is the one that the trust component pins for every
 # image of liken, with its notice.
 COPY --from=trust / /
-# A scratch image carries no PATH, and the two file facts find their tools by
+# A scratch image carries no PATH, and the two facts find their tools by
 # name.
 ENV PATH=/usr/bin
-# The entrypoint is the program, not the base's ffmpeg, because the container
-# runs a fact and the fact runs the tool.
+# The entrypoint is the pod program, not the base's ffmpeg, because the
+# probe container runs a fact and the fact runs the tool. The trickplay Job
+# names its own command.
 ENTRYPOINT ["/library-operator-pod"]

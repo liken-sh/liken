@@ -1,0 +1,2604 @@
+[
+ {
+  "name": "the sheets land",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "no frame",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": ":",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: nothing\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: ffmpeg read no frame of path:831ac054fafa",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a file that ffmpeg refuses",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "echo 'Invalid data found when processing input' \u003e\u00262; exit 1",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: nothing\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not tile path:831ac054fafa: ffmpeg: exit status 1: Invalid data found when processing input",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a decode that is killed",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; kill -KILL $$",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not tile path:831ac054fafa: ffmpeg: signal: killed: ",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a staging directory that is gone",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "rmdir \"$out\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not read the sheets of path:831ac054fafa: open path:5f428521f1e7: no such file or directory",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a stray file is no sheet",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/one.jpg\"; printf a \u003e \"$out/1.png\"; mkdir \"$out/3.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: nothing\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: ffmpeg read no frame of path:831ac054fafa",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a staging of a run that was killed",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/9.jpg",
+    "text": "x"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "tiles of another tool with a map",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/tiles.vtt",
+    "text": "WEBVTT\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "items:\n    - path: One (2001).mkv\n      provider: existing\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF"
+   }
+  ],
+  "calls": [],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: removed the trickplay map beside the sheets of path:831ac054fafa",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "tiles of the file before",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/",
+    "text": "",
+    "modified": 1700001000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/4.jpg",
+    "text": "x"
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n      replaced: 2023-11-14T23:00:00Z\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n      replaced: 2023-11-14T23:00:00Z\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: replacing the trickplay of path:831ac054fafa, which was made from the file its path held before",
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "tiles made after the file came",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/",
+    "text": "",
+    "modified": 1700009000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF"
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n      replaced: 2023-11-14T23:00:00Z\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n      replaced: 2023-11-14T23:00:00Z\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "items:\n    - path: One (2001).mkv\n      provider: existing\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF"
+   }
+  ],
+  "calls": [],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "on the render node",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "renderNode": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -xerror -hwaccel vaapi -hwaccel_device {devices}/renderD128 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding on {devices}/renderD128",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "the render node refuses",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "renderNode": true,
+  "tool": "case \"$*\" in *-hwaccel*) printf x \u003e \"$out/0.jpg\"; printf x \u003e \"$out/7.jpg\"; echo 'Your platform does not support hardware accelerated AV1 decoding.' \u003e\u00262; exit 1;; esac\nprintf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -xerror -hwaccel vaapi -hwaccel_device {devices}/renderD128 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg",
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding on {devices}/renderD128",
+   "library.liken.sh: the decode of path:831ac054fafa on the render node failed, and runs again with a software decode: ffmpeg: exit status 1: Your platform does not support hardware accelerated AV1 decoding.",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "both decoders refuse",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "renderNode": true,
+  "tool": "case \"$*\" in *-hwaccel*) printf x \u003e \"$out/0.jpg\"; printf x \u003e \"$out/7.jpg\"; echo 'Your platform does not support hardware accelerated AV1 decoding.' \u003e\u00262; exit 1;; esac\necho 'Invalid data found when processing input' \u003e\u00262; exit 1",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: nothing\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -xerror -hwaccel vaapi -hwaccel_device {devices}/renderD128 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg",
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding on {devices}/renderD128",
+   "library.liken.sh: the decode of path:831ac054fafa on the render node failed, and runs again with a software decode: ffmpeg: exit status 1: Your platform does not support hardware accelerated AV1 decoding.",
+   "library.liken.sh: could not tile path:831ac054fafa: ffmpeg: exit status 1: Invalid data found when processing input",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "the last try answers",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "lastTry": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)",
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: the earlier pods of index 0 ended with no answer for path:831ac054fafa, so an error stands until this one answers",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b",
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "the last try is killed",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "lastTry": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; kill -KILL $$",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)",
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: the earlier pods of index 0 ended with no answer for path:831ac054fafa, so an error stands until this one answers",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b",
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not tile path:831ac054fafa: ffmpeg: signal: killed: ",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a video that is gone",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/a.nfo",
+    "text": "x"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/a.nfo",
+    "text": "x"
+   }
+  ],
+  "calls": [],
+  "rescans": [
+   "One (2001)/One (2001).mkv"
+  ],
+  "log": [
+   "library.liken.sh: passed over path:831ac054fafa, because it is not on the volume",
+   "library.liken.sh: asked the operator to rescan path:831ac054fafa"
+  ]
+ },
+ {
+  "name": "a folder that is gone",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "Two (2002)/a.nfo",
+    "text": "x"
+   }
+  ],
+  "after": [
+   {
+    "path": "Two (2002)/a.nfo",
+    "text": "x"
+   }
+  ],
+  "calls": [],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: passed over path:831ac054fafa, because it is not on the volume",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "a video of another size",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "a longer encode",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "a longer encode"
+   }
+  ],
+  "calls": [],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: passed over path:831ac054fafa, because its size changed after the walk read it",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "an attempt after the list",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T23:36:40Z\n      result: error\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T23:36:40Z\n      result: error\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: passed over path:831ac054fafa, because an attempt after the enrich run answered it",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "an attempt before the list",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T23:36:39Z\n      result: error\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "no video on the list",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": false,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [],
+  "rescans": [],
+  "log": [
+   "library.liken.sh: the broker holds no video at index 0 of the trickplay list from the job movies-walk-1, so there is no work"
+  ]
+ },
+ {
+  "name": "stopped before the decode",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "stopped": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [],
+  "rescans": [],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not tile path:831ac054fafa: ffmpeg: context canceled: ",
+   "library.liken.sh: stopped in the middle of path:831ac054fafa, which stays for the next worker"
+  ]
+ },
+ {
+  "name": "a folder with a percent sign",
+  "kind": "movies",
+  "video": "100% Wolf (2020)/100% Wolf (2020).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "100% Wolf (2020)/100% Wolf (2020).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "100% Wolf (2020)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: 100% Wolf (2020).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "100% Wolf (2020)/100% Wolf (2020).mkv",
+    "text": "video"
+   },
+   {
+    "path": "100% Wolf (2020)/100% Wolf (2020).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "100% Wolf (2020)/100% Wolf (2020).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/100% Wolf (2020)/100% Wolf (2020).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/100%% Wolf (2020)/.100%% Wolf (2020).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "100% Wolf (2020)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:1855783b290f, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:13d99cc36878",
+   "library.liken.sh: asked the operator to rescan path:cfc3570cb5d5"
+  ]
+ },
+ {
+  "name": "a video in an extras folder",
+  "kind": "movies",
+  "video": "One (2001)/Extras/Making of.mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/Extras/Making of.mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Extras/Making of.mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/Extras/Making of.mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/Extras/Making of.trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/Extras/Making of.trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/Extras/Making of.mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/Extras/.Making of.trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:3635b53d2f8d, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:f5bc34280eb1",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "an episode",
+  "kind": "series",
+  "video": "Low Tide/Season 01/Low Tide - S01E01.mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "Low Tide/Season 01/Low Tide - S01E01.mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "Low Tide/Season 01/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Low Tide - S01E01.mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "Low Tide/Season 01/Low Tide - S01E01.mkv",
+    "text": "video"
+   },
+   {
+    "path": "Low Tide/Season 01/Low Tide - S01E01.trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "Low Tide/Season 01/Low Tide - S01E01.trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/Low Tide/Season 01/Low Tide - S01E01.mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/Low Tide/Season 01/.Low Tide - S01E01.trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "Low Tide"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:600a041b819a, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:23dabb23abc2",
+   "library.liken.sh: asked the operator to rescan path:187482ad3f1c"
+  ]
+ },
+ {
+  "name": "a film under a grouping folder",
+  "kind": "movies",
+  "video": "Sets/Two/One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "Sets/Two/One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   }
+  ],
+  "after": [
+   {
+    "path": "Sets/Two/One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "Sets/Two/One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "Sets/Two/One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "Sets/Two/One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/Sets/Two/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/Sets/Two/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "Sets/Two/One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:2143de0bf226, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:fe178d30b798",
+   "library.liken.sh: asked the operator to rescan path:d49d669281fb"
+  ]
+ },
+ {
+  "name": "a probe ledger that is no YAML",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes: ["
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes: ["
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   }
+  ],
+  "calls": [],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: could not read the probe record of path:831ac054fafa: reading probe.yaml: yaml: line 1: did not find expected node content",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "HDR tiles without the tones",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/",
+    "text": "",
+    "modified": 1700001000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T22:16:40Z\n      result: found\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: replacing the trickplay of path:831ac054fafa, an HDR video, which was made without the current tone mapping",
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "HDR tiles of the present version",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/",
+    "text": "",
+    "modified": 1700001000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T22:16:40Z\n      result: found\n      toneMapping: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "items:\n    - path: One (2001).mkv\n      provider: existing\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   }
+  ],
+  "calls": [],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "HDR tiles of a later version",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/",
+    "text": "",
+    "modified": 1700001000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T22:16:40Z\n      result: found\n      toneMapping: 2\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "items:\n    - path: One (2001).mkv\n      provider: existing\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 2\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   }
+  ],
+  "calls": [],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "HDR tiles of another tool",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/",
+    "text": "",
+    "modified": 1700001000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF"
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T22:16:40Z\n      result: found\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "items:\n    - path: One (2001).mkv\n      provider: existing\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF"
+   }
+  ],
+  "calls": [],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "HDR tiles beside another width",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/",
+    "text": "",
+    "modified": 1700001000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/640 - 10x10/0.jpg",
+    "text": "JFIF"
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T22:16:40Z\n      result: found\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "items:\n    - path: One (2001).mkv\n      provider: existing\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/640 - 10x10/0.jpg",
+    "text": "JFIF"
+   }
+  ],
+  "calls": [],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "SDR tiles without the tones",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/",
+    "text": "",
+    "modified": 1700001000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T22:16:40Z\n      result: found\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "items:\n    - path: One (2001).mkv\n      provider: existing\nattempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   }
+  ],
+  "calls": [],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "HDR tiles whose new decode is refused",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "echo 'Invalid data found when processing input' \u003e\u00262; exit 1",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/",
+    "text": "",
+    "modified": 1700001000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T22:16:40Z\n      result: found\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: nothing\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: replacing the trickplay of path:831ac054fafa, an HDR video, which was made without the current tone mapping",
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not tile path:831ac054fafa: ffmpeg: exit status 1: Invalid data found when processing input",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "HDR tiles whose new decode is killed",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; kill -KILL $$",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/",
+    "text": "",
+    "modified": 1700001000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T22:16:40Z\n      result: found\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n      reason: the tiles were not made again with tone mapping 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: replacing the trickplay of path:831ac054fafa, an HDR video, which was made without the current tone mapping",
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not tile path:831ac054fafa: ffmpeg: signal: killed: ",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "HDR tiles whose second decode is killed",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; kill -KILL $$",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/",
+    "text": "",
+    "modified": 1700001000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T22:16:40Z\n      result: error\n      reason: the tiles were not made again with tone mapping 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: nothing\n      reason: the tiles were not made again with tone mapping 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: replacing the trickplay of path:831ac054fafa, an HDR video, which was made without the current tone mapping",
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not tile path:831ac054fafa: ffmpeg: signal: killed: ",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "HDR tiles that change during the decode",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"; touch \"$(dirname \"$out\")/../One (2001).trickplay\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/",
+    "text": "",
+    "modified": 1700001000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T22:16:40Z\n      result: found\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: replacing the trickplay of path:831ac054fafa, an HDR video, which was made without the current tone mapping",
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "HDR tiles and a stop",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "stopped": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/",
+    "text": "",
+    "modified": 1700001000
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: Another.mkv\n      at: 2023-11-14T22:12:30Z\n      result: nothing\n    - path: One (2001).mkv\n      at: 2023-11-14T22:16:40Z\n      result: found\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: error\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "JFIF Lavc62.11.100"
+   }
+  ],
+  "calls": [],
+  "rescans": [],
+  "log": [
+   "library.liken.sh: replacing the trickplay of path:831ac054fafa, an HDR video, which was made without the current tone mapping",
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: could not tile path:831ac054fafa: ffmpeg: context canceled: "
+  ]
+ },
+ {
+  "name": "streams: a SDR",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: b no tags",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 10\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 10\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: c HDR10",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: d HLG",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: arib-std-b67\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: arib-std-b67\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,setparams=color_trc=arib-std-b67:color_primaries=bt2020:colorspace=bt2020nc,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: e HDR10 with no primaries",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            transfer: smpte2084\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            transfer: smpte2084\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: f HDR10 in P3 with the matrix of an SDR video",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: smpte432\n            transfer: smpte2084\n            space: bt470bg\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: smpte432\n            transfer: smpte2084\n            space: bt470bg\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,setparams=color_trc=smpte2084:color_primaries=smpte432:colorspace=bt2020nc,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: g ICtCp",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: smpte432\n            transfer: smpte2084\n            space: ictcp\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: smpte432\n            transfer: smpte2084\n            space: ictcp\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=ictcp,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: h HDR10 tagged as BT.709",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt709\n            transfer: smpte2084\n            space: bt709\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt709\n            transfer: smpte2084\n            space: bt709\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,setparams=color_trc=smpte2084:color_primaries=bt709:colorspace=bt709,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: i Dolby Vision on HDR10",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n          dolbyVision: true\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n          dolbyVision: true\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: j Dolby Vision profile 5",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          dolbyVision: true\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          dolbyVision: true\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,format=yuv444p16le,mergeplanes=map0p=0:map1p=1:map2p=2:format=gbrp16le,geq=r='65535*clip(0.555*pow(g(X,Y)/65535,0.78)+0.0975*(1.12*(b(X,Y)/65535-0.5)+0.049)+0.2052*(1.12*(r(X,Y)/65535-0.5)+0.028),0,1)':g='65535*clip(0.555*pow(g(X,Y)/65535,0.78)-0.1139*(1.12*(b(X,Y)/65535-0.5)+0.049)+0.1332*(1.12*(r(X,Y)/65535-0.5)+0.028),0,1)':b='65535*clip(0.555*pow(g(X,Y)/65535,0.78)+0.0326*(1.12*(b(X,Y)/65535-0.5)+0.049)-0.6769*(1.12*(r(X,Y)/65535-0.5)+0.028),0,1)',setparams=colorspace=gbr:color_trc=smpte2084:color_primaries=bt2020:range=pc,zscale=t=linear:npl=101.5,format=gbrpf32le,colorchannelmixer=rr=1.6194:rg=-1.1628:rb=0.0434:gr=-0.3597:gg=0.9391:gb=-0.0795:br=-0.0014:bg=-0.0358:bb=0.5372,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: k Dolby Vision on SDR",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n          dolbyVision: true\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n          dolbyVision: true\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: l Dolby Vision in 8 bits",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          dolbyVision: true\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          dolbyVision: true\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: m a small HDR stream after an SDR one",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n        - kind: video\n          codec: hevc\n          width: 640\n          height: 360\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n        - kind: video\n          codec: hevc\n          width: 640\n          height: 360\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: n a large HDR stream after sound and SDR",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: audio\n          codec: aac\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: audio\n          codec: aac\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n        - kind: video\n          codec: hevc\n          width: 3840\n          height: 2160\n          depth: 10\n          color:\n            primaries: bt2020\n            transfer: smpte2084\n            space: bt2020nc\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:2 -an -sn -dn -vf fps=1/10,scale=320:-2,setparams=color_trc=smpte2084:color_primaries=bt2020:colorspace=bt2020nc,zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0:peak=4.926,zscale=t=bt709:m=170m:r=pc,format=yuv420p,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: o two equal streams",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n          default: true\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n        - kind: video\n          codec: h264\n          width: 1920\n          height: 1080\n          depth: 8\n          color:\n            primaries: bt709\n            transfer: bt709\n            space: bt709\n          default: true\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -map 0:0 -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ },
+ {
+  "name": "streams: p sound alone",
+  "kind": "movies",
+  "video": "One (2001)/One (2001).mkv",
+  "size": 5,
+  "listed": true,
+  "tool": "printf a \u003e \"$out/0.jpg\"; printf b \u003e \"$out/1.jpg\"",
+  "before": [
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video",
+    "modified": 1700000000
+   },
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: audio\n          codec: aac\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   }
+  ],
+  "after": [
+   {
+    "path": "One (2001)/.liken/probe.yaml",
+    "text": "probes:\n    - path: One (2001).mkv\n      at: 2023-11-14T22:15:00Z\n      modified: 1700000000\n      size: 5\n      container: matroska,webm\n      duration: 1050\n      bitrate: 0\n      streams:\n        - kind: audio\n          codec: aac\n      counted: true\n      measured: true\n      measurement: 2\n      activeAreaMeasurement: 1\n"
+   },
+   {
+    "path": "One (2001)/.liken/trickplay.yaml",
+    "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"
+   },
+   {
+    "path": "One (2001)/One (2001).mkv",
+    "text": "video"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/0.jpg",
+    "text": "a"
+   },
+   {
+    "path": "One (2001)/One (2001).trickplay/320 - 10x10/1.jpg",
+    "text": "b"
+   }
+  ],
+  "calls": [
+   "-nostdin -loglevel error -threads 4 -i {root}/One (2001)/One (2001).mkv -an -sn -dn -vf fps=1/10,scale=320:-2,tile=10x10 -qscale:v 4 -start_number 0 -f image2 {root}/One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/%d.jpg"
+  ],
+  "rescans": [
+   "One (2001)"
+  ],
+  "log": [
+   "library.liken.sh: tiling path:831ac054fafa, 17m30s long, decoding in software",
+   "library.liken.sh: wrote 2 trickplay sheets under path:afc472596718",
+   "library.liken.sh: asked the operator to rescan path:c316d317c92b"
+  ]
+ }
+]

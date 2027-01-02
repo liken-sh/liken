@@ -1,131 +1,14 @@
 package main
 
 import (
-	"image"
-	"image/jpeg"
-	"os"
-	"path/filepath"
-	"slices"
-	"strconv"
-	"strings"
 	"testing"
 	"time"
 )
 
-// The gap the trickplay fact works from, the sheets it leaves beside a video,
-// what it does with a directory another tool wrote, and what each outcome
-// records in the ledger. The map sweep has its own file.
+// The gap the trickplay fact works from.
 
-// The library, the folder, and the file every case below works on.
-const (
-	trickplayLibrary = "house/movies"
-	trickplayFolder  = "One (2001)"
-	trickplayFile    = "One (2001).mkv"
-)
-
-// One sheet the stand-in copies: a real JPEG of a whole grid, so the tile size
-// reads back off its own header. Ten by ten thumbnails of 32 by 18 pixels.
-func seedSheet(t *testing.T, path string) {
-	t.Helper()
-	file, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	grid := image.NewGray(image.Rect(0, 0, 32*trickplayColumns, 18*trickplayRows))
-	if err := jpeg.Encode(file, grid, nil); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// A stand-in for ffmpeg on PATH. It reads the output pattern out of its last
-// argument, the way the real one does, and writes the number of numbered
-// sheets the case asks for into that directory. A count below zero is the
-// tool that fails.
-func standInFFmpeg(t *testing.T, sheets int) {
-	t.Helper()
-	dir := t.TempDir()
-	seed := filepath.Join(dir, "sheet.jpg")
-	seedSheet(t, seed)
-
-	script := "#!/bin/sh\nfor last; do :; done\n"
-	if sheets < 0 {
-		script += "echo 'Invalid data found when processing input' >&2\nexit 1\n"
-	} else {
-		script += "out=$(dirname \"$last\")\ni=0\nwhile [ $i -lt " + strconv.Itoa(sheets) +
-			" ]; do cp \"" + seed + "\" \"$out/$i.jpg\"; i=$((i + 1)); done\n"
-	}
-	writeFile(t, filepath.Join(dir, "ffmpeg"), script)
-	if err := os.Chmod(filepath.Join(dir, "ffmpeg"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// The stand-in leads the path, so it answers in place of any ffmpeg the
-	// machine holds, and the script still reaches the tools it copies with.
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
-// A stand-in for ffmpeg that writes one sheet and then fails, which is the
-// crash between two sheets: some of the tree is on the volume and the run
-// never reaches the rename.
-func standInFFmpegFailingAfterASheet(t *testing.T) {
-	t.Helper()
-	dir := t.TempDir()
-	seed := filepath.Join(dir, "sheet.jpg")
-	seedSheet(t, seed)
-	writeFile(t, filepath.Join(dir, "ffmpeg"),
-		"#!/bin/sh\nfor last; do :; done\ncp \""+seed+"\" \"$(dirname \"$last\")/0.jpg\"\nkill -KILL $$\n")
-	if err := os.Chmod(filepath.Join(dir, "ffmpeg"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
-// A stand-in for ffmpeg that writes a sheet and then seals a directory
-// against the writes that follow it, so a test drives the map and the rename
-// that come after the sheets are on the volume.
-func standInFFmpegSealing(t *testing.T, sealed string) {
-	t.Helper()
-	dir := t.TempDir()
-	seed := filepath.Join(dir, "sheet.jpg")
-	seedSheet(t, seed)
-	writeFile(t, filepath.Join(dir, "ffmpeg"),
-		"#!/bin/sh\nfor last; do :; done\nout=$(dirname \"$last\")\n"+
-			"cp \""+seed+"\" \"$out/0.jpg\"\nchmod 555 \""+sealed+"\"\n")
-	if err := os.Chmod(filepath.Join(dir, "ffmpeg"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.Chmod(sealed, 0o755) })
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
-// A stand-in for ffmpeg that takes its own output directory with it, so a
-// test drives the read of a staging directory that is not there.
-func standInFFmpegTakingItsOutput(t *testing.T) {
-	t.Helper()
-	dir := t.TempDir()
-	writeFile(t, filepath.Join(dir, "ffmpeg"),
-		"#!/bin/sh\nfor last; do :; done\nrmdir \"$(dirname \"$last\")\"\n")
-	if err := os.Chmod(filepath.Join(dir, "ffmpeg"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-}
-
-// seedTrickplayItem writes one movie's video onto the volume and returns the
-// item a gap holds for it: a feature with a length and no tiles, which
-// is the shape of a trickplay gap.
-func seedTrickplayItem(t *testing.T, root string, duration time.Duration) workItem {
-	t.Helper()
-	writeFile(t, filepath.Join(root, trickplayFolder, trickplayFile), "video")
-	return workItem{Path: filepath.Join(trickplayFolder, trickplayFile), Size: int64(len("video")),
-		DurationMs: duration.Milliseconds(), Listed: time.Now().UTC()}
-}
-
-// The folder the sheets land in for the file above.
-func trickplayTilesUnder(root string) string {
-	return filepath.Join(root, trickplayFolder,
-		strings.TrimSuffix(trickplayFile, ".mkv")+trickplayExtension, trickplayTilesFolder())
-}
+// The library every case below works on.
+const trickplayLibrary = "house/movies"
 
 // A feature with a length and no tiles is the gap. A video the probe has not
 // reached, one that already carries tiles, a file that is not a video, and a
@@ -193,135 +76,78 @@ func TestATrickplayAttemptClosesItsOwnGapAgainstTheRealSchema(t *testing.T) {
 	}
 }
 
-// The whole run over one title: the sheets under Jellyfin's own folder name,
-// nothing else in that folder, and no staging directory left on the volume.
-func TestTheTrickplayWorkerWritesSheetsBesideTheVideo(t *testing.T) {
-	root := t.TempDir()
-	item := seedTrickplayItem(t, root, 1050*time.Second)
-	standInFFmpeg(t, 2)
-	work, log := listWorker(t, trickplayWorker, libraryKindMovies, root, []workItem{item}, 0)
+// A gap read that fails is an error, so the worker fails and works no part of
+// a gap it could not read whole.
+func TestAGapReadThatIsRefusedIsAnError(t *testing.T) {
+	catalog := refusingEverything()
 
-	if err := work.work(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-
-	if left := namesIn(t, trickplayTilesUnder(root)); !slices.Equal(left, []string{"0.jpg", "1.jpg"}) {
-		t.Errorf("the tiles folder holds %v, want the sheets alone", left)
-	}
-	if !strings.Contains(log.String(), "wrote 2 trickplay sheets") {
-		t.Errorf("log = %q, want the count of the sheets it wrote", log)
-	}
-	entries, err := os.ReadDir(filepath.Join(root, trickplayFolder))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, entry := range entries {
-		if strings.Contains(entry.Name(), likenTempMark) {
-			t.Errorf("the run left %s on the volume", entry.Name())
-		}
+	if _, err := catalog.workItems(t.Context(), factTrickplay, trickplayLibrary, ledgerTime, reopenTime{}); err == nil {
+		t.Error("the gap read answered, want the refused read as an error")
 	}
 }
 
-// A directory another tool wrote is never opened. The fact records that the
-// tiles are there and leaves every byte of them.
-func TestTheTrickplayWorkerLeavesTilesAnotherToolWrote(t *testing.T) {
-	root := t.TempDir()
-	item := seedTrickplayItem(t, root, 1050*time.Second)
-	held := filepath.Join(trickplayTilesUnder(root), "0.jpg")
-	writeFile(t, held, "the sheet another tool wrote")
-	standInFFmpeg(t, 2)
-	work, _ := testFactWorker(t, trickplayWorker, libraryKindMovies, root)
+// A row the gap read cannot use is no work, so a short answer or a row with
+// no path leaves the gap.
+func TestARowTheTrickplayGapCannotUseIsNoWork(t *testing.T) {
+	catalog := catalogOver(&stubCopy{read: func(statement) ([][]any, error) {
+		return [][]any{{"", int64(5), int64(100)}, {"A/a.mkv", int64(5)}}, nil
+	}})
 
-	work.trickplayOne(t.Context(), item)
-
-	if got := readFileString(t, held); got != "the sheet another tool wrote" {
-		t.Errorf("the sheet reads %q, want the bytes the other tool left", got)
-	}
-	if fileExistsInTest(t, filepath.Join(trickplayTilesUnder(root), trickplayMapName)) {
-		t.Error("the fact wrote a map into a directory another tool holds")
-	}
-	ledger, err := readLikenLedger(filepath.Join(root, trickplayFolder), factTrickplay)
+	items, err := catalog.workItems(t.Context(), factTrickplay, trickplayLibrary, ledgerTime, reopenTime{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ledger.Items) != 1 || !ledger.Items[0].Provider.is(artProviderExisting) {
-		t.Errorf("items = %+v, want the tiles recorded as already there", ledger.Items)
+	if len(items) != 0 {
+		t.Errorf("gap = %+v, want neither row", items)
 	}
 }
 
-// What one file's outcome records. A miss and an error are both attempts with
-// a date, so a file that will not decode is not opened again every run.
-func TestWhatOneTrickplayAttemptRecords(t *testing.T) {
-	cases := []struct {
-		name   string
-		sheets int
-		want   string
-	}{
-		{name: "the sheets landed", sheets: 2, want: attemptFound},
-		{name: "ffmpeg read no frame", sheets: 0, want: attemptNothing},
-		{name: "ffmpeg could not read the file", sheets: -1, want: attemptNothing},
-	}
-	for _, test := range cases {
+// The file a crashed run left behind is tiled again after the error window
+// and not on the next run. A file ffmpeg refused is a miss with a date and
+// waits the long window.
+func TestEveryAttemptKindGatesTheTrickplayGapAgainstTheRealSchema(t *testing.T) {
+	for _, test := range attemptWindowCases {
 		t.Run(test.name, func(t *testing.T) {
-			root := t.TempDir()
-			item := seedTrickplayItem(t, root, 100*time.Second)
-			standInFFmpeg(t, test.sheets)
-			work, _ := testFactWorker(t, trickplayWorker, libraryKindMovies, root)
+			catalog, _ := newSQLiteCatalog(t)
+			seed := &walkResult{
+				files: []fileRow{{Path: "A/a.mkv", Library: trickplayLibrary, Present: true,
+					Type: fileTypeVideo, Role: fileRolePrimary, DurationMs: 6540000,
+					VideoCodec: "h264"}},
+				attempts: []attemptRow{{Library: trickplayLibrary, Item: "A/a.mkv",
+					Fact: factTrickplay, At: ledgerTime.Add(-test.age).Unix(), Result: test.result}},
+			}
+			if err := upsertWalk(t.Context(), catalog, seed); err != nil {
+				t.Fatal(err)
+			}
 
-			work.trickplayOne(t.Context(), item)
-
-			ledger, err := readLikenLedger(filepath.Join(root, trickplayFolder), factTrickplay)
+			gaps, err := catalog.gapCounts(t.Context(), trickplayLibrary, ledgerTime, reopenTimes{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(ledger.Attempts) != 1 || ledger.Attempts[0].Path != trickplayFile {
-				t.Fatalf("attempts = %+v, want the one file's own", ledger.Attempts)
-			}
-			if ledger.Attempts[0].Result != test.want {
-				t.Errorf("result = %q, want %q", ledger.Attempts[0].Result, test.want)
+			if gaps[factTrickplay] != test.wantGap {
+				t.Errorf("trickplay gap = %d, want %d", gaps[factTrickplay], test.wantGap)
 			}
 		})
 	}
 }
 
-// Tiles that landed after the gap was read close the gap without a
-// decode, and the ledger says the file has them.
-func TestATrickplayDirectoryOnTheVolumeCostsNoDecode(t *testing.T) {
-	root := t.TempDir()
-	item := seedTrickplayItem(t, root, 100*time.Second)
-	writeFile(t, filepath.Join(trickplayTilesUnder(root), "0.jpg"), "sheet")
-	standInFFmpeg(t, -1)
-	work, _ := testFactWorker(t, trickplayWorker, libraryKindMovies, root)
+// A file the probe found no video stream in has nothing to tile, so it is no
+// gap, whatever length its container states.
+func TestAFileWithNoVideoStreamIsNoTrickplayGap(t *testing.T) {
+	catalog, _ := newSQLiteCatalog(t)
+	seed := &walkResult{
+		files: []fileRow{{Path: "A/a.mkv", Library: trickplayLibrary, Present: true,
+			Type: fileTypeVideo, Role: fileRolePrimary, DurationMs: 200585000}},
+	}
+	if err := upsertWalk(t.Context(), catalog, seed); err != nil {
+		t.Fatal(err)
+	}
 
-	work.trickplayOne(t.Context(), item)
-
-	ledger, err := readLikenLedger(filepath.Join(root, trickplayFolder), factTrickplay)
+	gaps, err := catalog.gapCounts(t.Context(), trickplayLibrary, ledgerTime, reopenTimes{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(ledger.Attempts) != 1 || ledger.Attempts[0].Result != attemptFound {
-		t.Errorf("attempts = %+v, want the one file recorded as filled", ledger.Attempts)
-	}
-}
-
-// The staging directory a crashed run left behind is cleared before ffmpeg
-// writes, so no sheet of that run becomes a tile of this one.
-func TestAStrayStagingDirectoryDoesNotBecomeTiles(t *testing.T) {
-	root := t.TempDir()
-	item := seedTrickplayItem(t, root, 100*time.Second)
-	video := filepath.Join(root, trickplayFolder, trickplayFile)
-	staging := newVolumeWriter("movies-trickplay").temporary(trickplayDirectory(video))
-	writeFile(t, filepath.Join(staging, trickplayTilesFolder(), "9.jpg"), "a sheet of the run that failed")
-	standInFFmpeg(t, 1)
-	work, _ := testFactWorker(t, trickplayWorker, libraryKindMovies, root)
-
-	work.trickplayOne(t.Context(), item)
-
-	tiles := trickplayTilesUnder(root)
-	if fileExistsInTest(t, filepath.Join(tiles, "9.jpg")) {
-		t.Error("a sheet of the failed run became a tile")
-	}
-	if !fileExistsInTest(t, filepath.Join(tiles, "0.jpg")) {
-		t.Error("this run's own sheet is not beside the video")
+	if gaps[factTrickplay] != 0 {
+		t.Errorf("trickplay gap = %d, want none for a file with no video stream", gaps[factTrickplay])
 	}
 }

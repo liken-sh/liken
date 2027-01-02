@@ -4,14 +4,19 @@
 // or a new threshold never opens the video again.
 
 use std::fs::{self, File};
-use std::io::{BufWriter, Write};
+use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+use work::pass::Pass;
 
 use crate::frames::{self, Samples};
 use crate::models;
 use crate::record::{self, Detection, Header, SampleLine};
 use crate::runtime::{Detector, Embedder, Engine, Error};
+
+// The width of both pictures below, unless a person gives another.
+pub const WIDTH: usize = 1280;
 
 pub struct Settings {
     pub models: PathBuf,
@@ -53,7 +58,8 @@ struct Timing {
     embed: Duration,
 }
 
-pub fn run(video: &Path, settings: &Settings) -> Result<PathBuf, Error> {
+pub fn run(video: &Path, settings: &Settings, pass: &Pass) -> Result<PathBuf, Error> {
+    pass.limit.check()?;
     let started = Instant::now();
     // The size is read before the decode starts. If another file replaces
     // the video during the pass, the record holds the earlier file's size,
@@ -61,11 +67,10 @@ pub fn run(video: &Path, settings: &Settings) -> Result<PathBuf, Error> {
     let size = fs::metadata(video)?.len();
     let detector_file = models::find(&settings.models, models::DETECTOR)?;
     let embedder_file = models::find(&settings.models, models::EMBEDDER)?;
-    let probe = frames::probe(video)?;
+    let probe = frames::probe(video, pass.limit)?;
     let (width, height) = frames::decoded_size(&probe, settings.decode_width);
     let detect_width = settings.detect_width.min(width);
     let detect_height = (height * detect_width / width).max(1);
-    let scale = width as f32 / detect_width as f32;
 
     let mut engine = Engine::new(
         &settings.device,
@@ -82,11 +87,6 @@ pub fn run(video: &Path, settings: &Settings) -> Result<PathBuf, Error> {
     let ready = started.elapsed();
 
     let path = record_path(video);
-    record::make_dirs(path.parent().unwrap())?;
-    // The record is written beside its final name and renamed into place,
-    // so a run that stops partway leaves no record that looks complete.
-    let partial = record::partial(&path);
-    let mut out = BufWriter::new(File::create(&partial)?);
     let header = Header {
         format: record::FORMAT.into(),
         video: video
@@ -103,27 +103,65 @@ pub fn run(video: &Path, settings: &Settings) -> Result<PathBuf, Error> {
         embedder: embedder_file.model,
         device: engine.device.name().into(),
     };
-    record::write_line(&mut out, &header)?;
+    let timing = pass.write_lines(&path, |out| {
+        record::write_line(out, &header)?;
+        let size = (width, height);
+        let samples = Samples::open(video, size, settings, pass)?;
+        write_samples(
+            samples,
+            out,
+            &mut detector,
+            &mut embedder,
+            (detect_width, detect_height),
+        )
+    })?;
 
-    let mut timing = Timing::default();
-    let mut samples = Samples::open(
-        video,
+    let per = |total: Duration, count: usize| total.as_secs_f64() * 1000.0 / count.max(1) as f64;
+    pass.say(&format!(
+        "{}: {} samples, {} of them keyframes, {} faces on {} at {}x{}, detect at {}x{}",
+        header.video,
+        timing.samples,
+        timing.keyframes,
+        timing.faces,
+        header.device,
         width,
         height,
-        settings.hwaccel.as_deref(),
-        settings.decode_threads,
-    )?;
+        detect_width,
+        detect_height
+    ));
+    pass.say(&format!(
+        "  startup {:.1}s, wall {:.1}s; resize {:.1} ms/frame, detect {:.1} ms/frame, embed {:.1} ms/face",
+        ready.as_secs_f64(),
+        started.elapsed().as_secs_f64(),
+        per(timing.resize, timing.samples),
+        per(timing.detect, timing.samples),
+        per(timing.embed, timing.faces),
+    ));
+    Ok(path)
+}
+
+// Finds and embeds the faces of each sample, and writes the sample's line.
+// The detector sees the picture at the size `small`.
+fn write_samples(
+    mut samples: Samples,
+    out: &mut BufWriter<File>,
+    detector: &mut Detector,
+    embedder: &mut Embedder,
+    small: (usize, usize),
+) -> Result<Timing, Error> {
+    let mut timing = Timing::default();
     for sample in samples.by_ref() {
         let sample = sample?;
+        let scale = sample.picture.width as f32 / small.0 as f32;
         let clock = Instant::now();
-        let small = if detect_width == width {
+        let picture = if small.0 == sample.picture.width {
             sample.picture.clone()
         } else {
-            sample.picture.resize(detect_width, detect_height)
+            sample.picture.resize(small.0, small.1)
         };
         timing.resize += clock.elapsed();
         let clock = Instant::now();
-        let found = detector.detect(&small)?;
+        let found = detector.detect(&picture)?;
         timing.detect += clock.elapsed();
         let clock = Instant::now();
         let mut faces = Vec::with_capacity(found.len());
@@ -144,35 +182,10 @@ pub fn run(video: &Path, settings: &Settings) -> Result<PathBuf, Error> {
             keyframe: sample.keyframe,
             faces,
         };
-        record::write_line(&mut out, &line)?;
+        record::write_line(out, &line)?;
     }
     samples.finish()?;
-    out.flush()?;
-    drop(out);
-    record::land(&partial, &path)?;
-
-    let per = |total: Duration, count: usize| total.as_secs_f64() * 1000.0 / count.max(1) as f64;
-    eprintln!(
-        "{}: {} samples, {} of them keyframes, {} faces on {} at {}x{}, detect at {}x{}",
-        header.video,
-        timing.samples,
-        timing.keyframes,
-        timing.faces,
-        header.device,
-        width,
-        height,
-        detect_width,
-        detect_height
-    );
-    eprintln!(
-        "  startup {:.1}s, wall {:.1}s; resize {:.1} ms/frame, detect {:.1} ms/frame, embed {:.1} ms/face",
-        ready.as_secs_f64(),
-        started.elapsed().as_secs_f64(),
-        per(timing.resize, timing.samples),
-        per(timing.detect, timing.samples),
-        per(timing.embed, timing.faces),
-    );
-    Ok(path)
+    Ok(timing)
 }
 
 #[cfg(test)]

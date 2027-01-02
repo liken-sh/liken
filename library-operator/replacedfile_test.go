@@ -17,6 +17,9 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// The folder in a directory of tiles that the trickplay worker writes.
+const trickplayTilesFolder = "320 - 10x10"
+
 const (
 	replacedLibrary = "house/series"
 	replacedSeries  = "Quiet Harbor (2008)"
@@ -83,8 +86,8 @@ func seedEnrichedEpisode(t *testing.T) enrichedEpisode {
 	writeFile(t, episode.video, "the first encode")
 	setModified(t, episode.video, episode.written)
 	writeFile(t, episode.thumb, "a still of the first encode")
-	writeFile(t, filepath.Join(episode.tiles, trickplayTilesFolder(), "0.jpg"), "a sheet of the first encode")
-	for _, output := range []string{episode.thumb, filepath.Join(episode.tiles, trickplayTilesFolder()), episode.tiles} {
+	writeFile(t, filepath.Join(episode.tiles, trickplayTilesFolder, "0.jpg"), "a sheet of the first encode")
+	for _, output := range []string{episode.thumb, filepath.Join(episode.tiles, trickplayTilesFolder), episode.tiles} {
 		setModified(t, output, made)
 	}
 
@@ -272,7 +275,7 @@ func TestAnAttemptBeforeTheReplacementDoesNotCount(t *testing.T) {
 	writeFactLedger(t, episode.season, factTrickplay, likenLedger{
 		Attempts: []likenAttempt{{Path: replacedEntry, At: later, Result: attemptFound}},
 	})
-	for _, output := range []string{filepath.Join(episode.tiles, trickplayTilesFolder()), episode.tiles} {
+	for _, output := range []string{filepath.Join(episode.tiles, trickplayTilesFolder), episode.tiles} {
 		setModified(t, output, later)
 	}
 

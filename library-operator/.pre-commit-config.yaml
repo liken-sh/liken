@@ -51,6 +51,30 @@ repos:
         language: system
         files: ^media-browser/.*\.rs$
         pass_filenames: false
+      - id: cargo-fmt-work
+        name: cargo fmt (work)
+        entry: bash -c 'cd work && cargo fmt --check'
+        language: system
+        files: ^work/.*\.rs$
+        pass_filenames: false
+      - id: cargo-fmt-trickplay
+        name: cargo fmt (trickplay)
+        entry: bash -c 'cd trickplay && cargo fmt --check'
+        language: system
+        files: ^trickplay/.*\.rs$
+        pass_filenames: false
+      - id: cargo-fmt-appearances
+        name: cargo fmt (appearances)
+        entry: bash -c 'cd appearances && cargo fmt --check'
+        language: system
+        files: ^appearances/.*\.rs$
+        pass_filenames: false
+      - id: cargo-fmt-titles
+        name: cargo fmt (titles)
+        entry: bash -c 'cd titles && cargo fmt --check'
+        language: system
+        files: ^titles/.*\.rs$
+        pass_filenames: false
       - id: cargo-fmt-container
         name: cargo fmt (container)
         entry: bash -c 'cd container && cargo fmt --check'
