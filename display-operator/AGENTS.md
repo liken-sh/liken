@@ -44,6 +44,13 @@ module's capture socket in the host directory
 `/var/run/display-capture`, encodes them on the render node, and
 streams them back.
 
+The capture server is the Rust crate `capture/`, and the rest of the
+component is Go. `display-api` alone reads the public request. It sends
+the server one JSON request, which `capturecontract.go` and
+`capture/src/request.rs` describe, and the server refuses a field that it
+doesn't know. The server holds no connection to weston and no thread
+while no capture runs.
+
 `display-api` also runs the signer `display.liken.sh/api` through
 `kubernetes/podcertificates`, in the leader of the `Lease`
 `display-api-signer`. Each capture pod gets a serving leaf for
@@ -105,6 +112,10 @@ with its speakers.
 - `docs/content/docs/reference/openapi.json` and `routes.md` are
   generated from the operator's router, with text from
   `docs/apiref/`.
+- `testdata/capture/` has the requests and the answers of the capture
+  server. The tests of `display-api` and of `capture/` read the same
+  files. `make test-capture` runs both programs together, over their
+  mutual TLS.
 - `smoke/display-capture.sh` checks that the `display-capture` image
   runs `/usr/bin/ffmpeg`, which is the path that the capture server
   calls.

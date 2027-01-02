@@ -1,0 +1,33 @@
+{
+  "url": "/v1/display/displays/desk/screen.png?width=1920",
+  "accept": "",
+  "request": {
+    "connector": "DP-1",
+    "format": "png",
+    "beginSeconds": 0,
+    "width": 1920
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "crop": [
+    0,
+    0,
+    1920,
+    1080
+  ],
+  "encodes": [
+    {
+      "conversion": "vaapi",
+      "arguments": "-hide_banner -nostdin -f rawvideo -pixel_format bgr0 -video_size 1920x1080 -i pipe:0 -frames:v 1 -c:v png -f image2pipe pipe:1"
+    },
+    {
+      "conversion": "software",
+      "arguments": "-hide_banner -nostdin -f rawvideo -pixel_format bgr0 -video_size 1920x1080 -i pipe:0 -frames:v 1 -c:v png -f image2pipe pipe:1"
+    }
+  ],
+  "contentType": "image/png"
+}

@@ -1,0 +1,72 @@
+{
+  "compositor": {
+    "connector": "HDMI-A-1",
+    "scale": 1,
+    "width": 1080,
+    "height": 1920,
+    "refreshMillihertz": 60000,
+    "fourcc": "AB24"
+  },
+  "encoder": "exec cat",
+  "method": "GET",
+  "url": "/v1/display/displays/HDMI-A-1",
+  "server": {
+    "method": "GET",
+    "path": "/screens/HDMI-A-1",
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "width": 1080,
+      "height": 1920,
+      "scale": 1,
+      "refresh": 60,
+      "codecs": "avc1.640033",
+      "conversion": "vaapi"
+    }
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": [
+        "no-cache"
+      ],
+      "Content-Type": [
+        "application/json"
+      ],
+      "Etag": [
+        "\"dev\""
+      ],
+      "Link": [
+        "</v1/display/openapi.json>; rel=\"service-desc\"",
+        "<https://liken.sh/display/docs/reference/api/>; rel=\"service-doc\"",
+        "<https://kubernetes.default.svc/apis/display.liken.sh/v1alpha1/displays/HDMI-A-1>; rel=\"describedby\"",
+        "</v1/display/displays/HDMI-A-1/screen.png>; rel=\"related\"; type=\"image/png\"",
+        "</v1/display/displays/HDMI-A-1/screen.jpg>; rel=\"related\"; type=\"image/jpeg\"",
+        "</v1/display/displays/HDMI-A-1/screen.mp4>; rel=\"related\"; type=\"video/mp4\"",
+        "</v1/display/displays/HDMI-A-1/screen.mjpeg>; rel=\"related\"; type=\"multipart/x-mixed-replace\""
+      ],
+      "Vary": [
+        "Accept"
+      ]
+    },
+    "body": {
+      "name": "HDMI-A-1",
+      "node": "node-1",
+      "width": 1080,
+      "height": 1920,
+      "scale": 1,
+      "refresh": 60,
+      "formats": [
+        "image/png",
+        "image/jpeg",
+        "video/mp4",
+        "multipart/x-mixed-replace"
+      ],
+      "codecs": "avc1.640033",
+      "conversion": "vaapi"
+    }
+  },
+  "metrics": [
+    "display_capture_ready 1"
+  ]
+}

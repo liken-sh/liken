@@ -1,0 +1,33 @@
+{
+  "url": "/v1/display/displays/desk/screen.jpg?quality=50",
+  "accept": "",
+  "request": {
+    "connector": "DP-1",
+    "format": "jpg",
+    "beginSeconds": 0,
+    "quality": 50
+  },
+  "screen": {
+    "width": 1366,
+    "height": 768,
+    "refresh": 60,
+    "fourcc": "AB24"
+  },
+  "crop": [
+    0,
+    0,
+    1366,
+    768
+  ],
+  "encodes": [
+    {
+      "conversion": "vaapi",
+      "arguments": "-hide_banner -nostdin -f rawvideo -pixel_format rgba -video_size 1366x768 -i pipe:0 -frames:v 1 -c:v mjpeg -q:v 17 -f image2pipe pipe:1"
+    },
+    {
+      "conversion": "software",
+      "arguments": "-hide_banner -nostdin -f rawvideo -pixel_format rgba -video_size 1366x768 -i pipe:0 -frames:v 1 -c:v mjpeg -q:v 17 -f image2pipe pipe:1"
+    }
+  ],
+  "contentType": "image/jpeg"
+}

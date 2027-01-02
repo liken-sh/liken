@@ -37,6 +37,12 @@ repos:
         language: system
         files: ^metricsport/.*\.rs$|^metricsport/rust-toolchain\.toml$
         pass_filenames: false
+      - id: cargo-fmt-podtls
+        name: cargo fmt (podtls)
+        entry: bash -c 'cd podtls && cargo fmt --check'
+        language: system
+        files: ^podtls/.*\.rs$|^podtls/rust-toolchain\.toml$
+        pass_filenames: false
       - id: cargo-fmt-supervise
         name: cargo fmt (supervise)
         entry: bash -c 'cd supervise && cargo fmt --check'

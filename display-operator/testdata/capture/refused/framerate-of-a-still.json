@@ -1,0 +1,16 @@
+{
+  "url": "/v1/display/displays/desk/screen.png?framerate=30",
+  "request": {
+    "connector": "DP-1",
+    "format": "png",
+    "beginSeconds": 0,
+    "framerate": 30
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "message": "framerate=30 doesn't apply to png"
+}

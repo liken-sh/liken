@@ -89,7 +89,7 @@ func TestTheErrorTable(t *testing.T) {
 		{
 			name: "the compositor denied the capture",
 			set: func(_ *testCluster, sidecar *sidecarFixture) {
-				sidecar.respondWith(sidecarProblem(http.StatusInternalServerError, problemCaptureDenied, "unauthorized", ""))
+				sidecar.respondWith(sidecarFailure(http.StatusInternalServerError, captureDeniedReason, "unauthorized"))
 			},
 			method: http.MethodGet,
 			target: apiRoot + "/displays/HDMI-A-1/screen.png",
@@ -98,7 +98,18 @@ func TestTheErrorTable(t *testing.T) {
 			detail: "unauthorized",
 		},
 		{
-			name: "a response that is not a problem document",
+			name: "a failure with a reason that the API doesn't know",
+			set: func(_ *testCluster, sidecar *sidecarFixture) {
+				sidecar.respondWith(sidecarFailure(http.StatusInternalServerError, "Tired", "come back later"))
+			},
+			method: http.MethodGet,
+			target: apiRoot + "/displays/HDMI-A-1/screen.png",
+			status: http.StatusBadGateway,
+			kind:   problemUpstreamFailed,
+			detail: "come back later",
+		},
+		{
+			name: "a response that is not a failure of the contract",
 			set: func(_ *testCluster, sidecar *sidecarFixture) {
 				sidecar.respondWith(func(w http.ResponseWriter, _ *http.Request) {
 					w.Header().Set("Content-Type", "text/plain")
@@ -140,8 +151,7 @@ func TestTheErrorTable(t *testing.T) {
 		{
 			name: "the output is being captured",
 			set: func(_ *testCluster, sidecar *sidecarFixture) {
-				sidecar.respondWith(sidecarProblem(http.StatusServiceUnavailable, problemCaptureBusy,
-					"HDMI-A-1 is being captured until its client closes", retryAfterSeconds))
+				sidecar.respondWith(sidecarFailure(http.StatusServiceUnavailable, busyReason, "HDMI-A-1 is being captured"))
 			},
 			method: http.MethodGet,
 			target: apiRoot + "/displays/HDMI-A-1/screen.png",
@@ -200,19 +210,13 @@ func TestTheErrorTable(t *testing.T) {
 	}
 }
 
-// sidecarProblem returns a handler that refuses with a problem
-// document, because the API relays a sidecar's problem document to
-// the caller unchanged.
-func sidecarProblem(status int, kind, detail, retry string) func(http.ResponseWriter, *http.Request) {
+// sidecarFailure returns a handler that fails as the capture server
+// does.
+func sidecarFailure(status int, reason, message string) func(http.ResponseWriter, *http.Request) {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		if retry != "" {
-			w.Header().Set("Retry-After", retry)
-		}
-		w.Header().Set("Content-Type", problemMediaType)
+		w.Header().Set("Content-Type", jsonMediaType)
 		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(problemDocument{
-			Type: kind, Title: "a problem the sidecar responded with", Status: status, Detail: detail, Instance: "/x#1",
-		})
+		_ = json.NewEncoder(w).Encode(map[string]string{"reason": reason, "message": message})
 	}
 }
 
@@ -659,8 +663,8 @@ func TestASidecarRefusalNamesTheNodeAndNotTheAddress(t *testing.T) {
 
 func TestAnEncoderFailureIsTyped(t *testing.T) {
 	sidecar := newSidecarFixture(t)
-	sidecar.respondWith(sidecarProblem(http.StatusInternalServerError, problemEncoderFailed,
-		"/usr/bin/ffmpeg: exit status 251: Conversion failed!", ""))
+	sidecar.respondWith(sidecarFailure(http.StatusInternalServerError, encoderFailedReason,
+		"/usr/bin/ffmpeg: exit status 251: Conversion failed!"))
 	server := newTestAPI(t, newTestCluster(t), sidecar)
 
 	resp := call(t, server, http.MethodGet, apiRoot+"/displays/HDMI-A-1/screen.mp4", nil)

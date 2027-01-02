@@ -99,9 +99,11 @@ updates:
       - /brand/iced
       - /celestial/plate-solver
       - /celestial/sky
+      - /display-operator/capture
       - /display-operator/compositor
       - /evdev
       - /kubernetes/metricsport
+      - /kubernetes/podtls
       - /kubernetes/supervise
       - /library-operator/appearances
       - /library-operator/media-browser

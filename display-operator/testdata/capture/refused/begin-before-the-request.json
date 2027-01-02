@@ -1,0 +1,15 @@
+{
+  "url": "/v1/display/displays/desk/screen.png?t=-1",
+  "request": {
+    "connector": "DP-1",
+    "format": "png",
+    "beginSeconds": -1
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "message": "beginSeconds=-1 is not between 0 and 60"
+}

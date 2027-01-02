@@ -1,0 +1,37 @@
+# The server half of the Go package beside it, for a program in Rust: TLS with
+# the certificate that the kubelet writes into the pod, for one caller.
+[package]
+name = "podtls"
+version = "0.1.0"
+edition = "2024"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[features]
+# An authority that signs leaves as the kubelet's files have them, for the tests of this
+# crate and of the programs that use it.
+authority = ["dep:rcgen", "dep:tempfile"]
+
+# aws-lc-rs is the only provider. It has the hybrid key exchange groups, and it
+# verifies a CA with an ML-DSA-87 key.
+[dependencies]
+rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
+# Reads the names of a leaf. It is the version that rustls verifies with.
+rustls-webpki = { version = "=0.103.17", default-features = false, features = ["std"] }
+# `aws_lc_rs_unstable` makes the CAs with ML-DSA-87 keys.
+rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "aws_lc_rs_unstable", "pem"], optional = true }
+tempfile = { version = "=3.27.0", optional = true }
+tokio = { version = "=1.55.0", default-features = false, features = ["io-util", "net", "rt", "time"] }
+tokio-rustls = { version = "=0.26.6", default-features = false }
+
+[dev-dependencies]
+podtls = { path = ".", features = ["authority"] }
+# A client that offers only TLS 1.2, which the server refuses.
+rustls = { version = "=0.23.49", default-features = false, features = ["tls12"] }
+tokio = { version = "=1.55.0", default-features = false, features = ["macros", "sync", "test-util"] }
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"

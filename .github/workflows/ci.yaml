@@ -2002,6 +2002,12 @@ jobs:
           path: kubernetes
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['kubernetes'].check && contains(fromJSON(needs.plan.outputs.components)['kubernetes'].jobs, 'rust-podtls') }}
+        with:
+          name: coverage-kubernetes-rust-podtls
+          path: kubernetes
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['kubernetes'].check && contains(fromJSON(needs.plan.outputs.components)['kubernetes'].jobs, 'rust-supervise') }}
         with:
           name: coverage-kubernetes-rust-supervise
@@ -2071,6 +2077,12 @@ jobs:
         if: ${{ fromJSON(needs.plan.outputs.components)['display-operator'].check && contains(fromJSON(needs.plan.outputs.components)['display-operator'].jobs, 'go') }}
         with:
           name: coverage-display-operator-go
+          path: display-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['display-operator'].check && contains(fromJSON(needs.plan.outputs.components)['display-operator'].jobs, 'rust-capture') }}
+        with:
+          name: coverage-display-operator-rust-capture
           path: display-operator
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

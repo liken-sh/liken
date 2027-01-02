@@ -1,0 +1,42 @@
+{
+  "url": "/v1/display/displays/desk/screen.mjpeg?xywh=100,1000,200,200&height=40",
+  "accept": "",
+  "request": {
+    "connector": "DP-1",
+    "format": "mjpeg",
+    "beginSeconds": 0,
+    "region": {
+      "unit": "pixel",
+      "x": 100,
+      "y": 1000,
+      "width": 200,
+      "height": 200
+    },
+    "height": 40,
+    "framerate": 15,
+    "quality": 85
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "crop": [
+    100,
+    1000,
+    200,
+    80
+  ],
+  "encodes": [
+    {
+      "conversion": "vaapi",
+      "arguments": "-hide_banner -nostdin -f rawvideo -pixel_format bgr0 -video_size 200x80 -framerate 15 -use_wallclock_as_timestamps 1 -i pipe:0 -init_hw_device vaapi=gpu:/dev/dri/renderD128 -filter_hw_device gpu -vf hwupload,scale_vaapi=h=40:w=-2:format=nv12 -c:v mjpeg_vaapi -global_quality 85 -jfif 1 -g 15 -bf 0 -flush_packets 1 -f mpjpeg pipe:1"
+    },
+    {
+      "conversion": "software",
+      "arguments": "-hide_banner -nostdin -f rawvideo -pixel_format bgr0 -video_size 200x80 -framerate 15 -use_wallclock_as_timestamps 1 -i pipe:0 -init_hw_device vaapi=gpu:/dev/dri/renderD128 -filter_hw_device gpu -vf scale=h=40:w=-2,format=nv12,hwupload -c:v mjpeg_vaapi -global_quality 85 -jfif 1 -g 15 -bf 0 -flush_packets 1 -f mpjpeg pipe:1"
+    }
+  ],
+  "contentType": "multipart/x-mixed-replace; boundary=ffmpeg"
+}

@@ -1,0 +1,51 @@
+# The capture server of a node: takes frames from the compositor through its
+# capture socket, encodes them with ffmpeg, and serves them to display-api over
+# mutual TLS. ../capturecontract.go has the other end of its contract.
+[package]
+name = "display-capture"
+version = "0.1.0"
+edition = "2024"
+
+[lints.rust]
+# The map of the frame that the compositor writes needs it, and nothing else.
+unsafe_code = "deny"
+
+[dependencies]
+bytes = "=1.12.2"
+http = "=1.6.0"
+http-body = "=1.1.0"
+hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio"] }
+metricsport = { path = "../../kubernetes/metricsport" }
+podtls = { path = "../../kubernetes/podtls" }
+rustix = { version = "=1.1.7", default-features = false, features = ["event", "fs", "mm", "param", "std"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+tokio = { version = "=1.55.0", default-features = false, features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
+# The client half of Wayland in Rust, which loads no library of C. wayland-scanner
+# writes the code of weston's protocol from its XML.
+wayland-backend = "=0.3.17"
+wayland-client = "=0.31.15"
+wayland-scanner = "=0.31.11"
+
+[dev-dependencies]
+http-body-util = "=0.1.5"
+hyper = { version = "=1.13.1", default-features = false, features = ["client"] }
+podtls = { path = "../../kubernetes/podtls", features = ["authority"] }
+tempfile = "=3.27.0"
+tokio-rustls = { version = "=0.26.6", default-features = false }
+# A compositor for the tests.
+wayland-server = "=0.31.14"
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"
+
+# The profile sets no `strip`, so the release binary keeps its
+# cargo-auditable record. An abort leaves out the tables that unwind the stack.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

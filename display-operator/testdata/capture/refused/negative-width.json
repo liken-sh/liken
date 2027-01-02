@@ -1,0 +1,16 @@
+{
+  "url": "/v1/display/displays/desk/screen.png?width=-1",
+  "request": {
+    "connector": "DP-1",
+    "format": "png",
+    "beginSeconds": 0,
+    "width": -1
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "message": "invalid value: integer `-1`"
+}

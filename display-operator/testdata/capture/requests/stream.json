@@ -1,0 +1,34 @@
+{
+  "url": "/v1/display/displays/desk/screen.mjpeg",
+  "accept": "",
+  "request": {
+    "connector": "DP-1",
+    "format": "mjpeg",
+    "beginSeconds": 0,
+    "framerate": 15,
+    "quality": 85
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "crop": [
+    0,
+    0,
+    1920,
+    1080
+  ],
+  "encodes": [
+    {
+      "conversion": "vaapi",
+      "arguments": "-hide_banner -nostdin -f rawvideo -pixel_format bgr0 -video_size 1920x1080 -framerate 15 -use_wallclock_as_timestamps 1 -i pipe:0 -init_hw_device vaapi=gpu:/dev/dri/renderD128 -filter_hw_device gpu -vf hwupload,scale_vaapi=format=nv12 -c:v mjpeg_vaapi -global_quality 85 -jfif 1 -g 15 -bf 0 -flush_packets 1 -f mpjpeg pipe:1"
+    },
+    {
+      "conversion": "software",
+      "arguments": "-hide_banner -nostdin -f rawvideo -pixel_format bgr0 -video_size 1920x1080 -framerate 15 -use_wallclock_as_timestamps 1 -i pipe:0 -init_hw_device vaapi=gpu:/dev/dri/renderD128 -filter_hw_device gpu -vf format=nv12,hwupload -c:v mjpeg_vaapi -global_quality 85 -jfif 1 -g 15 -bf 0 -flush_packets 1 -f mpjpeg pipe:1"
+    }
+  ],
+  "contentType": "multipart/x-mixed-replace; boundary=ffmpeg"
+}

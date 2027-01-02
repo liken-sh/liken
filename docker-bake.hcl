@@ -909,17 +909,17 @@ target "display-operator" {
 }
 
 target "display-capture" {
-  description = "display-operator's program on the ffmpeg image, for the container that captures a Display's screenshots, clips, and streams."
-  context    = "display-operator"
+  description = "display-capture on the ffmpeg image, for the container that captures a Display's screenshots, clips, and streams."
+  context    = "display-operator/capture"
   dockerfile = "Dockerfile"
-  target     = "display-capture"
   platforms  = ["linux/amd64"]
   contexts = {
     "ffmpeg" = PUBLISHED_FFMPEG != "" ? "docker-image://${PUBLISHED_FFMPEG}" : "target:ffmpeg"
-    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
-    "kubernetes" = "kubernetes"
+    "metricsport" = "kubernetes/metricsport"
     "notices" = "notices"
+    "podtls" = "kubernetes/podtls"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
+    "toolchains" = "toolchains"
   }
   args = {
     VERSION = VERSION

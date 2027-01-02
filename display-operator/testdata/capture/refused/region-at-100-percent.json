@@ -1,0 +1,22 @@
+{
+  "url": "/v1/display/displays/desk/screen.png?xywh=percent:0,100,10,10",
+  "request": {
+    "connector": "DP-1",
+    "format": "png",
+    "beginSeconds": 0,
+    "region": {
+      "unit": "percent",
+      "x": 0,
+      "y": 100,
+      "width": 10,
+      "height": 10
+    }
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "message": "xywh= begins at 0,1080, outside the screen's 1920x1080"
+}

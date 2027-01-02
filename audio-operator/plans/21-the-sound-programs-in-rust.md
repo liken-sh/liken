@@ -3,7 +3,7 @@
 Proposed on 2027-01-02. `/audio-daemons` and `/allow-realtime` are built, and the capture server
 isn't. This is the part of `audio-operator` in [root plan
 112](../../plans/112-go-for-the-operators-and-rust-for-their-programs.md). [`display-operator` plan
-33](../../display-operator/plans/33-the-screen-programs-in-rust.md) does the same for the screen,
+33](../../display-operator/plans/completed/33-the-screen-programs-in-rust.md) does the same for the screen,
 and it designs `podtls`, which both capture servers use.
 
 ## The problem
@@ -52,7 +52,7 @@ of blocked signals.
 
 **The crate `kubernetes/supervise` has what these wrappers share with the one of weston:** the
 daemon as a child, the signals, the exit status, the `poll`, and the watch for a file.
-[`display-operator` plan 33](../../display-operator/plans/33-the-screen-programs-in-rust.md) says
+[`display-operator` plan 33](../../display-operator/plans/completed/33-the-screen-programs-in-rust.md) says
 why.
 
 **The probe `graph-answers` goes away.** `pw-cli info 0` takes its place as the startup probe. It

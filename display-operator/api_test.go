@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -208,13 +209,17 @@ func (s *sidecarFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.calls++
 	handler := s.respond
 	s.mu.Unlock()
+	// net/http cancels the request of a client that left only after the
+	// handler read the body.
+	sent, _ := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(bytes.NewReader(sent))
 	handler(w, r)
 }
 
 func servePNG(w http.ResponseWriter, r *http.Request) {
-	if !strings.Contains(r.URL.Path, screenAspect) {
+	if strings.HasPrefix(r.URL.Path, sidecarScreensPath) {
 		w.Header().Set("Content-Type", jsonMediaType)
-		fmt.Fprint(w, `{"width":1920,"height":1080,"scale":2,"refresh":60,"formats":["image/png"]}`)
+		fmt.Fprint(w, `{"width":1920,"height":1080,"scale":2,"refresh":60}`)
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")

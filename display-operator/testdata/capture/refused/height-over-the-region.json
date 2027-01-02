@@ -1,0 +1,23 @@
+{
+  "url": "",
+  "request": {
+    "connector": "DP-1",
+    "format": "png",
+    "beginSeconds": 0,
+    "height": 480,
+    "region": {
+      "unit": "pixel",
+      "x": 0,
+      "y": 0,
+      "width": 320,
+      "height": 240
+    }
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "message": "height=480 over the region's 240"
+}

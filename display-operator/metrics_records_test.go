@@ -9,40 +9,10 @@ import (
 )
 
 func TestRecordingOnNilMetricsDoesNothing(t *testing.T) {
-	var capture *captureMetrics
-	capture.wrote(screenAspect, "image/png", 12)
-	capture.streamed(screenAspect, "image/png", time.Second)
-	capture.capturing(screenAspect, 1)
-	capture.framed("image/png")
-	capture.failed(deniedReason)
-
 	var api *apiMetrics
 	api.recordRequest("/v1/display", http.MethodGet, 200, time.Second)
 	api.streaming(screenAspect, 1)
 	api.certificateExpires(time.Now())
-}
-
-func TestScrapeReportsCaptureMetrics(t *testing.T) {
-	readings := newCaptureMetrics(captureComponent, version, func() bool { return true })
-	readings.wrote(screenAspect, "image/png", 12)
-	readings.streamed(screenAspect, "image/png", 2*time.Second)
-	readings.capturing(screenAspect, 1)
-	readings.framed("image/png")
-	readings.failed(encoderReason)
-
-	body := scrapeHandler(t, processHandler(readings.registry, func() bool { return true }))
-	for _, line := range []string{
-		`display_capture_ready 1`,
-		`display_capture_bytes_total{aspect="screen",format="image/png"} 12`,
-		`display_capture_seconds_total{aspect="screen",format="image/png"} 2`,
-		`display_captures_active{aspect="screen"} 1`,
-		`display_capture_frames_total{format="image/png"} 1`,
-		`display_capture_failures_total{reason="encoder"} 1`,
-	} {
-		if !strings.Contains(body, line) {
-			t.Errorf("the scrape has no line %s", line)
-		}
-	}
 }
 
 func TestScrapeLabelsAPIRequestsByRouteTemplate(t *testing.T) {

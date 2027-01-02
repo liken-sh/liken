@@ -1,7 +1,7 @@
 package main
 
-// The counts of TLS handshakes on the listeners of display-api and the
-// capture server, as root plan 96 asks: which key exchange group each
+// The counts of TLS handshakes on the listener of display-api, as root
+// plan 96 asks: which key exchange group each
 // handshake negotiated, and how many handshakes failed. A client that
 // offers no group of TLS_KEY_EXCHANGE_GROUPS shows as a failure. Each
 // hop between pods has its server here, so the clients count nothing.
@@ -14,11 +14,9 @@ import (
 	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
-// The values of the listener label.
-const (
-	apiListener     = "api"
-	captureListener = "capture"
-)
+// apiListener is the value of the listener label. The capture server has
+// the same counters with the value capture.
+const apiListener = "api"
 
 type handshakeMetrics struct {
 	handshakes *prometheus.CounterVec

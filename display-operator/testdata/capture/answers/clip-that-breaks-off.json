@@ -1,0 +1,69 @@
+{
+  "compositor": {
+    "connector": "HDMI-A-1",
+    "scale": 2,
+    "width": 8,
+    "height": 4,
+    "refreshMillihertz": 59997,
+    "fourcc": "XR24",
+    "replies": [
+      {
+        "event": "complete",
+        "seed": 1
+      }
+    ]
+  },
+  "encoder": "head -c 16 >/dev/null\nprintf 'half a clip'\necho 'device lost' >&2\nexit 218",
+  "method": "GET",
+  "url": "/v1/display/displays/HDMI-A-1/screen.mp4?t=,0.3",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "connector": "HDMI-A-1",
+      "format": "mp4",
+      "beginSeconds": 0,
+      "endSeconds": 0.3,
+      "framerate": 15
+    },
+    "status": 200,
+    "contentType": "video/mp4; codecs=\"avc1.640029\"",
+    "bytes": "aGFsZiBhIGNsaXA=",
+    "truncated": true
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": [
+        "none"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Disposition": [
+        "inline; filename=\"HDMI-A-1-<time>.mp4\""
+      ],
+      "Content-Type": [
+        "video/mp4; codecs=\"avc1.640029\""
+      ],
+      "Link": [
+        "</v1/display/openapi.json>; rel=\"service-desc\"",
+        "<https://liken.sh/display/docs/reference/api/>; rel=\"service-doc\"",
+        "<https://kubernetes.default.svc/apis/display.liken.sh/v1alpha1/displays/HDMI-A-1>; rel=\"describedby\""
+      ],
+      "Vary": [
+        "Accept"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "bytes": "aGFsZiBhIGNsaXA=",
+    "truncated": true
+  },
+  "metrics": [
+    "display_capture_bytes_total{aspect=\"screen\",format=\"video/mp4\"} 11",
+    "display_capture_failures_total{reason=\"encoder\"} 1",
+    "display_capture_ready 1"
+  ]
+}

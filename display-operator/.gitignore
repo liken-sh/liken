@@ -8,7 +8,9 @@
 /coverage.out
 /coverage.html
 /cli/dist/
+/coverage-capture.xml
 /coverage-compositor.xml
 
 # cargo's build output.
+/capture/target/
 /compositor/target/

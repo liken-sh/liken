@@ -14,6 +14,15 @@ toolchain = "go"
 run = "make test-go"
 coverage = ["coverage.out"]
 
+# cargo fmt, clippy, and the tests of the capture server with their coverage
+# floor.
+[[jobs]]
+name = "rust-capture"
+toolchain = "rust"
+dir = "capture"
+run = "make test"
+coverage = ["coverage-capture.xml"]
+
 # cargo fmt, clippy, and the tests of the program that runs weston, with its
 # coverage floor.
 [[jobs]]
@@ -32,8 +41,8 @@ run = "make test-docs"
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-# The go job and the rust job run the same checks as these hooks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-compositor"]
+# The go job and the rust jobs run the same checks as these hooks.
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-capture", "cargo-fmt-compositor"]
 
 [outputs]
 deploy = "deploy"
@@ -50,11 +59,11 @@ contexts = { kubernetes = "kubernetes", notices = "notices", toolchains = "toolc
 
 [[outputs.images]]
 name = "display-capture"
-description = "display-operator's program on the ffmpeg image, for the container that captures a Display's screenshots, clips, and streams."
-file = "Dockerfile"
-target = "display-capture"
+description = "display-capture on the ffmpeg image, for the container that captures a Display's screenshots, clips, and streams."
+context = "capture"
+file = "capture/Dockerfile"
 smoke = "display-operator/smoke/display-capture.sh"
-contexts = { kubernetes = "kubernetes", notices = "notices" }
+contexts = { metricsport = "kubernetes/metricsport", notices = "notices", podtls = "kubernetes/podtls", toolchains = "toolchains" }
 
 [[outputs.images]]
 name = "display-api"

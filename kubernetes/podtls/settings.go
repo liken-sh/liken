@@ -21,8 +21,8 @@
 //		podtls.TrustFiles(trust), tls.RequireAndVerifyClientCert)
 //	listener := podtls.Listen(inner, config, podtls.Observer{Handshake: count})
 //
-// The package links no k8s.io package, so a small program such as a
-// capture server can use it.
+// The package links no k8s.io package, so a small program can use it. The
+// Rust crate in this directory is the server half for a program in Rust.
 package podtls
 
 import (

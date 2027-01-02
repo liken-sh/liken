@@ -10,9 +10,8 @@ UNTESTED_PACKAGES := go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.Im
 #
 # library-operator's pod build imports `apiclient`, `memo`, `events`, and
 # `conditions`, and its Makefile fails when that build links client-go.
-# `endedpods` is held to the same limit, so any program can import it,
-# and so is `podtls`, because each capture server, which runs on every
-# node, imports it.
+# `endedpods` and `podtls` are held to the same limit, so any program can
+# import them.
 # PLAIN_K8S lists every k8s.io package that these packages depend on,
 # and `test` fails when the list is not empty.
 #
@@ -44,6 +43,7 @@ test:
 .PHONY: coverage-report
 coverage-report: coverage.out
 	cd ../brand && go run ./coverage -title kubernetes -root ../kubernetes \
-		-label Go -label "Rust (metricsport)" -label "Rust (supervise)" \
+		-label Go -label "Rust (metricsport)" -label "Rust (podtls)" -label "Rust (supervise)" \
 		-out ../kubernetes/coverage.html ../kubernetes/coverage.out \
-		../kubernetes/coverage-metricsport.xml ../kubernetes/coverage-supervise.xml
+		../kubernetes/coverage-metricsport.xml ../kubernetes/coverage-podtls.xml \
+		../kubernetes/coverage-supervise.xml

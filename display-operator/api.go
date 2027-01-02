@@ -167,7 +167,7 @@ func serveAPI() {
 		authorities: authorities,
 		tokens:      newTokenCache(func(token string) (*caller, *fault) { return reviewToken(client, token, apiAudience) }),
 		readings:    readings,
-		sidecar:     newSidecarClient(tlsSettings, identity),
+		sidecar:     newSidecarClient(identity),
 		record: func(screen *Display, subject, aspect, form string) {
 			recordCapture(recorder, screen, subject, aspect, form)
 		},

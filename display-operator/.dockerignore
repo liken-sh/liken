@@ -5,6 +5,8 @@ docs
 testdata
 README.md
 LICENSE
+# capture/Dockerfile builds the capture server from a context of its own.
+capture
 # What cargo builds, and what only the tests read.
 */target
 */testdata

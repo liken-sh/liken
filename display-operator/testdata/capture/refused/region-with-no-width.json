@@ -1,0 +1,22 @@
+{
+  "url": "/v1/display/displays/desk/screen.png?xywh=0,0,0,10",
+  "request": {
+    "connector": "DP-1",
+    "format": "png",
+    "beginSeconds": 0,
+    "region": {
+      "unit": "pixel",
+      "x": 0,
+      "y": 0,
+      "width": 0,
+      "height": 10
+    }
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "message": "the region has no pixels"
+}

@@ -1,0 +1,65 @@
+{
+  "compositor": {
+    "connector": "HDMI-A-1",
+    "scale": 2,
+    "width": 8,
+    "height": 4,
+    "refreshMillihertz": 59997,
+    "fourcc": "XR24",
+    "replies": [
+      {
+        "event": "complete",
+        "seed": 1
+      }
+    ]
+  },
+  "encoder": "cat >/dev/null",
+  "during": "/v1/display/displays/HDMI-A-1/screen.mp4",
+  "method": "GET",
+  "url": "/v1/display/displays/HDMI-A-1/screen.png",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "connector": "HDMI-A-1",
+      "format": "png",
+      "beginSeconds": 0
+    },
+    "status": 503,
+    "contentType": "application/json",
+    "body": {
+      "message": "HDMI-A-1 is being captured",
+      "reason": "Busy"
+    }
+  },
+  "answer": {
+    "status": 503,
+    "headers": {
+      "Content-Type": [
+        "application/problem+json"
+      ],
+      "Link": [
+        "</v1/display/openapi.json>; rel=\"service-desc\"",
+        "<https://liken.sh/display/docs/reference/api/>; rel=\"service-doc\""
+      ],
+      "Retry-After": [
+        "5"
+      ],
+      "Vary": [
+        "Accept"
+      ]
+    },
+    "body": {
+      "type": "https://liken.sh/problems/capture-busy",
+      "title": "The output is already being captured",
+      "status": 503,
+      "detail": "HDMI-A-1 is being captured until its client closes",
+      "instance": "/v1/display/displays/HDMI-A-1/screen.png#<id>"
+    }
+  },
+  "metrics": [
+    "display_capture_failures_total{reason=\"busy\"} 1",
+    "display_capture_ready 1",
+    "display_captures_active{aspect=\"screen\"} 1"
+  ]
+}

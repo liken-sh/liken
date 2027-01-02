@@ -1,0 +1,16 @@
+{
+  "url": "/v1/display/displays/desk/screen.png?height=2160",
+  "request": {
+    "connector": "DP-1",
+    "format": "png",
+    "beginSeconds": 0,
+    "height": 2160
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "message": "height=2160 is larger than the screen's height of 1080"
+}

@@ -1,0 +1,16 @@
+{
+  "url": "/v1/display/displays/desk/screen.png?width=3840",
+  "request": {
+    "connector": "DP-1",
+    "format": "png",
+    "beginSeconds": 0,
+    "width": 3840
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "message": "width=3840 is larger than the screen's width of 1920"
+}

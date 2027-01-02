@@ -1,0 +1,72 @@
+{
+  "compositor": {
+    "connector": "HDMI-A-1",
+    "scale": 2,
+    "width": 8,
+    "height": 4,
+    "refreshMillihertz": 59997,
+    "fourcc": "XR24",
+    "replies": [
+      {
+        "event": "complete",
+        "seed": 1
+      }
+    ]
+  },
+  "encoder": "exec cat",
+  "method": "GET",
+  "url": "/v1/display/displays/HDMI-A-1/screen.png?xywh=percent:0,99.99,10,10",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "connector": "HDMI-A-1",
+      "format": "png",
+      "beginSeconds": 0,
+      "region": {
+        "unit": "percent",
+        "x": 0,
+        "y": 99.99,
+        "width": 10,
+        "height": 10
+      }
+    },
+    "status": 200,
+    "contentType": "image/png",
+    "bytes": "QUJDREVGR0hhYmNkZWZnaA=="
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": [
+        "none"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Disposition": [
+        "inline; filename=\"HDMI-A-1-<time>.png\""
+      ],
+      "Content-Type": [
+        "image/png"
+      ],
+      "Link": [
+        "</v1/display/openapi.json>; rel=\"service-desc\"",
+        "<https://liken.sh/display/docs/reference/api/>; rel=\"service-doc\"",
+        "<https://kubernetes.default.svc/apis/display.liken.sh/v1alpha1/displays/HDMI-A-1>; rel=\"describedby\""
+      ],
+      "Vary": [
+        "Accept"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "bytes": "QUJDREVGR0hhYmNkZWZnaA=="
+  },
+  "metrics": [
+    "display_capture_bytes_total{aspect=\"screen\",format=\"image/png\"} 16",
+    "display_capture_frames_total{format=\"image/png\"} 1",
+    "display_capture_ready 1"
+  ]
+}

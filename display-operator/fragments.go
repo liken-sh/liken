@@ -20,7 +20,6 @@ package main
 
 import (
 	"fmt"
-	"math"
 	"net/url"
 	"strconv"
 	"strings"
@@ -58,8 +57,6 @@ type captureSelection struct {
 	Framerate     int
 	Quality       int
 }
-
-type cropRect struct{ X, Y, W, H int }
 
 // parseSelection parses a capture request's query. The media type
 // decides which parameters are valid and what their defaults are.
@@ -324,55 +321,6 @@ func parseCount(value string) (int, bool) {
 	return count, err == nil
 }
 
-// resolve converts the selection's region to whole pixels of a frame
-// of the given size, or returns the whole frame when there is no
-// region.
-func (s captureSelection) resolve(frameWidth, frameHeight int) cropRect {
-	if s.Region == nil {
-		return cropRect{W: frameWidth, H: frameHeight}
-	}
-	box := *s.Region
-	x, y := int(box.X), int(box.Y)
-	w, h := int(box.W), int(box.H)
-	// Section 6.1.2's formula divides by the frame size where it means
-	// to multiply, so this follows its intent. The origin rounds down
-	// and the size rounds up, so the region never loses a pixel the
-	// client asked for.
-	if box.Percent {
-		x = int(math.Floor(box.X / 100 * float64(frameWidth)))
-		y = int(math.Floor(box.Y / 100 * float64(frameHeight)))
-		w = int(math.Ceil(box.W / 100 * float64(frameWidth)))
-		h = int(math.Ceil(box.H / 100 * float64(frameHeight)))
-	}
-	x, w = fitAxis(x, w, frameWidth)
-	y, h = fitAxis(y, h, frameHeight)
-	return cropRect{X: x, Y: y, W: w, H: h}
-}
-
-// fitAxis clips a region to the frame along one axis, as section 6.1.2
-// says. The encoder rejects odd dimensions, so the size also rounds up
-// to an even number, and the origin moves back when that no longer
-// fits. On a frame of odd size, the size rounds down to even.
-func fitAxis(origin, size, frame int) (int, int) {
-	if origin > frame-2 {
-		origin = frame - 2
-	}
-	if origin < 0 {
-		origin = 0
-	}
-	if origin+size > frame {
-		size = frame - origin
-	}
-	size += size % 2
-	if size > frame {
-		size = frame - frame%2
-	}
-	if origin+size > frame {
-		origin = frame - size
-	}
-	return origin, size
-}
-
 // validate checks the parameters that depend on the screen's current
 // mode. width= and height= only scale down, so a size over the
 // screen's is a 400. When the screen reports no size or no refresh
@@ -390,8 +338,7 @@ func (s captureSelection) validate(frameWidth, frameHeight, refresh int) *fault 
 }
 
 // regionFits rejects a region whose origin is at or past the edge of
-// the screen. The region holds no pixel of the screen, and fitAxis
-// would return a strip along the edge in its place.
+// the screen, because it holds no pixel of the screen.
 func (s captureSelection) regionFits(frameWidth, frameHeight int) *fault {
 	if s.Region == nil || frameWidth <= 0 || frameHeight <= 0 {
 		return nil

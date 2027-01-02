@@ -327,9 +327,9 @@ environment variables of the `display-api` `Deployment` change that:
 | `CERTIFICATE_LIFETIME` | `168h` (7 days) | from `1h` to `2184h` |
 | `BUNDLE_PROPAGATION` | `10m` | the wait after a new CA is published and before it signs |
 
-Set `TLS_MIN_VERSION` and `TLS_KEY_EXCHANGE_GROUPS` to the same
-values on the `display-capture` `DaemonSet`, because `display-api` is
-the only client of the capture pods. When you change
+`TLS_MIN_VERSION` and `TLS_KEY_EXCHANGE_GROUPS` apply to the clients of
+`display-api`. The connection from `display-api` to a capture pod always
+uses TLS 1.3 with the hybrid groups. When you change
 `CERTIFICATE_LIFETIME`, also change `maxExpirationSeconds` in the
 `podCertificate` volume of `capture.yaml` to the same time in
 seconds. The API server sets an absent `maxExpirationSeconds` to

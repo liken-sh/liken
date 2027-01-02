@@ -1,0 +1,61 @@
+{
+  "compositor": {
+    "connector": "HDMI-A-1",
+    "scale": 2,
+    "width": 8,
+    "height": 4,
+    "refreshMillihertz": 59997,
+    "fourcc": "XR24",
+    "replies": [
+      {
+        "event": "complete",
+        "seed": 1
+      }
+    ]
+  },
+  "encoder": "exec cat",
+  "method": "GET",
+  "url": "/v1/display/displays/HDMI-A-1/screen.png?height=480",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "connector": "HDMI-A-1",
+      "format": "png",
+      "beginSeconds": 0,
+      "height": 480
+    },
+    "status": 400,
+    "contentType": "application/json",
+    "body": {
+      "message": "height=480 is larger than the screen's height of 4",
+      "reason": "Invalid"
+    }
+  },
+  "answer": {
+    "status": 400,
+    "headers": {
+      "Content-Type": [
+        "application/problem+json"
+      ],
+      "Link": [
+        "</v1/display/openapi.json>; rel=\"service-desc\"",
+        "<https://liken.sh/display/docs/reference/api/>; rel=\"service-doc\""
+      ],
+      "Vary": [
+        "Accept"
+      ]
+    },
+    "body": {
+      "type": "about:blank",
+      "title": "Bad Request",
+      "status": 400,
+      "detail": "height=480 is larger than the screen's height of 4",
+      "instance": "/v1/display/displays/HDMI-A-1/screen.png#<id>"
+    }
+  },
+  "metrics": [
+    "display_capture_frames_total{format=\"image/png\"} 1",
+    "display_capture_ready 1"
+  ]
+}

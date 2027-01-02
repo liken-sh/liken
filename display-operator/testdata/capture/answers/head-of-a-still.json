@@ -1,0 +1,36 @@
+{
+  "encoder": "",
+  "method": "HEAD",
+  "url": "/v1/display/displays/HDMI-A-1/screen.png",
+  "answer": {
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": [
+        "none"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Disposition": [
+        "inline; filename=\"HDMI-A-1-<time>.png\""
+      ],
+      "Content-Type": [
+        "image/png"
+      ],
+      "Link": [
+        "</v1/display/openapi.json>; rel=\"service-desc\"",
+        "<https://liken.sh/display/docs/reference/api/>; rel=\"service-doc\"",
+        "<https://kubernetes.default.svc/apis/display.liken.sh/v1alpha1/displays/HDMI-A-1>; rel=\"describedby\""
+      ],
+      "Vary": [
+        "Accept"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    }
+  },
+  "metrics": [
+    "display_capture_ready 1"
+  ]
+}

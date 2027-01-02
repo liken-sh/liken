@@ -1,0 +1,63 @@
+{
+  "compositor": {
+    "connector": "HDMI-A-9",
+    "scale": 2,
+    "width": 8,
+    "height": 4,
+    "refreshMillihertz": 59997,
+    "fourcc": "XR24",
+    "replies": [
+      {
+        "event": "complete",
+        "seed": 1
+      }
+    ]
+  },
+  "encoder": "exec cat",
+  "method": "GET",
+  "url": "/v1/display/displays/HDMI-A-1/screen.png",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "connector": "HDMI-A-1",
+      "format": "png",
+      "beginSeconds": 0
+    },
+    "status": 503,
+    "contentType": "application/json",
+    "body": {
+      "message": "the compositor on HDMI-A-1: the compositor has no output named HDMI-A-1",
+      "reason": "CompositorUnavailable"
+    }
+  },
+  "answer": {
+    "status": 503,
+    "headers": {
+      "Content-Type": [
+        "application/problem+json"
+      ],
+      "Link": [
+        "</v1/display/openapi.json>; rel=\"service-desc\"",
+        "<https://liken.sh/display/docs/reference/api/>; rel=\"service-doc\""
+      ],
+      "Retry-After": [
+        "5"
+      ],
+      "Vary": [
+        "Accept"
+      ]
+    },
+    "body": {
+      "type": "https://liken.sh/problems/no-node",
+      "title": "The screen cannot be reached",
+      "status": 503,
+      "detail": "the compositor on HDMI-A-1: the compositor has no output named HDMI-A-1",
+      "instance": "/v1/display/displays/HDMI-A-1/screen.png#<id>"
+    }
+  },
+  "metrics": [
+    "display_capture_failures_total{reason=\"compositor\"} 1",
+    "display_capture_ready 1"
+  ]
+}

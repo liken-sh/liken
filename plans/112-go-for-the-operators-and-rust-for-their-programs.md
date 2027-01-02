@@ -28,7 +28,7 @@ and the studio's programs are in Rust already. So what both sides need, such as 
 | `media-operator` | `player`, `remote`, `command` | [55](../media-operator/plans/55-the-programs-of-a-player-in-rust.md) |
 | `library-operator` | The scan and each fact, the reporter, the recorder of progress, `jellyfin`, the workers | [126](../library-operator/plans/126-the-library-programs-in-rust.md) |
 | `audio-operator` | The wrappers of PipeWire and WirePlumber, the realtime hook, the capture server | [21](../audio-operator/plans/21-the-sound-programs-in-rust.md) |
-| `display-operator` | The wrapper of weston, the capture server | [33](../display-operator/plans/33-the-screen-programs-in-rust.md) |
+| `display-operator` | The wrapper of weston, the capture server | [33](../display-operator/plans/completed/33-the-screen-programs-in-rust.md) |
 | `astrophotography-operator` | `solver`, and `worker` as `outbox` | [15](../astrophotography-operator/plans/15-the-solver-and-the-outbox-in-rust.md) |
 
 Each program does what the Go program did. The Go program is the reference, also where another way

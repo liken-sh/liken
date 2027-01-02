@@ -17,6 +17,7 @@ package main
 // own server name.
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -40,7 +41,7 @@ import (
 const sidecarPort = 9201
 
 // problemReadLimit is how much of a capture server's response body the
-// API reads to decode a problem document or a screenInfo, so an
+// API reads to decode a captureFailure or a screenFacts, so an
 // unexpected large body is not read into memory. A problem document is a
 // few hundred bytes.
 const problemReadLimit = 8 << 10
@@ -56,9 +57,11 @@ type sidecarClient struct {
 	port int
 }
 
-func newSidecarClient(settings podtls.Settings, identity *apiIdentity) *sidecarClient {
+// newSidecarClient returns the client with the default TLS settings,
+// which are the fixed ones of the capture server.
+func newSidecarClient(identity *apiIdentity) *sidecarClient {
 	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 10 * time.Second}
-	return &sidecarClient{port: sidecarPort, forNode: newNodeClients(settings, identity, dialer.DialContext).forNode}
+	return &sidecarClient{port: sidecarPort, forNode: newNodeClients(podtls.DefaultSettings(), identity, dialer.DialContext).forNode}
 }
 
 // nodeClients keeps one client for each node, whose TLS configuration
@@ -102,27 +105,40 @@ func (c *sidecarClient) client(node string) *http.Client {
 	return c.http
 }
 
-// request builds a GET to the capture server on pod.
-func (c *sidecarClient) request(ctx context.Context, pod sidecarPod, path, query string) (*http.Request, error) {
+// request builds the request to the capture server on pod: a POST of
+// the body, or a GET when the body is nil.
+func (c *sidecarClient) request(ctx context.Context, pod sidecarPod, path string, body *captureRequest) (*http.Request, error) {
 	address := fmt.Sprintf("https://%s%s", net.JoinHostPort(pod.IP, strconv.Itoa(c.port)), path)
-	if query != "" {
-		address += "?" + query
+	if body == nil {
+		return http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	}
-	return http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, address, bytes.NewReader(encoded))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", jsonMediaType)
+	// A capture changes nothing, so net/http can send the request again
+	// when the server closed the idle connection that it chose. net/http
+	// reads this key and doesn't send an empty list of values.
+	req.Header["Idempotency-Key"] = nil
+	return req, nil
 }
 
 // open sends a request to the capture server and returns the response
 // of a 200, with the function that cancels the request, which the
 // caller calls when it has read the body. Any other outcome returns a
-// fault: a 504
-// when no headers arrive within deadline, the server's own problem
-// document, a 502 for any other response, or what dialFault returns for
-// a request that got no response.
-func (c *sidecarClient) open(ctx context.Context, pod sidecarPod, path, query string,
+// fault: a 504 when no headers arrive within deadline, the fault of the
+// server's own failure, a 502 for any other response, or what dialFault
+// returns for a request that got no response.
+func (c *sidecarClient) open(ctx context.Context, pod sidecarPod, path string, body *captureRequest,
 	deadline time.Duration) (*http.Response, context.CancelFunc, *fault) {
 	bounded, cancel := context.WithCancel(ctx)
 	timer := time.AfterFunc(deadline, cancel)
-	req, err := c.request(bounded, pod, path, query)
+	req, err := c.request(bounded, pod, path, body)
 	if err != nil {
 		timer.Stop()
 		cancel()
@@ -199,60 +215,40 @@ func unreachable(pod sidecarPod, err error, because string) *fault {
 	return f
 }
 
-// relayed returns a fault that repeats the sidecar's problem document
-// and its Retry-After header, so the caller gets the refusal that
-// Weston or the sidecar made. A response that is not a problem
-// document becomes a 502.
+// relayed returns the fault for a failure of the capture server, so the
+// caller gets the refusal that Weston or the server made. A response
+// that is not a captureFailure becomes a 502.
 func relayed(resp *http.Response) *fault {
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, problemReadLimit))
-	if !strings.HasPrefix(resp.Header.Get("Content-Type"), problemMediaType) {
-		return upstreamFailed(fmt.Sprintf("the display-capture pod responded %s: %s",
-			resp.Status, strings.TrimSpace(string(body))))
+	if f, known := faultOf(body); known {
+		return f
 	}
-	var document problemDocument
-	if err := json.Unmarshal(body, &document); err != nil || document.Status == 0 {
-		return upstreamFailed(fmt.Sprintf("the display-capture pod responded %s: %s",
-			resp.Status, strings.TrimSpace(string(body))))
-	}
-	relay := &fault{
-		status:     document.Status,
-		kind:       document.Type,
-		title:      document.Title,
-		detail:     document.Detail,
-		acceptable: document.Acceptable,
-	}
-	if after := resp.Header.Get("Retry-After"); after != "" {
-		relay.headers = [][2]string{{"Retry-After", after}}
-	}
-	return relay
+	return upstreamFailed(fmt.Sprintf("the display-capture pod responded %s: %s",
+		resp.Status, strings.TrimSpace(string(body))))
 }
 
 // info asks the sidecar for the screen's values as the compositor
 // reports them on its `wl_output`.
 func (c *sidecarClient) info(ctx context.Context, pod sidecarPod, connector string) (screenInfo, *fault) {
-	resp, cancel, f := c.open(ctx, pod, capturePrivatePath(connector, ""), "", headerDeadline)
+	resp, cancel, f := c.open(ctx, pod, sidecarScreenPath(connector), nil, headerDeadline)
 	if f != nil {
 		return screenInfo{}, f
 	}
 	defer cancel()
 	defer drain(resp.Body)
-	var info screenInfo
-	if err := json.NewDecoder(io.LimitReader(resp.Body, problemReadLimit)).Decode(&info); err != nil {
+	var facts screenFacts
+	if err := json.NewDecoder(io.LimitReader(resp.Body, problemReadLimit)).Decode(&facts); err != nil {
 		return screenInfo{}, upstreamFailed(err.Error())
 	}
-	return info, nil
-}
-
-// capturePrivatePath returns the path of a capture on the sidecar. It
-// has the same form as the public path, with the connector name where
-// the public path has the `Display` name, because the compositor
-// names outputs by connector.
-func capturePrivatePath(connector, ext string) string {
-	path := apiRoot + "/" + displaysPlural + "/" + connector
-	if ext == "" {
-		return path
-	}
-	return path + "/" + screenAspect + "." + ext
+	return screenInfo{
+		Width:      facts.Width,
+		Height:     facts.Height,
+		Scale:      facts.Scale,
+		Refresh:    facts.Refresh,
+		Formats:    screenMediaTypes(),
+		Codecs:     facts.Codecs,
+		Conversion: facts.Conversion,
+	}, nil
 }
 
 // serveCapture serves one capture request. A HEAD does not call the
@@ -284,8 +280,8 @@ func (s *apiServer) serveCapture(w http.ResponseWriter, r *http.Request, route a
 	}
 	deadline := headerDeadline + time.Duration(chosen.Time.Begin*float64(time.Second))
 
-	resp, cancel, f := s.sidecar.open(r.Context(), pod,
-		capturePrivatePath(connector, formExtension(mediaType)), r.URL.RawQuery, deadline)
+	request := newCaptureRequest(connector, mediaType, chosen)
+	resp, cancel, f := s.sidecar.open(r.Context(), pod, sidecarCapturePath, &request, deadline)
 	if f != nil {
 		if s.hungUp(r, route, id, start) {
 			return
@@ -308,7 +304,7 @@ func (s *apiServer) serveCapture(w http.ResponseWriter, r *http.Request, route a
 	s.readings.streaming(route.aspect, 1)
 	defer s.readings.streaming(route.aspect, -1)
 
-	written, truncated := s.stream(w, r, served, resp.Body, cancel, seconds(chosen.Time.Begin))
+	written, truncated := s.stream(w, r, served, resp.Body, cancel, deadline-headerDeadline)
 	if written > 0 && s.record != nil {
 		s.record(screen, who.Username, route.aspect, mediaType)
 	}
@@ -383,6 +379,10 @@ func (s *apiServer) stream(w http.ResponseWriter, r *http.Request, served string
 		}
 	}
 }
+
+// clipWidthLimit is the width that the capture server scales a wider
+// clip to, when the request names no size.
+const clipWidthLimit = 1920
 
 // capturedAs returns the Content-Type that a capture will have,
 // computed from the `Display`'s mode. A HEAD reports it because it

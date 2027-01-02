@@ -1,0 +1,60 @@
+{
+  "compositor": {
+    "connector": "HDMI-A-1",
+    "scale": 2,
+    "width": 8,
+    "height": 4,
+    "refreshMillihertz": 24000,
+    "fourcc": "XR24",
+    "replies": [
+      {
+        "event": "complete",
+        "seed": 1
+      }
+    ]
+  },
+  "encoder": "cat >/dev/null\nprintf 'the clip'",
+  "method": "GET",
+  "url": "/v1/display/displays/HDMI-A-1/screen.mp4?framerate=60",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "connector": "HDMI-A-1",
+      "format": "mp4",
+      "beginSeconds": 0,
+      "framerate": 60
+    },
+    "status": 400,
+    "contentType": "application/json",
+    "body": {
+      "message": "framerate=60 is above the screen's refresh rate of 24",
+      "reason": "Invalid"
+    }
+  },
+  "answer": {
+    "status": 400,
+    "headers": {
+      "Content-Type": [
+        "application/problem+json"
+      ],
+      "Link": [
+        "</v1/display/openapi.json>; rel=\"service-desc\"",
+        "<https://liken.sh/display/docs/reference/api/>; rel=\"service-doc\""
+      ],
+      "Vary": [
+        "Accept"
+      ]
+    },
+    "body": {
+      "type": "about:blank",
+      "title": "Bad Request",
+      "status": 400,
+      "detail": "framerate=60 is above the screen's refresh rate of 24",
+      "instance": "/v1/display/displays/HDMI-A-1/screen.mp4#<id>"
+    }
+  },
+  "metrics": [
+    "display_capture_ready 1"
+  ]
+}

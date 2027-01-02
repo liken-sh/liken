@@ -207,18 +207,6 @@ func h264Codecs(width, height, framerate int) string {
 	return "avc1.640029"
 }
 
-// h264Profile returns the ffmpeg options that fix the profile and
-// level that h264Codecs reports. Without them h264_vaapi chooses the
-// level from the stream, so the Content-Type could not be sent before
-// the encode starts.
-func h264Profile(width, height, framerate int) []string {
-	level := "4.1"
-	if h264Codecs(width, height, framerate) == "avc1.640033" {
-		level = "5.1"
-	}
-	return []string{"-profile:v", "high", "-level", level}
-}
-
 // screenMediaTypes returns the media types of the screen aspect, in
 // the order of screenForms.
 func screenMediaTypes() []string {

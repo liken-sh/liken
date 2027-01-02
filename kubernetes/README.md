@@ -65,7 +65,9 @@ Kubernetes project maintains.
   or connects with a pod certificate. It reads the kubelet's files at
   each handshake, accepts TLS 1.3 and the hybrid post-quantum groups by
   default, and reports the group of each handshake. It uses no package
-  from `k8s.io`.
+  from `k8s.io`. The same directory has the Rust crate `podtls`, which
+  serves with a pod certificate, and accepts only TLS 1.3, the hybrid
+  groups, and the `ServiceAccount` that its caller names.
 - **`apiservertest`** runs a fake API server for a test, over in-memory
   connections, so the test can run on the fake clock of
   `testing/synctest`. `Refuse` takes away the permission to read one

@@ -1,0 +1,33 @@
+{
+  "url": "/v1/display/displays/desk/screen.mp4",
+  "accept": "",
+  "request": {
+    "connector": "DP-1",
+    "format": "mp4",
+    "beginSeconds": 0,
+    "framerate": 15
+  },
+  "screen": {
+    "width": 1366,
+    "height": 768,
+    "refresh": 60,
+    "fourcc": "AB24"
+  },
+  "crop": [
+    0,
+    0,
+    1366,
+    768
+  ],
+  "encodes": [
+    {
+      "conversion": "vaapi",
+      "arguments": "-hide_banner -nostdin -f rawvideo -pixel_format rgba -video_size 1366x768 -framerate 15 -use_wallclock_as_timestamps 1 -i pipe:0 -init_hw_device vaapi=gpu:/dev/dri/renderD128 -filter_hw_device gpu -vf hwupload,scale_vaapi=format=nv12 -c:v h264_vaapi -profile:v high -level 4.1 -g 15 -bf 0 -flush_packets 1 -f mp4 -movflags frag_keyframe+empty_moov+default_base_moof -frag_duration 1000000 pipe:1"
+    },
+    {
+      "conversion": "software",
+      "arguments": "-hide_banner -nostdin -f rawvideo -pixel_format rgba -video_size 1366x768 -framerate 15 -use_wallclock_as_timestamps 1 -i pipe:0 -init_hw_device vaapi=gpu:/dev/dri/renderD128 -filter_hw_device gpu -vf format=nv12,hwupload -c:v h264_vaapi -profile:v high -level 4.1 -g 15 -bf 0 -flush_packets 1 -f mp4 -movflags frag_keyframe+empty_moov+default_base_moof -frag_duration 1000000 pipe:1"
+    }
+  ],
+  "contentType": "video/mp4; codecs=\"avc1.640029\""
+}

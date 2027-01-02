@@ -172,41 +172,6 @@ func regionSelection(box region) captureSelection {
 	return captureSelection{Region: &box}
 }
 
-func TestSelectionResolvesToWholePixels(t *testing.T) {
-	tests := []struct {
-		name        string
-		chosen      captureSelection
-		frameWidth  int
-		frameHeight int
-		want        cropRect
-	}{
-		{"no region", captureSelection{}, 1920, 1080, cropRect{W: 1920, H: 1080}},
-		{"no region on an odd frame", captureSelection{}, 1919, 1081, cropRect{W: 1919, H: 1081}},
-		{"the normal pixel case", regionSelection(region{X: 160, Y: 120, W: 320, H: 240}), 1920, 1080, cropRect{X: 160, Y: 120, W: 320, H: 240}},
-		{"over the right edge", regionSelection(region{X: 1800, Y: 100, W: 300, H: 200}), 1920, 1080, cropRect{X: 1800, Y: 100, W: 120, H: 200}},
-		{"over the bottom edge", regionSelection(region{X: 100, Y: 1000, W: 200, H: 200}), 1920, 1080, cropRect{X: 100, Y: 1000, W: 200, H: 80}},
-		{"over both edges", regionSelection(region{X: 1800, Y: 1000, W: 300, H: 200}), 1920, 1080, cropRect{X: 1800, Y: 1000, W: 120, H: 80}},
-		{"the normal percent case", regionSelection(region{Percent: true, X: 25, Y: 25, W: 50, H: 50}), 1920, 1080, cropRect{X: 480, Y: 270, W: 960, H: 540}},
-		{"the whole frame in percent", regionSelection(region{Percent: true, W: 100, H: 100}), 1920, 1080, cropRect{W: 1920, H: 1080}},
-		{"percent rounds the origin down and the size up", regionSelection(region{Percent: true, X: 10, Y: 10, W: 33, H: 33}), 1920, 1080, cropRect{X: 192, Y: 108, W: 634, H: 358}},
-		{"percent over the edges", regionSelection(region{Percent: true, X: 80, Y: 80, W: 50, H: 50}), 1920, 1080, cropRect{X: 1536, Y: 864, W: 384, H: 216}},
-		{"an odd width rounds up", regionSelection(region{W: 101, H: 100}), 1920, 1080, cropRect{W: 102, H: 100}},
-		{"an odd height rounds up", regionSelection(region{W: 100, H: 101}), 1920, 1080, cropRect{W: 100, H: 102}},
-		{"an origin that no longer fits moves back", regionSelection(region{X: 1919, W: 50, H: 100}), 1920, 1080, cropRect{X: 1918, W: 2, H: 100}},
-		{"an origin outside the frame", regionSelection(region{X: 2000, Y: 1200, W: 50, H: 50}), 1920, 1080, cropRect{X: 1918, Y: 1078, W: 2, H: 2}},
-		{"an odd frame rounds down", regionSelection(region{W: 1919, H: 1081}), 1919, 1081, cropRect{W: 1918, H: 1080}},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			got := test.chosen.resolve(test.frameWidth, test.frameHeight)
-			if got != test.want {
-				t.Fatalf("resolve(%d, %d) = %+v, want %+v",
-					test.frameWidth, test.frameHeight, got, test.want)
-			}
-		})
-	}
-}
-
 func TestSelectionValidatesAgainstTheScreen(t *testing.T) {
 	tests := []struct {
 		name    string

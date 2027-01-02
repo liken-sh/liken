@@ -1,0 +1,17 @@
+{
+  "url": "/v1/display/displays/desk/screen.mp4?t=10,5",
+  "request": {
+    "connector": "DP-1",
+    "format": "mp4",
+    "beginSeconds": 10,
+    "framerate": 15,
+    "endSeconds": 5
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "message": "endSeconds=5 is not after beginSeconds=10"
+}

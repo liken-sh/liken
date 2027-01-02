@@ -1,0 +1,16 @@
+{
+  "url": "/v1/display/displays/desk/screen.png?t=,5",
+  "request": {
+    "connector": "DP-1",
+    "format": "png",
+    "beginSeconds": 0,
+    "endSeconds": 5
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "message": "endSeconds=5 doesn't apply to png"
+}

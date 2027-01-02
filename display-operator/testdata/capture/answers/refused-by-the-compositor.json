@@ -1,0 +1,60 @@
+{
+  "compositor": {
+    "connector": "HDMI-A-1",
+    "scale": 2,
+    "width": 8,
+    "height": 4,
+    "refreshMillihertz": 59997,
+    "fourcc": "XR24",
+    "replies": [
+      {
+        "event": "failed",
+        "message": "unauthorized"
+      }
+    ]
+  },
+  "encoder": "exec cat",
+  "method": "GET",
+  "url": "/v1/display/displays/HDMI-A-1/screen.png",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "connector": "HDMI-A-1",
+      "format": "png",
+      "beginSeconds": 0
+    },
+    "status": 500,
+    "contentType": "application/json",
+    "body": {
+      "message": "unauthorized",
+      "reason": "CaptureDenied"
+    }
+  },
+  "answer": {
+    "status": 500,
+    "headers": {
+      "Content-Type": [
+        "application/problem+json"
+      ],
+      "Link": [
+        "</v1/display/openapi.json>; rel=\"service-desc\"",
+        "<https://liken.sh/display/docs/reference/api/>; rel=\"service-doc\""
+      ],
+      "Vary": [
+        "Accept"
+      ]
+    },
+    "body": {
+      "type": "https://liken.sh/display/problems/capture-denied",
+      "title": "The compositor denied the capture",
+      "status": 500,
+      "detail": "unauthorized",
+      "instance": "/v1/display/displays/HDMI-A-1/screen.png#<id>"
+    }
+  },
+  "metrics": [
+    "display_capture_failures_total{reason=\"denied\"} 1",
+    "display_capture_ready 1"
+  ]
+}

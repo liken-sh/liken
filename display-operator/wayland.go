@@ -204,20 +204,14 @@ func (c *waylandClient) newID() uint32 {
 	return c.lastID
 }
 
-// waylandMessage encodes a request: the object id, then a 32-bit word
-// with the message size, header included, in its high 16 bits and the
-// opcode in its low 16 bits, then the arguments. It returns the bytes
-// without writing them because the capture client (captureclient.go)
-// sends them together with a file descriptor.
-func waylandMessage(object uint32, opcode uint16, words waylandWords) []byte {
+// request sends one request: the object id, then a 32-bit word with the
+// message size, header included, in its high 16 bits and the opcode in its
+// low 16 bits, then the arguments.
+func (c *waylandClient) request(object uint32, opcode uint16, words waylandWords) error {
 	message := make([]byte, 0, 8+len(words.body))
 	message = binary.LittleEndian.AppendUint32(message, object)
 	message = binary.LittleEndian.AppendUint32(message, uint32(len(words.body)+8)<<16|uint32(opcode))
-	return append(message, words.body...)
-}
-
-func (c *waylandClient) request(object uint32, opcode uint16, words waylandWords) error {
-	_, err := c.socket.Write(waylandMessage(object, opcode, words))
+	_, err := c.socket.Write(append(message, words.body...))
 	return err
 }
 

@@ -25,6 +25,15 @@ dir = "metricsport"
 run = "make test"
 coverage = ["coverage-metricsport.xml"]
 
+# cargo fmt, clippy, and the tests of the crate for the TLS of a server in
+# a pod, with their coverage floor.
+[[jobs]]
+name = "rust-podtls"
+toolchain = "rust"
+dir = "podtls"
+run = "make test"
+coverage = ["coverage-podtls.xml"]
+
 # cargo fmt, clippy, and the tests of the crate for programs that run a daemon as a child, with its
 # coverage floor.
 [[jobs]]
@@ -38,4 +47,4 @@ coverage = ["coverage-supervise.xml"]
 name = "prek"
 toolchain = "prek"
 # The go job and the rust jobs already run these checks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-metricsport", "cargo-fmt-supervise"]
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-metricsport", "cargo-fmt-podtls", "cargo-fmt-supervise"]

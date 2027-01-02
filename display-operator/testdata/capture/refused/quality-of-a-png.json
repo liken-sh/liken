@@ -1,0 +1,16 @@
+{
+  "url": "/v1/display/displays/desk/screen.png?quality=90",
+  "request": {
+    "connector": "DP-1",
+    "format": "png",
+    "beginSeconds": 0,
+    "quality": 90
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "message": "quality=90 doesn't apply to png"
+}

@@ -1,20 +1,17 @@
-# This file builds three images from one Go binary.
+# This file builds two images from one Go binary.
 #
 #   --target display-operator
 #       ghcr.io/liken-sh/display-operator: the weston image plus the
 #       binary, and /display-compositor in Rust, which runs weston. The
 #       DaemonSet runs both.
-#   --target display-capture
-#       ghcr.io/liken-sh/display-capture: the ffmpeg image plus the
-#       binary. The display-capture DaemonSet runs it.
 #   --target display-api
 #       ghcr.io/liken-sh/display-api: the binary on `scratch`.
 #
-# weston and ffmpeg are base images of this repository, and the bake
-# file passes the build of this commit's recipe of each as a named
-# context. The operator image builds on the weston image, so a node that
-# runs the compositor and Wayland clients built on the same base stores
-# glibc, libdrm, and LLVM once.
+# weston is a base image of this repository, and the bake file passes the
+# build of this commit's recipe as a named context. The operator image
+# builds on the weston image, so a node that runs the compositor and
+# Wayland clients built on the same base stores glibc, libdrm, and LLVM
+# once. capture/Dockerfile builds the image of the capture server.
 
 FROM golang AS build
 # proxy.golang.org can drop a module download partway through. With
@@ -68,15 +65,6 @@ FROM weston AS display-operator
 # argument it is the DRA driver. /display-compositor runs weston.
 COPY --from=build-compositor /display-compositor /display-compositor
 COPY --from=build-compositor /notices /
-COPY --from=build /display-operator /display-operator
-COPY --from=build /notices /
-
-ENTRYPOINT ["/display-operator"]
-
-# The capture server runs ffmpeg for each request, as a Wayland client
-# of the compositor on the same node, through the capture socket in a
-# host directory.
-FROM ffmpeg AS display-capture
 COPY --from=build /display-operator /display-operator
 COPY --from=build /notices /
 

@@ -22,10 +22,20 @@ test-go:
 	go test -race -covermode=atomic -coverprofile=coverage.out ./...
 	go tool go-test-coverage --config=.testcoverage.yml
 
-# The program that runs weston.
+# The capture server, and the program that runs weston.
 .PHONY: test-rust
 test-rust:
+	$(MAKE) -C capture test
 	$(MAKE) -C compositor test
+
+# display-api with the capture server, over their mutual TLS. Each half has
+# its own tests on the same files of testdata/capture/, so CI doesn't run
+# this. Run it after a change to the contract between the two.
+.PHONY: test-capture
+test-capture:
+	cd capture && cargo build --locked
+	DISPLAY_CAPTURE=$(CURDIR)/capture/target/debug/display-capture \
+		go test -count=1 -run TestTheAPIAndTheCaptureServerTogether .
 
 .PHONY: test-docs
 test-docs:
@@ -48,17 +58,19 @@ test-docs:
 	$(MAKE) -C docs build
 
 # The coverage report is one HTML page that the site serves at
-# /coverage.html. The CI workflow renders it from the profile that the
-# go job uploads. The docs module pins the coverage tool of brand/, so
-# the command runs from docs/ and passes this directory with -root.
+# /coverage.html. The CI workflow renders it from the profiles that the
+# go job and the rust jobs upload. The docs module pins the coverage tool of
+# brand/, so the command runs from docs/ and passes this directory with -root.
 .PHONY: coverage-report
-coverage-report: coverage.out coverage-compositor.xml
+coverage-report: coverage.out coverage-capture.xml coverage-compositor.xml
 	cd docs && go tool coverage \
-		-title display-operator -label Go -label "Rust (compositor)" \
-		-root .. -out ../coverage.html ../coverage.out ../coverage-compositor.xml
+		-title display-operator \
+		-label Go -label "Rust (capture)" -label "Rust (compositor)" \
+		-root .. -out ../coverage.html \
+		../coverage.out ../coverage-capture.xml ../coverage-compositor.xml
 
 coverage.out:
 	$(MAKE) test-go
 
-coverage-compositor.xml:
+coverage-capture.xml coverage-compositor.xml:
 	$(MAKE) test-rust

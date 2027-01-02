@@ -1,0 +1,16 @@
+{
+  "url": "/v1/display/displays/desk/screen.jpg?quality=101",
+  "request": {
+    "connector": "DP-1",
+    "format": "jpg",
+    "beginSeconds": 0,
+    "quality": 101
+  },
+  "screen": {
+    "width": 1920,
+    "height": 1080,
+    "refresh": 60,
+    "fourcc": "XR24"
+  },
+  "message": "quality=101 is not between 1 and 100"
+}
