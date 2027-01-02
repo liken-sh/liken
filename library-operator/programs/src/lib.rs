@@ -6,6 +6,7 @@ pub mod catalog;
 mod cleanup;
 mod close;
 pub mod dialogue;
+pub mod facts;
 pub mod http;
 pub mod jellyfin;
 pub mod language;

@@ -1,6 +1,10 @@
 //! The requests to a provider of metadata: the pace that it asks for, its cooldowns, and the
 //! bounds of an answer. Each provider has its own module with its address and its calls.
 
+mod access;
+
+pub use access::{Access, Account, Block, NeedsKey, accounts};
+
 use std::fmt;
 use std::io::{self, Read, Write};
 use std::sync::{Arc, Mutex, PoisonError};

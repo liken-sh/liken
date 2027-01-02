@@ -20,6 +20,7 @@ pub const MODES: &[&Mode] = &[
     &crate::jellyfin::backfill::MODE,
     &crate::report::MODE,
     &crate::titles_place::MODE,
+    &crate::facts::MODE,
 ];
 
 /// What the arguments ask for.
