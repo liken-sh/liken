@@ -124,6 +124,9 @@ failed job into one of these cases:
   again three times (`ci/retry.go`), so the job fails only when ghcr.io
   answers this way for more than a minute. The cause is outside the
   repository, as in the first case.
+- **ghcr.io did not give a token for a push in time.** buildx fails with
+  `failed to authorize: DeadlineExceeded`. The publish tries this push
+  again in the same way, so the cause is outside the repository too.
 - **You cannot tell**, such as a smoke drill that failed once. Report
   what the log shows, and ask.
 
