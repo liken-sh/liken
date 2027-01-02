@@ -67,12 +67,21 @@ func annotation(err error) string {
 var unknownBlobs = regexp.MustCompile(`(?m)^ERROR: failed to solve: failed to push \S+: (?:errors:\n)?` +
 	`(?:unknown: blob unknown to registry - sha256:[0-9a-f]{64}(?:, sha256:[0-9a-f]{64})*\s+)+\z`)
 
+// noToken matches the end of buildx's stderr when the registry did not
+// answer the request for the token of a push in time. buildx's last
+// error says only that a deadline passed, so the pattern also needs the
+// error of the step that pushed.
+var noToken = regexp.MustCompile(`(?m)^#\d+ ERROR: failed to push \S+: failed to authorize: DeadlineExceeded: context deadline exceeded\n` +
+	`------\n > exporting to image:\n------\n` +
+	`ERROR: failed to solve: DeadlineExceeded: context deadline exceeded\s*\z`)
+
 // pushAgain reports whether a failed push can pass later. buildx exits
 // with 1 for a build error, a denied push, and a fault of the registry,
 // so only its stderr tells them apart. BuildKit itself tries a push
 // again after a 5xx, a timeout, and a broken connection, for some
 // seconds. It does not after an unknown blob, and none of its settings
-// changes that (util/resolver/retryhandler in moby/buildkit).
+// changes that (util/resolver/retryhandler in moby/buildkit). A request
+// for a token that gets no answer used up a minute and ended the push.
 //
 // The second bake finds every step in the builder's cache, and BuildKit
 // asks the registry again for each blob and uploads the missing ones.
@@ -85,7 +94,7 @@ var unknownBlobs = regexp.MustCompile(`(?m)^ERROR: failed to solve: failed to pu
 // pushed, the second push moves the first name to the new digest.
 func pushAgain(err error) bool {
 	failed, ok := errors.AsType[*commandError](err)
-	return ok && unknownBlobs.MatchString(failed.stderr)
+	return ok && (unknownBlobs.MatchString(failed.stderr) || noToken.MatchString(failed.stderr))
 }
 
 // readAgain reports whether a failed read of a pushed digest can

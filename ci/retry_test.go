@@ -29,6 +29,17 @@ unknown: blob unknown to registry - sha256:135c8274ad62b3524e401bb1c247034b18a24
 `
 )
 
+// The end of buildx's stderr in the publish that ghcr.io failed on
+// 2027-01-02. It did not answer the request for the token of a push. The
+// last error does not say what timed out, and the error of the step does.
+const tokenTimeout = `#35 pushing layers 60.1s done
+#35 ERROR: failed to push ghcr.io/liken-sh/operator:2026.10.02-001: failed to authorize: DeadlineExceeded: context deadline exceeded
+------
+ > exporting to image:
+------
+ERROR: failed to solve: DeadlineExceeded: context deadline exceeded
+`
+
 // failingPush fails the first `failures` pushes of an image with the
 // stderr, as buildx does, and counts every push.
 type failingPush struct {
@@ -49,7 +60,7 @@ func (f *failingPush) run(dir, name string, args ...string) error {
 
 // The fixture publishes two images, so a publish with no fault pushes
 // twice.
-func TestAPushIsTriedAgainOnlyWhenTheRegistryDoesNotKnowItsBlobs(t *testing.T) {
+func TestAPushIsTriedAgainOnlyAfterAFaultOfTheRegistry(t *testing.T) {
 	denied := "ERROR: failed to solve: failed to push ghcr.io/liken-sh/operator:2026.10.02-001: denied: permission_denied: write_package\n"
 	cases := map[string]struct {
 		stderr           string
@@ -60,6 +71,10 @@ func TestAPushIsTriedAgainOnlyWhenTheRegistryDoesNotKnowItsBlobs(t *testing.T) {
 		"one error":                       {stderr: oneUnknownBlob, failures: 1, pushes: 3, waited: 10 * time.Second},
 		"a list of errors":                {stderr: manyUnknownBlobs, failures: 3, pushes: 5, waited: 70 * time.Second},
 		"a registry that stays that way":  {stderr: oneUnknownBlob, failures: 100, pushes: 4, waited: 70 * time.Second, fails: true},
+		"no token in time":                {stderr: tokenTimeout, failures: 1, pushes: 3, waited: 10 * time.Second},
+		"a registry that gives no token":  {stderr: tokenTimeout, failures: 100, pushes: 4, waited: 70 * time.Second, fails: true},
+		"a timeout outside the push":      {stderr: "ERROR: failed to solve: DeadlineExceeded: context deadline exceeded\n", failures: 100, pushes: 1, fails: true},
+		"no token, then a denied login":   {stderr: tokenTimeout + denied, failures: 100, pushes: 1, fails: true},
 		"a denied login":                  {stderr: denied, failures: 100, pushes: 1, fails: true},
 		"a denied login among the errors": {stderr: manyUnknownBlobs + "denied: permission_denied: write_package\n", failures: 100, pushes: 1, fails: true},
 		"a build error":                   {stderr: "ERROR: failed to solve: process \"/bin/sh -c go build\" did not complete successfully: exit code: 1\n", failures: 100, pushes: 1, fails: true},
