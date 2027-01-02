@@ -203,10 +203,6 @@ type Secret struct {
 	Data     map[string][]byte `json:"data,omitempty"`
 }
 
-// The providers of every namespace, which the watch reads, and the two
-// paths one provider is written on and its Secret is read on.
-const metadataProvidersPath = "/apis/" + metadataProviderAPIVersion + "/metadataproviders"
-
 func metadataProviderPath(namespace, name string) string {
 	return libraryPrefix + namespace + "/metadataproviders/" + name
 }

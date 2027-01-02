@@ -1,4 +1,4 @@
-//! The recorded answers in `testdata/art.json`, which `record_art_test.go` writes.
+//! The recorded answers in `testdata/art.json`.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex};
@@ -98,7 +98,7 @@ fn client(name: &str, answers: &BTreeMap<String, String>) -> (Provider, Arc<Mute
     let asked = Arc::<Mutex<Vec<String>>>::default();
     let (answers, requests) = (answers.clone(), asked.clone());
     let server = move |request: &Request| {
-        // Go's record has the key, which is empty, in the address.
+        // The recording has the key, which is empty, in the address.
         let key = if request.key.is_some() && request.address.contains("fanart") {
             "?api_key="
         } else {

@@ -183,15 +183,8 @@ func personForgottenFilter(base string) string {
 	return base + "/people/+/" + personForgottenKind + "/+"
 }
 
-// Carries online or offline for one namespace's recorder. Retained, with offline
-// as the Last Will, so a killed pod does not read as a running role.
-func progressAvailabilityTopic(base, namespace string) string {
-	return base + "/progress/" + namespace + "/" + libraryAvailabilityKind
-}
-
-// Carries how many rows each table of the progress store has
-// (copytotals.go). The recorder publishes it retained, and each screen
-// compares its own copy with it.
+// Carries how many rows each table of the progress store has. The recorder
+// publishes it retained, and each screen compares its own copy with it.
 func progressTotalsTopic(base, namespace string) string {
 	return base + "/progress/" + namespace + "/" + storeTotalsKind
 }

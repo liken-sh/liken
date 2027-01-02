@@ -13,21 +13,6 @@ import (
 // The program prints the year of its wall clock, waits for ten minutes in each
 // way that a program of a Job waits, and prints how many times ten minutes its
 // monotonic clock counted.
-const goProgram = `package main
-
-import "time"
-
-func main() {
-	began := time.Now()
-	time.Sleep(10 * time.Minute)
-	<-time.After(10 * time.Minute)
-	ticker := time.NewTicker(5 * time.Minute)
-	<-ticker.C
-	<-ticker.C
-	println(time.Now().UTC().Year(), int(time.Since(began).Minutes())/10)
-}
-`
-
 const cProgram = `#define _GNU_SOURCE
 #include <linux/futex.h>
 #include <poll.h>
@@ -89,17 +74,7 @@ func checkClock(t *testing.T, program string, more ...string) {
 	}
 }
 
-func TestAGoProgramHasTheClock(t *testing.T) {
-	overlay, err := Overlay(output(t, "go", "env", "GOROOT"), t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	program := filepath.Join(t.TempDir(), "program")
-	output(t, "go", "build", "-overlay", overlay, "-o", program, write(t, "main.go", goProgram))
-	checkClock(t, program)
-}
-
-func TestAProgramWithTheCLibraryHasTheClock(t *testing.T) {
+func TestAProgramHasTheClock(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("the library is for Linux")
 	}

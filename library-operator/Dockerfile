@@ -2,10 +2,10 @@
 # reads, and nothing else. The operator holds the cluster credentials and
 # writes every status, so its image carries no shell, no libc, and no other
 # tools.
-# The two facts that open a media file, the probe with ffprobe and trickplay
-# with ffmpeg, run on the image Dockerfile.ffmpeg builds instead, because a
-# static ffmpeg loads no VA-API driver. The media browser builds from
-# media-browser/Dockerfile, and the release ships them together.
+# The pods and Jobs that it creates run other images: programs/Dockerfile
+# builds the one of most containers, Dockerfile.ffmpeg the one of those that
+# open a media file, and media-browser/Dockerfile the one of the screens. The
+# release ships them together.
 
 FROM golang AS build
 # proxy.golang.org sometimes drops a module download partway through
@@ -26,45 +26,29 @@ COPY go.mod go.sum ./
 # that kubernetes/ has relative to this component. Its module file
 # comes first for the same reason as this module's. go.mod replaces
 # mqtt-operator's module the same way, for the Go types of the Broker in
-# its mqtt package, from the build context named mqtt, and
-# sqlite-operator's, for the client of its agent in its notify package,
-# from the build context named sqlite.
+# its mqtt package, from the build context named mqtt.
 COPY --from=kubernetes go.mod go.sum /kubernetes/
 COPY --from=mqtt go.mod /mqtt-operator/
-COPY --from=sqlite go.mod /sqlite-operator/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
 COPY --from=mqtt mqtt/ /mqtt-operator/mqtt/
-COPY --from=sqlite notify/ /sqlite-operator/notify/
 COPY *.go ./
-COPY subtitletracks/ ./subtitletracks/
 COPY schema/ ./schema/
 # CGO_ENABLED=0 with -trimpath is liken's own build discipline: a
 # static binary with no paths from the build machine in it. It runs
 # from scratch, where there is no loader to need.
 #
-# The image carries two builds of the program. /library-operator is the
-# full build, and the operator runs it. /library-operator-pod is the pod
-# build, with the build tag pod, and every pod and Job the operator
-# creates runs it. The pod build leaves out client-go, which the
-# operator's watches and its Lease link, so the program that each
-# reporter and each library Job runs is much smaller than the full
-# build. operate_pod.go says why.
-#
 # -ldflags sets main.version, which the program gives to a metadata
 # provider that asks its clients for their version.
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /library-operator . \
-    && CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w -X main.version=${VERSION}" -o /library-operator-pod .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /library-operator .
 # The license files of the Go standard library and of each module that
-# the two binaries link. notices/go.sh says why the image needs them.
+# the binary links. notices/go.sh says why the image needs them.
 COPY --from=notices go.sh /
-RUN CGO_ENABLED=0 sh /go.sh /notices . \
-    && CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
+RUN CGO_ENABLED=0 sh /go.sh /notices .
 
 FROM scratch
 COPY --from=build /library-operator /library-operator
-COPY --from=build /library-operator-pod /library-operator-pod
 COPY --from=build /notices /
 # A scratch image carries no trust store, and every TLS call fails without
 # one. The bundle is the one that the trust component pins for every

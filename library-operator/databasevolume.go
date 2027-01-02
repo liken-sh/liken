@@ -18,6 +18,14 @@ const (
 	databaseDriver             = "sqlite.liken.sh"
 )
 
+// The names of the files in the volume of a Database: the SQLite file, which
+// each program opens itself, and the socket on which the agent of the machine
+// says which rows changed.
+const (
+	storeFileName  = "database.sqlite"
+	storeAgentName = "notify.sock"
+)
+
 // databaseWait is how long a pod waits for the rows on a machine that never had
 // a copy. The volume then comes up without them. Programs that need the rows
 // ask the agent.

@@ -225,6 +225,59 @@ fn a_container_without_a_provider_is_an_error() {
     );
 }
 
+/// What the probe writes about the first episode, as it is on the volume now. `replaced` is when it
+/// took the place of another file.
+fn probe(rig: &Rig, replaced: &str) {
+    let found = std::fs::metadata(rig.root().join(FIRST)).unwrap();
+    let probe = format!(
+        "probes:\n  - {{path: A Show - S01E01.mkv, at: 2026-12-01T00:00:00Z, size: {}, modified: {}, duration: 3000, {replaced} \
+         streams: [{{kind: video, codec: h264}}]}}\n",
+        found.len(),
+        std::os::unix::fs::MetadataExt::mtime(&found),
+    );
+    rig.write(&format!("{SEASON}/.liken/probe.yaml"), &probe);
+}
+
+fn rows(rig: &Rig) -> Vec<String> {
+    rig.column("SELECT kind || ' ' || start_ms || ' ' || source FROM marks ORDER BY ordinal")
+}
+
+/// A player would skip to the credits of the cut that was there before.
+#[test]
+fn the_marks_of_an_episode_that_another_cut_replaced_go() {
+    let rig = Rig::new(Kind::Series).with("LIBRARY_SOURCES", "theintrodb,introdb");
+    rig.write(
+        "A Show/tvshow.nfo",
+        "<tvshow><title>A Show</title><uniqueid type=\"tvdb\">7</uniqueid><uniqueid type=\"imdb\">tt7</uniqueid></tvshow>",
+    );
+    rig.write(FIRST, "an episode");
+    probe(&rig, "");
+    rig.walk_everything();
+    let intro = |end: i64| json!({"intro": [{"start_ms": 1, "end_ms": end}]});
+    rig.answer("/v4/media", &intro(8));
+    let credits = json!({"outro": {"start_ms": 6, "end_ms": 7}});
+    rig.answer("/segments", &credits);
+    run(&rig);
+    let held = ["intro 1 theintrodb", "credits 6 introdb"];
+    assert_eq!(rows(&rig), held);
+    rig.walk_everything();
+    assert_eq!(rows(&rig), held);
+
+    rig.write(FIRST, "a longer cut of the episode");
+    rig.walk_everything();
+    assert_eq!(rows(&rig), [""; 0]);
+
+    rig.clock
+        .pass(std::time::Duration::from_secs(2 * 24 * 60 * 60));
+    probe(&rig, "replaced: 2026-12-02T00:00:00Z,");
+    rig.walk_everything();
+    rig.answer("/v4/media", &intro(9));
+    rig.answer_with("/segments", 503, b"busy");
+    run(&rig);
+
+    assert_eq!(marks(&rig), ["A Show - S01E01.mkv intro 1 9 theintrodb"]);
+}
+
 fn mark(path: &str, kind: &str, source: &str) -> Mark {
     Mark {
         path: path.to_owned(),

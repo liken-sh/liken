@@ -395,7 +395,7 @@ func TestTheAudienceCarriesTheCreditsOfTheFirstItem(t *testing.T) {
 		{
 			name: "every credits mark",
 			items: []PlayItem{{URI: "claim://house/movies/a.mkv", Presentation: &PlayPresentation{Marks: []PlayMark{
-				{Kind: markKindIntro, End: seconds(107)},
+				{Kind: "intro", End: seconds(107)},
 				{Kind: markKindCredits, Start: seconds(3253), End: seconds(3316)},
 				{Kind: markKindCredits, End: seconds(3316)},
 				{Kind: markKindCredits, Start: seconds(3249.5)},

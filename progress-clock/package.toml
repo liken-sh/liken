@@ -9,7 +9,7 @@ name = "rust"
 toolchain = "rust"
 run = "make test"
 coverage = ["coverage-progress-clock.xml"]
-# The order of two versions, which the Go tests of library-operator read too.
+# The order of two versions, which a test of this crate reads.
 reads = ["media-operator/testdata/progress-order.json"]
 
 # Runs the hooks of .pre-commit-config.yaml.

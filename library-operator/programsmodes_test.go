@@ -10,8 +10,14 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 )
+
+// The names of a list that a container's environment gives with commas.
+func commaNames(list string) []string {
+	return strings.FieldsFunc(list, func(r rune) bool { return r == ',' })
+}
 
 // programContainers is every container of a pod and a Job of this operator,
 // for a library of each kind with a provider of each block.

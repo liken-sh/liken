@@ -28,6 +28,12 @@ func nameRule(t *testing.T, path string) string {
 	return rules[0].(map[string]any)["rule"].(string)
 }
 
+// The longest name of a Library, a Catalog, or a MetadataProvider, which the
+// rule of each CRD enforces. The operator builds the names of the Jobs, pods,
+// Services, and claims it creates from these names, and Kubernetes limits some
+// of them to 63 characters.
+const maxNameLength = 32
+
 // Each CRD whose name the operator builds names from caps the name.
 func TestEachCRDCapsItsName(t *testing.T) {
 	want := fmt.Sprintf("size(self.metadata.name) <= %d", maxNameLength)

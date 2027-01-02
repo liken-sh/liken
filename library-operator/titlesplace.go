@@ -1,12 +1,12 @@
 package main
 
-// titlesplace.go decides when a Library places its end titles with its
-// model. The placing Job (titlesplacejob.go) runs `titles place` over every
-// reading of the Library and writes each placement into the marks table
-// (titlesplacerun.go). Each run places every reading and writes only the
-// rows that changed. Plan 96 measured `place` fast enough that a whole
-// library costs less than a run for its new folders would save, so the
-// trigger only has to say that something changed since the last run.
+// titlesplace.go decides when a Library places its end titles with its model.
+// The placing Job (titlesplacejob.go) runs `titles place` over every reading
+// of the Library and writes each placement into the marks table. Each run
+// places every reading and writes only the rows that changed. Plan 96 measured
+// `place` fast enough that a whole library costs less than a run for its new
+// folders would save, so the trigger only has to say that something changed
+// since the last run.
 //
 // The reporter counts the Library's readings and its placement rows in the
 // catalog and publishes them in the Library's report, so a report that
@@ -14,10 +14,8 @@ package main
 // timer. The last run's result is in the Library's status and on the bus.
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"time"
 )
 
@@ -51,52 +49,6 @@ func (c titlesReadings) step() int {
 	return c.Readings / titlesPlaceReadings
 }
 
-// The primary videos of a Library that the titles worker read, with when
-// each reading's attempt landed. The reporter's count and the run's list read
-// the same rows, so a run's result and the next report agree.
-const titlesReadingsFrom = `FROM files AS f ` +
-	`JOIN attempts AS a ON a.library = f.library AND a.item = f.path ` +
-	`AND a.` + attemptFactColumn + ` = '` + factTitles + `' AND a.result = '` + attemptFound + `' ` +
-	`WHERE f.library = ?1 AND f.type = '` + fileTypeVideo + `' AND f.role = '` + fileRolePrimary + `' ` +
-	`AND f.present = 1`
-
-// The rows of the marks table that hold a placement.
-var titlesPlacementsWhere = `WHERE library = ?1 AND ordinal = ` + strconv.Itoa(titlesPlacementOrdinal) +
-	` AND kind = '` + markKindCreditsPlacement + `' AND source = '` + markSourceTitles + `'`
-
-// Deletes every placement of one Library. A placement is a clue that the
-// titles fact gives the estimate, so a Library that turns the fact off keeps
-// none: its model is fitted no more, and its placements would go stale while
-// the estimate still took them over every other clue. The close container
-// of each library Job of such a Library calls this before it derives the
-// estimates, so the answers of the Library change in the same Job. A
-// Library that turns the fact on again gets its placements back from the
-// placing Job, which starts where the catalog holds fewer placements than
-// the last placing wrote.
-func (c *Catalog) deleteTitlesPlacements(ctx context.Context, library string) error {
-	_, err := c.apply(ctx, []statement{{sql: `DELETE FROM marks ` + titlesPlacementsWhere, params: []any{library}}})
-	return err
-}
-
-// The counts of one Library's readings and placements.
-func (c *Catalog) titlesReadings(ctx context.Context, library string) (titlesReadings, error) {
-	var counts titlesReadings
-	err := c.stream(ctx, `SELECT (SELECT count(*) `+titlesReadingsFrom+`), `+
-		`(SELECT IFNULL(max(a.at), 0) `+titlesReadingsFrom+`), `+
-		`(SELECT count(*) FROM marks `+titlesPlacementsWhere+`)`,
-		[]any{library}, func(cells []any) error {
-			if len(cells) >= 3 {
-				counts.Readings = int(cellNumber(cells[0]))
-				if at := int64(cellNumber(cells[1])); at > 0 {
-					counts.NewestReading = time.Unix(at, 0).UTC()
-				}
-				counts.Placements = int(cellNumber(cells[2]))
-			}
-			return nil
-		})
-	return counts, err
-}
-
 // What one placing run did, as the Library's status holds it. A run that
 // failed records the counts it read, so the trigger does not start the same
 // run again on the same readings.
@@ -122,10 +74,14 @@ type titlesPlaced struct {
 	Missing    int `json:"missing"`
 }
 
-const (
-	titlesPlacePlaced = "placed"
-	titlesPlaceFailed = "failed"
-)
+const titlesPlaceFailed = "failed"
+
+// The confidence from which a placement is sure. The model's confidence is the
+// share of its answer within 5 seconds of the start it gives. Of 120 videos
+// whose credits a person checked, the model placed 82 with a confidence of 0.6
+// or more, and each of those was within 10 seconds of the real start. The
+// estimate of the credits in programs/ takes only a placement over the line.
+const titlesSureConfidence = 0.6
 
 // What one placing run left, and the payload of its message on the bus.
 type titlesPlacing struct {

@@ -36,6 +36,9 @@ func placingJob(status JobStatus) Job {
 	return houseJob("movies-titles-place-1", titlesPlaceMode, status)
 }
 
+// The result of a placing run that worked.
+const titlesPlacePlaced = "placed"
+
 // The pass starts one placing on a Library whose model has placed nothing,
 // and no second one while the first is listed. The Job
 // mounts the Database, and the library read-only.

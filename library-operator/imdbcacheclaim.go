@@ -2,7 +2,7 @@ package main
 
 // imdbcacheclaim.go is the operator's side of the cache of a provider whose
 // answer serves a whole library, which is IMDb's dataset files and Wikidata's
-// classes: the one claim the provider owns, and the volume the enricher
+// classes: the one claim the provider owns, and the volume a library Job
 // mounts it through. Several Jobs a day can need the same answer, so a node
 // asks for each version of it once and every later run on that node reads it
 // from disk.

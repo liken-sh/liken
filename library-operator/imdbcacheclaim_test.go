@@ -1,8 +1,7 @@
 package main
 
-// what these tests read: the enricher Job mounts the cache of an imdb
-// provider in the nfo container alone, and only when the provider holds a
-// claim.
+// The library Job mounts the cache of an imdb provider in the nfo container
+// alone, and only when the provider has a claim.
 
 import (
 	"slices"

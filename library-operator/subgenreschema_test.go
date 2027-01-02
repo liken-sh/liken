@@ -88,10 +88,10 @@ func TestTheSchemaTakesAListOfSubgenres(t *testing.T) {
 // The rows of a season and of a subgenre have one key, so a subgenre can't
 // take the theme of a season.
 func TestTheSchemaRefusesTheThemeOfASeason(t *testing.T) {
-	for _, season := range seasonThemes {
-		t.Run(season.theme, func(t *testing.T) {
+	for theme, name := range seasonNames {
+		t.Run(theme, func(t *testing.T) {
 			errs := objectErrors(t, catalogsCRD, catalogObject(t, []CatalogSubgenre{
-				{Theme: season.theme, Name: season.name, Keywords: []string{"heist"}}}))
+				{Theme: theme, Name: name, Keywords: []string{"heist"}}}))
 			if len(errs) != 1 || !strings.Contains(errs[0].Error(), "list it in spec.seasons") {
 				t.Errorf("errors = %v, want one that points at spec.seasons", errs)
 			}
@@ -132,21 +132,11 @@ func TestTheExampleOfSubgenresFitsTheSchema(t *testing.T) {
 		t.Errorf("the example has %d subgenres, want 34", len(subgenres))
 	}
 	last := subgenres[len(subgenres)-2:]
-	if last[0].Theme != "black-and-white" || last[0].Picture != pictureBlackAndWhite {
+	if last[0].Theme != "black-and-white" || last[0].Picture != "BlackAndWhite" {
 		t.Errorf("the entry before the last = %+v, want the one that reads the pictures", last[0])
 	}
 	if last[1].Theme != "short-films" || last[1].MaxMinutes != 40 {
 		t.Errorf("the last entry = %+v, want the one that reads the length", last[1])
-	}
-	// Each class that the keywords fact writes puts its titles in one strip,
-	// except the two that belong to a season.
-	for _, class := range wikidataClasses {
-		if class.tag == "christmas film" || class.tag == "halloween film" {
-			continue
-		}
-		if !slices.ContainsFunc(subgenres, func(subgenre CatalogSubgenre) bool { return subgenre.names(class.tag) }) {
-			t.Errorf("no entry of the example has the class %q", class.tag)
-		}
 	}
 }
 
@@ -157,27 +147,9 @@ func TestTheExampleOfSeasonsFitsTheSchema(t *testing.T) {
 	for _, season := range seasons {
 		themes = append(themes, season.Theme)
 	}
-	for _, season := range seasonThemes {
-		if !slices.Contains(themes, season.theme) {
-			t.Errorf("the example has the seasons %v, want %s among them", themes, season.theme)
-		}
-	}
-}
-
-// A person picks keywords from the classes that the guide lists, because no
-// other place names them.
-func TestTheGuideListsEachClass(t *testing.T) {
-	guide, err := os.ReadFile("docs/content/docs/guides/seasons-and-subgenres.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	page := strings.Join(strings.Fields(string(guide)), " ")
-	if !strings.Contains(page, fmt.Sprintf("It asks for these %d and no others", len(wikidataClasses))) {
-		t.Errorf("the guide does not say that there are %d classes", len(wikidataClasses))
-	}
-	for _, class := range wikidataClasses {
-		if !strings.Contains(page, "`"+class.tag+"`") {
-			t.Errorf("the guide does not list the class %q", class.tag)
+	for theme := range seasonNames {
+		if !slices.Contains(themes, theme) {
+			t.Errorf("the example has the seasons %v, want %s among them", themes, theme)
 		}
 	}
 }

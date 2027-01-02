@@ -1,8 +1,7 @@
 package main
 
 // Every fact the design holds, so the table, the containers, the ledgers, and
-// the CRD's own list read one vocabulary. probe and identity are in
-// enrich.go, beside the gap queries they carry.
+// the CRD's own list read one vocabulary.
 
 import "slices"
 
@@ -10,13 +9,15 @@ import "slices"
 // group. A fact is one gap in the catalog, one name in a container's
 // LIBRARY_FACTS, and one ledger file in .liken/.
 const (
+	factProbe     = "probe"
 	factArrival   = "arrival"
 	factTrickplay = "trickplay"
+	factIdentity  = "identity"
 
 	factOverview = "overview"
 	// The one line a film's card leads with, which is one element of the .nfo
 	// file. It is out of the overview, because another program's file can have
-	// a plot and no tagline (taglinefact.go).
+	// a plot and no tagline.
 	factTagline              = "tagline"
 	factCertification        = "certification"
 	factRatingTMDb           = "rating.tmdb"
@@ -175,27 +176,18 @@ var factVocabulary = []string{
 const refreshWalk = "scan"
 
 // The facts a person may ask again for, though no provider serves them. The
-// trailerfile, color, and dialogue facts each run in a phase of the library Job. The appearances and
-// titles facts each run in a worker Job, and each keeps its answer until the
-// file changes, so a refresh is how a new release of its tool reaches the
-// videos it answered, and a retry is how a fix to the tool reaches the videos
-// it failed on. The library Job writes the reopened videos into the worker's
-// list, so a refresh or a retry of one of these is a cause for a library Job
-// as a fact's is.
+// trailerfile, color, and dialogue facts each run in a phase of the library
+// Job. The appearances and titles facts each run in a worker Job, and each
+// keeps its answer until the file changes, so a refresh is how a new release
+// of its tool reaches the videos it answered, and a retry is how a fix to the
+// tool reaches the videos it failed on. The library Job writes the reopened
+// videos into the worker's list, so a refresh or a retry of one of these is a
+// cause for a library Job as a fact's is.
 var unservedFacts = []string{factTrailerFile, factAppearances, factTitles, factColor, factDialogue}
-
-// Every key spec.retry accepts: the facts, then the facts no provider
-// serves. The walk records no attempt, so there is nothing of it to retry.
-// The CRD's retry rule holds these names, and a test reads the two together.
-var retryVocabulary = append(slices.Clone(factVocabulary), unservedFacts...)
-
-// Every key spec.refresh accepts: the keys of spec.retry, then the walk. The CRD's refresh rule holds these names, and a test reads the two
-// together.
-var refreshVocabulary = append(slices.Clone(retryVocabulary), refreshWalk)
 
 // Whether a refresh target is work a Job's container runs: a fact's gap, or
 // the list of a worker's fact that the library Job writes. The walk is not, so
-// the code that hands spec.refresh to an enricher, or reads it for an
+// the code that hands spec.refresh to a container, or reads it for an
 // enrichment cause, skips it.
 func isContainerFact(name string) bool {
 	return slices.Contains(factVocabulary, name) || slices.Contains(unservedFacts, name)

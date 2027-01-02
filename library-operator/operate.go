@@ -113,8 +113,8 @@ type operator struct {
 	// states none. Every screen pod the pass stands carries the zone as TZ,
 	// and the language preferences resolved under its Player's own.
 	household *MediaPreferencesSpec
-	// The household languages the pass read last. Every enricher the pass stands
-	// ranks a provider's answers by them.
+	// The household languages the pass read last. Every library Job the pass
+	// starts ranks a provider's answers by them.
 	languages []string
 	// The household's subtitle languages, which every library Job's close
 	// container reads to choose the subtitle file of a mark estimate.

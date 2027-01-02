@@ -372,3 +372,38 @@ fn a_cache_that_takes_no_write_is_logged() {
         "{lines}"
     );
 }
+
+/// A person picks keywords from the classes that the guide lists, because no other place names them.
+#[test]
+fn the_guide_lists_each_class() {
+    let guide = include_str!("../../../../docs/content/docs/guides/seasons-and-subgenres.md");
+    let page = guide.split_whitespace().collect::<Vec<_>>().join(" ");
+    let count = format!(
+        "It asks for these {} and no others",
+        wikidata::CLASSES.len()
+    );
+    assert!(page.contains(&count), "the guide does not say: {count}");
+    let missing: Vec<&str> = wikidata::CLASSES
+        .iter()
+        .map(|(_, tag)| *tag)
+        .filter(|tag| !page.contains(&format!("`{tag}`")))
+        .collect();
+    assert!(missing.is_empty(), "not in the guide: {missing:?}");
+}
+
+/// Two classes belong to a season, and each other one puts its titles in a strip of the example.
+#[test]
+fn the_example_has_a_strip_for_each_class() {
+    let keywords: Vec<&str> = include_str!("../../../../examples/subgenres.yaml")
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("keywords: [")?.strip_suffix(']'))
+        .flat_map(|list| list.split(','))
+        .map(str::trim)
+        .collect();
+    let missing: Vec<&str> = wikidata::CLASSES
+        .iter()
+        .map(|(_, tag)| *tag)
+        .filter(|tag| !keywords.contains(tag))
+        .collect();
+    assert_eq!(missing, ["christmas film", "halloween film"]);
+}

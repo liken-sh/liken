@@ -35,23 +35,6 @@ type providerReach struct {
 	limitReached func(body []byte) bool
 }
 
-// The call every PeerTube instance answers with no account. It is the
-// cheapest read an instance serves, so the check costs one small request.
-const peertubeCheckPath = "/api/v1/config"
-
-// The search the trailer fact uses, asked for no rows at all, so the check
-// reads that the collection answers and carries no result back.
-const archiveCheckPath = archiveSearchPath +
-	"?q=collection%3A" + archiveCollection + "&rows=0&output=json"
-
-// A key that travels as a query parameter, in the shape the check calls an
-// authorization in.
-func authorizeParameter(name string) func(*http.Request, string) {
-	return func(request *http.Request, key string) {
-		queryKey(name, key)(request)
-	}
-}
-
 // The check must not hold a pass open.
 const providerCheckTimeout = 10 * time.Second
 

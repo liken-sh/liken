@@ -480,31 +480,67 @@ func TestAClientIdentifierKeepsTheNamespaceAndTheNameApart(t *testing.T) {
 	}
 }
 
-// Each long-lived client connects with its role, its namespace, and the
-// name of the namespace's Catalog, which it reads from its environment.
-// The operator's client names its own namespace and Deployment.
-func TestEachClientConnectsWithItsRoleNamespaceAndName(t *testing.T) {
-	cases := []struct {
-		name  string
-		build func() *Bus
-		want  string
-	}{
-		{"the reporter", func() *Bus {
-			reporter, _ := newReporter(io.Discard)
-			return reporter.bus
-		}, "report/den-tv/left"},
-		{"the operator", func() *Bus {
-			return newOperator(nil, images{}, testBrokerName, defaultTopicBase, "liken-system", "").bus
-		}, "operator/liken-system/library-operator"},
+// The operator's client connects with its role, its own namespace, and the
+// name of its Deployment.
+func TestTheOperatorConnectsWithItsRoleNamespaceAndName(t *testing.T) {
+	bus := newOperator(nil, images{}, testBrokerName, defaultTopicBase, "liken-system", "").bus
+
+	if want := "operator/liken-system/library-operator"; bus.clientID != want {
+		t.Errorf("the client identifier is %q, want %q", bus.clientID, want)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Setenv(libraryNamespaceVariable, "den-tv")
-			t.Setenv(catalogNameVariable, "left")
-			t.Setenv(catalogDatabaseVariable, testDatabase(t, catalogSchemaPath))
-			if got := c.build().clientID; got != c.want {
-				t.Errorf("the client identifier is %q, want %q", got, c.want)
-			}
+}
+
+// scanTestTimeout bounds every wait: long enough that a loaded machine
+// still passes, short enough that a broken scanner fails in seconds.
+const scanTestTimeout = 5 * time.Second
+
+// testBroker answers a dialer for a bus and the brokers it reaches. Each
+// dial opens a pipe and serves its far end with a new fake broker, the
+// one the bus tests use, so a client that reconnects reaches a fresh
+// broker, and a test in a synctest bubble opens no socket.
+func testBroker(t *testing.T) (dial func(context.Context) (net.Conn, error), accepted <-chan *fakeBroker) {
+	t.Helper()
+	brokers := make(chan *fakeBroker, 32)
+	return func(ctx context.Context) (net.Conn, error) {
+		near, far := net.Pipe()
+		t.Cleanup(func() {
+			near.Close()
+			far.Close()
 		})
+		select {
+		case brokers <- newFakeBroker(far):
+			return near, nil
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}, brokers
+}
+
+func waitForBroker(t *testing.T, accepted <-chan *fakeBroker) *fakeBroker {
+	t.Helper()
+	select {
+	case broker := <-accepted:
+		return broker
+	case <-time.After(scanTestTimeout):
+		t.Fatal("the scanner never reached the broker")
+		return nil
+	}
+}
+
+// Reads the broker's publishes until one arrives on the topic the
+// test wants, and fails when none does.
+func waitForTopic(t *testing.T, broker *fakeBroker, topic string) brokerPublish {
+	t.Helper()
+	deadline := time.After(scanTestTimeout)
+	for {
+		select {
+		case got := <-broker.pubs:
+			if got.topic == topic {
+				return got
+			}
+		case <-deadline:
+			t.Fatalf("no publish reached the broker on %q", topic)
+			return brokerPublish{}
+		}
 	}
 }

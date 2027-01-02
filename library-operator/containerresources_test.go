@@ -38,22 +38,6 @@ func containerNamesOf(containers []Container) []string {
 	return names
 }
 
-// The value of one environment variable of a container, and empty where the
-// container holds none.
-func envValueOf(containers []Container, container, variable string) string {
-	for _, held := range containers {
-		if held.Name != container {
-			continue
-		}
-		for _, env := range held.Env {
-			if env.Name == variable {
-				return env.Value
-			}
-		}
-	}
-	return ""
-}
-
 // The pod of a walk Job, with every container a walk builds:
 // the sources serve the phases, so the art and the trailer files are there
 // as well as the walk's own containers.

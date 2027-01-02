@@ -1,10 +1,7 @@
-//go:build !pod
-
 package main
 
-// What this operator adds to the shared informer package's reads of a
-// watch's store. versionmemo.go says what the memo guards and why the
-// operator's shared code is split across the two files.
+// What this operator adds to the shared informer package's reads of a watch's
+// store. versionmemo.go says what the memo guards.
 //
 // A list comes from a store only after the store holds the whole first
 // read. Before that, watch.go answers the error of the informer's last

@@ -138,7 +138,7 @@ CREATE TABLE files (
     -- the two intro columns are the earliest chapter in the first half
     -- whose title names the intro, with an end of 0 for none. On a text
     -- subtitle file, dialogue is JSON of the stretches with no dialogue,
-    -- and empty where the probe read none. See markestimate.go.
+    -- and empty where the probe read none.
     credits_chapter_ms INTEGER NOT NULL DEFAULT 0,
     intro_chapter_start_ms INTEGER NOT NULL DEFAULT 0,
     intro_chapter_end_ms INTEGER NOT NULL DEFAULT 0,
@@ -152,7 +152,7 @@ CREATE TABLE files (
     -- samples with no face in the detections record of the appearances
     -- tool, from the appearances ledger, and 0 where the record ends on a
     -- face or the ledger holds no answer for the file. The marks estimate
-    -- reads it as the last clue to a film's credits. See markfaces.go.
+    -- reads it as the last clue to a film's credits.
     faceless_tail_ms INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (library, path)
 );
@@ -3769,7 +3769,7 @@ INSERT INTO liken_copy (id, format, boot, inode, schema) VALUES (1, 1, '00000000
 -- The seen table the scanner marks and sweeps against is not in this file.
 -- Every table this file names is on every machine that has a copy, and
 -- a mark on every row of every walk would flood the readers. The scanner
--- creates seen in a file of its Job instead. See prune.go.
+-- creates seen in a file of its Job instead.
 
 CREATE TABLE movies (
     library TEXT NOT NULL DEFAULT '''',
@@ -3920,14 +3920,14 @@ CREATE INDEX episodes_library_added ON episodes (library, added);
 -- file come from the probe ledger, and the streams table holds the rest of
 -- what the probe found.
 --
--- present is 1 on every row the scanner writes. The mark-and-sweep pass
--- in prune.go deletes a file that left the volume rather than marking it
+-- present is 1 on every row the scanner writes. Its mark-and-sweep pass
+-- deletes a file that left the volume rather than marking it
 -- absent, so nothing ever writes 0.
 --
 -- Four columns say what a file is. The scanner reads all four off the file''s
 -- name, the directory that holds it, and one stat, and it opens no file.
 --
---   type      the category, one word from the closed set in files.go
+--   type      the category, one word from a closed set
 --   role      which one of its kind the file is, in Jellyfin''s and Kodi''s words
 --   language  the two-letter or three-letter tag the file name carries
 --   modified  the time the file was last written, in Unix seconds
@@ -3969,7 +3969,7 @@ CREATE TABLE files (
     -- the two intro columns are the earliest chapter in the first half
     -- whose title names the intro, with an end of 0 for none. On a text
     -- subtitle file, dialogue is JSON of the stretches with no dialogue,
-    -- and empty where the probe read none. See markestimate.go.
+    -- and empty where the probe read none.
     credits_chapter_ms INTEGER NOT NULL DEFAULT 0,
     intro_chapter_start_ms INTEGER NOT NULL DEFAULT 0,
     intro_chapter_end_ms INTEGER NOT NULL DEFAULT 0,
@@ -3983,7 +3983,7 @@ CREATE TABLE files (
     -- samples with no face in the detections record of the appearances
     -- tool, from the appearances ledger, and 0 where the record ends on a
     -- face or the ledger holds no answer for the file. The marks estimate
-    -- reads it as the last clue to a film''s credits. See markfaces.go.
+    -- reads it as the last clue to a film''s credits.
     faceless_tail_ms INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (library, path)
 );
@@ -4235,7 +4235,7 @@ CREATE TABLE confirmations (
 -- volume. For a file fact the item column holds the file''s path. The
 -- fact''s column is named concern: sqlite-operator refuses to remove a column,
 -- and this one is part of the primary key, which it refuses to change in a
--- table that exists. attempts.go maps the two names.
+-- table that exists.
 --
 -- provider names the provider block that answered, as in "tmdb", or the
 -- blocks joined by commas where a set fact took the union of several. It

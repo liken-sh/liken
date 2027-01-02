@@ -6,62 +6,6 @@ import (
 	"time"
 )
 
-// A primary video of the titles library, present and probed.
-func placingVideo(path, item string) fileRow {
-	return fileRow{Path: path, Library: titlesLibrary, Present: true, Type: fileTypeVideo,
-		Role: fileRolePrimary, DurationMs: 6000000, VideoCodec: "h264", Items: wholeItems(item)}
-}
-
-// The attempt of the titles worker on one video, landed at the time given.
-func readingAt(path, result string, at time.Time) attemptRow {
-	return attemptRow{Library: titlesLibrary, Item: path, Fact: factTitles, At: at.Unix(), Result: result}
-}
-
-// A placement row of one video, as the placing Job writes it.
-func placementRow(path string, start int64, confidence float64) markRow {
-	return markRow{Library: titlesLibrary, Path: path, Ordinal: titlesPlacementOrdinal,
-		Kind: markKindCreditsPlacement, Start: &start, Source: markSourceTitles, Confidence: &confidence}
-}
-
-// The count takes each present primary video with a found reading, and the
-// rows of the placements alone. A video that is gone, a file that is not the
-// primary video, a reading that failed, and a mark of another kind or source
-// count for nothing.
-func TestTheReadingsCountAgainstTheRealSchema(t *testing.T) {
-	catalog, _ := newSQLiteCatalog(t)
-	early, late := time.Date(2026, 11, 1, 0, 0, 0, 0, time.UTC), time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
-	gone := placingVideo("C/c.mkv", "movie:tmdb:3")
-	gone.Present = false
-	extra := placingVideo("A/a-extra.mkv", "movie:tmdb:1")
-	extra.Role = "extra"
-	estimate := int64(5000000)
-	seed := &walkResult{
-		files: []fileRow{placingVideo("A/a.mkv", "movie:tmdb:1"), placingVideo("B/b.mkv", "movie:tmdb:2"), gone,
-			extra, placingVideo("D/d.mkv", "movie:tmdb:4")},
-		attempts: []attemptRow{readingAt("A/a.mkv", attemptFound, early), readingAt("B/b.mkv", attemptFound, late),
-			readingAt("C/c.mkv", attemptFound, late.Add(time.Hour)), readingAt("A/a-extra.mkv", attemptFound, late),
-			readingAt("D/d.mkv", attemptError, late.Add(time.Hour))},
-	}
-	if err := upsertWalk(t.Context(), catalog, seed); err != nil {
-		t.Fatal(err)
-	}
-	rows := []markRow{placementRow("A/a.mkv", 5400000, 0.9), placementRow("B/b.mkv", 5300000, 0.4),
-		{Library: titlesLibrary, Path: "A/a.mkv", Ordinal: -1, Kind: markKindCredits, Start: &estimate,
-			Source: markSourceEstimate}}
-	if _, err := catalog.UpsertMarks(t.Context(), nil, rows); err != nil {
-		t.Fatal(err)
-	}
-
-	counts, err := catalog.titlesReadings(t.Context(), titlesLibrary)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if want := (titlesReadings{Readings: 2, NewestReading: late, Placements: 2}); counts != want {
-		t.Errorf("counts = %+v, want %+v", counts, want)
-	}
-}
-
 func TestWhenAPlacingIsDue(t *testing.T) {
 	model := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
 	newest := time.Date(2026, 11, 15, 0, 0, 0, 0, time.UTC)

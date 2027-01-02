@@ -1,5 +1,3 @@
-//go:build !pod
-
 package main
 
 // The watch of the operator's Broker, and the operator's own connection,

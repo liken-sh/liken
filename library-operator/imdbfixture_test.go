@@ -103,17 +103,6 @@ func (s *datasetServer) log() []string {
 	return append([]string(nil), s.requests...)
 }
 
-// The gaps between the requests so far, in order.
-func (s *datasetServer) gaps() []time.Duration {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	var gaps []time.Duration
-	for index := 1; index < len(s.arrived); index++ {
-		gaps = append(gaps, s.arrived[index].Sub(s.arrived[index-1]))
-	}
-	return gaps
-}
-
 // The size of one fixture file, which the check reads as Content-Length.
 func fixtureSize(t *testing.T, name string) int64 {
 	t.Helper()

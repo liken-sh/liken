@@ -85,8 +85,8 @@ type metrics struct {
 	runDuration    *prometheus.HistogramVec
 	runLastSuccess *prometheus.GaugeVec
 	items          *prometheus.GaugeVec
-	// factGap is the rows each fact has left to fill, from the same gap
-	// counts the operator schedules the enricher on.
+	// factGap is the rows each fact has left to fill, from the same gap counts
+	// the operator schedules Jobs on.
 	factGap *prometheus.GaugeVec
 	// titlesModel is the score of each Library's titles model, and
 	// titlesModelVideos the videos it was fitted on, so the score of each
@@ -274,8 +274,9 @@ func (m *metrics) observeLibraryReport(library *Library, report *libraryReport) 
 }
 
 // libraryRunsFact reports whether the Library runs the Job that fills one
-// fact. The trickplay sheets, the trailer files, the appearances, the titles, and the
-// color, and the dialogue each have a switch of their own, and every other fact runs in the enricher, which every Library runs.
+// fact. The trickplay sheets, the trailer files, the appearances, the titles,
+// and the color, and the dialogue each have a switch of their own, and every
+// other fact runs in the library Job, which every Library runs.
 func libraryRunsFact(library *Library, fact string) bool {
 	switch fact {
 	case factTrickplay:

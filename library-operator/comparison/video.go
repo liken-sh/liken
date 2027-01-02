@@ -10,8 +10,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
-
-	"github.com/liken-sh/liken/library-operator/subtitletracks/subtitletrackstest"
 )
 
 // The line before the answer in a file. The tool has it too.
@@ -40,12 +38,12 @@ func videoFile(rng *rand.Rand, minutes, kind int) []byte {
 		video["pix_fmt"], video["color_transfer"], video["color_primaries"], video["color_space"] = "yuv420p10le", "smpte2084", "bt2020", "bt2020nc"
 		video["side_data_list"] = []map[string]any{{"side_data_type": "DOVI configuration record", "dv_profile": 8}}
 	case 2, 3:
-		tracks := []subtitletrackstest.Track{{Language: "eng", Lines: spoken(rng, seconds, 30)}}
+		tracks := []subtitleTrack{{Language: "eng", Lines: spoken(rng, seconds, 30)}}
 		if kind%8 == 3 {
-			tracks = append(tracks, subtitletrackstest.Track{Language: "fre", Name: "Forcés", Forced: true, Lines: spoken(rng, seconds, 3)},
-				subtitletrackstest.Track{Language: "eng", HearingImpaired: true, Lines: spoken(rng, seconds, 40)})
+			tracks = append(tracks, subtitleTrack{Language: "fre", Name: "Forcés", Forced: true, Lines: spoken(rng, seconds, 3)},
+				subtitleTrack{Language: "eng", HearingImpaired: true, Lines: spoken(rng, seconds, 40)})
 		}
-		body = subtitletrackstest.Matroska{Tracks: tracks, CuesFirst: kind%2 == 0}.Bytes()
+		body = matroska(tracks, kind%2 == 0)
 		for at, track := range tracks {
 			streams = append(streams, probeStream{"index": 2 + at, "codec_type": "subtitle", "codec_name": "subrip",
 				"tags":        map[string]string{"language": track.Language, "title": track.Name, "NUMBER_OF_FRAMES": fmt.Sprint(len(track.Lines))},
@@ -83,11 +81,11 @@ func truth(held bool) int {
 var spokenWords = []string{"We open the vault at midnight.", "The detective knows.", "Merry Christmas, Ilse.", "Run to the ferry!",
 	"<i>A bell, far off.</i>", "♪ the tide comes in ♪", "[door slams]", "Où est la clé ?", "Ten safecrackers & one plan.", "- No.\n- Yes."}
 
-func spoken(rng *rand.Rand, seconds float64, count int) []subtitletrackstest.Line {
-	lines := make([]subtitletrackstest.Line, count)
+func spoken(rng *rand.Rand, seconds float64, count int) []subtitleLine {
+	lines := make([]subtitleLine, count)
 	for at := range lines {
 		start := int(seconds * 900 * float64(at) / float64(count))
-		lines[at] = subtitletrackstest.Line{Start: start, End: start + 800 + rng.IntN(1500), Text: pick(rng, spokenWords)}
+		lines[at] = subtitleLine{Start: start, End: start + 800 + rng.IntN(1500), Text: pick(rng, spokenWords)}
 	}
 	return lines
 }

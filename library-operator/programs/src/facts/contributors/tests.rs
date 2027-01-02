@@ -170,6 +170,25 @@ fn a_file_goes_beside_the_entry_where_there_is_none() {
 }
 
 #[test]
+fn a_file_that_somebody_deleted_is_made_again() {
+    for (fact, file, want) in FILES {
+        let rig = with_oren("name: Oren Tally\nids: {tmdb: 9031}\n");
+        rig.run(RUNS, fact).unwrap();
+        rig.walk_everything();
+        rig.requests();
+        rig.run(RUNS, fact).unwrap();
+        assert!(rig.requests().is_empty(), "{fact}");
+
+        let path = format!("{OREN}/{file}");
+        std::fs::remove_file(rig.root().join(&path)).unwrap();
+        rig.walk_everything();
+        rig.run(RUNS, fact).unwrap();
+
+        assert_eq!(rig.read(&path), want);
+    }
+}
+
+#[test]
 fn a_file_that_a_person_kept_stays() {
     for (fact, file, _) in FILES {
         let rig = with_oren("name: Oren Tally\nids: {tmdb: 9031}\n");

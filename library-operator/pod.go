@@ -21,6 +21,15 @@ const (
 	artVolumeName = "art"
 )
 
+// Where the operator mounts the Library's claim, and for a franchises Job its
+// art claim beside it. The root from the Library's spec is a path inside the
+// first. A franchise's directory in the checkout and its art directory on the
+// art claim carry the same name.
+const (
+	libraryMountPath = "/library"
+	artMountPath     = "/art"
+)
+
 // scannerGracePeriod is how long the kubelet waits between the SIGTERM and the
 // kill of the reporter, the recorder, the Jellyfin pods, and each pod of a Job.
 // A container that is stopping finishes the write to the catalog that it is in.

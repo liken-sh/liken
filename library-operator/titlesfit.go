@@ -13,7 +13,6 @@ package main
 // starts on, and nothing reads the count on a timer.
 
 import (
-	"context"
 	"math"
 )
 
@@ -61,44 +60,4 @@ func (m titlesMarked) step() int {
 		return 0
 	}
 	return 1 + int(math.Log(float64(m.Videos)/titlesFitVideos)/math.Log(1.25))
-}
-
-// The marks that are labels: a provider's mark of the end titles with a
-// start. The estimate's rows and the rows this fact writes are derived from
-// the labels and from the model, so they are none.
-const titlesMarkedSQL = `SELECT count(DISTINCT m.path), count(DISTINCT COALESCE(e.series, i.item, m.path)) ` +
-	`FROM marks AS m ` +
-	`JOIN attempts AS a ON a.library = m.library AND a.item = m.path ` +
-	`AND a.` + attemptFactColumn + ` = '` + factTitles + `' AND a.result = '` + attemptFound + `' ` +
-	`LEFT JOIN file_items AS i ON i.library = m.library AND i.path = m.path ` +
-	`LEFT JOIN episodes AS e ON e.library = i.library AND e.id = i.item ` +
-	`WHERE m.library = ?1 AND m.kind = '` + markKindCredits + `' AND m.start_ms IS NOT NULL ` +
-	`AND m.source NOT IN ('` + markSourceEstimate + `', '` + markSourceFaces + `', '` + markSourceTitles + `')`
-
-// The source of the marks this fact writes: the placements of the model.
-const markSourceTitles = "titles"
-
-// The ordinal and the kind of the placement of a file's end titles. Like
-// the estimate's rows, the ordinal is below zero, so the walk's write of the
-// marks ledger leaves the row in place.
-//
-// The kind is not `credits`, because a placement is a clue for the estimate
-// and not an answer for a screen. A screen acts on every `credits` row it is
-// given, and a placement that the model was not sure of can be minutes from
-// the credits. A screen ignores a kind it does not know.
-const (
-	titlesPlacementOrdinal   = -3
-	markKindCreditsPlacement = "credits-placement"
-)
-
-// The count of one Library's videos that a fit can learn from.
-func (c *Catalog) titlesMarked(ctx context.Context, library string) (titlesMarked, error) {
-	var marked titlesMarked
-	err := c.stream(ctx, titlesMarkedSQL, []any{library}, func(cells []any) error {
-		if len(cells) >= 2 {
-			marked = titlesMarked{Videos: int(cellNumber(cells[0])), Groups: int(cellNumber(cells[1]))}
-		}
-		return nil
-	})
-	return marked, err
 }

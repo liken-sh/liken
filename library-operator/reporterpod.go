@@ -14,6 +14,13 @@ import (
 	"github.com/liken-sh/liken/kubernetes/endedpods"
 )
 
+// The mode of the program that reports the namespace's libraries.
+const reportMode = "report"
+
+// databaseNameVariable names the Database that the reporter's catalog is, which
+// every report carries, so the operator knows what the report is of.
+const databaseNameVariable = "LIBRARY_CATALOG_DATABASE_NAME"
+
 func reporterPodName(catalog string) string { return catalog + "-reporter" }
 
 // buildReporterPod is a function of the Catalog, the Database, and the

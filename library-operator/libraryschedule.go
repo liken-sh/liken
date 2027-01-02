@@ -46,17 +46,17 @@ const (
 // liken-1 ran for 7 minutes 53 seconds: a full walk of a large movies
 // library on a machine that had no copy of the catalog.
 //
-// The trailer files, the probe, and the dialogue phase start no title or file after
-// phaseTimeLimit, 15 minutes, and then finish the one they have. One trailer
-// file can take trailerPullTimeout and then trailerRemuxTimeout, 20 minutes,
-// and one probe of a file takes at most four minutes: a minute each for the
-// header read, for two subtitle windows, and for the samples. The dialogue
-// of one video takes at most dialogueVideoTimeout, five minutes. So a
-// healthy Job ends in about 15 + 20 minutes after its phases start, plus the
-// sync before them, which defaultSyncTimeout bounds at 30 minutes, and the
-// hand-off after them. Two hours leaves room for all of it, and for a slow
-// volume. A Job that Kubernetes retries after a failed pod has less time for
-// its last pod, because the deadline counts every pod of the Job.
+// The trailer files, the probe, and the dialogue phase start no title or file
+// after 15 minutes, and then finish the one they have. One trailer file can
+// take 20 minutes, for the pull and then for the remux, and one probe of a
+// file takes at most four minutes: a minute each for the header read, for two
+// subtitle windows, and for the samples. The dialogue of one video takes at
+// most five minutes. So a healthy Job ends in about 15 + 20 minutes after its
+// phases start, plus the sync before them, which defaultSyncTimeout bounds at
+// 30 minutes, and the hand-off after them. Two hours leaves room for all of
+// it, and for a slow volume. A Job that Kubernetes retries after a failed pod
+// has less time for its last pod, because the deadline counts every pod of the
+// Job.
 const libraryJobDeadline = 2 * time.Hour
 
 // The Jobs of one Library and one worker, out of the whole cluster's Jobs
@@ -328,11 +328,10 @@ func gapPhases(library *Library, report *libraryReport, providers providerSet,
 	return phases
 }
 
-// The cause of the next Job that fills gaps: the newest of a refresh or
-// retry time that has come, a source provider that turned Ready, and a walk
-// whose own
-// Job ran no phases. A walk Job runs every phase after its walk, so its walk
-// is answered already.
+// The cause of the next Job that fills gaps: the newest of a refresh or retry
+// time that has come, a source provider that turned Ready, and a walk whose
+// own Job ran no phases. A walk Job runs every phase after its walk, so its
+// walk is answered already.
 func enrichCause(library *Library, runs []libraryRun, providers providerSet, now time.Time) time.Time {
 	var cause time.Time
 	enrich, _ := runOf(runs, workerEnrich)

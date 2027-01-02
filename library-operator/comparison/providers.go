@@ -16,6 +16,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"embed"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -301,10 +302,15 @@ func (p *providers) pictureAt(key string) answer {
 	return answer{status: 200, body: data, headers: map[string]string{"Content-Type": kind}}
 }
 
+// The answers that providers gave to real requests.
+//
+//go:embed testdata/providers
+var providerAnswers embed.FS
+
 func (p *providers) recorded(name string) []byte {
-	data, err := os.ReadFile(filepath.Join(p.testdata, name))
+	data, err := providerAnswers.ReadFile("testdata/providers/" + name)
 	if err != nil {
-		panic(err) // The files are in the repository.
+		panic(err) // The files are in the program.
 	}
 	return data
 }

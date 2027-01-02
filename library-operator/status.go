@@ -249,7 +249,7 @@ func scanRunOf(latest *libraryReport) libraryRun {
 	return run
 }
 
-// Whether an enricher of this library is in flight, which the runs say: a row
+// Whether the enrichment of this library is in flight, which the runs say: a row
 // for the enrich worker with a start and no finish. The reporter derives
 // Walking the same way from the scan row.
 //

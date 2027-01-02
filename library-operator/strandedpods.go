@@ -47,9 +47,6 @@ type NodeList struct {
 	Items    []Node   `json:"items"`
 }
 
-// Nodes are cluster-scoped, so the path carries no namespace.
-const nodesPath = "/api/v1/nodes"
-
 // deleteStrandedPods deletes the pods of one Catalog that are on a node that
 // has been NotReady past the grace. The delete is forced, because the kubelet
 // that would confirm a graceful one is the thing that is gone.

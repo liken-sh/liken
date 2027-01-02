@@ -1,5 +1,3 @@
-//go:build !pod
-
 package main
 
 // These tests run the whole operator process against the fake cluster:

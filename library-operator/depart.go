@@ -6,11 +6,11 @@ package main
 // holds a finalizer on every Library, and the deletion window the
 // finalizer opens is where a cleanup Job deletes those rows.
 //
-// The departure is a ladder, read from the top on every pass. The
-// schedule goes first, then the departure waits out any scan that is
-// still running, because a scan rewrites the rows the sweep deletes. The
-// finalizer goes when the cleanup Job exited zero, because the Job exits zero
-// only when its deletes are safe on other machines (cleanup.go).
+// The departure is a ladder, read from the top on every pass. The schedule
+// goes first, then the departure waits out any scan that is still running,
+// because a scan rewrites the rows the sweep deletes. The finalizer goes when
+// the cleanup Job exited zero, because the Job exits zero only when its
+// deletes are safe on other machines.
 //
 // A finalizer's classic cost is an object stuck deleting forever. The
 // operator never gives up on a timer: while something blocks the

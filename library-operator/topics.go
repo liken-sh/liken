@@ -29,8 +29,7 @@ const defaultTopicBase = "liken/library"
 // publishes online once it connects, so a retained report a killed pod
 // left behind does not read as a running reporter.
 const (
-	availabilityOnline  = "online"
-	availabilityOffline = "offline"
+	availabilityOnline = "online"
 )
 
 // The kind at the end of a libraries topic. parseLibraryTopic returns
@@ -65,9 +64,9 @@ func titlesFitFilter(base string) string {
 	return base + "/libraries/+/+/" + libraryTitlesFitKind
 }
 
-// Carries what the last placing of one Library's end titles did
-// (titlesplacerun.go). The placing Job publishes it retained, so an operator
-// that restarts reads the last placing back from the broker.
+// Carries what the last placing of one Library's end titles did. The placing
+// Job publishes it retained, so an operator that restarts reads the last
+// placing back from the broker.
 func titlesPlaceTopic(base, namespace, name string) string {
 	return base + "/libraries/" + namespace + "/" + name + "/" + libraryTitlesPlaceKind
 }
@@ -96,12 +95,6 @@ func libraryRefreshTopic(base, namespace, name string) string {
 	return base + "/libraries/" + namespace + "/" + name + "/" + libraryRefreshKind
 }
 
-// The reporter's subscription: the refresh and retry times of every Library in its
-// namespace, which are the Libraries its catalog serves.
-func libraryRefreshFilter(base, namespace string) string {
-	return base + "/libraries/" + namespace + "/+/" + libraryRefreshKind
-}
-
 // libraryStatusFilter is the subscription that reaches every Library's
 // report, whatever namespace and name it carries. The two plus signs
 // are the MQTT single-level wildcards for the namespace and the name.
@@ -109,21 +102,8 @@ func libraryStatusFilter(base string) string {
 	return base + "/libraries/+/+/" + libraryStatusKind
 }
 
-// libraryAvailabilityFilter is the subscription that reaches every
-// scanner's availability signal.
-func libraryAvailabilityFilter(base string) string {
-	return base + "/libraries/+/+/" + libraryAvailabilityKind
-}
-
-// Carries online or offline for the namespace's one reporter, which publishes
-// every library's report.
-func catalogAvailabilityTopic(base, namespace string) string {
-	return base + "/catalogs/" + namespace + "/" + libraryAvailabilityKind
-}
-
-// Carries how many rows each replicated table of the catalog has
-// (copytotals.go). The reporter publishes it retained, and each screen
-// compares its own copy with it.
+// Carries how many rows each replicated table of the catalog has. The reporter
+// publishes it retained, and each screen compares its own copy with it.
 func catalogTotalsTopic(base, namespace string) string {
 	return base + "/catalogs/" + namespace + "/" + storeTotalsKind
 }

@@ -5,6 +5,7 @@ package main
 // receive, and the volumes they mount.
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -267,7 +268,7 @@ func TestEveryPhaseCarriesEveryProviderKey(t *testing.T) {
 				keys[variable.Name] = variable.ValueFrom.SecretKeyRef
 			}
 		}
-		if reference := keys[tmdbTokenVariable]; reference == nil || reference.Name != "tmdb-key" || reference.Key != "token" {
+		if reference := keys[providerTokenVariable(providerBlockTMDb)]; reference == nil || reference.Name != "tmdb-key" || reference.Key != "token" {
 			t.Errorf("%s reads %+v for TMDb, want the account's own Secret and key", container.Name, reference)
 		}
 		if reference := keys[providerTokenVariable(providerBlockOMDb)]; reference == nil || reference.Name != "omdb-key" {
@@ -524,7 +525,7 @@ func TestTheLibraryJobLeavesTrickplayToItsWorker(t *testing.T) {
 
 	job := testEnrichJob(library, "")
 
-	if jobContainer(job, trickplayContainerName) != nil {
+	if jobContainer(job, factTrickplay) != nil {
 		t.Errorf("containers = %v, want no trickplay container", jobContainerNames(job))
 	}
 	if claims := job.Spec.Template.Spec.ResourceClaims; len(claims) != 0 {
@@ -582,47 +583,6 @@ func TestTheJobCarriesTheRefreshTimes(t *testing.T) {
 	}
 }
 
-// What the container reads back out of that environment, and what it
-// reads out of a value it cannot parse: no refresh at all, because a
-// container that took a bad value for a refresh would ask a provider
-// about every title.
-func TestTheContainerReadsTheRefreshTimesItIsGiven(t *testing.T) {
-	at := time.Date(2026, 9, 3, 21, 0, 0, 0, time.UTC)
-	cases := []struct {
-		name string
-		raw  string
-		want reopenTimes
-	}{
-		{name: "no value at all"},
-		{
-			name: "the value the operator writes",
-			raw:  `{"refresh":{"credits":"2026-09-03T21:00:00Z"},"retry":{"trickplay":"2026-09-03T21:00:00Z"}}`,
-			want: reopenTimes{Refresh: refreshTimes{factCredits: at}, Retry: refreshTimes{factTrickplay: at}},
-		},
-		{name: "a value that is not JSON", raw: "{"},
-		{name: "a time this image cannot read", raw: `{"refresh":{"credits":"soon"}}`},
-	}
-	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
-			got := parseReopenTimes(test.raw)
-
-			if len(got.Refresh) != len(test.want.Refresh) || len(got.Retry) != len(test.want.Retry) {
-				t.Fatalf("times = %+v, want %+v", got, test.want)
-			}
-			for fact, at := range test.want.Refresh {
-				if !got.Refresh[fact].Equal(at) {
-					t.Errorf("refresh[%s] = %v, want %v", fact, got.Refresh[fact], at)
-				}
-			}
-			for fact, at := range test.want.Retry {
-				if !got.Retry[fact].Equal(at) {
-					t.Errorf("retry[%s] = %v, want %v", fact, got.Retry[fact], at)
-				}
-			}
-		})
-	}
-}
-
 // The walk is not a fact and no container runs it, so it does not travel to
 // the phases' LIBRARY_REFRESH.
 func TestRefreshValueSendsTheFactsAlone(t *testing.T) {
@@ -632,7 +592,7 @@ func TestRefreshValueSendsTheFactsAlone(t *testing.T) {
 		refreshWalk: testNow,
 	}
 
-	sent := parseReopenTimes(refreshValue(library))
+	sent := sentReopenTimes(t, refreshValue(library))
 
 	if _, held := sent.Refresh[factCredits]; !held {
 		t.Errorf("refreshValue sent %+v, want the fact", sent)
@@ -640,4 +600,14 @@ func TestRefreshValueSendsTheFactsAlone(t *testing.T) {
 	if _, held := sent.Refresh[refreshWalk]; held {
 		t.Errorf("refreshValue sent %+v, want no walk", sent)
 	}
+}
+
+// The refresh and retry times as a container and the reporter read them.
+func sentReopenTimes(t *testing.T, value string) reopenTimes {
+	t.Helper()
+	var sent reopenTimes
+	if err := json.Unmarshal([]byte(value), &sent); err != nil {
+		t.Fatal(err)
+	}
+	return sent
 }

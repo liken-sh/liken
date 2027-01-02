@@ -8,27 +8,11 @@ package main
 // wrote into the .nfo file has no attempt, and the container reads it once.
 
 import (
-	"context"
-	"os"
 	"time"
 )
 
-// The two parameters the rating.imdb query binds after the release date: the
-// dataset cutoff as ?7 and the episode switch as ?8. An attempt older than
-// the retry window whose dataset time is older than the cutoff is a gap
-// again, and a cutoff above 0 also opens a rating that has no attempt. A
-// cutoff of 0 opens neither, because no dataset time is below zero.
-type ratingGapScope struct {
-	reopen   int64
-	episodes bool
-}
-
-func imdbRatingGapParams(scope ratingGapScope) []any {
-	return []any{scope.reopen, flag(scope.episodes)}
-}
-
 // The variable that carries the Last-Modified time of title.ratings into the
-// enricher, from the provider's status.imdb.datasets. The operator writes it
+// containers, from the provider's status.imdb.datasets. The operator writes it
 // only where an imdb provider answers the rating for the Library, so its
 // presence says the gap holds episodes and opens old ratings. An empty value
 // is a provider with no time in its status yet, and the gap then opens a
@@ -47,57 +31,6 @@ func imdbRatingEnv(library *Library, providers providerSet) []EnvVar {
 	return []EnvVar{{Name: imdbRatingsModifiedVariable, Value: value}}
 }
 
-// The scope the container reads its gap with.
-func ratingScopeFromEnvironment(now time.Time) ratingGapScope {
-	value, held := os.LookupEnv(imdbRatingsModifiedVariable)
-	if !held {
-		return ratingGapScope{}
-	}
-	modified, err := time.Parse(time.RFC3339, value)
-	if err != nil || modified.IsZero() {
-		return ratingGapScope{reopen: now.Unix(), episodes: true}
-	}
-	return ratingGapScope{reopen: modified.Unix(), episodes: true}
-}
-
-// The gap query. A movie or a series needs a provider id, as every nfo gap
-// does. An episode needs a series with a provider id, and it is left out
-// where its file holds more than one episode, because the ledger of a season
-// folder keys an attempt on the file and names the first episode alone.
-func imdbRatingGapQuery() string {
-	missing := `instr(nfo_facts, '` + nfoFactSeparator + factRatingIMDb + nfoFactSeparator + `') = 0`
-	reopened := `id IN (SELECT item FROM attempts WHERE attempts.library = ?1 ` +
-		`AND ` + attemptFactColumn + ` = '` + factRatingIMDb + `' AND at < ?2 AND dataset_modified < ?7)`
-	// A rating another tool wrote into the .nfo file has no attempt, so the
-	// 30 days never open it. The container reads it once, in a scope that
-	// reopens, and the attempt it records then carries the dataset time.
-	// The reporter binds no reopen, so it does not count these titles, and
-	// a Library whose rating another block answers starts no Job for them.
-	unattempted := `(?7 > 0 AND id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 ` +
-		`AND ` + attemptFactColumn + ` = '` + factRatingIMDb + `'))`
-	return `SELECT id FROM (` +
-		`SELECT library, id, nfo_facts FROM movies WHERE id NOT LIKE 'movie:path:%' ` +
-		`UNION ALL SELECT library, id, nfo_facts FROM series WHERE id NOT LIKE 'series:path:%' ` +
-		`UNION ALL SELECT library, id, nfo_facts FROM episodes WHERE ?8 = 1 AND library = ?1 ` +
-		`AND series NOT LIKE 'series:path:%' ` +
-		`AND path NOT IN (SELECT path FROM episodes WHERE library = ?1 GROUP BY path HAVING count(*) > 1)` +
-		`) AS items ` +
-		`WHERE library = ?1 AND ` + gapClause(factRatingIMDb, "id", missing+` OR `+reopened+` OR `+unattempted)
-}
-
-// The episodes among the rating.imdb gap the reporter counts. The operator
-// takes them out of the count for a Library whose rating another block
-// answers, because no container of that Library asks for them.
-func (c *Catalog) episodeGapCounts(ctx context.Context, library string, now time.Time,
-	reopen reopenTimes) (map[string]int, error) {
-	count, err := c.queryInt(ctx, `SELECT count(*) FROM (`+gapQueries[factRatingIMDb]+`) WHERE id LIKE '`+
-		scopeEpisode+`:%'`, gapParams(factRatingIMDb, library, now, reopen.of(factRatingIMDb)))
-	if err != nil {
-		return nil, err
-	}
-	return map[string]int{factRatingIMDb: count}, nil
-}
-
 // The gap count the operator schedules on. The reporter reads no Library, so
 // it counts the episodes of every Library, and a Library whose rating
 // another block answers has no container that asks for them.
@@ -108,6 +41,10 @@ func scheduledGap(library *Library, report *libraryReport, providers providerSet
 	}
 	return count
 }
+
+// How long a rating that the datasets wrote stands before it is read again. The
+// gap of every dated fact in programs/ has the same time.
+const defaultRetryInterval = 30 * 24 * time.Hour
 
 // When a rating the datasets wrote became old enough to read again: 30 days
 // after the oldest rating.imdb attempt, where an imdb provider answers the

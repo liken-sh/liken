@@ -29,7 +29,7 @@ func TestTheLongestListFitsWhatCarriesIt(t *testing.T) {
 	// refuses each character that JSON writes in more.
 	widest := "𝄞"
 	longest := field("maxMinutes")["maximum"].(int)
-	entry := CatalogSubgenre{Picture: pictureBlackAndWhite, MaxMinutes: longest,
+	entry := CatalogSubgenre{Picture: "BlackAndWhite", MaxMinutes: longest,
 		Name: strings.Repeat(widest, field("name")["maxLength"].(int))}
 	for range field("keywords")["maxItems"].(int) {
 		entry.Keywords = append(entry.Keywords,

@@ -1,5 +1,3 @@
-//go:build !pod
-
 package main
 
 // A watch keeps this operator's view of a collection current without a
@@ -18,10 +16,6 @@ package main
 //
 // The shared apiclient package still sends every other read and every
 // write a pass makes.
-//
-// This file is not in the pod build. The pods and Jobs the operator
-// creates run the same program with the build tag pod, and none of
-// them watches anything (operate_pod.go says why).
 
 import (
 	"context"

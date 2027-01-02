@@ -43,36 +43,6 @@ func TestASessionsFlushFollowsEveryPublish(t *testing.T) {
 	}
 }
 
-// A read takes the one retained message on its topic, and a topic with none,
-// or with an empty one, reads as absent.
-func TestASessionReadsOneRetainedMessage(t *testing.T) {
-	cases := []struct {
-		name    string
-		held    string
-		payload string
-		found   bool
-	}{
-		{name: "a message", held: "liken/library/item", payload: "one", found: true},
-		{name: "no message"},
-		{name: "a message on another topic", held: "liken/library/other", payload: "one"},
-	}
-	for _, one := range cases {
-		t.Run(one.name, func(t *testing.T) {
-			broker := newRetainBroker(t)
-			if one.held != "" {
-				broker.retain(one.held, []byte(one.payload))
-			}
-			session := testSession(t, broker)
-
-			payload, found, err := session.readRetained("liken/library/item")
-
-			if err != nil || found != one.found || (found && string(payload) != one.payload) {
-				t.Errorf("read = %q, %v, %v, want %q, %v", payload, found, err, one.payload, one.found)
-			}
-		})
-	}
-}
-
 // A broker that accepts the connection and never answers holds the session
 // only until the caller's deadline.
 func TestASessionEndsAtTheDeadline(t *testing.T) {

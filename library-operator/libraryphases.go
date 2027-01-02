@@ -11,6 +11,40 @@ import (
 	"time"
 )
 
+// The phases by the name of their containers. The probe and the identity are
+// named for their fact.
+const (
+	// A phase is named by its container, so kubectl lists the phases of a Job
+	// in its pod.
+	scanPhase                 = scannerContainer
+	arrivalContainerName      = "arrival"
+	nfoContainerName          = "nfo"
+	artContainerName          = "art"
+	trailerContainerName      = "trailer"
+	marksContainerName        = "marks"
+	colorContainerName        = factColor
+	dialogueContainerName     = "dialogue"
+	contributorsContainerName = "contributors"
+	trailerFileContainerName  = "trailer-files"
+)
+
+// The phases whose run stops at a time limit, so their gap can be open still
+// after a Job that ended well.
+var timeLimitedPhases = map[string]bool{
+	trailerFileContainerName: true,
+	factProbe:                true,
+	colorContainerName:       true,
+	dialogueContainerName:    true,
+}
+
+// The phases volume, an emptyDir where each phase writes a mark when it ends
+// and the others read it. All the phases start together, so a phase can't wait
+// on the kubelet for the phase before it.
+const (
+	phasesVolumeName = "phases"
+	phasesMountPath  = "/phases"
+)
+
 // One phase of a library Job. The name is the container's name, and every
 // container of the Job knows its phase by that name.
 type phaseSpec struct {
@@ -56,6 +90,14 @@ func always(fact string) func(*Library, providerSet) []string {
 	return func(*Library, providerSet) []string { return []string{fact} }
 }
 
+// The color block of the spec, on unless the owner turns it off, because the
+// fact asks no provider and reads a few megabytes of each film once.
+type LibraryColor struct {
+	Enabled *bool `json:"enabled,omitempty"`
+}
+
+func (c LibraryColor) runs() bool { return c.Enabled == nil || *c.Enabled }
+
 // The color of the films, in a library of movies that does not turn it off.
 func colorFacts(library *Library, _ providerSet) []string {
 	if library.Spec.Kind != libraryKindMovies || !library.Spec.Color.runs() {
@@ -83,20 +125,6 @@ func servedFact(fact string) func(*Library, providerSet) []string {
 	}
 }
 
-// The people facts, where a Ready source serves any of them. The recent
-// deaths come first, because the ids fact confirms the people they list. A
-// source that serves the deaths alone runs no phase, because no source would
-// confirm them.
-func servedContributorFacts(library *Library, providers providerSet) []string {
-	if providers.servingContributors(library.Metadata.Namespace, library.Spec.Sources) == nil {
-		return nil
-	}
-	if providers.serving(library.Metadata.Namespace, library.Spec.Sources, factContributorDeaths) == nil {
-		return contributorFactNames
-	}
-	return append([]string{factContributorDeaths}, contributorFactNames...)
-}
-
 // The trailer files, where the Library turns them on and a Ready source
 // names a site the fact downloads from. A gap with no site to fetch from
 // stands no phase, the rule every provider fact follows.
@@ -107,17 +135,17 @@ func trailerFileFacts(library *Library, providers providerSet) []string {
 	return []string{factTrailerFile}
 }
 
-// Whether any Ready source of this Library names a block that one of the
-// trailerFetchers serves. LIBRARY_SOURCES carries those blocks into the
-// container.
+// The blocks of the sites that the trailer-files phase downloads a trailer
+// from. A Library's sources have to name one of them before the phase can pull
+// anything.
+var trailerFetchBlocks = []string{providerBlockArchive, providerBlockPeerTube}
+
+// Whether any Ready source of this Library names one of trailerFetchBlocks.
+// LIBRARY_SOURCES carries those blocks into the container.
 func trailersFetchable(library *Library, providers providerSet) bool {
-	blocks := trailerFetchBlocks()
-	for _, block := range sourceBlocks(library, providers) {
-		if blocks[block] {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(sourceBlocks(library, providers), func(block string) bool {
+		return slices.Contains(trailerFetchBlocks, block)
+	})
 }
 
 // One phase a Job includes: its spec and the facts it runs for this Library.

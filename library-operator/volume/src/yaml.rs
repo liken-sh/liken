@@ -1,6 +1,6 @@
-//! The YAML of the files on a volume. Two programs in Go wrote these files with
-//! the library yaml.v3 for a long time, and people edit them, so this reads what
-//! that library reads, and writes the same bytes.
+//! The YAML of the files on a volume. Earlier releases wrote these files with
+//! the Go library yaml.v3, and people edit them, so this reads what that library
+//! reads, and writes the same bytes.
 
 pub(crate) mod float;
 mod scalar;

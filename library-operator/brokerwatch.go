@@ -1,5 +1,3 @@
-//go:build !pod
-
 package main
 
 // The watch of the operator's one Broker. It selects the Broker by name,

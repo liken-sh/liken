@@ -3,10 +3,10 @@
 Open problem, recorded on 2026-12-25 from a reading of the code. Nobody has
 measured how much it costs.
 
-The table `tallies` has the counts that the containers of a `Job` raise.
-The name of the `Job` and the start of the run are part of its key, so each
-run writes rows with new keys. The next run of the worker deletes the rows
-that are older than 48 hours (`sweepTallies` in `tally.go`).
+The table `tallies` has the counts that the containers of a `Job` raise. The
+name of the `Job` and the start of the run are part of its key, so each run
+writes rows with new keys. The next run of the worker deletes the rows that
+are older than 48 hours (`sweep_tallies` in `programs/src/catalog/runs.rs`).
 
 The catalog is a `Database` of `sqlite-operator`, which keeps the key and
 the version of a deleted row for the life of the `Database`. So the catalog
@@ -17,7 +17,7 @@ copy.
 
 - `schema/catalog.sql`: the primary key of `tallies` is `library`, `worker`,
   `job`, `started`, `container`, `metric`, and `labels`.
-- `tally.go`: `sweepTallies` deletes by `started`.
+- `programs/src/catalog/runs.rs`: `sweep_tallies` deletes by `started`.
 - [How replication works](../../../sqlite-operator/docs/content/docs/concepts/how-replication-works.md)
   in the manual of `sqlite-operator`: "A deleted row keeps its version,
   without its contents, for the life of the database."

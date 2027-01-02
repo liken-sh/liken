@@ -50,10 +50,9 @@ type libraryReport struct {
 	// by worker, each naming the Job that ran and what it left. A Job waits
 	// for its own entry here before it exits.
 	Runs []libraryRun `json:"runs,omitempty"`
-	// One count per fact of the rows that fact has left to fill,
-	// from gapQueries. The operator creates a Job that fills gaps with
-	// the phases whose counts are above zero, so a fact with no key
-	// here never runs in one.
+	// One count per fact of the rows that fact has left to fill. The operator
+	// creates a Job that fills gaps with the phases whose counts are above
+	// zero, so a fact with no key here never runs in one.
 	Gaps map[string]int `json:"gaps,omitempty"`
 	// The part of each gap that is episodes, for a fact whose episodes only
 	// some provider blocks answer. The operator takes it out of the gap for a

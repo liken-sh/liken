@@ -1,47 +1,18 @@
 package main
 
-// These tests read the operator's own log: the helpers that keep library
-// content out of a line, and the writer every human-scale line goes through.
+// The operator's own log: the helpers that keep the content of a library out of
+// a line, and the writer that every line for a person goes through. A line
+// names a title, a folder, or a person only by an opaque id, and keeps its
+// counts and the cause of an error.
 
 import (
 	"bytes"
-	"io/fs"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 )
-
-// An id that carries a folder key or a name carries a title, so its tail is
-// hashed. An id that carries a provider's number passes through, because a
-// number names nothing a person reads.
-func TestAnIDThatCarriesATitleIsHashed(t *testing.T) {
-	cases := []struct {
-		id, want string
-	}{
-		{"movie:tmdb:1001", "movie:tmdb:1001"},
-		{"episode:tvdb:2002:s02e05", "episode:tvdb:2002:s02e05"},
-		{"movie:path:Some Film (1999)", "movie:path:" + hashed("Some Film (1999)")},
-		{"episode:path:Some Show:s01e02", "episode:path:" + hashed("Some Show:s01e02")},
-		{"set:name:some-set", "set:name:" + hashed("some-set")},
-		{"franchise:name:some-story", "franchise:name:" + hashed("some-story")},
-		{"movies:1", "movies:1"},
-		{"", ""},
-	}
-	for _, c := range cases {
-		if got := opaqueID(c.id); got != c.want {
-			t.Errorf("opaqueID(%q) = %q, want %q", c.id, got, c.want)
-		}
-	}
-}
-
-// The hash is the first 12 hexadecimal characters of the SHA-256 of the
-// tail, which the media browser computes the same way, so one id reads the
-// same in both logs.
-func TestTheHashIsTheFirstTwelveHexCharactersOfTheSHA256(t *testing.T) {
-	if got := opaqueID("movie:path:abc"); got != "movie:path:ba7816bf8f01" {
-		t.Errorf("opaqueID = %q, want the SHA-256 of abc cut to 12 characters", got)
-	}
-}
 
 // A work is named by its provider ids in provider order, with a folder key
 // hashed, and an episode by its numbers after them.
@@ -187,26 +158,6 @@ func TestAnErrorKeepsItsCauseAndLosesItsPaths(t *testing.T) {
 	}
 }
 
-// The error form reads the text of the error, and a nil error reads as the
-// verb prints one.
-func TestAnErrorReadsThroughTheSameFilter(t *testing.T) {
-	cases := []struct {
-		name string
-		err  error
-		want string
-	}{
-		{"a path error",
-			&fs.PathError{Op: "open", Path: "/srv/media/Some Film/x.nfo", Err: fs.ErrPermission},
-			"open path:" + hashed("Some Film/x.nfo") + ": permission denied"},
-		{"no error", nil, "<nil>"},
-	}
-	for _, c := range cases {
-		if got := opaqueError(c.err, "/srv/media"); got != c.want {
-			t.Errorf("%s: opaqueError = %q, want %q", c.name, got, c.want)
-		}
-	}
-}
-
 // A path the log names on its own reads the same as the same path inside an
 // error, so a person matches the two lines by the hash.
 func TestAPathReadsAsTheHashOfItsPlaceUnderTheRoot(t *testing.T) {
@@ -221,4 +172,55 @@ func TestAPathReadsAsTheHashOfItsPlaceUnderTheRoot(t *testing.T) {
 			t.Errorf("opaquePath(%q) = %q, want %q", c.path, got, c.want)
 		}
 	}
+}
+
+// wantOpaque checks one log against the rule: every word in want is in it,
+// and no word in hidden is.
+func wantOpaque(t *testing.T, logged string, want, hidden []string) {
+	t.Helper()
+	for _, word := range want {
+		if !strings.Contains(logged, word) {
+			t.Errorf("log = %q, want %q", logged, word)
+		}
+	}
+	for _, word := range hidden {
+		if strings.Contains(logged, word) {
+			t.Errorf("log = %q, want no %q", logged, word)
+		}
+	}
+}
+
+// A worker's failure reaches the operator's line word for word, with a path
+// in it made opaque, so an older worker's text keeps no title either.
+func TestTheOperatorRepeatsAFailureWithItsPathsOpaque(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		operator, logged := loggingOperator(t, newFakeCluster())
+		failed := runFailed
+		failed.Failure = "the art: open /library/Some Film (2001)/poster.jpg: permission denied"
+
+		publishRuns(operator, runStarted)
+		publishRuns(operator, runStarted, failed)
+
+		wantOpaque(t, logged.String(),
+			[]string{"with a failure: the art: open " + opaquePath(libraryMountPath, "Some Film (2001)/poster.jpg") +
+				": permission denied"},
+			[]string{"Some Film"})
+	})
+}
+
+// A Play's API error names the Play in its request, and the line carries the
+// hash of that name.
+func TestAPlayErrorCarriesTheHashOfTheName(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		err := errors.New("PATCH /apis/media.liken.sh/v1alpha1/namespaces/house/plays/den-some-film: " +
+			"500 Internal Server Error: the API server is unwell")
+
+		got := playError(err, "den-some-film")
+
+		want := "PATCH /apis/media.liken.sh/v1alpha1/namespaces/house/plays/" + hashed("den-some-film") +
+			": 500 Internal Server Error: the API server is unwell"
+		if got != want {
+			t.Errorf("error = %q, want %q", got, want)
+		}
+	})
 }

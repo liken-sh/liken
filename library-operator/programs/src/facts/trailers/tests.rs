@@ -1,4 +1,4 @@
-//! The recorded answers in `testdata/trailers.json`, which `record_trailers_test.go` writes.
+//! The recorded answers in `testdata/trailers.json`.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, Mutex};

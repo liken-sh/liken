@@ -5,6 +5,11 @@ package main
 // the pass no longer sees, all proved with no bus and no cluster.
 
 import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -204,5 +209,61 @@ func TestAReportWakesAPassOnlyForAChangeThePassActsOn(t *testing.T) {
 				t.Errorf("the desk holds %+v, want the newest report", got)
 			}
 		})
+	}
+}
+
+// readsEveryField checks that a message of a Rust program has no field that
+// the operator doesn't know, and that the operator loses nothing of it.
+func readsEveryField[T any](t *testing.T, name string, message json.RawMessage) {
+	t.Helper()
+	var held T
+	decoder := json.NewDecoder(bytes.NewReader(message))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&held); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	again, err := json.Marshal(held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, got any
+	if err := errors.Join(json.Unmarshal(message, &want), json.Unmarshal(again, &got)); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s: the operator reads\n%s\nof\n%s", name, again, message)
+	}
+}
+
+func readRecorded(t *testing.T, path string, into any) {
+	t.Helper()
+	recorded, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(recorded, into); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheOperatorReadsTheReportsOfTheReporter(t *testing.T) {
+	var answers []struct {
+		Reports map[string]json.RawMessage `json:"reports"`
+	}
+	readRecorded(t, "programs/testdata/report/reports.json", &answers)
+	for _, answer := range answers {
+		for library, report := range answer.Reports {
+			readsEveryField[libraryReport](t, library, report)
+		}
+	}
+}
+
+func TestTheOperatorReadsWhatAPlacingPublishes(t *testing.T) {
+	var runs map[string]struct {
+		Published json.RawMessage `json:"published"`
+	}
+	readRecorded(t, "programs/testdata/titles-place/results.json", &runs)
+	for name, run := range runs {
+		readsEveryField[titlesPlacing](t, name, run.Published)
 	}
 }

@@ -40,7 +40,7 @@ func TestAProgramSaysWhatItHas(t *testing.T) {
 }
 
 func TestTheFirstCandidateWithAllPartsRunsAContainer(t *testing.T) {
-	s := settings{reference: "/reference", candidate: os.Args[0] + "," + os.Args[0], ported: "present", has: [][]string{{"overview"}, {"overview", "tagline"}}}
+	s := settings{work: t.TempDir(), reference: "/reference", candidate: os.Args[0] + "," + os.Args[0], ported: "present", has: [][]string{{"overview"}, {"overview", "tagline"}}}
 	_, candidate, err := s.programs()
 	if err != nil {
 		t.Fatal(err)

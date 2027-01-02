@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -451,9 +453,14 @@ func (p *providers) dataset(name, known string) answer {
 	if known == tag {
 		return answer{status: 304, headers: headers}
 	}
-	packed, err := gzip.NewReader(bytes.NewReader(p.recorded("imdb/" + name)))
+	held, err := os.Open(filepath.Join(p.testdata, "imdb", name))
 	if err != nil {
 		panic(err) // The files are in the repository.
+	}
+	defer held.Close()
+	packed, err := gzip.NewReader(held)
+	if err != nil {
+		panic(err)
 	}
 	rows, _ := io.ReadAll(packed)
 	var out bytes.Buffer

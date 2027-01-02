@@ -12,7 +12,7 @@ use crate::catalog::table::Statement;
 use crate::facts::testing::Rig;
 use crate::recorded;
 
-/// The result of a read, as the Go program has it.
+/// The recorded result of a read.
 #[derive(Deserialize)]
 struct Recorded {
     before: String,

@@ -223,7 +223,7 @@ impl Replay {
     }
 }
 
-/// Several marks can be due at once, in any order. The Go recorder cleared one twice that came twice.
+/// Several marks can be due at once, in any order. A recording clears one twice that came twice.
 fn in_order(step: &Step, mut published: Vec<(String, Value)>) -> Vec<(String, Value)> {
     if step.pass > 0 || step.silent {
         published.sort_by(|one, other| one.0.cmp(&other.0));

@@ -26,16 +26,17 @@ fact ([plan 112](112-what-the-pictures-show.md)), and
 default. These writers remain, and the spec cannot turn them off:
 
 * The probe phase writes `.liken/probe.yaml` for files that lack a
-  current probe record (`probe.go`).
+  current probe record (`programs/src/facts/probe.rs`).
 * The arrival phase adds missing entries to `.liken/arrival.yaml`
-  (`arrivalfact.go`).
+  (`programs/src/facts/arrival.rs`).
 * The close container of a walk `Job` removes the partial files that a
   stopped writer left behind. After a full walk it also removes the
   trickplay tiles, the appearances and titles records, and the
-  extracted dialogue of videos that are gone (`orphans.go`).
-* The close container also removes each file of the `.liken`
-  directory at the library root, except the `titles` directory, which
-  holds the Library's titles model (`library-operator/rootliken.go`).
+  extracted dialogue of videos that are gone
+  (`programs/src/close/leftovers.rs`).
+* The close container also removes each file of the `.liken` directory
+  at the library root, except the `titles` directory, which holds the
+  Library's titles model (`programs/src/close/leftovers.rs`).
 
 A franchises `Library` also writes the art that its walk fetches onto
 its art claim.

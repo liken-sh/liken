@@ -15,7 +15,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"sync"
 	"time"
@@ -86,34 +85,6 @@ func foldTitlesResult[T comparable](desk *titlesResults[T], topic, namespace, na
 		return
 	}
 	desk.fold(namespace, name, result)
-}
-
-// How long the publish of a result may take. It is a connect, one message,
-// and its answer, so a broker that takes longer is one the pod cannot reach,
-// and the pod fails for the Job to retry.
-const titlesPublishTimeout = time.Minute
-
-// Publishes one result retained, so an operator that restarts reads the last
-// result of each Library back from the broker. The client identifier names
-// the container's role and the Job, so the session does not take over
-// another session of the same Job.
-func publishTitlesResult(ctx context.Context, dial func(context.Context) (net.Conn, error), client, topic string,
-	result any) error {
-	payload, err := json.Marshal(result)
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(ctx, titlesPublishTimeout)
-	defer cancel()
-	session, err := openBusSession(ctx, dial, client)
-	if err != nil {
-		return err
-	}
-	defer session.close()
-	if err := session.retain(topic, payload); err != nil {
-		return err
-	}
-	return session.flush()
 }
 
 // What one Job of the titles model states of its own: the role, the program

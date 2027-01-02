@@ -32,18 +32,19 @@ repos:
         pass_filenames: false
       - id: go-vet
         name: go vet
-        entry: go vet ./...
+        # comparison/ is a module of its own.
+        entry: bash -c 'go vet ./... && cd comparison && go vet ./...'
         language: system
-        files: \.go$|^go\.(mod|sum)$
+        files: \.go$|^(comparison/)?go\.(mod|sum)$
         pass_filenames: false
       - id: go-mod-tidy
         name: go mod tidy
         # -diff reports what a tidy would change, without changing
         # it, so a stale go.mod fails the commit instead of changing
         # under it.
-        entry: bash -c 'go mod tidy -diff'
+        entry: bash -c 'go mod tidy -diff && cd comparison && go mod tidy -diff'
         language: system
-        files: \.go$|^go\.(mod|sum)$
+        files: \.go$|^(comparison/)?go\.(mod|sum)$
         pass_filenames: false
       - id: cargo-fmt-media-browser
         name: cargo fmt (media-browser)

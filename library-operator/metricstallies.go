@@ -8,10 +8,33 @@ package main
 
 import (
 	"strings"
+	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
+
+// The metrics that the Jobs count.
+const (
+	tallyAttempts               = "attempts"
+	tallyProviderRequests       = "provider_requests"
+	tallyProviderRequestSeconds = "provider_request_seconds"
+	tallyTrailerFetches         = "trailer_fetches"
+	tallyTrailerFetchBytes      = "trailer_fetch_bytes"
+)
+
+// libraryTally is one tally row as the report holds it: the run and the
+// container that wrote it, the metric, its labels, and the total that
+// container has reached.
+type libraryTally struct {
+	Worker    string            `json:"worker"`
+	Job       string            `json:"job"`
+	Container string            `json:"container"`
+	Started   time.Time         `json:"started"`
+	Metric    string            `json:"metric"`
+	Labels    map[string]string `json:"labels,omitempty"`
+	Value     float64           `json:"value"`
+}
 
 // tallyMetric is one tally metric as Prometheus holds it: the counter's name,
 // the labels the tally's own labels fill, and the counter's help text.

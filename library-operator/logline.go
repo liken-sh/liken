@@ -38,22 +38,6 @@ func (o *operator) logf(format string, args ...any) {
 // person reads.
 var titledSchemes = map[string]bool{"path": true, "name": true}
 
-// opaqueID is a catalog id as a log line may carry it. The tail of an id
-// whose scheme is path or name is replaced by its hash, and every other id
-// passes through. The media browser hashes the same way, so one id reads the
-// same in both logs.
-func opaqueID(id string) string {
-	kind, rest, found := strings.Cut(id, ":")
-	if !found {
-		return id
-	}
-	scheme, tail, found := strings.Cut(rest, ":")
-	if !found || !titledSchemes[scheme] {
-		return id
-	}
-	return kind + ":" + scheme + ":" + hashed(tail)
-}
-
 // hashed is the first 12 hexadecimal characters of the SHA-256 of a value:
 // enough to tell two titles apart in one log, and nothing a person can read
 // the title from.
@@ -103,42 +87,21 @@ func opaquePath(root, path string) string {
 	return "path:" + hashed(path)
 }
 
+// relativePath reports a path relative to the library root, the form every row
+// stores so the catalog reads the same whatever mount the volume takes. A path
+// that does not sit under the root passes through.
+func relativePath(root, path string) string {
+	if relative, err := filepath.Rel(root, path); err == nil {
+		return relative
+	}
+	return path
+}
+
 // playNamed is a Play as a line names it where only its name is at hand. The
 // API server mints a Play's name from the title's slug, so the line carries
 // the hash of the name.
 func playNamed(namespace, name string) string {
 	return "the Play " + namespace + "/" + hashed(name)
-}
-
-// entryNamed is a person's entry as a log line names it: the hash of the
-// entry's path, as the media browser names it. The path is the person's
-// name.
-func entryNamed(path string) string {
-	return "entry " + hashed(path)
-}
-
-// opaqueError is the text of an error as a log line may carry it, with every
-// path and address in it made opaque by opaqueText. An os error carries the
-// whole path it failed on, and a failed request carries the whole address it
-// asked, so the text keeps the cause and loses the title.
-func opaqueError(err error, roots ...string) string {
-	if err == nil {
-		return "<nil>"
-	}
-	return opaqueText(err.Error(), roots...)
-}
-
-// opaqueErrors is the arguments of a log line with every error among them
-// replaced by its opaqueError text, so a worker's line keeps an error's cause
-// and loses its paths whatever verb prints it.
-func opaqueErrors(args []any, roots ...string) []any {
-	filtered := slices.Clone(args)
-	for index, arg := range filtered {
-		if err, isError := arg.(error); isError {
-			filtered[index] = opaqueError(err, roots...)
-		}
-	}
-	return filtered
 }
 
 // opaqueText makes every path under one of the roots, or under the mounts

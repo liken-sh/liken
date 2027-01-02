@@ -56,6 +56,14 @@ func woke(wake chan struct{}) bool {
 	}
 }
 
+// The topic where the reporter of one namespace says whether it is on the bus.
+func catalogAvailabilityTopic(base, namespace string) string {
+	return base + "/catalogs/" + namespace + "/" + libraryAvailabilityKind
+}
+
+// What a reporter that left the bus says there.
+const availabilityOffline = "offline"
+
 // a topic of another shape names no namespace, so the operator folds
 // nothing from it.
 func TestParseCatalogAvailabilityTopicReadsItsOwnShape(t *testing.T) {

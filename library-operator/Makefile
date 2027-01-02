@@ -11,7 +11,7 @@
 # one place.
 #
 # CI also runs test-comparison, which is not part of `make test`, because it
-# needs root.
+# needs root. Its tests that don't need root are, as test-comparison-program.
 
 # A recipe that fails, or a build that is killed during one, leaves its
 # target partly written and newer than its inputs. make deletes that
@@ -20,7 +20,7 @@
 .DELETE_ON_ERROR:
 
 .PHONY: test
-test: test-go test-media-browser test-nfo test-progress test-container test-programs test-volume test-workers test-docs
+test: test-go test-comparison-program test-media-browser test-nfo test-progress test-container test-programs test-volume test-workers test-docs
 
 # One run of the tests gives both the race check and the coverage
 # profile, because -race with -covermode=atomic does both.
@@ -28,30 +28,12 @@ test: test-go test-media-browser test-nfo test-progress test-container test-prog
 # go-test-coverage is a pinned tool dependency (the `tool` directive
 # in go.mod), so the gate needs nothing installed beyond the Go
 # toolchain.
-
-# The pod build is the program every pod and Job the operator creates
-# runs, built with the tag pod (operate_pod.go says why). The check vets
-# it and fails when anything in it links client-go, so a new import
-# cannot bring client-go into every reporter pod and every library Job.
-POD_BUILD_CLIENT_GO := go list -tags pod -deps . | grep '^k8s.io/client-go'
-
-# The race detector checks every package except SQLite itself, which is C
-# translated to Go and not our code. The tests make their stores with it.
-RACE := -race -gcflags=github.com/ncruces/go-sqlite3-wasm/v6=-race=false
-
-# The limit for each package. It is shorter than the limit of the job in
-# package.toml, so go test can print which test hangs before CI stops the
-# job. Both limits are temporary, as package.toml says.
-TEST_TIMEOUT := 15m
-
 .PHONY: test-go
 test-go:
 	test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
 	go mod tidy -diff
 	go vet ./...
-	go vet -tags pod .
-	test -z "$$($(POD_BUILD_CLIENT_GO))" || { echo 'the pod build links client-go:'; $(POD_BUILD_CLIENT_GO); exit 1; }
-	go test $(RACE) -timeout $(TEST_TIMEOUT) -covermode=atomic -coverprofile=coverage.out ./...
+	go test -race -covermode=atomic -coverprofile=coverage.out ./...
 	go tool go-test-coverage --config=.testcoverage.yml
 
 .PHONY: test-media-browser
@@ -141,43 +123,37 @@ coverage-report:
 		$(addprefix ../,$(COVERAGE_INPUTS))
 
 # The comparison of two builds of the programs of a library's Jobs
-# (comparison/main.go). It needs root and Linux. `make comparison` builds, and
-# the other two targets only run.
+# (comparison/main.go). It needs root and Linux, and it is a Go module of its
+# own. `make comparison` builds, and the compare targets only run.
 #
 #   make comparison
 #   make compare-fact FACT=films/nfo:overview+tagline
-#   make compare                              every Job, with what CANDIDATE has
+#   make compare REFERENCE=/work/main/library-operator-programs
 #   make compare PORTED=scan,overview
 #   make compare CANDIDATE=                   the reference with itself
 #   make compare-everything                   every library, in up to an hour
 #
 # The libraries, the saved states, and the last runs are under COMPARISON, in
-# a directory for each checkout. REFERENCE is the program that is right, and
-# PORTED is what CANDIDATE runs: modes and facts, all, or present for those
-# that it has. REFERENCE runs the other containers. What cargo builds for
-# CANDIDATE is under CANDIDATE_TARGET.
+# a directory for each checkout. CANDIDATE is the program of this checkout, and
+# what cargo builds for it is under CANDIDATE_TARGET. REFERENCE is the program
+# that is right: what `make comparison-candidate` built in a checkout of
+# another commit. PORTED is what CANDIDATE runs: modes and facts, all, or
+# present for those that it has. REFERENCE runs the other containers.
 COMPARISON := /work/comparison/$(notdir $(abspath ..))
-REFERENCE := /work/reference/library-operator-pod-fixed-clock
 CANDIDATE_TARGET := $(COMPARISON)/target
 CANDIDATE = $(CANDIDATE_TARGET)/release/library-operator-programs
+REFERENCE = $(CANDIDATE)
 PORTED := present
 FLAGS :=
-COMPARE := $(COMPARISON)/comparison -work $(COMPARISON) -reference $(REFERENCE) -candidate '$(CANDIDATE)'
+COMPARE = $(COMPARISON)/comparison -work $(COMPARISON) -reference $(REFERENCE) -candidate '$(CANDIDATE)'
 
 .PHONY: comparison
-comparison: comparison-program $(REFERENCE) comparison-candidate
+comparison: comparison-program comparison-candidate
 
 .PHONY: comparison-program
 comparison-program:
 	mkdir -p $(COMPARISON)
-	CGO_ENABLED=0 go build -trimpath -o $(COMPARISON)/ ./comparison ./comparison/tool
-
-# The Go program of this checkout, with the clock of the comparison. A
-# reference that is there stays, because every checkout compares with one.
-$(REFERENCE): | comparison-program
-	mkdir -p $(@D)
-	CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w -X main.version=dev" \
-		-overlay "$$($(COMPARISON)/comparison overlay "$$(go env GOROOT)" $(COMPARISON)/overlay)" -o $@ .
+	cd comparison && CGO_ENABLED=0 go build -trimpath -o $(COMPARISON)/ . ./tool
 
 # The Rust programs, in a build that the comparison can give its clock. It
 # links the C library as a shared one, and rustix calls that library and not
@@ -215,9 +191,14 @@ RECORDING := comparison/testdata/small.json.gz
 AS_ROOT := $(if $(filter 0,$(shell id -u)),,sudo)
 
 .PHONY: test-comparison
-test-comparison: comparison-program comparison-candidate
+test-comparison: test-comparison-program comparison
 	$(AS_ROOT) $(COMPARE) -recording $(RECORDING) -plant
 
+# The checks of the comparison itself, which need no root.
+.PHONY: test-comparison-program
+test-comparison-program:
+	cd comparison && go mod tidy -diff && go vet ./... && go test ./...
+
 .PHONY: record-comparison
-record-comparison: comparison-program $(REFERENCE)
+record-comparison: comparison
 	$(AS_ROOT) $(COMPARE) -recording $(RECORDING) -write

@@ -6,22 +6,17 @@ package main
 // failed, a provider that refused its key, or a copy the heal deleted is
 // only in the operator's log.
 //
-// Each condition transition posts one Event with the condition's reason
-// and message, so kubectl get -o yaml and kubectl describe show the same
-// words. The condition reasons are declared beside the conditions
-// (api.go, namespacecatalog.go, metadataprovider.go, providercheck.go,
-// imdbcheck.go), and warningReasons below names the ones that post a
-// Warning. Each action that changes no condition posts an Event of its
-// own, with the reasons declared here: a Job created, a walk that ended,
-// a placing of the end titles that ended, a delivery to the webhooks that
-// ended, a Job started while a catalog copy was behind, a stranded copy deleted, and a
-// pod that the kubelet ended created again. Nothing else
-// posts one: a pass, a
-// provider call, and a webhook go to the log and the metrics.
-//
-// Only the operator binary posts Events. The pod build creates no
-// recorder, so its operator field stays nil, and a nil recorder posts
-// nothing.
+// Each condition transition posts one Event with the condition's reason and
+// message, so kubectl get -o yaml and kubectl describe show the same words.
+// The condition reasons are declared beside the conditions (api.go,
+// namespacecatalog.go, metadataprovider.go, providercheck.go, imdbcheck.go),
+// and warningReasons below names the ones that post a Warning. Each action
+// that changes no condition posts an Event of its own, with the reasons
+// declared here: a Job created, a walk that ended, a placing of the end titles
+// that ended, a delivery to the webhooks that ended, a Job started while a
+// catalog copy was behind, a stranded copy deleted, and a pod that the kubelet
+// ended created again. Nothing else posts one: a pass, a provider call, and a
+// webhook go to the log and the metrics.
 
 import (
 	"fmt"

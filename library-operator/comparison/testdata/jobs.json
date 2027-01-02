@@ -867,7 +867,6 @@
       ],
       "Env": {
         "HANDOFF_TIMEOUT": "30m0s",
-        "IMDB_RATINGS_MODIFIED": "2030-01-01T05:00:00Z",
         "JOB_NAME": "franchises-walk-edwol75t6o00",
         "KEYWORD_SOURCES": "",
         "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
@@ -919,7 +918,6 @@
       ],
       "Env": {
         "HANDOFF_TIMEOUT": "30m0s",
-        "IMDB_RATINGS_MODIFIED": "2030-01-01T05:00:00Z",
         "JOB_NAME": "franchises-walk-edwol75t6o00",
         "KEYWORD_SOURCES": "",
         "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
@@ -971,7 +969,6 @@
       ],
       "Env": {
         "HANDOFF_TIMEOUT": "30m0s",
-        "IMDB_RATINGS_MODIFIED": "2030-01-01T05:00:00Z",
         "JOB_NAME": "franchises-walk-edwol75t6o00",
         "KEYWORD_SOURCES": "",
         "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",

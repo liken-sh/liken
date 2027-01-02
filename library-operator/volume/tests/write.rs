@@ -442,7 +442,7 @@ fn one_writer_at_a_time_has_the_lock_of_an_nfo() {
     let held = other.try_lock().is_err();
     drop(locked);
 
-    // The Go program makes the same name, so both can run at once.
+    // An earlier release makes the same name, so two clusters that share a volume can differ.
     assert_eq!(file, "52bd020e868160b6aeffb74012a22cb8.lock");
     assert!(held);
     other.try_lock().unwrap();

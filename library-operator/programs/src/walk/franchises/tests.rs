@@ -11,7 +11,7 @@ use crate::clock::Clock;
 use crate::http::{Request, Response};
 use crate::log::Log;
 
-/// What the Go program made of a file.
+/// The recorded rows of a file.
 #[derive(Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 #[derive(Default)]
@@ -38,7 +38,7 @@ fn a_file_gives_the_recorded_rows() {
     let cases: Vec<Case> =
         serde_json::from_str(include_str!("../../../testdata/franchises/files.json")).unwrap();
     assert!(cases.iter().any(|case| case.held) && cases.iter().any(|case| !case.held));
-    // The YAML reader of the Go program knew only version 1.1, and refused a file that names 1.2.
+    // The recording refused a file that names version 1.2 of YAML, and this reader takes it.
     for case in cases
         .into_iter()
         .filter(|case| !case.file.starts_with("%YAML 1.2"))
@@ -102,7 +102,7 @@ fn a_file_gives_the_recorded_rows() {
             ("franchise:name:example-saga", "Example Saga", "franchises")
         );
         let body = crate::catalog::items::json(&row.body);
-        // The Go program wrote no body where a number of an era was infinite.
+        // The recording has no body where a number of an era is infinite.
         if case.body.is_empty() {
             assert!([".inf", ".nan"].iter().any(|name| case.file.contains(name)));
             assert!(body.contains("\"eras\":["), "{body}");
@@ -157,7 +157,7 @@ fn what_can_not_be_read_is_told_and_not_taken_for_gone() {
     assert_eq!(found.franchises.len(), 1);
 }
 
-/// One fetch of the Go program.
+/// One recorded fetch.
 #[derive(Deserialize)]
 struct Fetched {
     file: String,

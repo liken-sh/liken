@@ -35,12 +35,6 @@ fn extension(name: &str) -> String {
         .unwrap_or_default()
 }
 
-/// The condition for a text subtitle file in a query of the table of files.
-pub fn text_subtitle_condition() -> String {
-    let conditions = TEXT_EXTENSIONS.map(|extension| format!("lower(path) LIKE '%{extension}'"));
-    format!("({})", conditions.join(" OR "))
-}
-
 /// The most of a subtitle file that a program reads. The subtitles of a film are well under a
 /// megabyte, so a larger file is something else.
 const LARGEST_FILE: u64 = 8 << 20;

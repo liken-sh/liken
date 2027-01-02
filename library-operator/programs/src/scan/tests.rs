@@ -130,7 +130,7 @@ fn a_job_of_some_folders_reads_only_those() {
 }
 
 /// Writes a name that is not UTF-8 into each column that holds text, each in another row of its table
-/// where there are enough. The Go program wrote such names as the volume has them.
+/// where there are enough. An earlier release wrote such names as the volume has them.
 fn spoil(catalog: &Catalog, library: &str) -> Vec<String> {
     let columns = "SELECT m.name, c.name FROM sqlite_master m, pragma_table_info(m.name) c \
          WHERE m.type = 'table' AND c.type = 'TEXT' AND c.name != 'library' \

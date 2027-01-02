@@ -20,7 +20,7 @@ const SCHEMA: &str = include_str!("../../../testdata/databases/catalog.sql");
 /// When each recorded run happened: the first second of 2000.
 pub(super) const THEN: u64 = 946_684_800;
 
-/// A run of the Go program, as `record_close_test.go` wrote it.
+/// A recorded run: the rows and the notes before it, and what it left.
 #[derive(Deserialize)]
 pub(super) struct Recorded {
     pub environment: BTreeMap<String, String>,
@@ -97,11 +97,8 @@ impl Recorded {
     }
 }
 
-/// The repository's runs, or those in the folder that `RECORDED_FROM` names.
 fn recorded() -> Vec<(PathBuf, Recorded)> {
-    let held = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/close");
-    let from = std::env::var_os("RECORDED_FROM").map_or_else(|| PathBuf::from(held), PathBuf::from);
-    let files = std::fs::read_dir(from).unwrap();
+    let files = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/close")).unwrap();
     let read = |path: PathBuf| {
         let run = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         (path, run)

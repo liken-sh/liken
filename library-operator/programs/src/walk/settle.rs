@@ -511,7 +511,45 @@ fn add_keywords(subject: &mut Subject, keywords: &[Keyword]) {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+    use std::os::unix::fs::MetadataExt;
+
+    use volume::Kind;
+
     use super::*;
+    use crate::facts::testing::Rig;
+
+    #[test]
+    fn a_video_whose_thumbnails_somebody_deleted_gets_new_ones() {
+        let rig = Rig::new(Kind::Movies);
+        let (film, tiles) = (
+            "Harbor Lights (1931)/Harbor Lights (1931).mkv",
+            "Harbor Lights (1931)/Harbor Lights (1931).trickplay",
+        );
+        rig.write(film, "a film");
+        rig.write(&format!("{tiles}/320 - 10x10/0.jpg"), "a sheet");
+        // The program that makes the thumbnails needs the length of the video.
+        let modified = fs::metadata(rig.root().join(film)).unwrap().mtime();
+        rig.write(
+            "Harbor Lights (1931)/.liken/probe.yaml",
+            &format!(
+                "probes:\n  - {{path: Harbor Lights (1931).mkv, at: 2026-12-01T00:00:00Z, size: 6, modified: {modified}, \
+                 duration: 5400, streams: [{{kind: video, codec: h264, width: 1920, height: 1080}}]}}\n"
+            ),
+        );
+        rig.write(
+            "Harbor Lights (1931)/.liken/trickplay.yaml",
+            "attempts:\n  - {path: Harbor Lights (1931).mkv, at: 2026-12-01T00:00:00Z, result: found, toneMapping: 1}\n",
+        );
+        rig.walk_everything();
+        let none: [&str; 0] = [];
+        assert_eq!(rig.work().gap(Fact::Trickplay).unwrap(), none);
+
+        fs::remove_dir_all(rig.root().join(tiles)).unwrap();
+        rig.walk_everything();
+
+        assert_eq!(rig.work().gap(Fact::Trickplay).unwrap(), [film]);
+    }
 
     /// The tags of a title whose file has one tag, with the keywords of its ledger.
     fn tags(in_the_file: &str, keywords: &[(&str, &[&str])]) -> Vec<(String, bool)> {

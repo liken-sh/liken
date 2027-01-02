@@ -180,14 +180,6 @@ func claimTemplatesPath(namespace string) string {
 	return "/apis/" + deviceAPIVersion + "/namespaces/" + namespace + "/resourceclaimtemplates"
 }
 
-func GetResourceClaimTemplate(ctx context.Context, c *apiclient.Client, namespace, name string) (*ResourceClaimTemplate, error) {
-	held := &ResourceClaimTemplate{}
-	if err := c.WithContext(ctx).RequestJSON(http.MethodGet, claimTemplatesPath(namespace)+"/"+name, nil, held); err != nil {
-		return nil, err
-	}
-	return held, nil
-}
-
 // An already-absent template is success, the rule every other delete here
 // follows.
 func DeleteResourceClaimTemplate(ctx context.Context, c *apiclient.Client, namespace, name string) error {

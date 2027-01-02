@@ -1,12 +1,12 @@
 package main
 
-// The appearances fact: which credited person is on screen at each second
-// of a feature, the first step of plan 75. The gap is the features whose cast
-// can be matched and that hold no answer. The worker is the program in
+// The appearances fact: which credited person is on screen at each second of a
+// feature, the first step of plan 75. The gap is the features whose cast can
+// be matched and that hold no answer. The worker is the program in
 // appearances/, which writes the answer to .liken/appearances.yaml beside the
-// file (appearancesledger.go). The fact
-// asks no provider and writes nothing into the .nfo. It runs in a worker Job
-// of its own (factworkers.go), because detect decodes a whole feature.
+// file. The fact asks no provider and writes nothing into the .nfo. It runs in
+// a worker Job of its own (factworkers.go), because detect decodes a whole
+// feature.
 
 // What the container asks for and the memory it may take. The limit covers
 // the largest measured run with room to spare. A decode of every frame of a
@@ -47,37 +47,4 @@ var appearancesWorker = factWorker{
 	videosPerJob:     func(library *Library) int { return library.Spec.Appearances.VideosPerJob },
 	scratch:          appearancesScratch,
 	command:          []string{"/appearances", "worker"},
-}
-
-// The gap. A feature the probe gave a length to, whose title credits an actor
-// with a headshot, with no answer: no found attempt, and no attempt inside
-// its window. An episode's cast is its series' cast, because the credits fact
-// credits the series. A title with no headshot in its cast is no gap, because
-// no face in it can be named, and the gap opens when the headshot lands.
-//
-// A found attempt closes the file until the file is replaced, because the
-// faces of one file do not change. The walk drops the attempt of a replaced
-// file (settlefacts.go), and the gap opens again. A miss is asked again after
-// the dated window, and an error after a day.
-//
-// The query selects the columns of a workItem, so the rows are the worker's
-// gap as they are.
-func appearancesGapSQL() string {
-	return `SELECT path, size_bytes, duration_ms, arrived FROM files ` +
-		`WHERE library = ?1 AND type = '` + fileTypeVideo + `' AND present = 1 ` +
-		`AND role = '` + fileRolePrimary + `' ` +
-		`AND duration_ms > 0 AND video_codec != '' ` +
-		`AND path IN (SELECT path FROM file_items WHERE library = ?1 AND item IN (` +
-		castTitlesSQL() + ` UNION ALL SELECT id FROM episodes WHERE library = ?1 AND series IN (` +
-		castTitlesSQL() + `))) ` +
-		`AND ` + gapClause(factAppearances, "path",
-		`path NOT IN (SELECT item FROM attempts WHERE library = ?1 AND `+attemptFactColumn+
-			` = '`+factAppearances+`' AND result = '`+attemptFound+`')`)
-}
-
-// The titles that credit at least one actor whose entry holds a headshot.
-func castTitlesSQL() string {
-	return `SELECT c.item FROM credits AS c JOIN contributors AS p ` +
-		`ON p.library = c.library AND p.path = c.contributor ` +
-		`WHERE c.library = ?1 AND c.part = '` + creditPartActor + `' AND p.headshot = 1`
 }

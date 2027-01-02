@@ -139,9 +139,9 @@ const libraryPlaysTopicVariable = "LIBRARY_PLAYS_TOPIC"
 // records it there.
 const libraryRecommendationsTopicVariable = "LIBRARY_RECOMMENDATIONS_TOPIC"
 
-// The topics of the totals of the two stores (copytotals.go). The browser
-// compares its own copies with them, draws how much of the catalog has
-// arrived, and exports both comparisons as metrics.
+// The topics of the totals of the two stores. The browser compares its own
+// copies with them, draws how much of the catalog has arrived, and exports
+// both comparisons as metrics.
 const (
 	libraryCatalogTotalsTopicVariable  = "LIBRARY_CATALOG_TOTALS_TOPIC"
 	libraryProgressTotalsTopicVariable = "LIBRARY_PROGRESS_TOTALS_TOPIC"

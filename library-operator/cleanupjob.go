@@ -13,6 +13,13 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
 
+// The mode of the program that deletes a departed Library's rows out of the
+// namespace's catalog. A pod does this work and the operator cannot, because
+// only a pod mounts the Database. The Job exits zero only when its deletes are
+// safe on other machines, and the operator releases the Library's finalizer on
+// that exit.
+const cleanupMode = "cleanup"
+
 // The Job one departure becomes, named from the Library, so
 // every pass names the same Job and the report names it back.
 func cleanupJobName(library string) string {

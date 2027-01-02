@@ -85,8 +85,8 @@ type allowed struct {
 	required []intended
 }
 
-// allowedFor returns what counts where the candidate ran these containers. A
-// Go program has no intended differences, because it is the reference.
+// allowedFor returns what counts where the candidate ran these containers. The
+// reference has no intended differences.
 func (s *settings) allowedFor(steps []step, choose func(step) program) (allowed, error) {
 	list, err := readIntended(intendedText)
 	if err != nil {
@@ -94,7 +94,7 @@ func (s *settings) allowedFor(steps []step, choose func(step) program) (allowed,
 	}
 	var ran []string
 	for _, one := range steps {
-		if p := choose(one); p.Candidate && p.Preload != "" {
+		if p := choose(one); p.Candidate {
 			ran = append(ran, one.name())
 		}
 	}

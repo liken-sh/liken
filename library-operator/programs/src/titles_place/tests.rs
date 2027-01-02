@@ -17,7 +17,7 @@ use crate::log::Lines;
 
 const SCHEMA: &str = include_str!("../../../testdata/databases/catalog.sql");
 
-/// What a run of the Go program left: its message, and the rows of the catalog.
+/// What a recorded run left: its message, and the rows of the catalog.
 #[derive(Debug, Deserialize, PartialEq)]
 struct Left {
     published: Value,

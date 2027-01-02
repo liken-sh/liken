@@ -67,6 +67,13 @@ func TestTheCLIFactListIsTheOperators(t *testing.T) {
 	}
 }
 
+// Every key that spec.retry accepts: the facts, then the facts no provider
+// serves. The walk records no attempt, so there is nothing of it to retry.
+var retryVocabulary = append(slices.Clone(factVocabulary), unservedFacts...)
+
+// Every key that spec.refresh accepts: the keys of spec.retry, then the walk.
+var refreshVocabulary = append(slices.Clone(retryVocabulary), refreshWalk)
+
 // The trailer files, the appearances, the end titles, the color, and the
 // dialogue are facts a person may ask again for, in spec.refresh and in
 // spec.retry.

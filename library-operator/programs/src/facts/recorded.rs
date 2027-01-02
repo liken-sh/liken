@@ -1,5 +1,4 @@
-//! How the facts read and compare names, from `testdata/facts/names.json`, which
-//! `record_factnames_test.go` writes.
+//! How the facts read and compare names, from `testdata/facts/names.json`.
 
 use serde::Deserialize;
 

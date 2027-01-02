@@ -18,11 +18,6 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
 
-// The claims of every namespace, which the watch of the claims lists and
-// watches. A Library names a claim a person made, which carries no label
-// of this operator's, so the watch takes no selector.
-const claimsAllPath = "/api/v1/persistentvolumeclaims"
-
 // The selector that reaches every pod this operator stands by name: the
 // reporters, the recorders, the screens, and the Jellyfin pod, with the pods of
 // an earlier release (oldstores.go). A pod of another writer that took one of

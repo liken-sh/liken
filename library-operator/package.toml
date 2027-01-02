@@ -13,26 +13,20 @@ prefix = "library"
 # gofmt, vet, a tidy check of go.mod, and one run of the tests that
 # checks for races and writes the coverage profile, then the coverage
 # gate on that profile. .testcoverage.yml holds the floor.
-#
-# The limit of 20 minutes is temporary. The AGENTS.md at the root of the
-# repository asks for fast tests, and the limit comes down when the tests
-# do. TEST_TIMEOUT in the Makefile is the limit of each package.
 [[jobs]]
 name = "go"
 toolchain = "go"
 run = "make test-go"
-timeout = 20
 coverage = ["coverage.out"]
 
 # The programs of a library's Jobs, on an invented library with stand-ins for
 # the providers, against the recording of what they did before.
-# CI saves the modules that any Go job of the component downloaded, so this
-# one downloads what the tests and the tools need too.
 [[jobs]]
 name = "comparison"
 toolchain = "go"
+module = "comparison"
 crates = ["programs"]
-run = "go list -deps -test ./... tool > /dev/null && make test-comparison COMPARISON=/tmp/comparison CANDIDATE_TARGET=$PWD/programs/target/comparison"
+run = "make test-comparison COMPARISON=/tmp/comparison CANDIDATE_TARGET=$PWD/programs/target/comparison"
 
 # The link check, the generated skills, and the site build.
 [[jobs]]
@@ -148,7 +142,7 @@ deploy = "deploy"
 exclude = ["examples/"]
 
 # Every image that builds a Go program of this module takes the shared
-# kubernetes module, mqtt-operator, and sqlite-operator as build contexts,
+# kubernetes module and mqtt-operator as build contexts,
 # because go.mod replaces them with the directories beside this one. The
 # media browser image builds from its own directory alone. Every image that
 # builds a Rust binary takes toolchains as a build context, for the
@@ -158,7 +152,7 @@ exclude = ["examples/"]
 name = "library-operator"
 description = "library-operator, which keeps a catalog of films and series and puts a media browser on every screen."
 file = "Dockerfile"
-contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", sqlite = "sqlite-operator", notices = "notices" }
+contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }
 
 # The programs in Rust. The crates that they link are directories beside
 # programs/, so the image takes each as a named context.
@@ -214,4 +208,4 @@ smoke = "library-operator/smoke/library-operator-titles.sh"
 name = "library-operator-cli"
 description = "kubectl-liken-library, the kubectl plugin that the liken toolkit pulls from this image."
 file = "Dockerfile.cli"
-contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", sqlite = "sqlite-operator", notices = "notices" }
+contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }

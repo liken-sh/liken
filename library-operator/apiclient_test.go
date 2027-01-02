@@ -25,25 +25,6 @@ func testAPIClient(t *testing.T, handler http.Handler) *apiclient.Client {
 	return apiclient.New(apiservertest.Host, server.Client(), "")
 }
 
-func TestServerVersionReadsTheVersionEndpoint(t *testing.T) {
-	var asked string
-	client := testAPIClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		asked = r.Method + " " + r.URL.Path
-		_ = json.NewEncoder(w).Encode(Version{GitVersion: "v1.34.1+k3s1"})
-	}))
-
-	version, err := ServerVersion(t.Context(), client)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if version.GitVersion != "v1.34.1+k3s1" {
-		t.Errorf("gitVersion = %q, want v1.34.1+k3s1", version.GitVersion)
-	}
-	if asked != "GET /version" {
-		t.Errorf("request = %q, want GET /version", asked)
-	}
-}
-
 // One request a verb made, in the terms these tests assert on: the
 // method and the path name the verb, the query carries the selector,
 // and the body is what the operator wrote.
@@ -260,10 +241,6 @@ func TestEveryVerbReportsAServerFailure(t *testing.T) {
 		}},
 		{name: "CreatePod", call: func(c *apiclient.Client) error { _, err := CreatePod(t.Context(), c, &Pod{}); return err }},
 		{name: "DeletePod", call: func(c *apiclient.Client) error { return DeletePod(t.Context(), c, "house", "movies-scanner") }},
-		{name: "GetService", call: func(c *apiclient.Client) error {
-			_, err := GetService(t.Context(), c, "house", "catalog")
-			return err
-		}},
 		{name: "CreateService", call: func(c *apiclient.Client) error {
 			_, err := CreateService(t.Context(), c, &Service{})
 			return err

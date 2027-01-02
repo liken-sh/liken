@@ -25,7 +25,7 @@ const (
 	// The downward API sets this, so the operator can read the pod it
 	// runs in. Nothing else tells a container which pod it is.
 	podNameVariable = "POD_NAME"
-	// The container this binary runs in. Its image is the reference
+	// The container the operator runs in. Its image is the reference
 	// every companion image derives from.
 	operatorContainer = "operator"
 )

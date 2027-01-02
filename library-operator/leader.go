@@ -1,5 +1,3 @@
-//go:build !pod
-
 package main
 
 // The operator is a cluster singleton. It creates and deletes Jobs,

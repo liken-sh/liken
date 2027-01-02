@@ -10,7 +10,7 @@ fn recorded() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata/color")
 }
 
-/// What `record_color_test.go` wrote of the tiles beside it.
+/// The recorded answers for the tiles beside it.
 #[derive(Deserialize)]
 struct Answer {
     tiles: String,

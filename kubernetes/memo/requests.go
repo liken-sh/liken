@@ -3,8 +3,6 @@ package memo
 // These requests record what the API server returns in the memo, and
 // none of them reads a watch's store, so this file imports nothing from
 // k8s.io. A program that must not link client-go can call them.
-// library-operator's pod build is one: it links the reconcile code,
-// which writes status through SettleStatus.
 
 import (
 	"strings"

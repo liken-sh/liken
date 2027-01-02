@@ -29,16 +29,12 @@ import (
 	"github.com/liken-sh/liken/library-operator/comparison/clock"
 )
 
-// The path where the operator puts the program in a container.
-const programPath = "/library-operator-pod"
-
 // program is one of the two that the comparison runs.
 type program struct {
 	Name      string
 	Path      string
 	Candidate bool
-	// The library that fixes the clock of a program that uses the C library,
-	// and nothing for a Go program, which clock.Overlay builds with its clock.
+	// The library that fixes the clock of the program.
 	Preload string
 }
 

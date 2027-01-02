@@ -1,5 +1,3 @@
-//go:build !pod
-
 package main
 
 // These tests cover the reads of objectcache.go: a pass that reads the

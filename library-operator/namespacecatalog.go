@@ -15,9 +15,7 @@ import (
 const catalogAPIVersion = libraryAPIVersion
 
 // A Catalog is the namespace's declaration of where the shared catalog is
-// stored. The operator reads the spec and writes the status. The Go type is
-// NamespaceCatalog because the client in catalog.go already holds the Catalog
-// name.
+// stored. The operator reads the spec and writes the status.
 type NamespaceCatalog struct {
 	APIVersion string        `json:"apiVersion,omitempty"`
 	Kind       string        `json:"kind,omitempty"`
@@ -56,7 +54,7 @@ type CatalogSpec struct {
 //
 // URL is the server's address inside the cluster. SecretRef names the Secret
 // that holds one administrator API key, and the key reaches the pod through a
-// secretKeyRef, the way a provider key reaches an enricher.
+// secretKeyRef, the way a provider key reaches a container of a library Job.
 type CatalogJellyfin struct {
 	URL       string       `json:"url"`
 	SecretRef SecretKeyRef `json:"secretRef"`

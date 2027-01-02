@@ -18,6 +18,22 @@ package main
 
 import "k8s.io/apimachinery/pkg/api/resource"
 
+// The limits of the phases that hold more than rows.
+const (
+	// The art phase holds one image in memory while it writes it.
+	artMemoryLimit = "384Mi"
+	// The color phase holds one sheet of a film's trickplay tiles. The worker's
+	// own sheets take 35 MB decoded, and the largest sheet that the measurement
+	// accepts is three times the size of one of those.
+	colorMemoryLimit = "256Mi"
+	// The dialogue phase holds the index of a file, the places of its blocks,
+	// and the text of one track, under one budget for the whole file.
+	dialogueMemoryLimit = "256Mi"
+	// The trailer files stream onto the volume and the remux copies streams, so
+	// ffprobe's own 60 MB is the line this limit has to clear.
+	trailersMemoryLimit = "384Mi"
+)
+
 // What the build gives one container: the CPU and memory it asks for,
 // and the memory it may take.
 type containerNumbers struct {

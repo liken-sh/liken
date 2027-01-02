@@ -28,13 +28,13 @@ from strip something to draw in place of a line of text.
 
 ## What `liken` has today
 
-- A studio is a name in a title's body and nothing more. `tmdbfacts.go`
-  writes the production companies of a TMDb title into the `studio`
-  elements of the `.nfo` file, or its networks where TMDb names no
-  company, and `tvmazefacts.go` writes the network or the web channel
-  of a TVmaze show. The scanner copies the names into the body's
-  `studios` array. No table and no index holds them, and no provider's
-  company id is kept.
+- A studio is a name in a title's body and nothing more.
+  `programs/src/facts/nfo/tmdb.rs` writes the production companies of a
+  TMDb title into the `studio` elements of the `.nfo` file, or its
+  networks where TMDb names no company, and `tvmaze.rs` beside it
+  writes the network or the web channel of a TVmaze show. The scanner
+  copies the names into the body's `studios` array. No table and no
+  index holds them, and no provider's company id is kept.
 - The browser's studio wall (`Query::Studio`) reads every title whose
   body names one exact name, across the libraries, by walking both item
   tables with `json_each`. Two spellings of one company are two walls.
@@ -70,9 +70,8 @@ here.
   without a provider's id.
 - **Logos.** TMDb serves company and network logos. Whether Fanart.tv
   serves any for a studio or a network is not checked. The terms of
-  each for a cached copy on the volume must be read, as `fanart.go` and
-  `tmdbart.go` did for title art. The logo's format and where its file
-  lives are open.
+  each for a cached copy on the volume must be read, as they were for
+  title art. The logo's format and where its file lives are open.
 - **Networks and studios.** Whether a series' network is the same kind
   of record as a film's production company, or a different one with a
   page of its own. The foot of a series page names both today.

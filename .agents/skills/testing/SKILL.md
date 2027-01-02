@@ -173,10 +173,11 @@ same count again, and compare the failures before and after.
 
 - **An HTTP peer.** Serve a handler with `apiservertest.Start`. Give
   the client `server.Client()`, or the server as its
-  `http.RoundTripper`, with `apiservertest.Host` as its address. Every
-  metadata provider and media server in `library-operator` is faked
-  this way, such as `library-operator/tmdb_test.go`. Respond with the
-  provider's real responses, saved as fixtures in `testdata/` (`library-operator/testdata/`).
+  `http.RoundTripper`, with `apiservertest.Host` as its address. The
+  check of every metadata provider in `library-operator` is tested this
+  way (`library-operator/providercheck_test.go`). Respond with the
+  provider's real responses, saved as fixtures in `testdata/`
+  (`library-operator/testdata/imdb/`).
 - **A TCP peer.** Give the client a `Dial` function, and give each
   dial one end of a `net.Pipe`, with the fake on the other end.
   `equipment-operator/denon/pipenetwork_test.go` returns

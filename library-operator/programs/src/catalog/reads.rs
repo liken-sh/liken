@@ -1,5 +1,5 @@
-//! The reads of the catalog's rows. A row can have text that is not UTF-8, because the Go program
-//! writes the names of files as the volume has them, and a read leaves such a row out. Otherwise one
+//! The reads of the catalog's rows. A row can have text that is not UTF-8, because an earlier
+//! release wrote the names of files as the volume has them, and a read leaves such a row out. Otherwise one
 //! file name would fail every query that comes across it, and with it the work on all other files.
 
 use std::sync::atomic::Ordering;

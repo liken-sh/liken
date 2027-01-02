@@ -1,6 +1,6 @@
 package main
 
-// The provider keys the enricher's containers read. Every container that asks
+// The provider keys the containers of a library Job read. Every container that asks
 // a provider reads the same set, so the Job builder calls one function and a
 // new container gains the keys with it.
 // The rest of the set travels the same way: the source order, the languages,
@@ -8,7 +8,6 @@ package main
 // the set is the line of answerers it asks.
 
 import (
-	"net/http"
 	"slices"
 	"strings"
 )
@@ -136,57 +135,6 @@ func providerEndpointEnv(library *Library, providers providerSet) []EnvVar {
 	return addresses
 }
 
-// The answerers of one container's line, in the order LIBRARY_SOURCES names
-// the blocks, which is the Library's own spec.sources order, and the rules
-// for who answers read that order. A block this line has no answerer for, a
-// keyed block whose token did not reach the container, and an endpoint block
-// whose address did not reach it, are all skipped with no error. A block
-// whose key is optional is built with the token where one reached the
-// container and with none where none did.
-// Each line brings a table of its own, because the nfo facts, the art, and
-// the trailers are three interfaces.
-func answerersOf[A any](blocks []string, value func(string) string,
-	answerers map[string]func(base, token string) A) []A {
-	var line []A
-	for _, name := range blocks {
-		build, held := answerers[name]
-		if !held {
-			continue
-		}
-		block := blockOf(name)
-		token := ""
-		if block.key || block.keyOptional {
-			token = value(providerTokenVariable(name))
-		}
-		if block.key && token == "" {
-			continue
-		}
-		base := block.base
-		if block.endpoint {
-			if base = value(providerEndpointVariable(name)); base == "" {
-				continue
-			}
-		}
-		line = append(line, build(base, token))
-	}
-	return line
-}
-
-// recordingAnswerers builds the same line from a table whose entries take the
-// transport their client sends through and the recorder it counts requests
-// into. The selection rules are the
-// ones answerersOf applies, so a table of either shape reaches the container
-// the same way.
-func recordingAnswerers[A any](blocks []string, value func(string) string,
-	transport http.RoundTripper, record *tallies,
-	answerers map[string]func(base, token string, transport http.RoundTripper, record *tallies) A) []A {
-	built := make(map[string]func(base, token string) A, len(answerers))
-	for name, build := range answerers {
-		built[name] = func(base, token string) A { return build(base, token, transport, record) }
-	}
-	return answerersOf(blocks, value, built)
-}
-
 // Which blocks reach the container: the block of every Ready source the
 // Library names, in order, with the first account of a block winning, as the
 // keys do. A block that takes no account is named here too, because a
@@ -219,16 +167,4 @@ func blocksServing(library *Library, providers providerSet, fact string) []strin
 			return exists && provider.ready() && provider.block() == block && provider.serves(fact)
 		})
 	})
-}
-
-// A comma-separated list with every empty name dropped, so a trailing comma
-// or a space around a name names nothing.
-func commaNames(list string) []string {
-	var names []string
-	for _, name := range strings.Split(list, ",") {
-		if name = strings.TrimSpace(name); name != "" {
-			names = append(names, name)
-		}
-	}
-	return names
 }

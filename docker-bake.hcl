@@ -1179,7 +1179,6 @@ target "library-operator" {
     "kubernetes" = "kubernetes"
     "mqtt" = "mqtt-operator"
     "notices" = "notices"
-    "sqlite" = "sqlite-operator"
     "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
   }
   args = {
@@ -1324,7 +1323,6 @@ target "library-operator-cli" {
     "kubernetes" = "kubernetes"
     "mqtt" = "mqtt-operator"
     "notices" = "notices"
-    "sqlite" = "sqlite-operator"
     "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
   }
   args = {

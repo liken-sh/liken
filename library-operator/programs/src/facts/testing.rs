@@ -23,7 +23,7 @@ use crate::ending::{EndNow, Ending};
 use crate::environment::Environment;
 use crate::http::{Request, Response};
 use crate::log::{Lines, Log};
-use crate::walk::Folders;
+use crate::walk::{self, Folders};
 
 const SCHEMA: &str = include_str!("../../../testdata/databases/catalog.sql");
 
@@ -201,6 +201,13 @@ impl Rig {
                 work.write_attempts(&rows.attempts).unwrap();
             }
         }
+    }
+
+    /// Reads the whole library, as the first container of a Job does, and deletes the rows of what
+    /// is gone from it.
+    pub fn walk_everything(&self) {
+        let work = self.work();
+        walk::full(&work.catalog, &work.folders, &self.ending, &self.log).unwrap();
     }
 
     /// Changes the catalog in one write, as another phase does.

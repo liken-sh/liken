@@ -1,5 +1,3 @@
-//go:build !pod
-
 package main
 
 // These tests run the eight watches through client-go's real reflector,

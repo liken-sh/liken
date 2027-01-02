@@ -22,6 +22,29 @@ type CatalogSeason struct {
 	To    string `json:"to"`
 }
 
+// The themes of the calendar that the program scores titles for, and the
+// heading of the strip of each. The words that point at a theme are in
+// programs/, and the schema of the Catalog lists the same themes.
+const (
+	themeChristmas    = "christmas"
+	themeHalloween    = "halloween"
+	themeThanksgiving = "thanksgiving"
+	themeNewYear      = "newyear"
+	themeValentine    = "valentine"
+	themeEaster       = "easter"
+	themeSummer       = "summer"
+)
+
+var seasonNames = map[string]string{
+	themeChristmas:    "Christmas",
+	themeHalloween:    "Halloween",
+	themeThanksgiving: "Thanksgiving",
+	themeNewYear:      "New Year",
+	themeValentine:    "Valentine's Day",
+	themeEaster:       "Easter",
+	themeSummer:       "Summer blockbusters",
+}
+
 // The seasons of a Catalog that names none. The schema has the same default,
 // and this one serves a Catalog stored before the schema had the field.
 var defaultSeasons = []CatalogSeason{
@@ -52,10 +75,8 @@ func screenSeasons(catalog *NamespaceCatalog) string {
 	}
 	var shown []screenSeason
 	for _, season := range seasons {
-		for _, theme := range seasonThemes {
-			if theme.theme == season.Theme {
-				shown = append(shown, screenSeason{Theme: season.Theme, Name: theme.name, From: season.From, To: season.To})
-			}
+		if name, known := seasonNames[season.Theme]; known {
+			shown = append(shown, screenSeason{Theme: season.Theme, Name: name, From: season.From, To: season.To})
 		}
 	}
 	if len(shown) == 0 {

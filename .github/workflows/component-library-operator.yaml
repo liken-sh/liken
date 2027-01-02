@@ -82,7 +82,7 @@ jobs:
   go:
     if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'go') }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 20
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: library-operator
@@ -205,7 +205,7 @@ jobs:
       - id: setup-go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: library-operator/go.mod
+          go-version-file: library-operator/comparison/go.mod
           cache: false
 
       # The repository's Actions cache holds 10 GB, and GitHub evicts
@@ -241,14 +241,14 @@ jobs:
             !~/go/pkg/mod/cache
             ~/go/pkg/mod/cache/download/**/*.mod
             ~/go/pkg/mod/cache/download/**/*.ziphash
-          key: go-modules-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-library-operator-${{ hashFiles('library-operator/go.sum') }}
-          restore-keys: go-modules-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-library-operator-
+          key: go-modules-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-library-operator/comparison-${{ hashFiles('library-operator/comparison/go.sum') }}
+          restore-keys: go-modules-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-library-operator/comparison-
 
       # The build cache holds Go's test results and the compiled
       # packages of the dependencies and of the job's own module. The
       # key holds the Go version and the hash of these files:
       #
-      #   library-operator/go.sum
+      #   library-operator/comparison/go.sum
       #   library-operator/Makefile
       #   library-operator/package.toml
       #   library-operator/.pre-commit-config.yaml
@@ -275,8 +275,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/go-build
-          key: go-build-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-library-operator-${{ github.job }}-${{ hashFiles('library-operator/go.sum', 'library-operator/Makefile', 'library-operator/package.toml', 'library-operator/.pre-commit-config.yaml') }}
-          restore-keys: go-build-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-library-operator-${{ github.job }}-
+          key: go-build-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-library-operator/comparison-${{ github.job }}-${{ hashFiles('library-operator/comparison/go.sum', 'library-operator/Makefile', 'library-operator/package.toml', 'library-operator/.pre-commit-config.yaml') }}
+          restore-keys: go-build-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-library-operator/comparison-${{ github.job }}-
 
       # rustup reads the toolchain pin from rust-toolchain.toml.
       - name: install the toolchain
@@ -293,7 +293,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-on-failure: true
 
-      - run: go list -deps -test ./... tool > /dev/null && make test-comparison COMPARISON=/tmp/comparison CANDIDATE_TARGET=$PWD/programs/target/comparison
+      - run: make test-comparison COMPARISON=/tmp/comparison CANDIDATE_TARGET=$PWD/programs/target/comparison
 
       - if: ${{ github.ref == 'refs/heads/main' && steps.go-modules.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -913,6 +913,82 @@ jobs:
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: codeql/library-operator/go
+
+  codeql-comparison:
+    # ci/codeql.go derives this job. It runs on main alone, so a pull
+    # request and a push to another branch never wait for an analysis.
+    # A finding then shows after the merge. Main's plan diffs with the
+    # newest main run that passed, so every change that reaches main is
+    # analyzed. A pull request from a fork never runs it, and its token
+    # could not write to code scanning anyway.
+    if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-comparison') && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    defaults:
+      run:
+        working-directory: library-operator/comparison
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: setup-go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: library-operator/comparison/go.mod
+          cache: false
+
+      # The repository's Actions cache holds 10 GB, and GitHub evicts
+      # the oldest entries when the caches pass that limit. So every run
+      # restores the Go caches, and only a push to main saves them: a
+      # branch never writes an entry that pushes one of main's out.
+      #
+      # The downloaded modules are the entry of the module `library-operator/comparison`,
+      # whose `go` job saves it. This job keeps no build cache.
+      # When no entry has the key, as on a branch that changes `go.sum`,
+      # the restore takes the newest entry of the same family, which
+      # holds most of the modules that the job needs.
+      #
+      # The entry holds the extracted source and, from the download
+      # cache, only the `go.mod` files and the zip hashes. `go` reads the
+      # `go.mod` files to load the module graph, and it downloads a module
+      # again when its zip hash is missing. `go` does not read a zip
+      # file after it extracts the source, and the zip files are about
+      # half of the compressed entry.
+      - id: go-modules
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod/*
+            !~/go/pkg/mod/cache
+            ~/go/pkg/mod/cache/download/**/*.mod
+            ~/go/pkg/mod/cache/download/**/*.ziphash
+          key: go-modules-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-library-operator/comparison-${{ hashFiles('library-operator/comparison/go.sum') }}
+          restore-keys: go-modules-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-library-operator/comparison-
+
+      # CodeQL analyzes every file of the checkout unless its
+      # configuration names paths, so the configuration limits the
+      # analysis to this job's directory. The module's go.mod can replace
+      # a module with a directory of another component, and that
+      # component's own job analyzes it. CodeQL traces the build in the
+      # next step and extracts each package that the build compiles.
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: go
+          build-mode: manual
+          config: |
+            paths:
+              - library-operator/comparison
+
+      - run: go build ./...
+
+      # The category keeps this job's alerts apart from every other
+      # analysis: code scanning closes an alert only when a later upload
+      # in the same category no longer reports it.
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: codeql/library-operator/comparison
 
   codeql-rust:
     # ci/codeql.go derives this job. It runs on main alone, so a pull

@@ -3,9 +3,8 @@ package main
 // enrichjob.go builds the one Job a Library runs. The Job runs the walk in
 // walk mode, and every phase the Library's sources serve, as regular
 // containers that start together, and each opens the catalog's Database. A
-// close container
-// writes the run's start, waits for every phase's mark, publishes the work
-// list of each heavy fact the Library runs, and hands off.
+// close container writes the run's start, waits for every phase's mark,
+// publishes the work list of each heavy fact the Library runs, and hands off.
 //
 // The pod names every phase and the facts each runs, so a person reads the
 // Job's work with kubectl get pod, and the operator holds no order of its
@@ -17,6 +16,21 @@ import (
 	"strconv"
 	"strings"
 	"time"
+)
+
+// The modes of the program that the containers of the Job run: scan in the scan
+// container, facts in each phase, and close in the last container.
+//
+// close starts with the phases and does no work on titles. It writes the run's
+// start first, so the operator reads a run in flight from the moment the Job
+// starts. At the end it waits for the mark of every phase, derives the sets and
+// the mark estimates, writes the finished run, and waits until every row of
+// the Job is safe on other machines. Last, it posts the walk to the Library's
+// webhooks.
+const (
+	scanMode  = "scan"
+	factsMode = "facts"
+	closeMode = "close"
 )
 
 // The two modes of a library Job. A walk runs the scan container and every
@@ -350,6 +364,19 @@ func refreshValue(library *Library) string {
 	}
 	value, _ := json.Marshal(times)
 	return string(value)
+}
+
+// The time of each fact a Library named in one of the two fields, and the
+// zero time for every fact it did not.
+type refreshTimes map[string]time.Time
+
+// The times that reopen a gap: spec.refresh, which stops every attempt
+// before its time from counting, and spec.retry, which stops only the
+// attempts before its time that found nothing. Both travel as one value, so
+// a container and the reporter read them together.
+type reopenTimes struct {
+	Refresh refreshTimes `json:"refresh,omitempty"`
+	Retry   refreshTimes `json:"retry,omitempty"`
 }
 
 // The refresh and retry times of the facts a Library names, which the

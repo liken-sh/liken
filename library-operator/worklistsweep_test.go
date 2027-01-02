@@ -91,9 +91,7 @@ func sweepingOperator(t *testing.T, broker *retainBroker) *operator {
 	operator := testOperator(t, newFakeCluster())
 	operator.bus.dial = broker.dial
 	list := trickplayListOf("movies-walk-1")
-	if err := publishWorkList(testSession(t, broker), defaultTopicBase, list, threeVideos()); err != nil {
-		t.Fatal(err)
-	}
+	retainList(broker, list)
 	operator.workLists.fold(list, []byte("3"))
 	return operator
 }

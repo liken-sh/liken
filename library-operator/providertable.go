@@ -1,14 +1,14 @@
 package main
 
 // providertable.go is the one table of provider blocks: the facts a block
-// serves, the pace its provider asks for, the call the check makes, the
-// address it calls, and what an account of the block must name. A new
-// provider is one row here and a client of its own.
+// serves, the call the check makes, the address it calls, and what an account
+// of the block must name. A new provider is one row here, its address in
+// provideraddresses.go, and a client in programs/, which knows how fast the
+// provider lets it ask.
 
 import (
 	"slices"
 	"strings"
-	"time"
 )
 
 // The block names of the table's rows, which are the field names of
@@ -47,24 +47,15 @@ type providerAccount struct {
 // serves everything its facts hold, so a person who wants all of one provider
 // writes the block and nothing else, and a person who wants less narrows it
 // with spec.facts.
-// The key and the endpoint say what an account must name before a container
-// can ask the provider at all.
 type providerBlock struct {
 	name  string
 	facts []string
-	// The shortest time between two requests of this block.
-	pace time.Duration
 	// The one call the check makes, and the address it calls, which is empty for
 	// a block whose own spec names one.
 	reach providerReach
 	base  string
-	// Whether the block takes a Secret, and whether its spec names an address.
-	key      bool
+	// Whether the spec of the block names an address.
 	endpoint bool
-	// Whether the block takes a Secret where its spec names one and asks with no
-	// key where it names none. A block with an optional key is not a keyed
-	// block, because an account with no Secret is still an account.
-	keyOptional bool
 	// Whether the block publishes bulk files in place of an API. The check of
 	// such a block reads the headers of each file its served facts read, and
 	// makes no call to reach.
@@ -72,10 +63,6 @@ type providerBlock struct {
 	// The size of the claim that keeps this provider's answers for every run on
 	// a node, or empty for a block whose answers are not kept.
 	cache string
-	// The set facts this block answers only where no source before it in the
-	// Library's order answered, because its answer is a smaller set than
-	// theirs.
-	fallback []string
 	// The account this spec names for the block, or nothing where the spec names
 	// another block.
 	account func(*MetadataProviderSpec) *providerAccount
@@ -83,13 +70,6 @@ type providerBlock struct {
 
 // The table, one row per provider block, each row's facts in the order the
 // facts run. A provider block with no row here serves nothing.
-// The paces follow what each provider publishes. TMDb states about 40 to 50
-// requests a second; OMDb a daily count and no rate; TVmaze 20 calls every
-// 10 seconds; a PeerTube instance 50 every 10 seconds by default; TheIntroDB
-// 30 asks every 10 seconds, or 120 with a key; Wikidata 60 seconds of query time
-// a minute; Fanart.tv, the Internet Archive, IntroDB, and the
-// IMDb datasets no number for these calls. Each pace is at or under its
-// provider's number, and the 429 cooldown covers a stricter day.
 var providerBlocks = []providerBlock{
 	{
 		name: providerBlockTMDb,
@@ -111,10 +91,8 @@ var providerBlocks = []providerBlock{
 			factContributorBiography,
 			factContributorHeadshot,
 		},
-		pace:  50 * time.Millisecond,
 		reach: providerReach{path: tmdbConfigurationPath, authorize: authorizeTMDb},
 		base:  tmdbAPIBase,
-		key:   true,
 		account: func(spec *MetadataProviderSpec) *providerAccount {
 			if spec.TMDb == nil {
 				return nil
@@ -134,11 +112,9 @@ var providerBlocks = []providerBlock{
 			factRatingRottenTomatoes,
 			factRatingMetacritic,
 		},
-		pace: 100 * time.Millisecond,
 		reach: providerReach{path: omdbCheckPath, authorize: authorizeParameter(omdbAPIKeyParameter),
 			limitReached: omdbLimitAnswer},
 		base: omdbAPIBase,
-		key:  true,
 		account: func(spec *MetadataProviderSpec) *providerAccount {
 			if spec.OMDb == nil {
 				return nil
@@ -161,10 +137,8 @@ var providerBlocks = []providerBlock{
 			factSeasonPoster,
 			factSeasonBanner,
 		},
-		pace:  100 * time.Millisecond,
 		reach: providerReach{path: fanartCheckPath, authorize: authorizeParameter(fanartAPIKeyParam)},
 		base:  fanartAPIBase,
-		key:   true,
 		account: func(spec *MetadataProviderSpec) *providerAccount {
 			if spec.Fanart == nil {
 				return nil
@@ -185,7 +159,6 @@ var providerBlocks = []providerBlock{
 			factBackdrop,
 			factBanner,
 		},
-		pace:  500 * time.Millisecond,
 		reach: providerReach{path: tvmazeCheckPath},
 		base:  tvmazeAPIBase,
 		account: func(spec *MetadataProviderSpec) *providerAccount {
@@ -201,7 +174,6 @@ var providerBlocks = []providerBlock{
 	{
 		name:     providerBlockPeerTube,
 		facts:    []string{factTrailer},
-		pace:     250 * time.Millisecond,
 		reach:    providerReach{path: peertubeCheckPath},
 		endpoint: true,
 		account: func(spec *MetadataProviderSpec) *providerAccount {
@@ -216,7 +188,6 @@ var providerBlocks = []providerBlock{
 	{
 		name:  providerBlockArchive,
 		facts: []string{factTrailer},
-		pace:  250 * time.Millisecond,
 		reach: providerReach{path: archiveCheckPath},
 		base:  archiveAPIBase,
 		account: func(spec *MetadataProviderSpec) *providerAccount {
@@ -227,16 +198,13 @@ var providerBlocks = []providerBlock{
 		},
 	},
 	// TheIntroDB holds the spans of movies and episodes alone, so it serves the
-	// marks fact and nothing else. Its pace is 30 asks every 10 seconds, with
-	// room for the check. An account with a key asks faster, at the pace
-	// theintrodb.go sets.
+	// marks fact and nothing else. A key is optional: an account with no Secret
+	// is still an account.
 	{
-		name:        providerBlockTheIntroDB,
-		facts:       []string{factMarks},
-		pace:        350 * time.Millisecond,
-		reach:       providerReach{path: theintrodbCheckPath},
-		base:        theintrodbAPIBase,
-		keyOptional: true,
+		name:  providerBlockTheIntroDB,
+		facts: []string{factMarks},
+		reach: providerReach{path: theintrodbCheckPath},
+		base:  theintrodbAPIBase,
 		account: func(spec *MetadataProviderSpec) *providerAccount {
 			if spec.TheIntroDB == nil {
 				return nil
@@ -249,7 +217,6 @@ var providerBlocks = []providerBlock{
 	{
 		name:  providerBlockIntroDB,
 		facts: []string{factMarks},
-		pace:  250 * time.Millisecond,
 		reach: providerReach{path: introdbCheckPath},
 		base:  introdbAPIBase,
 		account: func(spec *MetadataProviderSpec) *providerAccount {
@@ -260,16 +227,13 @@ var providerBlocks = []providerBlock{
 		},
 	},
 	// IMDb's datasets are bulk files, so a fact reads each file once per run
-	// and not once per title. The pace is the interval between two file
-	// requests of one container. The block serves the IMDb rating of movies,
+	// and not once per title. The block serves the IMDb rating of movies,
 	// series, and episodes, and the principal credits of movies and series,
 	// about nine people a title, which answer only where no source before it
 	// in the Library's order answered.
 	{
 		name:     providerBlockIMDb,
 		facts:    []string{factRatingIMDb, factCredits, factAlternateTitles},
-		fallback: []string{factCredits},
-		pace:     time.Second,
 		base:     imdbDatasetsBase,
 		datasets: true,
 		cache:    datasetsClaimSize,
@@ -287,8 +251,7 @@ var providerBlocks = []providerBlock{
 	{
 		name:  providerBlockWikidata,
 		facts: []string{factKeywords, factContributorDeaths},
-		pace:  wikidataPace,
-		reach: providerReach{path: wikidataPath + wikidataAskQuery, authorize: authorizeWikidata},
+		reach: providerReach{path: wikidataCheckPath, authorize: authorizeWikidata},
 		base:  wikidataAPIBase,
 		cache: wikidataClaimSize,
 		account: func(spec *MetadataProviderSpec) *providerAccount {
@@ -309,12 +272,6 @@ func blockOf(name string) providerBlock {
 		}
 	}
 	return providerBlock{}
-}
-
-// Whether one block's row holds a fact. An answerer reads it because it runs
-// in a container that holds no MetadataProvider.
-func blockServes(name, fact string) bool {
-	return slices.Contains(blockOf(name).facts, fact)
 }
 
 // The address of each provider the check calls, which a test replaces with a
@@ -349,7 +306,7 @@ func (p *MetadataProvider) block() string {
 }
 
 // The Secret this provider's block names, or none for a provider that takes
-// no key. The operator reads it for the check, and the enricher's containers
+// no key. The operator reads it for the check, and the containers of a library Job
 // read it through a secretKeyRef.
 func (p *MetadataProvider) secretRef() *SecretKeyRef {
 	_, account := p.account()

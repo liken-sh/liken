@@ -359,6 +359,10 @@ func fieldsTheSchemaDrops(schema map[string]any, written any, path string) []str
 	return dropped
 }
 
+// The most videos of one worker list, so the longest index at the end of a
+// pod's name has four digits.
+const mostWorkListVideos = 10000
+
 // A Library's name starts the name of every Job it becomes, and the pod
 // of an Indexed Job takes the hostname <job>-<index>, which must fit a
 // 63-character DNS label. The CRD caps the name, so the longest name it
@@ -378,7 +382,7 @@ func TestTheLongestLibraryNameLeavesEveryJobNameValid(t *testing.T) {
 	names := []string{cleanupJobName(name), libraryJobName(name, jobModeWalk, far),
 		libraryJobName(name, jobModeGaps, far)}
 	for _, worker := range factWorkers {
-		names = append(names, fmt.Sprintf("%s-%d", libraryJobName(name, worker.fact, far), maxWorkListLength-1))
+		names = append(names, fmt.Sprintf("%s-%d", libraryJobName(name, worker.fact, far), mostWorkListVideos-1))
 	}
 	for _, one := range names {
 		if len(one) > 63 {

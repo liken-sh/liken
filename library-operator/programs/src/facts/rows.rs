@@ -114,3 +114,6 @@ impl Work {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

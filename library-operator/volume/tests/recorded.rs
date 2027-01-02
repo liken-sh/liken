@@ -1,4 +1,4 @@
-//! The files in YAML that the Go program of library-operator read and wrote, in
+//! Files in YAML, with what the Go library yaml.v3 read from each and wrote back, in
 //! `testdata/yaml.json`. This crate reads the same from each, and writes the same
 //! bytes.
 

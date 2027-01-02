@@ -1,15 +1,9 @@
 package main
 
-// The pass reads the Libraries, the Catalogs, and the MetadataProviders
-// from the watches' stores, through the shared informer package. This
-// file and objectcache.go hold what the operator adds to it. The two
-// files are split only because of the pod build: the pods and Jobs run
-// the same program with the build tag pod, which links no client-go
-// (operate_pod.go says why). The writes that note the memo are in both
-// builds, so they go through the shared memo package, which imports
-// nothing from k8s.io, and this file holds the memos of each kind. The
-// store is a client-go type, so what reads a store is in objectcache.go,
-// in the operator's build alone.
+// The pass reads the Libraries, the Catalogs, and the MetadataProviders from
+// the watches' stores, through the shared informer package. This file holds
+// the memo of each kind that the operator writes, and objectcache.go holds the
+// operator's own read of a store.
 //
 // A copy in a store can be older than this operator's own last write,
 // because the watch delivers the write a moment after the API server

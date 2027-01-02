@@ -1,5 +1,3 @@
-//go:build !pod
-
 package main
 
 // These tests cover what this operator adds to the shared election: the

@@ -184,7 +184,7 @@ impl Server {
     }
 }
 
-/// The name of the copy with the tag `"one"`, as the Go program made it too.
+/// The name of the copy with the tag `"one"`, as an earlier release made it too.
 fn copy_of(tag: &str) -> String {
     format!(
         "{}.tsv.gz",

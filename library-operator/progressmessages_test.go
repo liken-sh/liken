@@ -20,7 +20,7 @@ func progressMessages() map[string]any {
 			"recorded":     playRecordedTopic("liken/library", "den", "film"),
 			"forget":       personForgetTopic("liken/library", "ada"),
 			"forgotten":    personForgottenTopic("liken/library", "ada", "den"),
-			"availability": progressAvailabilityTopic("liken/library", "den"),
+			"availability": "liken/library/progress/den/availability",
 			"totals":       progressTotalsTopic("liken/library", "den"),
 			"store":        progressStoreTopic("liken/library", "den"),
 		},
@@ -38,7 +38,7 @@ func progressMessages() map[string]any {
 			At: "2026-01-02T03:04:05Z",
 		}},
 		"storeReport": []progressStoreReport{{}, {Database: "house-progress", WaitsForImport: true}},
-		"totals":      []storeTotals{{Tables: map[string]int{}}, {Tables: map[string]int{"plays": 3, "play_people": 0}}},
+		"totals":      []map[string]any{{"tables": map[string]int{}}, {"tables": map[string]int{"plays": 3, "play_people": 0}}},
 	}
 }
 

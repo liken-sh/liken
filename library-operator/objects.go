@@ -463,8 +463,8 @@ type EnvVar struct {
 // An EnvVarSource reads the value from somewhere other than the pod spec. A
 // fieldRef is the downward API: the kubelet reads the field off the pod it is
 // starting and sets the variable from it. A secretKeyRef is one key of one
-// Secret in the pod's namespace, which is how a provider key reaches an
-// enricher container without passing through the operator.
+// Secret in the pod's namespace, which is how a provider key reaches a
+// container without passing through the operator.
 type EnvVarSource struct {
 	FieldRef     *ObjectFieldSelector `json:"fieldRef,omitempty"`
 	SecretKeyRef *SecretKeySelector   `json:"secretKeyRef,omitempty"`
@@ -628,5 +628,4 @@ const (
 	podPending   = "Pending"
 	podRunning   = "Running"
 	podSucceeded = "Succeeded"
-	podFailed    = "Failed"
 )

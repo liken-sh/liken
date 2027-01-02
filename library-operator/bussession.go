@@ -1,18 +1,16 @@
 package main
 
-// bussession.go is a short connection to the broker, for a container or a
-// pass that has a fixed set of retained messages to write, or one retained
-// message to read, and then ends. Bus (bus.go) holds a connection open for a
-// pod's life, reconnects, and drops a publish its queue cannot take, which is
-// correct for a report that the next connection publishes again. A work list
-// is thousands of messages published once, so a session writes each one to
-// the socket itself and blocks until the socket takes it.
+// bussession.go is a short connection to the broker, for a pass that has a
+// fixed set of retained messages to write, and then ends. Bus (bus.go) holds a
+// connection open for the operator's life, reconnects, and drops a publish its
+// queue cannot take, which is correct for a message that the next connection
+// publishes again. The clear of a work list is thousands of messages published
+// once, so a session writes each one to the socket itself and blocks until the
+// socket takes it.
 //
 // The broker reads one connection's packets in order and answers them in
 // order. So the PINGRESP to a PINGREQ sent after a run of publishes proves
-// that the broker has read every one of them, and the PINGRESP to a PINGREQ
-// sent after a SUBSCRIBE proves that it has sent every retained message the
-// filter matches.
+// that the broker has read every one of them.
 
 import (
 	"bufio"
@@ -82,48 +80,16 @@ func (s *busSession) retain(topic string, payload []byte) error {
 
 // Returns once the broker has read every packet the session wrote before it.
 func (s *busSession) flush() error {
-	_, _, err := s.ping("")
-	return err
-}
-
-// The retained message on one topic, and whether there is one. An empty
-// retained message is a cleared topic, so it reads as none.
-func (s *busSession) readRetained(topic string) ([]byte, bool, error) {
-	frame, err := encodeSubscribe(1, topic)
-	if err == nil {
-		_, err = s.conn.Write(frame)
-	}
-	if err != nil {
-		return nil, false, fmt.Errorf("subscribing on the broker: %w", err)
-	}
-	return s.ping(topic)
-}
-
-// Sends a PINGREQ and reads until its PINGRESP, and returns the last message
-// on the topic given that arrived before it. A refused subscription is an
-// error, because the read would otherwise report a message that exists as
-// absent.
-func (s *busSession) ping(topic string) ([]byte, bool, error) {
 	if _, err := s.conn.Write(encodePingreq()); err != nil {
-		return nil, false, fmt.Errorf("writing to the broker: %w", err)
+		return fmt.Errorf("writing to the broker: %w", err)
 	}
-	var payload []byte
 	for {
-		first, body, err := readPacket(s.reader)
+		first, _, err := readPacket(s.reader)
 		if err != nil {
-			return nil, false, fmt.Errorf("reading from the broker: %w", err)
+			return fmt.Errorf("reading from the broker: %w", err)
 		}
-		switch first & 0xF0 {
-		case mqttPublish:
-			if got, message, ok := parsePublish(body); ok && got == topic {
-				payload = message
-			}
-		case mqttSuback:
-			if err := parseSuback(body); err != nil {
-				return nil, false, err
-			}
-		case mqttPingresp:
-			return payload, len(payload) > 0, nil
+		if first&0xF0 == mqttPingresp {
+			return nil
 		}
 	}
 }
@@ -145,19 +111,4 @@ type busEndpoint struct {
 // The variables that carry the endpoint.
 func (e busEndpoint) env() []EnvVar {
 	return []EnvVar{{Name: busAddressVariable, Value: e.address}, {Name: topicBaseVariable, Value: e.base}}
-}
-
-// The endpoint a container reads from its environment, on the default base
-// where it names none.
-func busEndpointOf(address, base string) busEndpoint {
-	if base == "" {
-		base = defaultTopicBase
-	}
-	return busEndpoint{address: address, base: base}
-}
-
-// Dials the broker URL, with the certificate and the CA at a pod's fixed
-// paths.
-func (e busEndpoint) dial(ctx context.Context) (net.Conn, error) {
-	return podBrokerDialer(e.address).dial(ctx)
 }

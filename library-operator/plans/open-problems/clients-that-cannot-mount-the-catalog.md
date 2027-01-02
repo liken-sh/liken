@@ -16,7 +16,7 @@ design for a service in the place of all copies is in
 
 A client that needs to know only that something changed can already read
 the status of each `Library` on the bus. The reporter publishes it
-(`publishLibrary` in `reporter.go`).
+(`programs/src/report/`).
 
 The chosen path adds a service to the read path for those clients only. A
 screen still reads the copy of its own node.

@@ -152,6 +152,9 @@ func playAudienceOf(play *Play) playAudience {
 	return audience
 }
 
+// The kind of a mark that says where the credits are.
+const markKindCredits = "credits"
+
 // creditsSpans reads every credits mark of the Play's first item. The first
 // item is the work the aliases and the numbers name, so its marks are the
 // ones the watched rule reads. A Play that the browser creates carries the

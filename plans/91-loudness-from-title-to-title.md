@@ -27,11 +27,13 @@ wake a sleeping child.
 
 ## What `liken` has to build on
 
-- library-operator's probe fact (`library-operator/probe.go`) writes a
-  row for each audio stream to the `streams` table, with its codec,
-  profile, channels, and layout. The probe reads only the container's
-  header, under a bound of one minute for each file
-  (`ffprobeTimeout`). A full decode does not fit in it as it is.
+- library-operator's probe fact
+  (`library-operator/programs/src/probe.rs`) writes a row for each
+  audio stream to the `streams` table, with its codec, profile,
+  channels, and layout. The probe reads only the container's header,
+  under a bound of one minute for each file (`LONGEST` in
+  `programs/src/probe/commands.rs`). A full decode does not fit in it
+  as it is.
 - library-operator's heavy facts, trickplay, appearances, and titles, run in
   worker Jobs of their own (`library-operator/factworkers.go`), so a
   decode of minutes for each title does not hold the walk.

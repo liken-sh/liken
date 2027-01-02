@@ -34,14 +34,14 @@ func attemptsTally(job, fact, result string, value float64) libraryTally {
 // counter and the later container never reads as the whole run.
 func TestTwoContainersOfOneJobBothCount(t *testing.T) {
 	m := newMetrics("test")
-	probe := attemptsTally("enrich-1", factProbe, attemptFound, 4)
-	nfo := attemptsTally("enrich-1", factProbe, attemptFound, 6)
+	probe := attemptsTally("enrich-1", factProbe, "found", 4)
+	nfo := attemptsTally("enrich-1", factProbe, "found", 6)
 	nfo.Container = nfoContainerName
 
 	m.observeLibraryReport(libraryNamed("movies"), talliedReport(probe, nfo))
 
 	got := testutil.ToFloat64(m.tallyCounters[tallyAttempts].
-		WithLabelValues("movies", factProbe, attemptFound))
+		WithLabelValues("movies", factProbe, "found"))
 	if got != 10 {
 		t.Errorf("attempts_total = %v, want the 4 and the 6 of both containers", got)
 	}
@@ -51,8 +51,8 @@ func TestTwoContainersOfOneJobBothCount(t *testing.T) {
 // that container's delta alone.
 func TestOneContainersGrowthIsItsOwn(t *testing.T) {
 	m := newMetrics("test")
-	probe := attemptsTally("enrich-1", factProbe, attemptFound, 4)
-	nfo := attemptsTally("enrich-1", factProbe, attemptFound, 6)
+	probe := attemptsTally("enrich-1", factProbe, "found", 4)
+	nfo := attemptsTally("enrich-1", factProbe, "found", 6)
 	nfo.Container = nfoContainerName
 	m.observeLibraryReport(libraryNamed("movies"), talliedReport(probe, nfo))
 
@@ -60,7 +60,7 @@ func TestOneContainersGrowthIsItsOwn(t *testing.T) {
 	m.observeLibraryReport(libraryNamed("movies"), talliedReport(probe, nfo))
 
 	got := testutil.ToFloat64(m.tallyCounters[tallyAttempts].
-		WithLabelValues("movies", factProbe, attemptFound))
+		WithLabelValues("movies", factProbe, "found"))
 	if got != 13 {
 		t.Errorf("attempts_total = %v, want the three the nfo container added", got)
 	}
@@ -72,10 +72,10 @@ func TestANewJobAddsItsWholeValue(t *testing.T) {
 	m := newMetrics("test")
 
 	m.observeLibraryReport(libraryNamed("movies"), talliedReport(
-		attemptsTally("enrich-1", factProbe, attemptFound, 12)))
+		attemptsTally("enrich-1", factProbe, "found", 12)))
 
 	got := testutil.ToFloat64(m.tallyCounters[tallyAttempts].
-		WithLabelValues("movies", factProbe, attemptFound))
+		WithLabelValues("movies", factProbe, "found"))
 	if got != 12 {
 		t.Errorf("attempts_total = %v, want 12", got)
 	}
@@ -86,13 +86,13 @@ func TestANewJobAddsItsWholeValue(t *testing.T) {
 func TestAGrownRowAddsItsDelta(t *testing.T) {
 	m := newMetrics("test")
 	m.observeLibraryReport(libraryNamed("movies"), talliedReport(
-		attemptsTally("enrich-1", factProbe, attemptFound, 12)))
+		attemptsTally("enrich-1", factProbe, "found", 12)))
 
 	m.observeLibraryReport(libraryNamed("movies"), talliedReport(
-		attemptsTally("enrich-1", factProbe, attemptFound, 30)))
+		attemptsTally("enrich-1", factProbe, "found", 30)))
 
 	got := testutil.ToFloat64(m.tallyCounters[tallyAttempts].
-		WithLabelValues("movies", factProbe, attemptFound))
+		WithLabelValues("movies", factProbe, "found"))
 	if got != 30 {
 		t.Errorf("attempts_total = %v, want 30", got)
 	}
@@ -102,14 +102,14 @@ func TestAGrownRowAddsItsDelta(t *testing.T) {
 // same report again, so a row that has not moved adds nothing.
 func TestAReportReadAgainAddsNothing(t *testing.T) {
 	m := newMetrics("test")
-	row := attemptsTally("enrich-1", factProbe, attemptFound, 12)
+	row := attemptsTally("enrich-1", factProbe, "found", 12)
 
 	m.observeLibraryReport(libraryNamed("movies"), talliedReport(row))
 	m.observeLibraryReport(libraryNamed("movies"), talliedReport(row))
 	m.observeLibraryReport(libraryNamed("movies"), talliedReport(row))
 
 	got := testutil.ToFloat64(m.tallyCounters[tallyAttempts].
-		WithLabelValues("movies", factProbe, attemptFound))
+		WithLabelValues("movies", factProbe, "found"))
 	if got != 12 {
 		t.Errorf("attempts_total = %v, want 12", got)
 	}
@@ -120,14 +120,14 @@ func TestAReportReadAgainAddsNothing(t *testing.T) {
 func TestAVanishedJobIsForgotten(t *testing.T) {
 	m := newMetrics("test")
 	m.observeLibraryReport(libraryNamed("movies"), talliedReport(
-		attemptsTally("enrich-1", factProbe, attemptFound, 12)))
+		attemptsTally("enrich-1", factProbe, "found", 12)))
 
 	m.observeLibraryReport(libraryNamed("movies"), talliedReport())
 	m.observeLibraryReport(libraryNamed("movies"), talliedReport(
-		attemptsTally("enrich-1", factProbe, attemptFound, 5)))
+		attemptsTally("enrich-1", factProbe, "found", 5)))
 
 	got := testutil.ToFloat64(m.tallyCounters[tallyAttempts].
-		WithLabelValues("movies", factProbe, attemptFound))
+		WithLabelValues("movies", factProbe, "found"))
 	if got != 17 {
 		t.Errorf("attempts_total = %v, want 17", got)
 	}
@@ -137,7 +137,7 @@ func TestAVanishedJobIsForgotten(t *testing.T) {
 // report leaves the other library's state where it is.
 func TestOneLibrarysReportLeavesAnothersState(t *testing.T) {
 	m := newMetrics("test")
-	row := attemptsTally("enrich-1", factProbe, attemptFound, 12)
+	row := attemptsTally("enrich-1", factProbe, "found", 12)
 	m.observeLibraryReport(libraryNamed("movies"), talliedReport(row))
 	m.observeLibraryReport(libraryNamed("series"), talliedReport(row))
 
@@ -145,7 +145,7 @@ func TestOneLibrarysReportLeavesAnothersState(t *testing.T) {
 	m.observeLibraryReport(libraryNamed("series"), talliedReport(row))
 
 	got := testutil.ToFloat64(m.tallyCounters[tallyAttempts].
-		WithLabelValues("series", factProbe, attemptFound))
+		WithLabelValues("series", factProbe, "found"))
 	if got != 12 {
 		t.Errorf("attempts_total = %v, want 12", got)
 	}
@@ -183,7 +183,7 @@ func TestEveryTallyMetricReachesItsCounter(t *testing.T) {
 				Labels: map[string]string{"provider": providerBlockTMDb}}},
 		{name: "trailer fetches", series: `library_trailer_fetches_total{library="movies",result="found",site="YouTube"} 9`,
 			tally: libraryTally{Metric: tallyTrailerFetches, Value: 9,
-				Labels: map[string]string{"site": "YouTube", "result": attemptFound}}},
+				Labels: map[string]string{"site": "YouTube", "result": "found"}}},
 		{name: "trailer bytes", series: `library_trailer_fetch_bytes_total{library="movies",site="YouTube"} 1024`,
 			tally: libraryTally{Metric: tallyTrailerFetchBytes, Value: 1024,
 				Labels: map[string]string{"site": "YouTube"}}},
@@ -209,14 +209,14 @@ func TestEveryTallyMetricReachesItsCounter(t *testing.T) {
 func TestDropLibraryClearsItsTallies(t *testing.T) {
 	m := newMetrics("test")
 	m.observeLibraryReport(libraryNamed("gone"), talliedReport(
-		attemptsTally("enrich-1", factProbe, attemptFound, 12)))
+		attemptsTally("enrich-1", factProbe, "found", 12)))
 
 	m.dropLibrary("gone")
 	m.observeLibraryReport(libraryNamed("gone"), talliedReport(
-		attemptsTally("enrich-1", factProbe, attemptFound, 12)))
+		attemptsTally("enrich-1", factProbe, "found", 12)))
 
 	got := testutil.ToFloat64(m.tallyCounters[tallyAttempts].
-		WithLabelValues("gone", factProbe, attemptFound))
+		WithLabelValues("gone", factProbe, "found"))
 	if got != 12 {
 		t.Errorf("attempts_total = %v, want the whole value again, 12", got)
 	}

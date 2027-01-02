@@ -90,11 +90,11 @@ func (r listReads) readNodes() (*NodeList, error) {
 }
 
 func (r listReads) readService(ctx context.Context, namespace, name string) (*Service, error) {
-	return GetService(ctx, r.client, namespace, name)
+	return apiclient.Get[Service](r.client.WithContext(ctx), servicesPath(namespace)+"/"+name)
 }
 
 func (r listReads) readClaimTemplate(ctx context.Context, namespace, name string) (*ResourceClaimTemplate, error) {
-	return GetResourceClaimTemplate(ctx, r.client, namespace, name)
+	return apiclient.Get[ResourceClaimTemplate](r.client.WithContext(ctx), claimTemplatesPath(namespace)+"/"+name)
 }
 
 func (r listReads) readDatabase(ctx context.Context, namespace, name string) (*Database, error) {
@@ -108,7 +108,7 @@ func (r listReads) readDatabase(ctx context.Context, namespace, name string) (*D
 }
 
 func (r listReads) readConfigMap(ctx context.Context, namespace, name string) (*ConfigMap, error) {
-	return GetConfigMap(ctx, r.client, namespace, name)
+	return apiclient.Get[ConfigMap](r.client.WithContext(ctx), configMapsPath(namespace)+"/"+name)
 }
 
 // The watches of ServiceAccounts and RoleBindings select the operator's

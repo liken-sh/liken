@@ -2,7 +2,7 @@ package main
 
 // titlesplacejob.go is the operator's side of the placing of the end titles:
 // when a pass starts a Library's placing Job, and the Job it starts. The
-// trigger is in titlesplace.go, and the pod's program in titlesplacerun.go.
+// trigger is in titlesplace.go, and the pod's program in programs/.
 //
 // The placing Job writes the catalog, so it starts only while no other Job of
 // the Library that writes the catalog is unfinished, and a library Job waits
@@ -33,11 +33,6 @@ const titlesPlaceScratch = "/var/cache/titles-place"
 // How long `titles place` may run. Plan 96 measured a run over a whole
 // library in seconds, so the timeout bounds only a run that hangs.
 const titlesPlaceTimeout = time.Hour
-
-// The threads `titles place` works out the readings' signals on. Plan 96
-// holds the measurement on one thread and on four. The container states no
-// CPU limit, so the count sets how much of a node one run takes.
-const titlesPlaceThreads = 4
 
 // What the placing container asks for and the memory it may take. `place`
 // keeps the time and the probability of each second of every reading, 12

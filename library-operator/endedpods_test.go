@@ -18,6 +18,9 @@ import (
 // The node every ended pod of these tests ran on.
 const endedNode = "node-1"
 
+// The phase of a pod that the kubelet ended.
+const podFailed = "Failed"
+
 // ended is a pod that the kubelet ended, as a pass reads it: stamped
 // with the template the pass builds, created at a time, with a count of
 // tries, on endedNode, and with the words the kubelet writes for an

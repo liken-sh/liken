@@ -30,16 +30,6 @@ func TestTopicsCarryTheLibraryLayout(t *testing.T) {
 			want: "liken/library/libraries/+/+/status",
 		},
 		{
-			name: "availability filter",
-			got:  libraryAvailabilityFilter(base),
-			want: "liken/library/libraries/+/+/availability",
-		},
-		{
-			name: "catalog availability",
-			got:  catalogAvailabilityTopic(base, "house"),
-			want: "liken/library/catalogs/house/availability",
-		},
-		{
 			name: "catalog totals",
 			got:  catalogTotalsTopic(base, "house"),
 			want: "liken/library/catalogs/house/totals",
@@ -201,7 +191,7 @@ func TestParseCatalogAvailabilityTopicNamesTheNamespace(t *testing.T) {
 	}{
 		{
 			name:      "a catalog availability topic",
-			topic:     catalogAvailabilityTopic(base, "house"),
+			topic:     "liken/library/catalogs/house/availability",
 			namespace: "house",
 			ok:        true,
 		},

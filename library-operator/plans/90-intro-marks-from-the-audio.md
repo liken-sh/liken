@@ -28,17 +28,17 @@ covered series have.
 
 ## What `liken` has to build on
 
-- The `marks` fact (`theintrodb.go`, `introdb.go`) writes the
+- The `marks` fact (`programs/src/facts/marks.rs`) writes the
   databases' spans to `.liken/marks.yaml` and the `marks` table, with
   the database's name in `source`.
-- `markestimate.go` writes the one answer that every reader uses for
-  a video's intro, as a row with the source `estimate`, from every
-  clue that the catalog holds. Its inferred tier already takes the
-  span that the other episodes of the same season have, and the quiet
-  stretches that `subtitlecues.go` reads from a text subtitle file
-  beside the video. The browser reads only the estimate's row, so a
-  span found from the audio reaches a player only as one more clue
-  for that estimate.
+- `programs/src/marks/estimate.rs` has the one answer that every reader
+  uses for a video's intro, as a row with the source `estimate`, from
+  every clue that the catalog holds. Its inferred tier already takes
+  the span that the other episodes of the same season have, and the
+  quiet stretches that `programs/src/subtitles/quiet.rs` finds in a
+  text subtitle file beside the video. The browser reads only the
+  estimate's row, so a span found from the audio reaches a player only
+  as one more clue for that estimate.
 - `factworkers.go` runs the heavy facts, trickplay, appearances, and
   titles, as Indexed Jobs of their own, one pod for each video, so a
   decode never holds the library Job's walks and webhook rescans.
@@ -121,11 +121,11 @@ no new tool, where the audio method adds Chromaprint.
 - How the comparison runs for each season when each worker pod sees
   one video, and where the fingerprints are kept between the two steps.
 - What a found span is: an exact clue, an inferred clue of
-  `markestimate.go`, or a candidate with its own `source`. The browser
-  reads only the estimate's row, so a candidate with its own `source`
-  reaches a player only when the estimate reads it as a clue. Plan 62
-  proposed a confidence value and a confirmation by a person before the
-  player offers the skip.
+  `programs/src/marks/estimate.rs`, or a candidate with its own
+  `source`. The browser reads only the estimate's row, so a candidate
+  with its own `source` reaches a player only when the estimate reads
+  it as a clue. Plan 62 proposed a confidence value and a confirmation
+  by a person before the player offers the skip.
 - How the fact handles a season with a cold open, a recap before the
   intro, a season with no intro, and a season of one episode.
 - How a span found in one season reaches the seasons that the

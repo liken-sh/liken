@@ -7,7 +7,7 @@ package main
 // gaps run in the Job the operator creates for it, and a departure runs
 // once from a Job of its own.
 //
-// the Jellyfin backfill is a worker too, and it belongs to a Catalog rather
+// The Jellyfin backfill is a worker too, and it belongs to a Catalog rather
 // than to a Library.
 
 import (
@@ -161,7 +161,6 @@ type PodTemplateSpec struct {
 // CronJobs path is there for the delete of the CronJob an earlier
 // release stood for each Library.
 const (
-	jobsAllPath = "/apis/" + batchAPIVersion + "/jobs"
 	batchPrefix = "/apis/" + batchAPIVersion + "/namespaces/"
 )
 

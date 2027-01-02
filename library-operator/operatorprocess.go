@@ -1,10 +1,7 @@
-//go:build !pod
-
 package main
 
-// The operator process: its environment, the Lease it holds, the
-// watches it reads the cluster through, and the loop of passes. This
-// file is not in the pod build (operate_pod.go says why).
+// The operator process: its environment, the Lease it holds, the watches it
+// reads the cluster through, and the loop of passes.
 
 import (
 	"context"

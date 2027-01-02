@@ -1,11 +1,10 @@
-//! The cases in `testdata/`, one to a line, with the answers of the Go program.
+//! The cases in `testdata/`, one to a line, with their recorded answers.
 
 use std::path::{Path, PathBuf};
 
 use serde::de::DeserializeOwned;
 
-/// Runs a check with each case of a file. `RECORDED_FROM` names another directory with files of the
-/// same names, for a run with more cases than the repository keeps.
+/// Runs a check with each case of a file.
 pub fn each<T: DeserializeOwned>(name: &str, check: impl Fn(T)) {
     let text =
         std::fs::read_to_string(path(name)).unwrap_or_else(|error| panic!("{name}: {error}"));
@@ -18,14 +17,9 @@ pub fn each<T: DeserializeOwned>(name: &str, check: impl Fn(T)) {
 }
 
 fn path(name: &str) -> PathBuf {
-    let held = Path::new(env!("CARGO_MANIFEST_DIR"))
+    Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("testdata")
-        .join(name);
-    let Some(more) = std::env::var_os("RECORDED_FROM") else {
-        return held;
-    };
-    let other = Path::new(&more).join(held.file_name().expect("a name of a file"));
-    if other.exists() { other } else { held }
+        .join(name)
 }
 
 /// The bytes of a base64 text, as Go's encoding/json writes a list of bytes.

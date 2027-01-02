@@ -1,10 +1,10 @@
 package main
 
-// what these tests read: the one call the operator makes against a
-// metadata provider each pass, the Ready condition each answer
-// produces, and which provider a Library's sources resolve to.
+// The one call that the operator makes to each metadata provider, the Ready
+// condition of each answer, and which provider a Library's sources resolve to.
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -109,7 +109,7 @@ func TestTheCheckOfEachProviderBlock(t *testing.T) {
 		{block: providerBlockOMDb, path: "/", secret: true},
 		{block: providerBlockFanart, path: fanartCheckPath, secret: true},
 		{block: providerBlockTVmaze, path: tvmazeCheckPath},
-		{block: providerBlockArchive, path: archiveSearchPath},
+		{block: providerBlockArchive, path: "/advancedsearch.php"},
 		{block: providerBlockTheIntroDB, path: theintrodbCheckPath, secret: true},
 		{block: providerBlockIntroDB, path: introdbCheckPath},
 	}
@@ -678,11 +678,11 @@ func TestTheCheckOfTheInternetArchive(t *testing.T) {
 		t.Errorf("Ready = %s/%s, want %s/%s",
 			ready.Status, ready.Reason, ConditionTrue, reasonReachable)
 	}
-	if asked.Path != archiveSearchPath {
-		t.Errorf("the check asked for %s, want %s", asked.Path, archiveSearchPath)
+	if asked.Path != "/advancedsearch.php" {
+		t.Errorf("the check asked for %s, want the search", asked.Path)
 	}
 	query := asked.Query()
-	if query.Get("q") != "collection:"+archiveCollection || query.Get("rows") != "0" {
+	if query.Get("q") != "collection:movie_trailers" || query.Get("rows") != "0" {
 		t.Errorf("the check asked %v, want the collection and no rows", query)
 	}
 }
@@ -829,5 +829,44 @@ func TestProviderCheckOnAProviderThatIsDown(t *testing.T) {
 	}
 	if jobs := cluster.heldJobs(); len(jobs) != 1 || jobs[0].Metadata.Labels[workerLabelKey] != jobModeGaps {
 		t.Errorf("the pass started no Job that fills the gaps, jobs = %v", jobs)
+	}
+}
+
+// The two shapes a key takes: the v3 API key is 32 hex characters, and the v4
+// read access token is anything longer.
+const (
+	tmdbV3APIKey         = "0123456789abcdef0123456789ABCDEF"
+	tmdbV4AccessToken    = "eyJhbGciOiJIUzI1NiJ9.eyJhdWQiOiIwMTIzIn0.c2lnbmF0dXJl"
+	tmdbKeyOfNoKnownForm = "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+)
+
+// The check asks the smallest question the service answers, and stands a claim
+// for the copy on a per-node class.
+func TestTheCheckOfAWikidataProvider(t *testing.T) {
+	cluster := newFakeCluster()
+	seedStorageClass(cluster, "per-node", perNodeProvisioner)
+	provider := seedIMDbProvider(cluster, "wikidata")
+	provider.Spec = MetadataProviderSpec{Wikidata: &ProviderWikidata{}}
+	server := newDatasetServer(t, testNow)
+	var asked url.Values
+	server.replace(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = r.URL.Query()
+		fmt.Fprint(w, `{"head":{},"boolean":true}`)
+	}))
+	operator := datasetOperator(t, cluster, server)
+	operator.providerBases[providerBlockWikidata] = server.URL
+
+	operator.checkProviders(t.Context(), []MetadataProvider{*provider}, testNow)
+
+	written := cluster.heldProvider("wikidata")
+	if !written.ready() || !written.cached() || !slices.Equal(written.Status.Facts, []string{factKeywords, factContributorDeaths}) {
+		t.Errorf("status = %+v, want Ready and Cached with the block's two facts", written.Status)
+	}
+	if asked.Get("query") != "ASK{}" {
+		t.Errorf("the check asked %v, want ASK{}", asked)
+	}
+	claim := cluster.heldClaim("wikidata-datasets")
+	if claim == nil || claim.Spec.Resources.Requests["storage"] != wikidataClaimSize {
+		t.Errorf("claim = %+v, want one of %s", claim, wikidataClaimSize)
 	}
 }

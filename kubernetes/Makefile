@@ -8,10 +8,9 @@ UNTESTED_PACKAGES := go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.Im
 # Some programs that import this module must stay small, so `test`
 # checks which k8s.io packages these packages link.
 #
-# library-operator's pod build imports `apiclient`, `memo`, `events`, and
-# `conditions`, and its Makefile fails when that build links client-go.
-# `endedpods` and `podtls` are held to the same limit, so any program can
-# import them.
+# bluetooth-operator's `bondfetch` and the kubectl plugin of `liken` import
+# `apiclient`, and the plugin imports `conditions` too. The other packages
+# are held to the same limit, so any program can import them.
 # PLAIN_K8S lists every k8s.io package that these packages depend on,
 # and `test` fails when the list is not empty.
 #

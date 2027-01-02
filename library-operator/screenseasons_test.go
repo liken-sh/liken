@@ -5,8 +5,10 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"regexp"
+	"slices"
 	"testing"
 )
 
@@ -72,35 +74,6 @@ func TestAnEmptyListOfSeasonsStaysAnEmptyList(t *testing.T) {
 	}
 }
 
-func TestTheSchemaHoldsTheOperatorsSeasons(t *testing.T) {
-	seasons := schemaField(t, catalogCRDVersion(t), "schema", "openAPIV3Schema", "properties",
-		"spec", "properties", "seasons").(map[string]any)
-
-	encoded, err := json.Marshal(seasons["default"])
-	if err != nil {
-		t.Fatal(err)
-	}
-	var defaults []CatalogSeason
-	if err := json.Unmarshal(encoded, &defaults); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(defaults, defaultSeasons) {
-		t.Errorf("schema default = %+v, operator default = %+v", defaults, defaultSeasons)
-	}
-
-	var themes []any
-	for _, theme := range seasonThemes {
-		themes = append(themes, theme.theme)
-	}
-	enum := schemaField(t, seasons, "items", "properties", "theme", "enum").([]any)
-	if !reflect.DeepEqual(enum, themes) {
-		t.Errorf("schema themes = %v, operator themes = %v", enum, themes)
-	}
-	if seasons["maxItems"] != len(themes) {
-		t.Errorf("maxItems = %v, want one entry for each of the %d themes", seasons["maxItems"], len(themes))
-	}
-}
-
 // The media browser leaves out a season with a day that it can't read, so the
 // schema refuses the same days that the browser's own tests refuse.
 func TestTheSchemaTakesTheDaysTheBrowserReads(t *testing.T) {
@@ -120,5 +93,35 @@ func TestTheSchemaTakesTheDaysTheBrowserReads(t *testing.T) {
 				t.Errorf("%s: the schema takes %q = %t, want %t", end, day, got, takes)
 			}
 		}
+	}
+}
+
+func TestTheSchemaHoldsTheOperatorsSeasons(t *testing.T) {
+	seasons := schemaField(t, catalogCRDVersion(t), "schema", "openAPIV3Schema", "properties",
+		"spec", "properties", "seasons").(map[string]any)
+
+	encoded, err := json.Marshal(seasons["default"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var defaults []CatalogSeason
+	if err := json.Unmarshal(encoded, &defaults); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(defaults, defaultSeasons) {
+		t.Errorf("schema default = %+v, operator default = %+v", defaults, defaultSeasons)
+	}
+
+	themes := slices.Sorted(maps.Keys(seasonNames))
+	var enum []string
+	for _, theme := range schemaField(t, seasons, "items", "properties", "theme", "enum").([]any) {
+		enum = append(enum, theme.(string))
+	}
+	slices.Sort(enum)
+	if !slices.Equal(enum, themes) {
+		t.Errorf("schema themes = %v, operator themes = %v", enum, themes)
+	}
+	if seasons["maxItems"] != len(themes) {
+		t.Errorf("maxItems = %v, want one entry for each of the %d themes", seasons["maxItems"], len(themes))
 	}
 }

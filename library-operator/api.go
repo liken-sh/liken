@@ -141,16 +141,6 @@ type ListMeta struct {
 	ResourceVersion string `json:"resourceVersion,omitempty"`
 }
 
-// The longest name a Library, a Catalog, a MetadataProvider, or a Player
-// may take, which each CRD enforces. The operator builds the names of the
-// Jobs, pods, Services, and claims it creates from these names, and
-// Kubernetes limits some of them to 63 characters: a Job name, the
-// hostname <job>-<index> of an Indexed Job's pod, a Service name, and a
-// label value, which every per-node claim's name becomes. Past those
-// limits, the API server refuses the object, and the operator can never
-// create it.
-const maxNameLength = 32
-
 // A Library is a volume of media of one kind. The operator reads the
 // spec and writes the status: the spec is what a person declared, and
 // the status is what the volume resolved to and what the scanner
@@ -281,7 +271,7 @@ type LibraryTrickplay struct {
 	Parallelism int `json:"parallelism,omitempty"`
 
 	// The most videos of the gap that one trickplay worker Job takes. Unset,
-	// it is 0, and the list takes the whole gap up to maxWorkListLength.
+	// it is 0, and the list takes the whole gap up to 10,000 videos.
 	VideosPerJob int `json:"videosPerJob,omitempty"`
 }
 
@@ -301,7 +291,7 @@ type LibraryAppearances struct {
 
 	// The most videos of the gap that one appearances worker Job takes.
 	// Unset, it is 0, and the list takes the whole gap up to
-	// maxWorkListLength.
+	// 10,000 videos.
 	VideosPerJob int `json:"videosPerJob,omitempty"`
 }
 
@@ -320,7 +310,7 @@ type LibraryTitles struct {
 	Parallelism int `json:"parallelism,omitempty"`
 
 	// The most videos of the gap that one titles worker Job takes. Unset, it
-	// is 0, and the list takes the whole gap up to maxWorkListLength.
+	// is 0, and the list takes the whole gap up to 10,000 videos.
 	VideosPerJob int `json:"videosPerJob,omitempty"`
 }
 
@@ -601,7 +591,7 @@ type MediaPreferencesSpec struct {
 	TimeZone string `json:"timeZone,omitempty"`
 
 	// The languages the household prefers for audio, most preferred first. The
-	// enricher ranks trailers by them.
+	// trailer phase ranks trailers by them.
 	AudioLanguages []string `json:"audioLanguages,omitempty"`
 
 	// The languages the household prefers for subtitles, most preferred
@@ -1101,9 +1091,8 @@ type (
 )
 
 const (
-	ConditionTrue    = conditions.True
-	ConditionFalse   = conditions.False
-	ConditionUnknown = conditions.Unknown
+	ConditionTrue  = conditions.True
+	ConditionFalse = conditions.False
 )
 
 // SetCondition adds or updates a condition by type, with now as the

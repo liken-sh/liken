@@ -116,7 +116,7 @@ func buildJellyfinPod(catalog *NamespaceCatalog, programsImage, busAddress, topi
 // The container that reads the bus and the Jellyfin server. It learns the namespace,
 // both topic trees, the broker, the server, and the port it listens on from
 // its environment alone. The API key arrives through a secretKeyRef, the way
-// a provider key reaches an enricher, so the key never passes through the
+// a provider key reaches a container, so the key never passes through the
 // operator.
 func jellyfinRole(catalog *NamespaceCatalog, image, busAddress, topicBase, mediaBase string) Container {
 	return Container{
@@ -254,9 +254,8 @@ func sameJellyfinService(live, desired *Service) bool {
 
 // retireJellyfin takes down the pair a Catalog no longer asks for. The name
 // label guards both deletes, so an object another writer gave this name is
-// left where it is, the rule retireStoreReplica follows. The pod and the
-// Service both come from the watches' stores, so a Catalog whose pair is
-// gone costs the API server no request.
+// left where it is. The pod and the Service both come from the watches'
+// stores, so a Catalog whose pair is gone costs the API server no request.
 func (o *operator) retireJellyfin(ctx context.Context, catalog *NamespaceCatalog) error {
 	namespace, name := catalog.Metadata.Namespace, jellyfinName(catalog.Metadata.Name)
 

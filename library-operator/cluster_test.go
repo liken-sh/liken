@@ -208,13 +208,25 @@ func (f *fakeCluster) brokenStatus(r *http.Request) int {
 	return status
 }
 
+// The paths of the lists and the watches across every namespace.
+const (
+	librariesPath         = "/apis/" + libraryAPIVersion + "/libraries"
+	catalogsPath          = "/apis/" + libraryAPIVersion + "/catalogs"
+	metadataProvidersPath = "/apis/" + metadataProviderAPIVersion + "/metadataproviders"
+	playersPath           = "/apis/" + playerAPIVersion + "/players"
+	playsAllPath          = "/apis/" + playerAPIVersion + "/plays"
+	mediaPreferencesPath  = "/apis/" + playerAPIVersion + "/mediapreferences"
+	jobsAllPath           = "/apis/" + batchAPIVersion + "/jobs"
+	claimsAllPath         = "/api/v1/persistentvolumeclaims"
+	nodesPath             = "/api/v1/nodes"
+	podsAllPath           = "/api/v1/pods"
+)
+
 // route answers one request from the objects the cluster holds.
 func (f *fakeCluster) route(w http.ResponseWriter, r *http.Request) {
 	name := path.Base(r.URL.Path)
 	switch {
 	case f.busClients.serve(w, r):
-	case r.URL.Path == versionPath:
-		_ = json.NewEncoder(w).Encode(Version{GitVersion: "v1.34.1+k3s1"})
 	case r.URL.Path == librariesPath:
 		// The list is sorted, so one pass reads the collection in the
 		// same order every time.
@@ -1334,13 +1346,6 @@ func testRunContext(t *testing.T) context.Context {
 	return ctx
 }
 
-// CatalogOwner is the ownerReference of what the operator makes for a Catalog,
-// so a test states the owner it expects in the same shape a pass builds. It is
-// the controller, because a namespace holds one Catalog.
-func catalogOwner(name, uid string) OwnerReference {
-	return OwnerReference{APIVersion: catalogAPIVersion, Kind: "Catalog", Name: name, UID: uid, Controller: true}
-}
-
 // SeedCatalog seeds one Catalog in a namespace, so a Library there
 // proceeds and the operator stands the namespace's catalog cluster.
 func seedCatalog(cluster *fakeCluster, name, namespace string) *NamespaceCatalog {
@@ -1357,12 +1362,6 @@ func seedCatalog(cluster *fakeCluster, name, namespace string) *NamespaceCatalog
 func testNamespaceCatalog() *NamespaceCatalog {
 	return &NamespaceCatalog{Metadata: ObjectMeta{Name: "house", Namespace: "house", UID: "house-uid"},
 		Spec: CatalogSpec{Seasons: []CatalogSeason{}}}
-}
-
-// WithCatalog is the catalog choice a namespace with one Catalog
-// resolves to, the ordinary state a Library is reconciled against.
-func withCatalog() catalogChoice {
-	return catalogChoice{catalog: testNamespaceCatalog()}
 }
 
 // testDatabases are the two Databases of a Catalog, as a pass reads them when

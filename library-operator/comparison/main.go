@@ -16,7 +16,6 @@ package main
 import (
 	"context"
 	"crypto/sha256"
-	"debug/buildinfo"
 	"errors"
 	"flag"
 	"fmt"
@@ -81,13 +80,6 @@ func (s *settings) speedOf(one step) int {
 }
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "overlay" {
-		// The Makefile builds the reference with this.
-		path, err := clock.Overlay(os.Args[2], os.Args[3])
-		end(err)
-		fmt.Println(path)
-		return
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if len(os.Args) > 1 && os.Args[1] == "shadow" {
@@ -105,7 +97,7 @@ func main() {
 	flag.Uint64Var(&set.seed, "seed", 1, "the seed of the library")
 	flag.IntVar(&set.speed, "speed", 20, "how many times faster than the real clock the programs wait")
 	flag.DurationVar(&set.limit, "limit", 30*time.Minute, "how long one container can take")
-	flag.StringVar(&set.reference, "reference", "", "the program that is right, built with the clock of the comparison")
+	flag.StringVar(&set.reference, "reference", "", "the program that is right, which is a build of another commit")
 	flag.StringVar(&set.candidate, "candidate", "", "the program to compare with it, several with commas, or nothing to compare the reference with itself")
 	flag.StringVar(&set.differences, "differences", "", "a file to write every difference to, in the form of testdata/intended.json")
 	flag.StringVar(&set.ported, "ported", "", "what the candidate runs: modes and facts with commas, all, or present for those that it has. The reference runs the others")
@@ -274,20 +266,18 @@ func sumOf(paths ...string) (string, error) {
 // programs returns what runs each step on the reference side and on the
 // candidate side.
 func (s *settings) programs() (reference, candidate func(step) program, err error) {
-	right := program{Name: "reference", Path: s.reference}
+	preload, err := clock.Library(filepath.Join(s.work, "clock", runtime.GOARCH))
+	if err != nil {
+		return nil, nil, err
+	}
+	right := program{Name: "reference", Path: s.reference, Preload: preload}
 	reference = func(step) program { return right }
 	if s.candidate == "" {
 		return reference, reference, nil
 	}
 	var others []program
 	for at, path := range s.candidates() {
-		other := program{Name: candidateName(at), Path: path, Candidate: true}
-		if _, err := buildinfo.ReadFile(path); err != nil { // It is no Go program.
-			if other.Preload, err = clock.Library(filepath.Join(s.work, "clock", runtime.GOARCH)); err != nil {
-				return nil, nil, err
-			}
-		}
-		others = append(others, other)
+		others = append(others, program{Name: candidateName(at), Path: path, Candidate: true, Preload: preload})
 	}
 	return reference, func(one step) program {
 		for at, other := range others {

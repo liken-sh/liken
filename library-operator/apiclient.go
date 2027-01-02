@@ -1,11 +1,10 @@
 package main
 
-// The shared apiclient package sends every write, and every read that
-// the watches do not answer. Each request carries the context of the
-// pass that sends it (apiclient.Client.WithContext), so a pass that ends
-// takes its requests with it. The shared client imports nothing from
-// k8s.io, so the pod build links no client-go. Only the watches and the
-// Lease use client-go (watch.go and leader.go).
+// The shared apiclient package sends every write, and every read that the
+// watches do not answer. Each request carries the context of the pass that
+// sends it (apiclient.Client.WithContext), so a pass that ends takes its
+// requests with it. Only the watches and the Lease use client-go (watch.go and
+// leader.go).
 
 import (
 	"context"
@@ -24,9 +23,8 @@ import (
 var serviceAccountDir = apiclient.ServiceAccountDir
 
 // inClusterClient builds the client from the pod's environment and its
-// ServiceAccount. timeout limits each request. The caller names it,
-// because the operator's limit comes from the election, and this file is
-// in the pod build, which must not link the election package.
+// ServiceAccount. timeout limits each request. The caller names it, because
+// the operator's limit comes from the election.
 func inClusterClient(timeout time.Duration) (*apiclient.Client, error) {
 	return apiclient.InCluster(apiclient.InClusterOptions{
 		ServiceAccountDir: serviceAccountDir,
@@ -60,52 +58,17 @@ func drain(body io.ReadCloser) {
 	_ = body.Close()
 }
 
-// Every API server answers /version, and the answer needs no RBAC
-// rule, so it is the cheapest proof that the client reached the
-// server it was configured for.
-const versionPath = "/version"
-
-// Version holds the one field of /version the operator reports.
-type Version struct {
-	GitVersion string `json:"gitVersion"`
-}
-
-func ServerVersion(ctx context.Context, client *apiclient.Client) (Version, error) {
-	var version Version
-	if err := client.WithContext(ctx).RequestJSON(http.MethodGet, versionPath, nil, &version); err != nil {
-		return Version{}, err
-	}
-	return version, nil
-}
-
 // The collection paths. Libraries are listed and watched across every
 // namespace and written back per namespace. The storage and the pods
 // are ordinary core-group objects: a claim and a pod are namespaced,
 // and a volume is not.
 const (
-	librariesPath = "/apis/" + libraryAPIVersion + "/libraries"
-	// The Catalogs, listed and watched across every namespace and
-	// written back per namespace, the same shape as the Libraries.
-	catalogsPath = "/apis/" + libraryAPIVersion + "/catalogs"
-	// The Players, listed and watched across every namespace,
-	// read-only. A Player is media-operator's object, and this operator
-	// reads the collection to find the screens delegated to it.
-	playersPath = "/apis/" + playerAPIVersion + "/players"
-	// The Plays of every namespace. The operator creates a Play in one
-	// namespace and reads the whole collection back, because progress
-	// is recorded for every Play in the cluster and not only for the
-	// ones a screen of this operator's asked for.
-	playsAllPath = "/apis/" + playerAPIVersion + "/plays"
 	// The people, cluster-scoped, in the group people-operator serves.
 	peoplePath = "/apis/" + personAPIVersion + "/people"
-	// The MediaPreferences, cluster-scoped and read-only here, for the
-	// household zone the screen pods carry.
-	mediaPreferencesPath = "/apis/" + playerAPIVersion + "/mediapreferences"
 
 	libraryPrefix = "/apis/" + libraryAPIVersion + "/namespaces/"
 	corePrefix    = "/api/v1/namespaces/"
 	volumesPath   = "/api/v1/persistentvolumes"
-	podsAllPath   = "/api/v1/pods"
 
 	// The StorageClasses, cluster-scoped in the storage group, read by
 	// name for the provisioner behind the class a claim names.
@@ -381,17 +344,6 @@ func ForceDeletePod(ctx context.Context, c *apiclient.Client, namespace, name, u
 	return err == nil, err
 }
 
-// GetService reads one Service by name from the API server. The pass
-// reads the Services it stands from the watch, and through this only
-// where the memo says the watch's copy is not current (objectcache.go).
-func GetService(ctx context.Context, c *apiclient.Client, namespace, name string) (*Service, error) {
-	service := &Service{}
-	if err := c.WithContext(ctx).RequestJSON(http.MethodGet, servicesPath(namespace)+"/"+name, nil, service); err != nil {
-		return nil, err
-	}
-	return service, nil
-}
-
 func CreateService(ctx context.Context, c *apiclient.Client, service *Service) (*Service, error) {
 	body, err := json.Marshal(service)
 	if err != nil {
@@ -414,16 +366,6 @@ func DeleteService(ctx context.Context, c *apiclient.Client, namespace, name str
 		return nil
 	}
 	return err
-}
-
-// GetConfigMap reads one ConfigMap by name. The pass reads the people
-// ConfigMap from the watch instead; a test reads it through this.
-func GetConfigMap(ctx context.Context, c *apiclient.Client, namespace, name string) (*ConfigMap, error) {
-	configMap := &ConfigMap{}
-	if err := c.WithContext(ctx).RequestJSON(http.MethodGet, configMapsPath(namespace)+"/"+name, nil, configMap); err != nil {
-		return nil, err
-	}
-	return configMap, nil
 }
 
 func CreateConfigMap(ctx context.Context, c *apiclient.Client, configMap *ConfigMap) (*ConfigMap, error) {

@@ -1,8 +1,8 @@
 # The Go images copy go.mod, go.sum, the Go sources in this directory and in
-# subtitletracks/ and cli/, the schemas in schema/, and nothing else.
+# cli/, the schemas in schema/, and nothing else.
 # Everything below is documentation, plans, manifests, examples, test data,
-# smoke scripts, generated skills, a workstation's build output, or a Rust
-# crate. Sending any of it to the daemon costs the build time and no Go
+# smoke scripts, generated skills, a workstation's build output, the
+# comparison, or a Rust crate. Sending any of it to the daemon costs the build time and no Go
 # build reads it. A change to any of it must not rebuild the Go images, and
 # CI selects images by what this file leaves in. A cargo target directory
 # has gigabytes on a workstation.
@@ -13,6 +13,7 @@ plans
 testdata
 local
 media-browser
+comparison
 container
 nfo
 programs

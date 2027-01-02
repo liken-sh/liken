@@ -193,6 +193,23 @@ fn a_trailer_is_pulled_beside_its_title() {
 }
 
 #[test]
+fn a_trailer_that_somebody_deleted_is_pulled_again() {
+    let rig = a_trailer();
+    pulled::run_with(&rig.work(), &GOOD).unwrap();
+    rig.walk_everything();
+    rig.requests();
+    pulled::run_with(&rig.work(), &GOOD).unwrap();
+    assert_eq!(rig.requests(), [""; 0]);
+
+    let path = format!("{TITLE}/trailers/Harbor Lights (1931) Trailer [480p].mp4");
+    fs::remove_file(rig.root().join(&path)).unwrap();
+    rig.walk_everything();
+    pulled::run_with(&rig.work(), &GOOD).unwrap();
+
+    assert_eq!(rig.read(&path), "a video");
+}
+
+#[test]
 fn a_file_that_is_no_trailer_leaves_nothing() {
     for tools in [
         Tools {

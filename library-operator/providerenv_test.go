@@ -1,7 +1,7 @@
 package main
 
-// What these tests read: the provider keys the enricher's containers receive,
-// one per block the Library's sources reach.
+// The provider keys that the containers of a library Job receive, one for each
+// block that the Library's sources reach.
 
 import (
 	"testing"
@@ -23,14 +23,13 @@ func libraryWithSources(sources ...string) *Library {
 	return library
 }
 
-// The variable one block's key travels in. The identity fact reads
-// TMDB_TOKEN, which is that rule for tmdb.
+// The variable one block's key travels in.
 func TestTheVariableOfEachProviderKey(t *testing.T) {
 	cases := []struct {
 		block string
 		want  string
 	}{
-		{block: providerBlockTMDb, want: tmdbTokenVariable},
+		{block: providerBlockTMDb, want: "TMDB_TOKEN"},
 		{block: providerBlockOMDb, want: "OMDB_TOKEN"},
 		{block: providerBlockFanart, want: "FANART_TOKEN"},
 	}
@@ -67,10 +66,10 @@ func TestTheProviderKeysOfALibrary(t *testing.T) {
 		{name: "a source that does not exist", sources: []string{"nothing"}, want: []string{}},
 		{name: "one account with each provider that takes a key",
 			sources: []string{"tmdb", "omdb", "fanart"},
-			want:    []string{tmdbTokenVariable, "OMDB_TOKEN", "FANART_TOKEN"}},
+			want:    []string{"TMDB_TOKEN", "OMDB_TOKEN", "FANART_TOKEN"}},
 		{name: "the sources in the order they are asked",
 			sources: []string{"omdb", "tmdb"},
-			want:    []string{"OMDB_TOKEN", tmdbTokenVariable}},
+			want:    []string{"OMDB_TOKEN", "TMDB_TOKEN"}},
 		{name: "a provider that takes no key", sources: []string{"tvmaze"}, want: []string{}},
 		{name: "a provider that is not Ready", sources: []string{"refused"}, want: []string{}},
 		{name: "the first account of a block wins",

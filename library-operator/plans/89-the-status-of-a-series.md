@@ -10,12 +10,12 @@ Status on 2026-11-08: a future plan. Nothing is built.
 
 The catalog holds no status for a series. TVmaze's show answers
 `status`, as `Running` or `Ended`, and TMDb's TV details answer
-`status` and `in_production`, but the facts of `tvmazefacts.go` and
-`tmdbfacts.go` decode neither field. So the career axis of plan 88
-guesses: a series runs when its newest episode in the library aired in
-the last 2 years, and only a running series draws its run, as a bar
-from its first year to now. An ended series draws no run, and a series
-whose library is missing its newest seasons reads as ended.
+`status` and `in_production`, but `tvmaze.rs` and `tmdb/details.rs` of
+`programs/src/providers/` decode neither field. So the career axis of
+plan 88 guesses: a series runs when its newest episode in the library
+aired in the last 2 years, and only a running series draws its run, as
+a bar from its first year to now. An ended series draws no run, and a
+series whose library is missing its newest seasons reads as ended.
 
 ## The proposal
 

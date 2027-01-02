@@ -56,6 +56,7 @@ updates:
       - /indi/shim
       - /kubernetes
       - /library-operator
+      - /library-operator/comparison
       - /library-operator/docs
       - /liken
       - /liken/docs
