@@ -7,6 +7,10 @@ import (
 	"github.com/liken-sh/liken/kubernetes/progressclock"
 )
 
+// clockAnnotation is the version of the position that a Play starts at, set
+// by the program that created the Play.
+const clockAnnotation = "media.liken.sh/clock"
+
 // The command container's environment is immutable and survives an
 // operator restart between creating the pod and writing the Play's status.
 // An older pod without an attempt keeps its existing wire format.

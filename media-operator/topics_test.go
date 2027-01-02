@@ -11,7 +11,6 @@ func TestTopicBuildersExtendTheBase(t *testing.T) {
 	}{
 		{name: "remote events", got: remoteEventsTopic(base, "house", "sofa"), want: "liken/media/remotes/house/sofa/events"},
 		{name: "remote focus", got: remoteFocusTopic(base, "house", "sofa"), want: "liken/media/remotes/house/sofa/focus"},
-		{name: "remote focus cycle", got: remoteFocusCycleTopic(base, "house", "sofa"), want: "liken/media/remotes/house/sofa/focus/cycle"},
 		{name: "remote availability", got: remoteAvailabilityTopic(base, "house", "sofa"), want: "liken/media/remotes/house/sofa/availability"},
 		{name: "remote availability filter", got: remoteAvailabilityFilter(base), want: "liken/media/remotes/+/+/availability"},
 		{name: "remote codes filter", got: remoteCodesFilter(base), want: "liken/media/remotes/+/+/codes"},
@@ -94,7 +93,7 @@ func TestParsePlayTopicNamesThePlayAndTheKind(t *testing.T) {
 func TestTheFocusParsersDoNotCrossMatch(t *testing.T) {
 	base := defaultTopicBase
 	focus := remoteFocusTopic(base, "house", "sofa")
-	cycle := remoteFocusCycleTopic(base, "house", "sofa")
+	cycle := remoteFocusTopic(base, "house", "sofa") + "/cycle"
 	events := remoteEventsTopic(base, "house", "sofa")
 
 	if ns, name, ok := parseRemoteFocusTopic(base, focus); !ok || ns != "house" || name != "sofa" {
@@ -134,7 +133,7 @@ func TestTheRemoteParsersMatchTheirOwnTopicAlone(t *testing.T) {
 		{name: "availability", parse: parseRemoteAvailabilityTopic, topic: availability, namespace: "house", remote: "sofa", ok: true},
 		{name: "availability against codes", parse: parseRemoteAvailabilityTopic, topic: codes},
 		{name: "availability against focus", parse: parseRemoteAvailabilityTopic, topic: remoteFocusTopic(base, "house", "sofa")},
-		{name: "availability against the cycle topic", parse: parseRemoteAvailabilityTopic, topic: remoteFocusCycleTopic(base, "house", "sofa")},
+		{name: "availability against the cycle topic", parse: parseRemoteAvailabilityTopic, topic: remoteFocusTopic(base, "house", "sofa") + "/cycle"},
 		{name: "availability against a play", parse: parseRemoteAvailabilityTopic, topic: playAvailabilityTopic(base, "house", "movie")},
 		{name: "availability under another base", parse: parseRemoteAvailabilityTopic, topic: "other/remotes/house/sofa/availability"},
 		{name: "codes", parse: parseRemoteCodesTopic, topic: codes, namespace: "house", remote: "sofa", ok: true},

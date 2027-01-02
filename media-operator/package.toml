@@ -4,7 +4,7 @@ name = "media-operator"
 license = "MIT"
 
 [depends]
-components = ["brand", "ffmpeg", "fonts", "kubernetes", "media-screen", "mpv", "mqtt-operator", "notices", "toolchains", "trust", "vaapi", "vulkan"]
+components = ["brand", "ffmpeg", "fonts", "kubernetes", "media-screen", "mpv", "mqtt-client", "mqtt-operator", "notices", "progress-clock", "toolchains", "trust", "vaapi", "vulkan"]
 
 [docs]
 prefix = "media"
@@ -37,7 +37,7 @@ run = "make test-rust"
 timeout = 20
 env = { WLR_RENDERER = "pixman" }
 apt = ["cage", "wlr-randr", "mesa-vulkan-drivers", "libvulkan1", "libwayland-client0", "libxkbcommon0"]
-coverage = ["coverage-idle-screen.xml", "coverage-display.xml"]
+coverage = ["coverage-idle-screen.xml", "coverage-display.xml", "coverage-mpv-ipc.xml"]
 
 # cargo fmt, clippy, and the tests of the program of the player container, with
 # their coverage floor.
@@ -48,37 +48,47 @@ dir = "player"
 run = "make test"
 coverage = ["coverage-player.xml"]
 
+# The same for the program of the command sidecar.
+[[jobs]]
+name = "rust-sidecar"
+toolchain = "rust"
+dir = "sidecar"
+run = "make test"
+coverage = ["coverage-sidecar.xml"]
+
 # Runs the formatters, linters, and file checks in
 # .pre-commit-config.yaml.
 [[jobs]]
 name = "prek"
 toolchain = "prek"
 # The go and Rust jobs already run these hooks' checks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-player"]
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-player", "cargo-fmt-sidecar"]
 
 [outputs]
 deploy = "deploy"
 
-# The operator image also ships /media-operator-pod, the program built
-# with the `pod` tag, which every sidecar container runs.
-# media-operator-sidecar is a second name for the same image, so a
-# repository that runs only the sidecars can pin an image whose name
-# does not suggest the controller.
-#
 # Every image built from this module's go.mod takes the kubernetes
 # module and mqtt-operator as build contexts, because go.mod replaces
 # them with ../kubernetes and ../mqtt-operator. The screen images build from
 # the Rust workspace alone, and the player image from the crate in player/.
+# The sidecar image builds from the crate in sidecar/ and, for the pods of a
+# Remote, from the Go module.
 #
 # The player and screen images copy the image of the fonts component. They
 # also take toolchains as a build context, for the cargo-auditable that
 # toolchains/cargo-auditable/fetch.sh pins.
 [[outputs.images]]
 name = "media-operator"
-description = "media-operator, and the pod build of the same program that each sidecar runs."
+description = "media-operator, which plays media on a machine's screens and speakers."
 file = "Dockerfile"
-aliases = ["media-operator-sidecar"]
 contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }
+
+[[outputs.images]]
+name = "media-operator-sidecar"
+description = "The programs that media-operator runs beside mpv and for each Remote."
+file = "Dockerfile.sidecar"
+contexts = { kubernetes = "kubernetes", media-screen = "media-screen", mqtt = "mqtt-operator", mqtt-client = "mqtt-client", notices = "notices", progress-clock = "progress-clock", toolchains = "toolchains" }
+smoke = "media-operator/smoke/media-operator-sidecar.sh"
 
 [[outputs.images]]
 name = "media-operator-player"

@@ -1,15 +1,13 @@
-// The roles, the file names, and the languages of the subtitle rule against
-// the cases that media-operator's tests read. The file is media-operator's,
-// and media-screen's package.toml names it in the Rust job's reads, so a
-// change to it runs this test too. The media browser's tests read the
-// cases of the choice from the same file.
+// The subtitle rule against the cases of `testdata/subtitle-rule.json`.
 
 use serde_json::Value;
 
+use super::choice::{Choice, choose};
+use super::preferences::Preferences;
 use super::subtitle::{self, Track};
 use crate::language;
 
-const CASES: &str = include_str!("../../../media-operator/testdata/subtitle-rule.json");
+const CASES: &str = include_str!("../../testdata/subtitle-rule.json");
 
 fn cases() -> Value {
     serde_json::from_str(CASES).expect("the shared cases parse")
@@ -77,7 +75,7 @@ fn each(section: &str) -> Vec<Value> {
 }
 
 #[test]
-fn every_track_takes_the_role_media_operator_gives_it() {
+fn every_track_takes_its_role() {
     let all = cases();
     for case in each("classify") {
         let roles: Vec<&str> = subtitle::classify(&tracks(&all, &case))
@@ -89,7 +87,7 @@ fn every_track_takes_the_role_media_operator_gives_it() {
 }
 
 #[test]
-fn a_file_name_says_what_media_operator_reads_from_it() {
+fn a_file_name_gives_the_language_and_the_flags() {
     for case in each("fileNames") {
         let parsed = subtitle::file_name(&text(&case, "name"));
         assert_eq!(
@@ -106,7 +104,7 @@ fn a_file_name_says_what_media_operator_reads_from_it() {
 }
 
 #[test]
-fn two_tags_name_the_same_language_where_media_operator_says_so() {
+fn two_tags_can_name_the_same_language() {
     for case in each("sameLanguage") {
         assert_eq!(
             language::same(&text(&case, "a"), &text(&case, "b")),
@@ -114,6 +112,34 @@ fn two_tags_name_the_same_language_where_media_operator_says_so() {
             "{} and {}",
             text(&case, "a"),
             text(&case, "b")
+        );
+    }
+}
+
+// The mpv id of the chosen track, 0 for none, and -1 where mpv's own
+// choice stands, as the cases write it.
+fn id(choice: Choice) -> i64 {
+    match choice {
+        Choice::Track(index) => index as i64 + 1,
+        Choice::None => 0,
+        Choice::Keep => -1,
+    }
+}
+
+#[test]
+fn the_rule_chooses_one_track_or_none() {
+    let all = cases();
+    for case in each("choose") {
+        let chosen = choose(
+            &subtitle::classify(&tracks(&all, &case)),
+            &text(&case, "audio"),
+            &Preferences::parse(&case["prefs"].to_string()),
+        );
+        assert_eq!(
+            id(chosen),
+            case["want"].as_i64().unwrap_or_default(),
+            "{}",
+            text(&case, "name")
         );
     }
 }

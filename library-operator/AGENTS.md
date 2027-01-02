@@ -86,8 +86,8 @@ a plan here and name the component that implements it.
   each. A read must not start another read while it takes its rows.
 - `cli/facts.go` has a copy of the operator's `factVocabulary`, so
   when you add a fact to the operator, add it there too.
-- The browser and `media-operator`'s command sidecar read the cases of
-  the subtitle rule from `media-operator/testdata/subtitle-rule.json`.
-  The browser selects tracks in `tracks/`. The browser and
-  `media-operator`'s display both get their track roles, language
-  names, and format labels from `media-screen`.
+- The browser marks the subtitle track that a film will show. It and
+  `media-operator`'s command sidecar choose with the same rule, in
+  `media-screen/src/tracks/choice.rs`. The browser and `media-operator`'s
+  display both get their track roles, language names, and format labels
+  from `media-screen`.

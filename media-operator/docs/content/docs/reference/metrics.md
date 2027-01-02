@@ -25,8 +25,9 @@ components:
 
 Every process serves `liken_build_info{component, version}`, a gauge
 that is always 1 and gives the component and the version that the
-process runs. The operator, the command sidecar, and `media-api` also
-serve the standard `go_*` and `process_*` metrics.
+process runs. The operator and `media-api` also serve the standard
+`go_*` and `process_*` metrics. The command sidecar serves the
+`process_*` metrics.
 
 | Component | Metric | Type | What it measures |
 | --- | --- | --- | --- |

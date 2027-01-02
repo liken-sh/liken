@@ -62,20 +62,3 @@ func TestALineGoesToTheGivenWriter(t *testing.T) {
 
 	mustMatchAll(t, log.lines(), []string{"remote: KEY_UP pressed"})
 }
-
-func TestRemoteOfTopicReturnsNamespaceAndNameOfTheTopicsRemote(t *testing.T) {
-	cases := []struct {
-		topic string
-		want  string
-	}{
-		{topic: remoteEventsTopic(defaultTopicBase, "den", "tv-remote"), want: "den/tv-remote"},
-		{topic: remoteFocusTopic(defaultTopicBase, "den", "pad"), want: "den/pad"},
-		{topic: remoteFocusCycleTopic("a/remotes/b", "den", "pad"), want: "den/pad"},
-		{topic: "somewhere/else", want: "somewhere/else"},
-	}
-	for _, each := range cases {
-		t.Run(each.topic, func(t *testing.T) {
-			mustMatch(t, remoteOfTopic(each.topic), each.want)
-		})
-	}
-}

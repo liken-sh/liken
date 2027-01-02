@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 )
 
 // logLine writes one formatted line to out, or to standard output when
@@ -22,18 +21,4 @@ func logLine(out io.Writer, format string, args ...any) {
 		out = os.Stdout
 	}
 	fmt.Fprintf(out, format+"\n", args...)
-}
-
-// remoteOfTopic returns namespace/name from a Remote's topic,
-// <base>/remotes/<namespace>/<name>/<kind>. The base can itself contain
-// a "remotes" segment, so the search starts at the end. A topic of any
-// other shape is returned unchanged, so the log line still shows it.
-func remoteOfTopic(topic string) string {
-	parts := strings.Split(topic, "/")
-	for index := len(parts) - 1; index >= 0; index-- {
-		if parts[index] == "remotes" && index+2 < len(parts) {
-			return parts[index+1] + "/" + parts[index+2]
-		}
-	}
-	return topic
 }

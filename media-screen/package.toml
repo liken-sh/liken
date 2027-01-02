@@ -1,5 +1,6 @@
-# A Rust library that publishes no output. media-operator's idle screen
-# and library-operator's media browser link it by path, so each lists it
+# A Rust library that publishes no output. media-operator's idle screen,
+# display, and command sidecar and library-operator's media browser link it
+# by path, so each lists it
 # in its own `components`, and a change here runs their jobs too.
 [package]
 name = "media-screen"
@@ -10,10 +11,6 @@ name = "rust"
 toolchain = "rust"
 run = "make test"
 coverage = ["coverage-media-screen.xml"]
-# The subtitle roles in src/tracks are the ones that media-operator's
-# command sidecar gives. Both programs' tests read the rule's cases from
-# this one file, so a change to it runs both.
-reads = ["media-operator/testdata/subtitle-rule.json"]
 
 # Runs the hooks of .pre-commit-config.yaml.
 [[jobs]]

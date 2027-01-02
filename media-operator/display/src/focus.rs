@@ -2,6 +2,7 @@
 //! tracks whether the on-screen display (OSD) is shown, which stop has
 //! focus, and whether mpv is paused. It draws nothing.
 
+use mpv_ipc::message;
 use serde_json::json;
 
 use crate::cast::Cast;
@@ -67,19 +68,6 @@ const STOPS: [Stop; 7] = [
     Stop::Images,
     Stop::Strip,
 ];
-
-/// The script-message that asks the command sidecar to end the run. The
-/// sidecar publishes the end of the run to the bus, and then quits mpv with
-/// exit code 0, so the pod ends as `Completed` and not `Error`. The display
-/// does not quit mpv itself, because the end of the run must reach the bus
-/// while mpv still draws the film.
-const EXIT: &str = "liken-exit";
-
-/// The script-message that taking the up-next offer sends. The command
-/// sidecar publishes `play-next` with the offer's request on the Player's
-/// commands topic, and the program that created the Play creates the next
-/// one.
-const NEXT: &str = "liken-next";
 
 /// The modules that a press can reach, and the film state they read.
 pub struct Parts<'a> {
@@ -472,11 +460,11 @@ impl Focus {
 }
 
 fn exit() -> Command {
-    vec![json!("script-message"), json!(EXIT)]
+    vec![json!("script-message"), json!(message::EXIT)]
 }
 
 fn next() -> Command {
-    vec![json!("script-message"), json!(NEXT)]
+    vec![json!("script-message"), json!(message::NEXT_REQUEST)]
 }
 
 /// Sets `pause` instead of toggling it, so a film that is already paused

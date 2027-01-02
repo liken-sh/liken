@@ -106,6 +106,7 @@ updates:
       - /library-operator/titles
       - /media-operator
       - /media-operator/player
+      - /media-operator/sidecar
       - /media-screen
       - /midi-operator
       - /midi-operator/chord

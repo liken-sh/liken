@@ -1,5 +1,5 @@
 # The build context holds only the Cargo workspace files and the
-# manifests and sources of the `idle` and `display` crates, so a change
+# manifests and sources of the workspace's crates, so a change
 # to any other file, including the tests in `idle/tests/`, does not
 # rebuild the screen images.
 *
@@ -10,3 +10,5 @@
 !idle/src/
 !display/Cargo.toml
 !display/src/
+!mpv-ipc/Cargo.toml
+!mpv-ipc/src/

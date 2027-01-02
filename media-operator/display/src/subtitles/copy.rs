@@ -31,8 +31,8 @@ use crate::film::Screen;
 /// the original and the number counts the copies that the display wrote.
 /// mpv reports the file as the copy's `external-filename`, so the display
 /// finds the original of a copy from the name. The command sidecar leaves
-/// a track with this name out of its choice, by `displayCopyPrefix` in
-/// `subtitletracks.go`.
+/// a track with this name out of its choice
+/// (`sidecar/src/command/subtitles.rs`).
 const FILE_PREFIX: &str = "media-display-copy.";
 
 /// The name of the file of copy `number` of the original `identity`.

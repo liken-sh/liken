@@ -6,13 +6,16 @@ FROM rust AS deps
 WORKDIR /src
 
 # The manifests come before the sources, so a source edit reuses the
-# cached dependency layer. The workspace has two path dependencies outside
+# cached dependency layer. mpv-ipc comes with its sources, because it is
+# small and seldom changes. The workspace has two path dependencies outside
 # this directory: liken-iced from the `brand` build context and
 # media-screen from the `media-screen` build context. Each is copied to
 # the same path relative to /src that it has relative to this component.
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY idle/Cargo.toml idle/
 COPY display/Cargo.toml display/
+COPY mpv-ipc/Cargo.toml mpv-ipc/
+COPY mpv-ipc/src/ mpv-ipc/src/
 COPY --from=brand iced/Cargo.toml iced/Cargo.lock /brand/iced/
 COPY --from=media-screen Cargo.toml /media-screen/
 

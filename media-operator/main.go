@@ -4,9 +4,6 @@
 // and pods, publishes each Remote's key table, and writes every status.
 // The other roles run in pods:
 //
-//   - `command` is the playback pod's command sidecar. It owns mpv's
-//     IPC socket, reads the controllers' key events and the commands
-//     topic, and publishes the report.
 //   - `remote` is the pod that reads one controller. It reads the
 //     controller's input nodes, translates each event through the key
 //     table the operator publishes for that Remote, and publishes the
@@ -18,12 +15,14 @@
 //     metrics code, and version. It has its own image because the mux
 //     needs ffmpeg.
 //
-// The player container of the playback pod runs no role of this program.
-// It runs the Rust program in player/, which builds mpv's arguments and
-// execs mpv.
+// The playback pod runs no role of this program. Its player container
+// runs the Rust program in player/, which builds mpv's arguments and
+// execs mpv. Its command sidecar runs the Rust program in sidecar/, which
+// owns mpv's IPC socket, reads the controllers' key events and the
+// commands topic, and publishes the report.
 //
 // The program has two builds. The pod build, with the build tag pod,
-// runs the roles in the operator's pods, and leaves out client-go's
+// runs the `remote` role, and leaves out client-go's
 // leader election (leader_pod.go). The operator and the api run the
 // full build, because each one runs behind a leader election: the
 // operator's reconcile, and the api's signer.
@@ -37,9 +36,8 @@ package main
 
 import "os"
 
-// The paths of the two builds in the operator image. The operator runs
-// the full build, and the sidecars it creates run the pod build. The api
-// image contains only the full build.
+// The paths of the two builds. The operator image and the api image have
+// the full build, and the sidecar image has the pod build.
 const (
 	operatorBinary = "/media-operator"
 	podBinary      = "/media-operator-pod"
@@ -49,9 +47,8 @@ const (
 // command of each container it creates, overriding the image's
 // entrypoint. The operator itself runs with no argument.
 const (
-	remoteMode  = "remote"
-	commandMode = "command"
-	apiMode     = "api"
+	remoteMode = "remote"
+	apiMode    = "api"
 )
 
 func main() {
@@ -59,9 +56,6 @@ func main() {
 		switch os.Args[1] {
 		case remoteMode:
 			runReader()
-			return
-		case commandMode:
-			runCommand()
 			return
 		case apiMode:
 			runAPI()

@@ -33,17 +33,10 @@ const (
 	availabilityOffline = "offline"
 )
 
-// playAvailability builds a playback pod's availability payload: the
-// word, a space, and the pod's UID, or the word alone when the UID is
-// empty. The broker can publish an old pod's Last Will after the Play's
-// new pod has come online, and the UID lets the operator ignore it.
-func playAvailability(word, pod string) []byte {
-	if pod == "" {
-		return []byte(word)
-	}
-	return []byte(word + " " + pod)
-}
-
+// parsePlayAvailability reads a playback pod's availability payload: the
+// word, a space, and the pod's UID, or the word alone when the pod has no
+// UID. The broker can publish an old pod's Last Will after the Play's new
+// pod has come online, and the UID lets the operator ignore it.
 func parsePlayAvailability(payload []byte) (online bool, pod string) {
 	word, pod, _ := strings.Cut(string(payload), " ")
 	return word == availabilityOnline, pod
@@ -98,13 +91,14 @@ func remoteFocusTopic(base, namespace, name string) string {
 	return base + "/remotes/" + namespace + "/" + name + "/focus"
 }
 
-// remoteFocusCycleTopic receives a request to move the focus mark to
+// remoteFocusCycleFilter matches the cycle topic of every Remote,
+// <focus topic>/cycle. It receives a request to move the focus mark to
 // the next Player, not retained. The pod of the Player that has focus
 // publishes it when the source key is pressed: the playback pod's
 // command sidecar while a Play runs, and the idle screen client
 // otherwise.
-func remoteFocusCycleTopic(base, namespace, name string) string {
-	return base + "/remotes/" + namespace + "/" + name + "/focus/cycle"
+func remoteFocusCycleFilter(base string) string {
+	return base + "/remotes/+/+/focus/cycle"
 }
 
 // remoteFocusFilter matches the focus topic of every Remote. The
@@ -112,10 +106,6 @@ func remoteFocusCycleTopic(base, namespace, name string) string {
 // broker returns the marks it published earlier.
 func remoteFocusFilter(base string) string {
 	return base + "/remotes/+/+/focus"
-}
-
-func remoteFocusCycleFilter(base string) string {
-	return base + "/remotes/+/+/focus/cycle"
 }
 
 // remoteAvailabilityTopic is where a Remote's reader pod publishes
@@ -352,7 +342,7 @@ func playStatusTopic(base, namespace, name string) string {
 }
 
 // playAvailabilityTopic is where the command sidecar publishes its
-// availability payload (playAvailability).
+// availability payload (parsePlayAvailability).
 func playAvailabilityTopic(base, namespace, name string) string {
 	return base + "/plays/" + namespace + "/" + name + "/" + playAvailabilityKind
 }

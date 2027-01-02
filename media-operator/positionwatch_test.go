@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -32,7 +33,8 @@ func TestAnHourOfPlaybackWritesOnlyOnTicks(t *testing.T) {
 		for tick := range 360 {
 			for second := range 10 {
 				time.Sleep(time.Second)
-				report.Position = formatPosition(float64(tick*10 + second + 1))
+				seconds := tick*10 + second + 1
+				report.Position = fmt.Sprintf("%d:%02d:%02d", seconds/3600, seconds%3600/60, seconds%60)
 				report.PositionVersion = clock.Next(time.Now())
 				media.reports.fold("house", "movie", report)
 			}

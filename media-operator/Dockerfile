@@ -1,20 +1,9 @@
-# The operator's image: static Go binaries on scratch, with no shell,
+# The operator's image: one static Go binary on scratch, with no shell,
 # libc, or tools. The operator holds the cluster credentials, so the
-# image has nothing in it to attack beyond the binaries.
+# image has nothing in it to attack beyond the binary.
 #
 # The component's other images build from the Dockerfiles beside this
-# one, and package.toml lists them. The sidecar image is this image under
-# a second name: package.toml lists it as an alias, and no Dockerfile
-# builds it. A release ships every image of the component together.
-#
-# The image holds two builds of the program. /media-operator is the full
-# build, which the operator runs. /media-operator-pod is built with the
-# `pod` build tag, and the roles in the operator's pods run it: the
-# sidecar in each playback pod and in each Remote's pod. It leaves out client-go's
-# leader election, which only the operator needs (leader_pod.go), so the
-# copy in every pod is smaller and uses less memory at start. Because the
-# sidecar image is this image, each node that runs a sidecar pulls both
-# binaries.
+# one, and package.toml lists them. A release ships every image of the component together.
 
 FROM golang AS build
 # With the default comma, `go` falls back to the module's origin only
@@ -41,14 +30,12 @@ COPY --from=mqtt mqtt/*.go /mqtt-operator/mqtt/
 COPY *.go ./
 # The api role embeds the OpenAPI document at compile time.
 COPY openapi.json ./
-# scratch has no loader, so CGO_ENABLED=0 builds static binaries.
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /media-operator . \
-    && CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /media-operator-pod .
-# License files of the Go standard library and of each module that either
+# scratch has no loader, so CGO_ENABLED=0 builds a static binary.
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /media-operator .
+# License files of the Go standard library and of each module that the
 # binary links. notices/go.sh says why the image needs them.
 COPY --from=notices go.sh /
-RUN CGO_ENABLED=0 sh /go.sh /notices . \
-    && CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
+RUN CGO_ENABLED=0 sh /go.sh /notices .
 
 FROM scratch
 # The trust component's CA bundle. A bus client checks an external
@@ -56,6 +43,5 @@ FROM scratch
 # /etc/ssl/certs.
 COPY --from=trust / /
 COPY --from=build /media-operator /media-operator
-COPY --from=build /media-operator-pod /media-operator-pod
 COPY --from=build /notices /
 ENTRYPOINT ["/media-operator"]

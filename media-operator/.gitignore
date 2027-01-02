@@ -14,12 +14,15 @@
 /coverage.out
 /coverage-idle-screen.xml
 /coverage-display.xml
+/coverage-mpv-ipc.xml
 /coverage-player.xml
+/coverage-sidecar.xml
 /coverage.html
 
-# The Rust build tree. The two crates are one cargo workspace, so cargo
+# The Rust build tree. The crates of the screens are one cargo workspace, so cargo
 # writes one target tree at the root and rebuilds anything it needs. It
 # never belongs to the tree.
 /target/
 /player/target/
+/sidecar/target/
 /cli/dist/

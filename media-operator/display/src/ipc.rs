@@ -8,6 +8,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use mpv_ipc::message::PRESENTATION_REQUEST;
+pub use mpv_ipc::message::{NEXT, PRESENTATION, SUMMON, VOLUME_CHANGED};
+pub use mpv_ipc::{Command, SOCKET_PATH, command, line};
+use mpv_ipc::{Line, SUCCESS, decode, get_property, observe};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
@@ -15,11 +19,6 @@ use tokio::sync::broadcast;
 use tokio::sync::mpsc::Sender;
 
 use crate::record::{self, Notes};
-
-/// mpv serves its socket on an `emptyDir` volume of the playback pod, not
-/// in the player container's `/tmp`, because the command sidecar is a
-/// second container that connects to the same socket.
-pub const SOCKET_PATH: &str = "/ipc/mpv.sock";
 
 /// Overrides `SOCKET_PATH`, for a local mpv that serves its socket
 /// somewhere else. The pod does not set it.
@@ -71,47 +70,9 @@ pub fn observe_script() -> [String; 2] {
             json!("unobserve_property"),
             json!(SCRIPT_OBSERVATION),
         ]),
-        line(&vec![
-            json!("observe_property"),
-            json!(SCRIPT_OBSERVATION),
-            json!(SCRIPT),
-        ]),
+        line(&observe(SCRIPT_OBSERVATION, SCRIPT)),
     ]
 }
-
-/// The message that shows the display and arms the idle hide timer. It
-/// does not move focus.
-pub const SUMMON: &str = "summon";
-
-/// The display sends this script message once, after it registers its
-/// observers. mpv does not keep a message for a client that connects
-/// later, so the sidecar can send the current item's block before the
-/// display is there to receive it. The sidecar sends the block again when
-/// it receives this message.
-pub const PRESENTATION_REQUEST: &str = "liken-presentation-request";
-
-/// The message the sidecar sends with the current item's block, as one JSON
-/// string.
-pub const PRESENTATION: &str = "presentation";
-
-/// The message the sidecar sends with the Play's up-next block, as one JSON
-/// string. It sends it at start and again each time it resends the
-/// presentation. When the Play has no next work the sidecar sends none, and
-/// the display draws no up-next card.
-pub const NEXT: &str = "next";
-
-/// The message the sidecar sends when a new message arrives on the
-/// `Player`'s volume topic. Its arguments are the level from 0.0 to 1.0,
-/// `yes` or `no` for mute, and `yes` or `no` for whether the display draws
-/// the volume row, as in `volume-changed 0.63 no yes`. The sidecar does not
-/// send it for the retained message it receives when it subscribes,
-/// because that message restores the volume of a starting pod and is not a
-/// change that a person made.
-pub const VOLUME_CHANGED: &str = "volume-changed";
-
-/// The request id of a command whose reply the display does not match to
-/// its sender. Observes and the commands of key presses use other ids.
-const UNMATCHED_ID: u64 = 0;
 
 /// How long a connection attempt, or the gate's read of its properties,
 /// waits before it fails.
@@ -137,91 +98,6 @@ pub enum Event {
     /// The socket closed. `Ipc::serve` connects again.
     Detached,
 }
-
-/// One line read from mpv's socket.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Incoming {
-    /// The reply to a command. `error` is `success` when mpv ran the
-    /// command.
-    Reply {
-        id: u64,
-        data: Value,
-        error: String,
-    },
-    Event(Event),
-}
-
-/// A command for mpv: the command name followed by its arguments.
-pub type Command = Vec<Value>;
-
-/// The line for a command whose reply is not matched to its sender. The
-/// frame loop has no socket, so it sends the line to the socket task over
-/// a channel.
-pub fn line(command: &Command) -> String {
-    self::command(UNMATCHED_ID, command.clone())
-}
-
-/// One command as a line of newline-delimited JSON. mpv copies `id` into
-/// the reply as `request_id`.
-pub fn command(id: u64, arguments: Vec<Value>) -> String {
-    format!("{}\n", json!({ "command": arguments, "request_id": id }))
-}
-
-/// The command that makes mpv send a property now and on every change.
-pub fn observe(id: u64, name: &str) -> String {
-    command(id, vec![json!("observe_property"), json!(id), json!(name)])
-}
-
-pub fn get_property(id: u64, name: &str) -> String {
-    command(id, vec![json!("get_property"), json!(name)])
-}
-
-/// Parse one line from mpv. It returns `None` for a line that is not JSON
-/// and for an event the display does not use.
-pub fn decode(line: &str) -> Option<Incoming> {
-    // Fields are moved out of the parsed value instead of cloned, because a
-    // `track-list` change carries the whole list.
-    let Value::Object(mut message) = serde_json::from_str::<Value>(line).ok()? else {
-        return None;
-    };
-    let event = message.remove("event");
-    match event.as_ref().and_then(Value::as_str) {
-        Some("property-change") => {
-            let Some(Value::String(name)) = message.remove("name") else {
-                return None;
-            };
-            let value = message.remove("data").unwrap_or(Value::Null);
-            Some(Incoming::Event(Event::Property { name, value }))
-        }
-        Some("client-message") => {
-            let Some(Value::Array(arguments)) = message.remove("args") else {
-                return None;
-            };
-            let arguments = arguments
-                .into_iter()
-                .map(|argument| match argument {
-                    Value::String(word) => word,
-                    other => other.to_string(),
-                })
-                .collect();
-            Some(Incoming::Event(Event::Message(arguments)))
-        }
-        Some(_) => None,
-        None => {
-            let id = message.get("request_id")?.as_u64()?;
-            let data = message.remove("data").unwrap_or(Value::Null);
-            let error = match message.remove("error") {
-                Some(Value::String(error)) => error,
-                _ => String::new(),
-            };
-            Some(Incoming::Reply { id, data, error })
-        }
-    }
-}
-
-/// The `error` of a reply to a command that mpv ran. Any other value is
-/// mpv's reason for refusing the command.
-const SUCCESS: &str = "success";
 
 /// The mpv socket the display connects to.
 #[derive(Debug, Clone)]
@@ -311,6 +187,12 @@ impl Ipc {
     }
 }
 
+/// The line that observes a property, with one number for the observation and
+/// for the reply.
+fn observation(id: u64, name: &str) -> String {
+    command(id, observe(id, name))
+}
+
 /// Observe every property on a connected socket, then read lines until it
 /// closes.
 ///
@@ -328,7 +210,7 @@ where
     let (reader, mut writer) = tokio::io::split(stream);
     for (index, name) in OBSERVED.iter().enumerate() {
         writer
-            .write_all(observe(index as u64 + 1, name).as_bytes())
+            .write_all(observation(index as u64 + 1, name).as_bytes())
             .await?;
     }
     writer
@@ -347,17 +229,22 @@ where
             read = lines.next_line() => {
                 let Some(read) = read? else { return Ok(()) };
                 match decode(&read) {
-                    Some(Incoming::Event(event)) => {
-                        if events.send(event).await.is_err() {
+                    Some(Line::Property { name, value }) => {
+                        if events.send(Event::Property { name, value }).await.is_err() {
                             return Ok(());
                         }
                     }
-                    Some(Incoming::Reply { id, error, .. }) if id >= record::FIRST_ID => {
+                    Some(Line::Message(arguments)) => {
+                        if events.send(Event::Message(arguments)).await.is_err() {
+                            return Ok(());
+                        }
+                    }
+                    Some(Line::Reply { id, error, .. }) if id >= record::FIRST_ID => {
                         if let Some(line) = record::answered(notes, id, &error) {
                             eprintln!("{line}");
                         }
                     }
-                    Some(Incoming::Reply { error, .. })
+                    Some(Line::Reply { error, .. })
                         if error != SUCCESS && refused.insert(error.clone()) =>
                     {
                         eprintln!("media-display: mpv refused a command: {error}");
@@ -384,17 +271,19 @@ where
 {
     let (reader, mut writer) = tokio::io::split(stream);
     for (id, name) in GATE {
-        writer.write_all(get_property(id, name).as_bytes()).await?;
+        writer
+            .write_all(command(id, get_property(name)).as_bytes())
+            .await?;
     }
 
     let (mut playing, mut configured) = (None, None);
     let mut lines = BufReader::new(reader).lines();
     while let Some(line) = lines.next_line().await? {
         match decode(&line) {
-            Some(Incoming::Reply { id, data, .. }) if id == GATE[0].0 => {
+            Some(Line::Reply { id, data, .. }) if id == GATE[0].0 => {
                 playing = Some(data.is_number());
             }
-            Some(Incoming::Reply { id, data, .. }) if id == GATE[1].0 => {
+            Some(Line::Reply { id, data, .. }) if id == GATE[1].0 => {
                 configured = Some(data == Value::Bool(true));
             }
             _ => continue,
@@ -412,22 +301,6 @@ mod tests {
     use tokio::io::AsyncReadExt;
     use tokio::sync::mpsc;
 
-    #[test]
-    fn a_command_is_one_line_of_json_carrying_its_request_id() {
-        assert_eq!(
-            command(7, vec![json!("get_property"), json!("time-pos")]),
-            "{\"command\":[\"get_property\",\"time-pos\"],\"request_id\":7}\n"
-        );
-        assert_eq!(
-            observe(3, "pause"),
-            "{\"command\":[\"observe_property\",3,\"pause\"],\"request_id\":3}\n"
-        );
-        assert_eq!(
-            get_property(1, "duration"),
-            "{\"command\":[\"get_property\",\"duration\"],\"request_id\":1}\n"
-        );
-    }
-
     /// The observation has an id of its own, so ending it ends no
     /// observation of `OBSERVED`.
     #[test]
@@ -439,74 +312,6 @@ mod tests {
                 "{\"command\":[\"observe_property\",17,\"sub-ass-extradata\"],\"request_id\":0}\n",
             ]
         );
-    }
-
-    #[test]
-    fn a_property_change_reads_as_the_property_and_its_value() {
-        assert_eq!(
-            decode(r#"{"event":"property-change","id":2,"name":"time-pos","data":12.5}"#),
-            Some(Incoming::Event(Event::Property {
-                name: "time-pos".to_string(),
-                value: json!(12.5),
-            }))
-        );
-        assert_eq!(
-            decode(r#"{"event":"property-change","id":9,"name":"aid"}"#),
-            Some(Incoming::Event(Event::Property {
-                name: "aid".to_string(),
-                value: Value::Null,
-            }))
-        );
-    }
-
-    #[test]
-    fn a_client_message_reads_as_its_words() {
-        assert_eq!(
-            decode(r#"{"event":"client-message","args":["summon"]}"#),
-            Some(Incoming::Event(Event::Message(vec!["summon".to_string()])))
-        );
-        assert_eq!(
-            decode(
-                r#"{"event":"client-message","args":["liken-art","logo","/art/a.bgra","760","110","3040"]}"#
-            ),
-            Some(Incoming::Event(Event::Message(vec![
-                "liken-art".to_string(),
-                "logo".to_string(),
-                "/art/a.bgra".to_string(),
-                "760".to_string(),
-                "110".to_string(),
-                "3040".to_string(),
-            ])))
-        );
-    }
-
-    #[test]
-    fn a_reply_reads_as_its_request_id_and_its_datum() {
-        assert_eq!(
-            decode(r#"{"data":42.0,"request_id":1,"error":"success"}"#),
-            Some(Incoming::Reply {
-                id: 1,
-                data: json!(42.0),
-                error: "success".to_string(),
-            })
-        );
-        assert_eq!(
-            decode(r#"{"data":null,"request_id":1,"error":"property unavailable"}"#),
-            Some(Incoming::Reply {
-                id: 1,
-                data: Value::Null,
-                error: "property unavailable".to_string(),
-            })
-        );
-    }
-
-    #[test]
-    fn a_line_the_display_does_not_use_decodes_as_none() {
-        assert_eq!(decode("not json at all"), None);
-        assert_eq!(decode(r#"{"event":"seek"}"#), None);
-        assert_eq!(decode(r#"{"event":"property-change","id":1}"#), None);
-        assert_eq!(decode(r#"{"event":"client-message"}"#), None);
-        assert_eq!(decode("{}"), None);
     }
 
     #[tokio::test]
@@ -521,7 +326,7 @@ mod tests {
         let sent = read_lines(&mut mpv, OBSERVED.len() + 1).await;
         assert_eq!(sent.len(), OBSERVED.len() + 1);
         for (index, name) in OBSERVED.iter().enumerate() {
-            assert_eq!(sent[index], observe(index as u64 + 1, name).trim_end());
+            assert_eq!(sent[index], observation(index as u64 + 1, name).trim_end());
         }
         assert_eq!(
             sent[OBSERVED.len()],
@@ -685,8 +490,8 @@ mod tests {
                 String::from_utf8_lossy(&read[..count]),
                 format!(
                     "{}{}",
-                    get_property(GATE[0].0, GATE[0].1),
-                    get_property(GATE[1].0, GATE[1].1)
+                    command(GATE[0].0, get_property(GATE[0].1)),
+                    command(GATE[1].0, get_property(GATE[1].1))
                 )
             );
             mpv.write_all(

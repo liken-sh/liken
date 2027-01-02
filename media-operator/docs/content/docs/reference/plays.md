@@ -587,6 +587,8 @@ has read from `mpv`, even if less than a second has passed since the
 last report. A seek that `mpv` has yet to report cannot be saved. The
 position stays fixed while the film fades. The operator keeps the
 ending through the pod's `offline` message to write it into the `Play`.
+When the broker is away at the end, the pod tries for 3 more seconds to
+send the ending, and then exits without it.
 
 `playUID` identifies this `Play`, `attempt` counts its playback pods
 from 1, and `pod` is the sending pod's UID. The operator replaces a pod

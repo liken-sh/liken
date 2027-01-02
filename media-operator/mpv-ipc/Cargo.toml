@@ -1,0 +1,18 @@
+# The lines of mpv's JSON IPC socket, and the messages that the command sidecar
+# and the display send each other through it. It opens no socket.
+[package]
+name = "mpv-ipc"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "mpv_ipc"
+path = "src/lib.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# The version is exact and not inherited, because sidecar/ links the crate from
+# outside this workspace.
+[dependencies]
+serde_json = "=1.0.157"

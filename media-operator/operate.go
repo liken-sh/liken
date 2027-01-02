@@ -40,8 +40,8 @@ const (
 	// MediaPreferences sets spec.idle.image.
 	idleImageVariable = "IDLE_IMAGE"
 
-	// SIDECAR_IMAGE is the image that holds only this program, and
-	// every sidecar container runs it. It has none of the player
+	// SIDECAR_IMAGE is the image that the command sidecar and the reader
+	// of a Remote run. It has none of the player
 	// image's mpv, drivers, or fonts, because a sidecar decodes
 	// nothing.
 	sidecarImageVariable = "SIDECAR_IMAGE"

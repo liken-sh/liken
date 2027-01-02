@@ -9,6 +9,3 @@ pub mod preferences;
 pub mod subtitle;
 
 pub use preferences::Preferences;
-
-#[cfg(test)]
-mod tests;

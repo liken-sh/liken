@@ -2,8 +2,8 @@ package main
 
 // dialoguetrack.go chooses the track inside a video whose text is the
 // dialogue of the video in one language. It reads the markers by the rule that
-// media-operator chooses a subtitle track to show with (subtitletracks.go
-// there), so the text a person searches is the text the film shows.
+// media-operator chooses a subtitle track to show with
+// (media-screen/src/tracks/subtitle.rs), so the text a person searches is the text the film shows.
 
 import (
 	"slices"

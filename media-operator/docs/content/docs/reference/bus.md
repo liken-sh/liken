@@ -96,9 +96,9 @@ go to the old pod's address before kube-proxy removes it, and no
 answer comes. The limit ends that dial, and the next dial goes to the
 new pod.
 
-The Go clients, in the operator, a `Remote`'s pod, and a playback
-pod's `command` container, write a line to the pod's log when they
-connect, and when an attempt or a session fails:
+The Go clients, in the operator and in a `Remote`'s pod, write a line
+to the pod's log when they connect, and when an attempt or a session
+fails:
 
     bus: connected to mqtts://bus.liken-system.svc:8883 as "operator/liken-system/media-operator"
     bus: connecting to mqtts://bus.liken-system.svc:8883, and the client tries again until it connects: waiting for the CONNACK: remote error: tls: unknown certificate authority
@@ -110,6 +110,14 @@ a broker that refuses the client's certificate sends its alert after
 the handshake, so the line says `waiting for the CONNACK` and the
 alert, such as `tls: unknown certificate authority` or
 `tls: certificate required`.
+
+The client in a playback pod's `command` container writes the same line
+when it connects, and its own line when an attempt or a session fails:
+
+    bus: the client cannot connect to the broker, and tries again: Network timeout
+    bus: the connection to the broker ended, and the client connects again: Network timeout
+    bus: the client connected to the broker again
+    bus: connected to mqtts://bus.liken-system.svc:8883 as "play/media/nosferatu"
 
 A screen's client, from the `media-screen` crate, writes a line when an
 attempt fails for a reason other than the last one logged, when a

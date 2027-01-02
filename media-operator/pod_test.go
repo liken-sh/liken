@@ -295,7 +295,7 @@ func TestBuildPodRunsOneCommandSidecar(t *testing.T) {
 	want := Container{
 		Name:    commandContainer,
 		Image:   testSidecarImage,
-		Command: []string{"/media-operator-pod", "command"},
+		Command: []string{"/media-sidecar", "command"},
 		Env: []EnvVar{
 			{Name: playNamespaceVariable, Value: "house"},
 			{Name: playNameVariable, Value: "movie"},

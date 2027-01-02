@@ -48,8 +48,8 @@ type playReport struct {
 }
 
 // The environment variables that the operator sets on the pods it
-// creates. The sidecar and the remote pod run from this binary and read
-// these constants. The player, the idle client, and the display are
+// creates. The remote pod runs from this binary and reads these constants.
+// The command sidecar, the player, the idle client, and the display are
 // separate programs and declare their own copies of the names.
 const (
 	// The Play of a playback pod. The sidecar builds its status and
@@ -60,6 +60,18 @@ const (
 	// podUIDVariable is the playback pod's own UID, from metadata.uid.
 	// The sidecar copies it into playReport.Pod.
 	podUIDVariable = "MEDIA_POD_UID"
+
+	// playUIDVariable is the Play's own UID, and attemptVariable is the
+	// number of this playback attempt. The sidecar copies both into each
+	// report, and the operator ignores a report of another attempt.
+	// podAttempt reads the number back from the pod.
+	playUIDVariable = "MEDIA_PLAY_UID"
+	attemptVariable = "MEDIA_PLAY_ATTEMPT"
+
+	// playClockVariable is the version of the last known position. The
+	// sidecar gives each position a later version, so a reader can tell
+	// the newer of two positions.
+	playClockVariable = "MEDIA_PLAY_CLOCK"
 
 	// playerNameVariable is the metadata.name of the Player that a focus
 	// message must name before the pod acts on a press. A playback pod

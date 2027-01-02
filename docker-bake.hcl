@@ -163,6 +163,7 @@ group "default" {
     "library-operator-cli",
     "mpv",
     "media-operator",
+    "media-operator-sidecar",
     "media-operator-player",
     "media-operator-idle",
     "media-operator-display",
@@ -1307,7 +1308,7 @@ target "mpv" {
 }
 
 target "media-operator" {
-  description = "media-operator, and the pod build of the same program that each sidecar runs."
+  description = "media-operator, which plays media on a machine's screens and speakers."
   context    = "media-operator"
   dockerfile = "Dockerfile"
   platforms  = ["linux/amd64"]
@@ -1321,9 +1322,34 @@ target "media-operator" {
   args = {
     VERSION = VERSION
   }
-  tags       = ["ghcr.io/liken-sh/media-operator:${VERSION}", "ghcr.io/liken-sh/media-operator-sidecar:${VERSION}"]
+  tags       = ["ghcr.io/liken-sh/media-operator:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/media-operator:buildcache"]
   cache-to   = CACHE_WRITE == "media-operator" ? ["type=registry,ref=ghcr.io/liken-sh/media-operator:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "media-operator-sidecar" {
+  description = "The programs that media-operator runs beside mpv and for each Remote."
+  context    = "media-operator"
+  dockerfile = "Dockerfile.sidecar"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
+    "kubernetes" = "kubernetes"
+    "media-screen" = "media-screen"
+    "mqtt" = "mqtt-operator"
+    "mqtt-client" = "mqtt-client"
+    "notices" = "notices"
+    "progress-clock" = "progress-clock"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
+    "toolchains" = "toolchains"
+    "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/media-operator-sidecar:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/media-operator-sidecar:buildcache"]
+  cache-to   = CACHE_WRITE == "media-operator-sidecar" ? ["type=registry,ref=ghcr.io/liken-sh/media-operator-sidecar:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "media-operator-player" {

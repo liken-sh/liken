@@ -1,8 +1,8 @@
 # Working on media-operator
 
 This directory contains `media-operator`, a Go Kubernetes operator
-with the programs of the player and the screens in Rust. `README.md` says what it is for and
-describes its kinds.
+with the programs of its pods in Rust. `README.md` says what it is for
+and describes its kinds.
 
 ## How it runs
 
@@ -11,15 +11,15 @@ replica acts at a time. It creates the `ResourceClaim`s and pods for
 `Player`, `Play`, and `Remote`, and writes status for its resources.
 Playback runs in a separate pod.
 
-Several of the operator's pods run the pod build of this Go program.
-The pod build is the same code built with the build tag `pod`, and it
-leaves out leader election. The operator and `media-api` use the
-full build because both use a `Lease` for leader election. For each
+The pod of each `Remote` runs the pod build of this Go program. The pod
+build is the same code built with the build tag `pod`, and it leaves out
+leader election. The operator and `media-api` use the full build because
+both use a `Lease` for leader election. For each
 `Play`, the operator creates a playback pod. In that pod, the
 `player` container runs the Rust program in `player/`, which builds the
 arguments for `mpv` and then becomes `mpv`. The
-`command` sidecar reads presses and commands from the bus and
-publishes the playback report. The
+`command` sidecar runs the Rust program in `sidecar/`, which reads
+presses and commands from the bus and publishes the playback report. The
 `display` sidecar runs the Rust program in `display/`, which draws the
 on-screen display over the film. Both sidecars write to `mpv`'s IPC
 socket. The `command` sidecar sends each navigation press to the
@@ -99,6 +99,16 @@ policy in the provider as described in
   workstation, and the one that the build of the player image runs to
   change the fonts of some scripts. `player/testdata/` holds the
   recorded arguments, titles, and timelines.
+- `sidecar/` is a crate with its own `Cargo.lock` too. In
+  `sidecar/src/command/`, `playback.rs` decides everything from what mpv,
+  the bus, and the clock say, and its effects say what to send.
+  `sidecar/testdata/runs.json` holds whole runs: what came in, when, and
+  every message and mpv command that went out.
+- `mpv-ipc/` has the lines of mpv's socket and the names of the script
+  messages, for the `command` sidecar and the display.
+- The rule that chooses the subtitle track is in
+  `media-screen/src/tracks/choice.rs`, because library-operator's media
+  browser marks the same track on a movie's page.
 - `openapi.json` is the OpenAPI document of `media-api`. A test fails
   when it differs from the router, and `go generate` regenerates it.
   `docs/Makefile` generates the route reference from it.
@@ -108,6 +118,7 @@ policy in the provider as described in
 - `topics.go` builds every bus topic, and
   `docs/content/docs/reference/bus.md` lists each topic with its
   writer and its readers.
-- `wire.go` and `media-screen/src/wiring.rs` declare the same
-  environment variables, so a change to one needs the same change in
-  the other.
+- `wire.go` declares the environment variables that the operator sets, and
+  `media-screen/src/wiring.rs` and `sidecar/src/command/settings.rs`
+  declare the ones that they read, so a change to one needs the same
+  change in the others.

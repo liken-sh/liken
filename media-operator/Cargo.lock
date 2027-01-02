@@ -1875,6 +1875,7 @@ dependencies = [
  "liken-iced",
  "lofty",
  "media-screen",
+ "mpv-ipc",
  "rustls",
  "serde_json",
  "tiny-skia",
@@ -2038,6 +2039,13 @@ checksum = "c43bc72de2af4ccf9054523f29f90a5d5358c7fa55b10cbed92de2208ba71191"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "mpv-ipc"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

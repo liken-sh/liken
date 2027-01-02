@@ -66,6 +66,9 @@ lofty = "=0.26.0"
 # /media-screen, so this path also resolves in the image. The display calls
 # none of the crate's bus code, so it starts no MQTT connection.
 media-screen = { path = "../../media-screen" }
+# mpv-ipc has the lines of mpv's socket and the messages that the display and the
+# command sidecar send each other there.
+mpv-ipc = { path = "../mpv-ipc" }
 serde_json = { workspace = true }
 # The display binds the compositor's liken_arrangement_v1 protocol on winit's
 # Wayland connection, because the compositor identifies a client by its

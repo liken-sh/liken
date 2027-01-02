@@ -5,7 +5,8 @@ import (
 	"slices"
 )
 
-// The playback pod binds the same key names to home in keybindings.go.
+// The playback pod binds the same key names to home
+// (sidecar/src/command/keys.rs).
 var homeKeys = []string{"KEY_HOMEPAGE", "KEY_WWW"}
 
 const (

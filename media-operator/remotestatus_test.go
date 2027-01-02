@@ -80,7 +80,7 @@ func TestBadRetainedMessagesLeaveTheLastCapabilitiesAndAllowCycling(t *testing.T
 	media.handleBusMessage(codes, []byte(`{"keys":`))
 	media.handleBusMessage(remoteAvailabilityTopic(defaultTopicBase, "house", "sofa"), nil)
 	media.handleBusMessage(playStatusTopic(defaultTopicBase, "house", "movie"), []byte(`{`))
-	media.handleBusMessage(remoteFocusCycleTopic(defaultTopicBase, "house", "sofa"), []byte("1"))
+	media.handleBusMessage(remoteFocusTopic(defaultTopicBase, "house", "sofa")+"/cycle", []byte("1"))
 	held, ok := media.codes.codesFor("house/sofa")
 	mustMatch(t, ok, true)
 	mustMatchAll(t, held.Keys, []uint16{304})

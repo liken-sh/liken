@@ -7,7 +7,7 @@
 /// While the `Player` is idle, this crate turns a press of this key into a
 /// request to `media-operator` to move the controller's focus to the next
 /// `Player`. During a film, the playback pod handles the same key, as
-/// `media-operator/keybindings.go` lists.
+/// `media-operator/sidecar/src/command/keys.rs` lists.
 pub const CYCLE: &str = "KEY_CYCLEWINDOWS";
 
 /// The keys that mean back. Remotes send different names for it, and the

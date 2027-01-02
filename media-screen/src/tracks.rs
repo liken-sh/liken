@@ -4,7 +4,9 @@
 // movie's page, and the film's display names them while the film plays, so
 // both screens link this code and a track has one name on both.
 
+pub mod choice;
 pub mod format;
+pub mod preferences;
 pub mod subtitle;
 
 #[cfg(test)]

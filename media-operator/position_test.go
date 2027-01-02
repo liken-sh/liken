@@ -1,47 +1,10 @@
 package main
 
 import (
-	"io"
-	"net"
-	"os"
-	"path/filepath"
+	"encoding/json"
 	"testing"
 	"testing/synctest"
-	"time"
-
-	"github.com/liken-sh/liken/kubernetes/progressclock"
 )
-
-func TestStopKeepsTheSeekInsideTheReportIntervalAndFreezesTheFade(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		sidecar, conn := net.Pipe()
-		t.Cleanup(func() { sidecar.Close(); conn.Close() })
-		go func() { _, _ = io.Copy(io.Discard, conn) }()
-		bus, brokers, connected := startBus(t, 1, nil, nil)
-		waitForConnect(t, connected)
-		c := &commander{bus: bus, statusTopic: playStatusTopic(defaultTopicBase, "house", "movie"), grace: exitGrace, log: io.Discard}
-		go c.reportOver(t.Context(), sidecar)
-		writeEvent(t, conn, `{"event":"property-change","name":"time-pos","data":1200}`)
-		writeEvent(t, conn, `{"event":"property-change","name":"playlist-pos","data":0}`)
-		first := reportOf(t, waitForPublish(t, brokers[0].pubs).payload)
-		mustMatch(t, first.Position, "0:20:00")
-		time.Sleep(750 * time.Millisecond)
-		writeEvent(t, conn, `{"event":"property-change","name":"time-pos","data":303}`)
-		synctest.Wait()
-		go c.stop("test")
-		ending := endedReport(t, waitForPublish(t, brokers[0].pubs).payload)
-		mustMatch(t, ending.Position, "0:05:03")
-		time.Sleep(300 * time.Millisecond)
-		writeEvent(t, conn, `{"event":"property-change","name":"time-pos","data":304}`)
-		synctest.Wait()
-		time.Sleep(200 * time.Millisecond)
-		conn.Close()
-		last := endedReport(t, waitForPublish(t, brokers[0].pubs).payload)
-		mustMatch(t, last, ending)
-		synctest.Wait()
-		mustMatch(t, len(brokers[0].pubs), 0)
-	})
-}
 
 func TestTheEndingReachesFinishedEvenWhenOfflineArrivesBeforeThePass(t *testing.T) {
 	cluster := runningCluster(housePlayer())
@@ -89,6 +52,13 @@ func TestAReplayedSampleCannotUndoARewind(t *testing.T) {
 	store.fold("house", "movie", playReport{Item: 1, Position: "0:20:00", PositionVersion: oldPositionVersion})
 	store.fold("house", "movie", playReport{Item: 1, Position: "0:45:00", PositionVersion: "bad"})
 	mustMatch(t, store.latestFor("house", "movie").Position, "0:05:03")
+}
+
+func mustEncode(t *testing.T, value any) []byte {
+	t.Helper()
+	payload, err := json.Marshal(value)
+	mustSucceed(t, err)
+	return payload
 }
 
 func TestIdleHandsTheLastObservationToTheBrowser(t *testing.T) {
@@ -143,53 +113,6 @@ func TestAReplacementStartsWithTheFreshestObservationAndItsClock(t *testing.T) {
 	mustMatch(t, status.PositionVersion, newPositionVersion)
 }
 
-func TestPositionClockSurvivesContainerRestartsAndWallClockRollback(t *testing.T) {
-	dir := t.TempDir()
-	now := time.Now()
-	var first, restarted positionClock
-	seed := progressclock.Historical(now.Add(time.Second), "browser")
-	mustSucceed(t, first.start(dir, seed))
-	one, err := first.next(now)
-	mustSucceed(t, err)
-	two, err := first.next(now.Add(-2 * time.Second))
-	mustSucceed(t, err)
-	mustSucceed(t, restarted.start(dir, oldPositionVersion))
-	three, err := restarted.next(now.Add(-5 * time.Second))
-	mustSucceed(t, err)
-	mustMatch(t, seed < one && one < two && two < three, true)
-	mustMatch(t, progressclock.Acceptable(three, now), true)
-}
-
-func TestPositionClockRefusesAnInvalidSeedOrReservation(t *testing.T) {
-	dir := t.TempDir()
-	var c positionClock
-	mustFail(t, c.start(dir, "bad"))
-	mustSucceed(t, os.WriteFile(filepath.Join(dir, "progress-clock"), []byte("bad"), 0600))
-	mustFail(t, c.start(dir, ""))
-	mustSucceed(t, c.start(filepath.Join(dir, "gone"), ""))
-	_, err := c.next(time.Now())
-	mustFail(t, err)
-}
-
-func TestOnlyANewPositionChangesItsVersion(t *testing.T) {
-	var sent []playReport
-	cmd := &commander{log: io.Discard}
-	r := playbackReporter{command: cmd, present: func(int) {}, send: func(p playReport) error { sent = append(sent, p); return nil }}
-	r.change(changeOf("playlist-pos", "0"))
-	r.change(changeOf("time-pos", "0"))
-	r.change(changeOf("pause", "true"))
-	r.change(changeOf("current-tracks/audio/lang", `"eng"`))
-	r.change(changeOf("playlist-pos", "1"))
-	mustMatch(t, len(sent), 4)
-	mustMatch(t, sent[0].PositionVersion, "")
-	mustMatch(t, sent[1].Position, "0:00:00")
-	mustMatch(t, progressclock.Valid(sent[1].PositionVersion), true)
-	mustMatch(t, sent[2].PositionVersion, sent[1].PositionVersion)
-	mustMatch(t, sent[3].Item, 2)
-	mustMatch(t, sent[3].Position, "")
-	mustMatch(t, sent[3].PositionVersion, "")
-}
-
 func TestPositionCheckpointBeforePlayDeletion(t *testing.T) {
 	cluster := runningCluster(housePlayer())
 	media := testOperator(t, cluster, make(chan struct{}, 1))
@@ -222,35 +145,6 @@ func TestAStalePlayOrAttemptCannotReturnThePlayerToIdle(t *testing.T) {
 	mustMatch(t, *store.latestFor("house", "movie"), current)
 }
 
-func TestDisplayExitKeepsTheSeekEvenWithMoreChangesQueued(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		sidecar, conn := net.Pipe()
-		t.Cleanup(func() { sidecar.Close(); conn.Close() })
-		go func() { _, _ = io.Copy(io.Discard, conn) }()
-		bus, brokers, connected := startBus(t, 1, nil, nil)
-		waitForConnect(t, connected)
-		c := &commander{bus: bus, availabilityTopic: playAvailabilityTopic(defaultTopicBase, "house", "movie"), statusTopic: playStatusTopic(defaultTopicBase, "house", "movie"), grace: exitGrace, log: io.Discard}
-		go c.reportOver(t.Context(), sidecar)
-		writeEvent(t, conn, `{"event":"property-change","name":"playlist-pos","data":0}
-{"event":"property-change","name":"time-pos","data":303}
-{"event":"client-message","args":["liken-exit"]}
-{"event":"property-change","name":"time-pos","data":304}`)
-		first := reportOf(t, waitForPublish(t, brokers[0].pubs).payload)
-		mustMatch(t, first.Position, "")
-		ending := endedReport(t, waitForPublish(t, brokers[0].pubs).payload)
-		mustMatch(t, ending.Position, "0:05:03")
-		mustMatch(t, progressclock.Valid(ending.PositionVersion), true)
-		c.onConnect(bus)
-		waitForPublish(t, brokers[0].pubs)
-		replay := endedReport(t, waitForPublish(t, brokers[0].pubs).payload)
-		mustMatch(t, replay, ending)
-		time.Sleep(exitGrace)
-		conn.Close()
-		last := endedReport(t, waitForPublish(t, brokers[0].pubs).payload)
-		mustMatch(t, last, ending)
-	})
-}
-
 func TestAnEndingWithoutANewItemSampleKeepsTheLastObservation(t *testing.T) {
 	store, _ := newTestReports(t)
 	store.fold("house", "movie", playReport{Item: 1, Position: "0:05:03", PositionVersion: newPositionVersion})
@@ -268,27 +162,4 @@ func TestTheLatestObservationSurvivesAnUnexpectedDisconnect(t *testing.T) {
 	store.availability("house", "movie", false, "")
 	store.fold("house", "movie", playReport{Item: 1, Position: "0:20:00", PositionVersion: oldPositionVersion})
 	mustMatch(t, store.latestFor("house", "movie").Position, "0:05:03")
-}
-
-func TestStopBetweenItemsKeepsAnUnpublishedSeek(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		bus, brokers, connected := startBus(t, 1, nil, nil)
-		waitForConnect(t, connected)
-		c := &commander{bus: bus, statusTopic: playStatusTopic(defaultTopicBase, "house", "movie"), log: io.Discard}
-		r := playbackReporter{command: c, send: c.send, present: func(int) {}}
-		r.change(changeOf("time-pos", "1200"))
-		r.change(changeOf("playlist-pos", "0"))
-		first := reportOf(t, waitForPublish(t, brokers[0].pubs).payload)
-		time.Sleep(750 * time.Millisecond)
-		r.change(changeOf("time-pos", "303"))
-		r.change(changeOf("playlist-pos", "1"))
-		next := reportOf(t, waitForPublish(t, brokers[0].pubs).payload)
-		mustMatch(t, next.Item, 2)
-		mustMatch(t, next.Position, "")
-		c.stop("test")
-		ending := endedReport(t, waitForPublish(t, brokers[0].pubs).payload)
-		mustMatch(t, ending.Item, 1)
-		mustMatch(t, ending.Position, "0:05:03")
-		mustMatch(t, ending.PositionVersion > first.PositionVersion, true)
-	})
 }

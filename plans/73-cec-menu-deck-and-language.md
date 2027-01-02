@@ -80,16 +80,18 @@ On the media side, the `Play` status holds a phase, and
 `Playing`, `Paused`, `Finished`, or `Failed` (`media-operator/api.go`).
 The `Player` status reads `Idle` between films
 (`media-operator/playerstatus.go`). The playback sidecar maps key names
-to commands in `playbackKeys` (`media-operator/keybindings.go`). Its
-`actionPause` toggles, and `KEY_PLAYPAUSE`, `KEY_PLAY`, and
-`KEY_PAUSE` bind to it (`keybindings.go`). `KEY_PLAYCD`,
-`KEY_PAUSECD`, and `KEY_STOPCD`, the names `rc-cec` gives a TV
-remote's Play Function, Pause, and Stop Function, bind to `actionPlay`,
-`actionHold`, and `actionStop` (`keybindings.go`). Play and hold
-set the state they name, so a second press changes nothing
-(`media-operator/input.go`). Stop ends the run and asks the screen
-under it nothing (`media-operator/stop.go`). Home also ends a run and
-sends an ask to the screen under it (`media-operator/home.go`). A power
+to commands in `playbackKeys`
+(`media-operator/sidecar/src/command/keys.rs`). Its `actionPause`
+toggles, and `KEY_PLAYPAUSE`, `KEY_PLAY`, and `KEY_PAUSE` bind to it
+(`keys.rs`). `KEY_PLAYCD`, `KEY_PAUSECD`, and `KEY_STOPCD`, the names
+`rc-cec` gives a TV remote's Play Function, Pause, and Stop Function,
+bind to `actionPlay`, `actionHold`, and `actionStop` (`keys.rs`). Play
+and hold set the state they name, so a second press changes nothing
+(`media-operator/sidecar/src/command/order.rs`). Stop ends the run and
+asks the screen under it nothing
+(`media-operator/sidecar/src/command/playback.rs`). Home also ends a run
+and sends an ask to the screen under it
+(`media-operator/sidecar/src/command/playback.rs`). A power
 key writes the `Player`'s `spec.power` (`media-operator/powerkeys.go`),
 and on Off media-operator stops each standing `Play`. Theater reads
 the player's power request and asks the TV and receiver for standby.
@@ -258,8 +260,8 @@ opcodes `<Play>` and `<Deck Control>` are not declared in
    | `<Play>` "Play Forward" | `play` | None. `actionPlay` resumes and never pauses. |
    | `<Play>` "Play Still" | `hold` | None. `actionHold` pauses and never resumes. |
    | `<Play>` fast modes | `seek` with a step | The sidecar seeks by a fixed step. A speed has no equivalent, and a device "should select the closest match" (CEC Table 13 note). |
-   | `<Deck Control>` "Skip Forward" and "Skip Reverse" | `chapter` +1 and -1 | Fits `actionChapter` (`keybindings.go`). |
-   | `<Deck Control>` "Stop" | `stop` | None. `actionStop` ends the run and sends no ask to the screen under it (`stop.go`). |
+   | `<Deck Control>` "Skip Forward" and "Skip Reverse" | `chapter` +1 and -1 | Fits `actionChapter` (`keys.rs`). |
+   | `<Deck Control>` "Stop" | `stop` | None. `actionStop` ends the run and sends no ask to the screen under it (`playback.rs`). |
    | `<Deck Control>` "Eject" | none | `liken` has no media tray. |
 
    Commit 3c425c3f built the split between a toggle and an explicit

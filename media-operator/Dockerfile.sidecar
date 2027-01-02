@@ -1,0 +1,96 @@
+# The image of the containers that media-operator runs beside another program: the
+# command sidecar of a playback pod, and the pod of a Remote.
+#
+# /media-sidecar is the command sidecar, one static program in Rust. The pod of a
+# Remote runs /media-operator-pod, the operator's Go program built with the `pod` tag.
+# That build leaves out client-go's leader election, which only the operator needs
+# (leader_pod.go).
+FROM golang AS build-pod
+# The Dockerfile of the operator explains this proxy setting, and the order of the
+# copies.
+ENV GOPROXY="https://proxy.golang.org|direct"
+WORKDIR /src
+COPY go.mod go.sum ./
+COPY --from=kubernetes go.mod go.sum /kubernetes/
+COPY --from=mqtt go.mod go.sum /mqtt-operator/
+RUN go mod download
+COPY --from=kubernetes . /kubernetes/
+COPY --from=mqtt mqtt/*.go /mqtt-operator/mqtt/
+COPY *.go openapi.json ./
+COPY --from=notices go.sh /
+RUN CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /media-operator-pod . \
+    && CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
+
+FROM rust AS build
+
+# cargo-auditable records the crate graph in the binary's `.dep-v0`
+# section, so syft and Trivy list the crates of the image.
+COPY --from=toolchains pin.sh /toolchains/
+COPY --from=toolchains cargo-auditable/fetch.sh /toolchains/cargo-auditable/
+RUN bash /toolchains/cargo-auditable/fetch.sh /usr/local/cargo/bin
+
+# crt-static links glibc into the program, from the static library that the
+# rust image has, so the final image needs no loader and no library.
+#
+# CARGO_BUILD_TARGET names the machine that builds. With a target named,
+# cargo leaves the flag out of the build scripts and the procedural macros,
+# which it loads as shared libraries.
+ENV RUSTFLAGS="-C target-feature=+crt-static"
+
+# The manifests and empty sources come first, so a source edit reuses the
+# layer with the compiled dependencies. --locked fails the build when
+# Cargo.lock needs a change. rust-toolchain.toml stays out, because rustup
+# would download the components that only the tests need. The crates outside
+# sidecar/ are path dependencies, and have the same paths relative to
+# /media-operator/sidecar here.
+WORKDIR /media-operator/sidecar
+COPY sidecar/Cargo.toml sidecar/Cargo.lock ./
+COPY mpv-ipc/Cargo.toml ../mpv-ipc/
+COPY --from=kubernetes metricsport/Cargo.toml /kubernetes/metricsport/
+COPY --from=media-screen Cargo.toml /media-screen/
+COPY --from=mqtt-client Cargo.toml /mqtt-client/
+COPY --from=progress-clock Cargo.toml /progress-clock/
+RUN for crate in . ../mpv-ipc /kubernetes/metricsport /media-screen /mqtt-client /progress-clock; do \
+        mkdir "$crate/src" && : > "$crate/src/lib.rs" || exit 1; \
+    done \
+    && echo 'fn main() {}' > src/main.rs
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    export CARGO_BUILD_TARGET="$(rustc --print host-tuple)" \
+    && cargo auditable build --release --locked
+
+COPY sidecar/src/ src/
+COPY mpv-ipc/src/ ../mpv-ipc/src/
+COPY --from=kubernetes metricsport/src/ /kubernetes/metricsport/src/
+COPY --from=media-screen src/ /media-screen/src/
+COPY --from=mqtt-client src/ /mqtt-client/src/
+COPY --from=progress-clock src/ /progress-clock/src/
+COPY sidecar/static-libc.sh /
+COPY --from=notices cargo.sh /
+# touch makes the sources newer than the empty ones, so cargo compiles them
+# again. cargo.sh copies the license files of the standard library and of
+# each linked crate. It runs in the same RUN as the build because a cache
+# mount exists only during the RUN that mounts it.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    touch src/main.rs src/lib.rs ../mpv-ipc/src/lib.rs /kubernetes/metricsport/src/lib.rs \
+        /media-screen/src/lib.rs /mqtt-client/src/lib.rs /progress-clock/src/lib.rs \
+    && export CARGO_BUILD_TARGET="$(rustc --print host-tuple)" \
+    && cargo auditable build --release --locked \
+    && cp "target/$CARGO_BUILD_TARGET/release/media-sidecar" /media-sidecar \
+    && sh /cargo.sh /notices \
+    && sh /static-libc.sh /notices
+
+FROM scratch
+# The trust component's CA bundle. The pod of a Remote checks an external
+# Broker that names no CA against it, as Go reads it from /etc/ssl/certs.
+# /media-sidecar has the same authorities in the binary.
+COPY --from=trust / /
+COPY --from=build-pod /media-operator-pod /media-operator-pod
+COPY --from=build-pod /notices /
+COPY --from=build /media-sidecar /media-sidecar
+COPY --from=build /notices /
+# The image sets no user. The program runs as root, because root owns the volume with
+# mpv's socket and the devices of a Remote. The operator names the command of each
+# container.
+ENTRYPOINT ["/media-sidecar"]

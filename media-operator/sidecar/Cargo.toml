@@ -1,0 +1,46 @@
+# media-sidecar, the program of the containers that media-operator runs beside
+# another program. Its first argument chooses what it does.
+[package]
+name = "media-sidecar"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "media_sidecar"
+path = "src/lib.rs"
+
+[[bin]]
+name = "media-sidecar"
+path = "src/main.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+media-screen = { path = "../../media-screen" }
+metricsport = { path = "../../kubernetes/metricsport" }
+mpv-ipc = { path = "../mpv-ipc" }
+mqtt-client = { path = "../../mqtt-client" }
+progress-clock = { path = "../../progress-clock" }
+serde = { version = "=1.0.230", features = ["derive"] }
+# raw_value passes a presentation block and an up-next request on byte for byte.
+serde_json = { version = "=1.0.157", features = ["raw_value"] }
+tokio = { version = "=1.55.0", default-features = false, features = ["io-util", "macros", "net", "rt", "signal", "sync", "time"] }
+
+[dev-dependencies]
+mqtt-client = { path = "../../mqtt-client", features = ["fake-broker"] }
+tempfile = "=3.27.0"
+
+# The crate is its own workspace, because its release profile is not that of the
+# screens in the workspace above it.
+[workspace]
+resolver = "3"
+
+# The program waits for messages most of the time, so its size matters more than
+# its speed.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

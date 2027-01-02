@@ -28,10 +28,10 @@ The crate provides the labels for track languages (`language`),
 subtitle roles (`tracks::subtitle`), and formats (`tracks::format`).
 The media browser uses them before playback, and
 `media-operator/display/` uses them during playback, so both show the
-same names. The browser selects tracks in `tracks/`. During playback,
-`media-operator`'s Go command sidecar selects the tracks. The crate
-and the sidecar test their subtitle roles against the same cases in
-`media-operator/testdata/subtitle-rule.json`.
+same names. `tracks::choice` has the rule that chooses the subtitle
+track. `media-operator`'s command sidecar sets the track of a film with
+it, and the media browser marks that track on a movie's page. The cases
+are in `testdata/subtitle-rule.json`.
 
 ## Finding things
 

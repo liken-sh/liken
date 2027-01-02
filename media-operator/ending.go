@@ -1,7 +1,7 @@
 package main
 
 // When a film ends, the command sidecar in the playback pod publishes
-// an ending report and keeps mpv running for exitGrace before it
+// an ending report and keeps mpv running for half a second before it
 // exits. The operator acts on the report in two ways.
 //
 // labelEnding adds the label media.liken.sh/ending to the playback

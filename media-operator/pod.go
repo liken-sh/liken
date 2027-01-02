@@ -238,7 +238,7 @@ var houseSubtitleStyle = []string{
 // because a person can turn subtitles on from the display.
 //
 // In the on and auto modes, the command sidecar picks the subtitle track
-// after mpv loads each file (subtitlechoice.go). The flags decide the
+// after mpv loads each file (sidecar/src/command/subtitles.rs). The flags decide the
 // track that mpv picks first, which shows until the sidecar replaces it
 // and stays when the sidecar fails. In on mode,
 // --subs-fallback-forced=no stops mpv from ranking a forced track in the
@@ -276,6 +276,17 @@ func mpvPreferenceOptions(prefs resolvedPreferences) []string {
 	}
 	return append(options, houseSubtitleStyle...)
 }
+
+// commandMetricsPort is the port that the command sidecar serves /metrics on,
+// the same port as the operator, the API, and the idle pod.
+const commandMetricsPort = 9200
+
+// sidecarBinary is the program of the sidecar image, built from sidecar/,
+// and commandMode is the argument that selects the role beside mpv.
+const (
+	sidecarBinary = "/media-sidecar"
+	commandMode   = "command"
+)
 
 // commandSidecar returns the native sidecar that runs the sidecar image
 // in its command mode. It subscribes to the Play's commands topic, drives
@@ -351,7 +362,7 @@ func commandSidecar(
 	return Container{
 		Name:          commandContainer,
 		Image:         sidecarImage,
-		Command:       []string{podBinary, commandMode},
+		Command:       []string{sidecarBinary, commandMode},
 		Env:           env,
 		Ports:         []ContainerPort{{Name: metricsPortName, ContainerPort: commandMetricsPort}},
 		VolumeMounts:  []VolumeMount{ipcMount()},
@@ -388,6 +399,23 @@ func displaySidecar(
 	}
 	container.Resources.Claims = claimEntries(claim)
 	return container
+}
+
+// The values of subtitlePreferences.SDH.
+const (
+	sdhPrefer = "prefer"
+	sdhAvoid  = "avoid"
+)
+
+// subtitlePreferences is the part of the resolved preferences that the
+// command sidecar reads. The operator writes it into the pod as JSON only
+// in the modes on and auto, because in the other modes the sidecar
+// chooses no track.
+type subtitlePreferences struct {
+	Subtitles         string   `json:"subtitles"`
+	SDH               string   `json:"sdh,omitempty"`
+	AudioLanguages    []string `json:"audioLanguages,omitempty"`
+	SubtitleLanguages []string `json:"subtitleLanguages,omitempty"`
 }
 
 // subtitlePreferencesValue returns the JSON that the sidecar's subtitle

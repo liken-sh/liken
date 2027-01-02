@@ -1,15 +1,12 @@
-// The roles of the subtitle rule of root plan 90, as media-operator's
-// command sidecar gives them in `subtitletracks.go`. This is a port of that
-// file's classification, step for step. The tests of both programs read
-// their cases from `media-operator/testdata/subtitle-rule.json`, so a change
-// to one rule fails a test until the other agrees.
+// The roles of the subtitle rule of root plan 90. The cases are in
+// `testdata/subtitle-rule.json`.
 //
 // A forced track translates the parts of the audio that are not in the
 // audio's own language. A full or SDH track has every line of the film, and
 // an SDH track also describes the sounds. A commentary track follows the
 // commentary audio and not the film. An empty track has no events, so it
-// shows nothing. The media browser chooses a track by these roles, and both
-// screens draw the role beside the track's language.
+// shows nothing. `choice` chooses a track by these roles, and both screens
+// draw the role beside the track's language.
 
 use crate::language;
 

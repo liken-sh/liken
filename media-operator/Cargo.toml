@@ -1,13 +1,16 @@
-# The Rust code of media-operator is one workspace: idle, the idle
-# screen, and display, which a playback pod draws over the film. One
-# workspace has one lock file, one toolchain pin, and one target
-# directory, so the members resolve the same versions and the image
-# build caches one dependency layer. Both members depend on
-# ../media-screen: idle for the message bus code that every screen
-# client shares, and display for the names of a track.
+# The screens of media-operator are one workspace: idle, the idle screen;
+# display, which a playback pod draws over the film; and mpv-ipc, which
+# display shares with the command sidecar. One workspace has one lock file,
+# one toolchain pin, and one target directory, so the members resolve the
+# same versions and the image build caches one dependency layer. idle and
+# display depend on ../media-screen: idle for the message bus code that
+# every screen client shares, and display for the names of a track.
+#
+# player and sidecar are workspaces of their own, because their release
+# profiles are not that of the screens.
 [workspace]
 resolver = "3"
-members = ["display", "idle"]
+members = ["display", "idle", "mpv-ipc"]
 
 # The versions are exact and match media-screen's, so a member and
 # media-screen resolve the same serde. media-screen sets rumqttc in its

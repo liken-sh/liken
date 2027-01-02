@@ -1,12 +1,12 @@
 # `make test` runs every check that CI runs, with the same commands, so
 # a change that passes here passes in CI. The Go module and the Rust
-# workspace are in this directory, so their checks are here. The crate in
-# player/ and the docs have their own Makefiles, which `test-player` and
-# `test-docs` call.
+# workspace are in this directory, so their checks are here. The crates in
+# player/ and sidecar/ and the docs have their own Makefiles, which
+# `test-player`, `test-sidecar`, and `test-docs` call.
 #
 # Each coverage gate has one floor, stored in one place that CI also
 # reads. The Go floor is in .testcoverage.yml, and the floors of the
-# two Rust crates of the workspace are below.
+# Rust crates of the workspace are below.
 
 # A recipe that fails or is killed can leave a partial target that is
 # newer than its inputs. make deletes it, so the next run builds it
@@ -14,7 +14,7 @@
 .DELETE_ON_ERROR:
 
 .PHONY: test
-test: test-go test-rust test-player test-docs
+test: test-go test-rust test-player test-sidecar test-docs
 
 # keycodes.go is generated from this kernel header and is committed, so
 # you need the header only to regenerate the table against a newer
@@ -136,13 +136,13 @@ patterns/speakers-1280x720.mkv: $(SPEAKER_FONT)
 # when this command lists any package.
 UNTESTED_PACKAGES := go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.ImportPath}}{{end}}' ./...
 
-# The sidecar containers run the pod build, the program built with the
+# The pod of a Remote runs the pod build, the program built with the
 # build tag pod. leader_pod.go gives the reason
 # for the tag. Their watches need client-go's reflector, dynamic client,
 # and rest packages. This check fails when the pod build
 # also links the typed clientset, the informer factories, or leader
-# election, because they make the binary much larger in every playback
-# pod and every Remote's pod.
+# election, because they make the binary much larger in every Remote's
+# pod.
 POD_BUILD_CLIENT_GO := go list -tags pod -deps . | grep -E '^k8s.io/client-go/(kubernetes|informers|dynamic/dynamicinformer|tools/leaderelection)(/|$$)'
 
 .PHONY: test-go
@@ -156,8 +156,9 @@ test-go:
 	go test -race -covermode=atomic -coverprofile=coverage.out ./...
 	go tool go-test-coverage --config=.testcoverage.yml
 
-# The Rust half is a cargo workspace with two members: the idle screen
-# and the display that a playback pod draws over the film. Both link the
+# The screens are a cargo workspace: the idle screen, the display that a
+# playback pod draws over the film, and mpv-ipc, the lines of mpv's socket,
+# which the display and the crate in sidecar/ link. Both screens link the
 # media-screen library at the top of the repository.
 #
 # The Rust checks are the format, the lints, and the tests under a
@@ -173,6 +174,7 @@ test-go:
 # coverage rises, and do not lower it.
 IDLE_COVERAGE_FLOOR := 95
 DISPLAY_COVERAGE_FLOOR := 95
+MPV_IPC_COVERAGE_FLOOR := 95
 
 .PHONY: test-rust
 test-rust:
@@ -185,13 +187,13 @@ test-rust:
 # it here.
 	cargo clippy -p idle-screen --no-default-features --all-targets -- -D warnings
 	cargo test -p idle-screen --no-default-features
-# One instrumented build runs the tests of both crates, and a report
+# One instrumented build runs the tests of every crate, and a report
 # for each crate applies its floor. The build uses the whole
 # workspace's features, the same set that the first clippy run lints,
 # so each dependency compiles once. A separate run for each crate would
 # resolve a different feature set and compile the iced crates twice. A
-# report with `-p` counts only that crate's files, and neither crate
-# links the other, so each crate's coverage comes from its own tests.
+# report with `-p` counts only that crate's files. The display links
+# mpv-ipc, so the display's tests count for mpv-ipc too.
 #
 # `clean` runs first, so no object or profile of an earlier run counts.
 # The Cobertura files are the inputs of `make coverage-report`.
@@ -205,10 +207,18 @@ test-rust:
 		--fail-under-lines $(DISPLAY_COVERAGE_FLOOR)
 	cargo llvm-cov report -p media-display \
 		--cobertura --output-path coverage-display.xml
+	cargo llvm-cov report -p mpv-ipc \
+		--fail-under-lines $(MPV_IPC_COVERAGE_FLOOR)
+	cargo llvm-cov report -p mpv-ipc \
+		--cobertura --output-path coverage-mpv-ipc.xml
 
 .PHONY: test-player
 test-player:
 	$(MAKE) -C player test
+
+.PHONY: test-sidecar
+test-sidecar:
+	$(MAKE) -C sidecar test
 
 .PHONY: test-docs
 test-docs:
@@ -237,8 +247,8 @@ test-docs:
 # The report puts the coverage data on one page, which the site
 # publishes at /coverage.html. It reads what the gates already wrote:
 # the Go profile from test-go, and one Cobertura file for each crate
-# from test-rust and test-player. Run `make test` first, or the inputs are stale or
-# missing.
+# from test-rust, test-player, and test-sidecar. Run `make test` first, or
+# the inputs are stale or missing.
 #
 # `test` does not depend on this target, because the gate decides pass
 # or fail and the report shows which lines are uncovered.
@@ -248,12 +258,13 @@ test-docs:
 # nothing installed. -root is this directory, the source tree that the
 # inputs describe.
 COVERAGE_INPUTS := coverage.out coverage-idle-screen.xml coverage-display.xml \
-	coverage-player.xml
+	coverage-mpv-ipc.xml coverage-player.xml coverage-sidecar.xml
 
 .PHONY: coverage-report
 coverage-report:
 	cd docs && go tool coverage -title media-operator -root .. \
 		-label Go -label "Rust (idle-screen)" \
-		-label "Rust (media-display)" -label "Rust (media-player)" \
+		-label "Rust (media-display)" -label "Rust (mpv-ipc)" \
+		-label "Rust (media-player)" -label "Rust (media-sidecar)" \
 		-out ../coverage.html \
 		$(addprefix ../,$(COVERAGE_INPUTS))
