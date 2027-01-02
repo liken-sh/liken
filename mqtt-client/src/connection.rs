@@ -247,11 +247,7 @@ impl Connection {
 
     /// Runs the connection on this thread, with a runtime of its own.
     pub fn run_blocking(self) -> std::io::Result<()> {
-        tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?
-            .block_on(self.run());
-        Ok(())
+        block_on(self.run())
     }
 
     /// Waits before the next attempt. `closing` is whether an earlier wait
@@ -411,6 +407,18 @@ impl Connection {
     }
 }
 
+/// Runs `work` on this thread, with a runtime of its own.
+fn block_on(work: impl Future<Output = ()>) -> std::io::Result<()> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    runtime.block_on(work);
+    // Dropping the runtime would wait for a name lookup that is under way,
+    // and a name server that does not answer can hold that for many seconds.
+    runtime.shutdown_background();
+    Ok(())
+}
+
 /// Tells everyone who waits for a receipt or for room that the connection is
 /// gone.
 impl Drop for Connection {
@@ -515,5 +523,32 @@ async fn until(deadline: Option<Instant>) {
     match deadline {
         Some(at) => tokio::time::sleep_until(at).await,
         None => std::future::pending().await,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_lookup_that_hangs_does_not_hold_the_end() {
+        let (answer, lookup) = std::sync::mpsc::channel::<()>();
+        let (end, ends) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let work = async {
+                let (starts, started) = tokio::sync::oneshot::channel();
+                // tokio looks up a name on a thread of this kind too.
+                tokio::task::spawn_blocking(move || {
+                    let _ = starts.send(());
+                    lookup.recv()
+                });
+                started.await.unwrap();
+            };
+            end.send(block_on(work)).unwrap();
+        });
+
+        let ended = ends.recv_timeout(Duration::from_secs(5));
+        drop(answer);
+        assert!(ended.is_ok());
     }
 }
