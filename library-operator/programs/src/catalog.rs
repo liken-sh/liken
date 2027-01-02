@@ -14,17 +14,18 @@ pub mod identity;
 pub mod items;
 pub mod marks;
 pub mod people;
+pub mod reads;
 pub mod runs;
 pub mod sweep;
 pub mod table;
 pub mod titles;
 
 use std::path::Path;
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use sqlite_client::rusqlite::types::{FromSql, Value};
-use sqlite_client::rusqlite::{Connection, params_from_iter};
+use sqlite_client::rusqlite::Connection;
 use sqlite_client::{Cursor, Error, Options, Paced, Stop, Store, Written};
 
 use crate::Program;
@@ -84,6 +85,8 @@ pub struct Catalog {
     stop: Stop,
     /// The copy in which the Job began, once [`Catalog::catch_up`] knows it.
     site: Arc<Mutex<Option<i64>>>,
+    /// How many rows the reads left out, because they have text that is not UTF-8.
+    left_out: Arc<AtomicUsize>,
 }
 
 /// The end of the program as the client of the catalog takes it.
@@ -133,6 +136,7 @@ impl Catalog {
             paced: None,
             stop,
             site: Arc::default(),
+            left_out: Arc::default(),
         })
     }
 
@@ -193,24 +197,6 @@ impl Catalog {
     /// all reads.
     pub fn read<T>(&self, work: impl FnOnce(&Connection) -> Result<T, Error>) -> Result<T, Error> {
         self.store.read(work).map(|(read, _)| read)
-    }
-
-    /// The first column of every row.
-    pub fn column<T: FromSql>(&self, sql: &str, params: &[Value]) -> Result<Vec<T>, Error> {
-        self.read(|connection| {
-            let mut statement = connection.prepare_cached(sql)?;
-            let rows = statement.query_map(params_from_iter(params), |row| row.get(0))?;
-            Ok(rows.collect::<Result<_, _>>()?)
-        })
-    }
-
-    /// The one number of a count.
-    pub fn count(&self, sql: &str, params: &[Value]) -> Result<i64, Error> {
-        self.read(|connection| {
-            Ok(connection
-                .prepare_cached(sql)?
-                .query_row(params_from_iter(params), |row| row.get(0))?)
-        })
     }
 
     /// Marks rows as ones that the volume holds, so the prune of a walk beside this keeps them. The

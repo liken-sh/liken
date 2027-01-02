@@ -82,6 +82,8 @@ a plan here and name the component that implements it.
   `programs/testdata/`, and the tests of both read it, so change both together.
   `testdata/walk/volume.txtar` is a small volume with the files that are hard to
   read, and `rows.json` beside it has every row that they become.
+  Read rows with the methods of `src/catalog/reads.rs`. They leave out a row
+  with a name that is not UTF-8, which would otherwise fail the whole query.
 - `comparison/` runs two builds of the programs of the `Job`s on copies of an
   invented library, with stand-ins for the providers, `ffprobe`, and
   `ffmpeg`, and it compares everything that they leave. `make test-comparison`

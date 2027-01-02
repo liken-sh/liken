@@ -17,14 +17,14 @@ use crate::log::Log;
 
 const SCHEMA: &str = include_str!("../../../testdata/databases/catalog.sql");
 
-struct Opened {
+pub(super) struct Opened {
     database: Database,
-    catalog: Catalog,
+    pub(super) catalog: Catalog,
     _volume: tempfile::TempDir,
     _end: EndNow,
 }
 
-fn opened() -> Opened {
+pub(super) fn opened() -> Opened {
     let (database, volume) = (Database::new(SCHEMA), tempfile::tempdir().unwrap());
     let (ending, end) = Ending::by_hand().unwrap();
     let catalog =

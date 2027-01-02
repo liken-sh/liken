@@ -19,6 +19,7 @@ pub fn hand_off(
     log: &Log,
     within: Duration,
 ) -> Result<(), String> {
+    catalog.log_left_out(log);
     let until = catalog.stop().within(within);
     let safe = |written: Written| {
         let own = |row: &sqlite_client::Row| row.key.first().is_some_and(|held| held == library);

@@ -3,7 +3,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use sqlite_client::rusqlite::OptionalExtension;
 use volume::Kind;
 
 use super::reading::earlier;
@@ -96,25 +95,20 @@ impl Sets {
 /// This is for a program that read a few films and not the others.
 pub fn derive(catalog: &Catalog, library: &str, ids: &BTreeSet<String>) -> Result<(), String> {
     for id in ids.iter().filter(|id| !id.is_empty()) {
-        let first = "SELECT released, art, \
+        let films = "SELECT released, art, \
              (SELECT min(CASE WHEN added > 0 THEN added END) FROM movies WHERE library = ?1 AND set_id = ?2), body \
-             FROM movies WHERE library = ?1 AND set_id = ?2 ORDER BY released, id LIMIT 1";
-        let member = catalog.read(|connection| {
-            let found = connection
-                .prepare_cached(first)?
-                .query_row([library, id], |row| {
-                    let body: String = row.get(3)?;
-                    Ok(Member {
-                        movie: String::new(),
-                        name: serde_json::from_str::<MovieBody>(&body)
-                            .map(|body| body.collection)
-                            .unwrap_or_default(),
-                        released: row.get(0)?,
-                        art: row.get(1)?,
-                        added: row.get::<_, Option<i64>>(2)?.unwrap_or_default(),
-                    })
-                });
-            Ok(found.optional()?)
+             FROM movies WHERE library = ?1 AND set_id = ?2 ORDER BY released, id";
+        let member = catalog.first(films, [library, id], |row| {
+            let body: String = row.get(3)?;
+            Ok(Member {
+                movie: String::new(),
+                name: serde_json::from_str::<MovieBody>(&body)
+                    .map(|body| body.collection)
+                    .unwrap_or_default(),
+                released: row.get(0)?,
+                art: row.get(1)?,
+                added: row.get::<_, Option<i64>>(2)?.unwrap_or_default(),
+            })
         });
         let statement = match member.map_err(|error| error.to_string())? {
             Some(member) => Statement::from(member.set(id).row(library)),
