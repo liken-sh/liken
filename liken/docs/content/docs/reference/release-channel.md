@@ -189,6 +189,8 @@ own, so this site also serves their reports for the current main:
 [kubernetes](/coverage/kubernetes.html), the Go module that the
 operators share, [media-screen](/coverage/media-screen.html), the
 Rust crate that the screen clients share,
+[mqtt-client](/coverage/mqtt-client.html), the Rust crate that
+connects a program to a message broker,
 [progress-clock](/coverage/progress-clock.html), the Rust crate that
 decides which of two positions in a film is newer,
 [sky](/coverage/sky.html), the server that answers questions about

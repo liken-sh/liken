@@ -90,6 +90,8 @@ machine at a time. Each component's README links to its manual on
 - [`mqtt-operator/`](mqtt-operator/) runs an MQTT broker for each
   `Broker` you declare and signs the certificates client pods use
   to connect.
+- [`mqtt-client/`](mqtt-client/) is the Rust crate that connects a
+  program in a pod to one of those brokers.
 
 ## Storage and maps
 

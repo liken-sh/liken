@@ -1,0 +1,51 @@
+# mqtt-client is the connection of a pod to a `Broker` of mqtt-operator: the
+# address, TLS with the pod's certificate, the session, and what happens to a
+# message while there is no session. It knows no topic.
+[package]
+name = "mqtt-client"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "mqtt_client"
+path = "src/lib.rs"
+
+[features]
+# A broker for the tests of the crates that link this one. It runs in the
+# test's process.
+fake-broker = ["dep:bytes"]
+
+[dependencies]
+# `use-rustls-no-provider` builds the rustls transport without rustls's
+# `ring` provider. src/tls.rs gives it the `aws-lc-rs` provider.
+rumqttc = { version = "=0.25.1", default-features = false, features = ["use-rustls-no-provider"] }
+# `prefer-post-quantum` makes the `aws-lc-rs` provider offer the hybrid key
+# exchange X25519MLKEM768 first, so a broker that supports ML-KEM
+# negotiates it, and a broker without ML-KEM negotiates a classical group
+# from the same list.
+rustls = { version = "=0.23.49", default-features = false, features = [
+    "aws_lc_rs",
+    "prefer-post-quantum",
+    "std",
+    "tls12",
+] }
+# The Mozilla roots, for an `mqtts://` broker that has no CA file in the
+# trust volume. The images of the clients have no system store of CA
+# certificates.
+webpki-roots = "=1.0.12"
+tokio = { version = "=1.55.0", default-features = false, features = ["macros", "net", "rt", "sync", "time"] }
+# The buffer that rumqttc's packet reader takes.
+bytes = { version = "=1.12.2", optional = true }
+
+[dev-dependencies]
+mqtt-client = { path = ".", features = ["fake-broker"] }
+# The TLS tests make a CA, a broker certificate, and client certificates
+# in the test, so no key or certificate is in the repository and none
+# expires.
+rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+
+# The crate is its own workspace, so its tests and its coverage gate run
+# here. The versions are exact, so a program that links the crate resolves
+# the ones that the crate's tests ran with.
+[workspace]
+resolver = "3"

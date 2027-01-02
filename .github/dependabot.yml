@@ -106,6 +106,7 @@ updates:
       - /media-screen
       - /midi-operator
       - /midi-operator/chord
+      - /mqtt-client
       - /progress-clock
       - /recording-operator/chord-ear
       - /recording-operator/control

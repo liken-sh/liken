@@ -1,0 +1,18 @@
+# Fast checks that pre-commit or prek runs before each commit. The tests
+# and the coverage gate run in `make test`.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: check-added-large-files
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: bash -c 'cargo fmt --check'
+        language: system
+        files: \.rs$|^Cargo\.(toml|lock)$|^rust-toolchain\.toml$
+        pass_filenames: false
