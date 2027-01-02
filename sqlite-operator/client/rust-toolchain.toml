@@ -1,0 +1,6 @@
+# Pins rustc for `make test` on a workstation and in CI, with the tools
+# it runs: clippy, rustfmt, and the LLVM tools that cargo-llvm-cov reads
+# coverage with.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "llvm-tools", "rustfmt"]

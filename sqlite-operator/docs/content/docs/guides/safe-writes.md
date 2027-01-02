@@ -251,12 +251,15 @@ After an edit, use `Wait`, because `WaitAll` does not write again when the site
 changed. When `WaitAll` returns a `DoubtfulError`, everything is durable, so a
 program that wrote nothing can go on.
 
+In Rust, the crate [`sqlite-client`](/docs/reference/notify-socket/) writes the row,
+waits, and writes it again when that is needed, all in one call.
+
 ### A program that waits often
 
 In Go, make one client and use it for the whole program. Many goroutines can share it.
 It keeps at most 32 waits open at the agent, and the others wait for their turn.
 
-In another language, do not open a connection for each edit that you wait for. When
+In another language, also with the Rust client, do not open a connection for each edit that you wait for. When
 answers are slow, the open connections add up. A copy takes at most 256 of them, from
 all its programs together, and refuses the next one with
 [`TooManyClients`](/docs/reference/notify-socket/#errors). The edits are in the file

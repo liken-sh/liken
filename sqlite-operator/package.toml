@@ -42,6 +42,15 @@ toolchain = "go"
 run = "make test-go-lint"
 timeout = 6
 
+# The client for Rust programs, with its coverage floor. Its tests need no
+# agent and no cluster.
+[[jobs]]
+name = "rust-client"
+toolchain = "rust"
+dir = "client"
+run = "make test"
+coverage = ["coverage-client.xml"]
+
 # The links, the generated reference pages and skills, and the site
 # build.
 [[jobs]]
@@ -54,14 +63,15 @@ run = "make test-docs"
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-# The lint job already runs these three checks.
-skip = ["gofmt", "go-vet", "go-mod-tidy"]
+# The lint job and the rust-client job already run these checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-client"]
 
 [outputs]
 deploy = "deploy"
-# No output is built from the drills, the simulator, or the socket for the
-# tests of other programs, so a change to them releases nothing.
-exclude = ["lab/", "notify/notifytest/", "replica/simulate/"]
+# No output is built from the drills, the simulator, or what the tests of other
+# programs use, so a change to them releases nothing. The Rust client is not in
+# this list, because images of other components are built from it.
+exclude = ["lab/", "notify/notifytest/", "replica/simulate/", "store/storedump/"]
 
 # The Deployment, both containers of the node DaemonSet, and the keeper
 # pods run this image. go.mod replaces the kubernetes module with

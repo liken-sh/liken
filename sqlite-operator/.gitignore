@@ -16,6 +16,7 @@
 /coverage.out
 /coverage-store.out
 /coverage.html
+/coverage-client.xml
 /coverage-shards/
 
 # The history that `make deep-histories` saves when it finds a failure.

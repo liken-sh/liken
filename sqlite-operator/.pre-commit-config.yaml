@@ -42,3 +42,9 @@ repos:
         language: system
         files: \.go$|^go\.(mod|sum)$
         pass_filenames: false
+      - id: cargo-fmt-client
+        name: cargo fmt (client)
+        entry: bash -c 'cd client && cargo fmt --all --check'
+        language: system
+        files: ^client/.*\.rs$|^client/rust-toolchain\.toml$
+        pass_filenames: false

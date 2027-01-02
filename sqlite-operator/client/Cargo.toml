@@ -1,0 +1,32 @@
+# sqlite-client is how a Rust program uses a `Database` of sqlite-operator: it
+# opens the copy in the volume, writes and reads it, and asks the agent of the
+# node when a write is safe and when the copy changed.
+[package]
+name = "sqlite-client"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "sqlite_client"
+path = "src/lib.rs"
+
+[dependencies]
+# The client builds its own SQLite, so the version is the same in every image
+# and an image needs no library of it.
+rusqlite = { version = "=0.44.0", features = ["bundled"] }
+# A call waits for the agent and for the end of the program at once, with
+# poll and an eventfd.
+rustix = { version = "=1.1.7", default-features = false, features = ["event", "std"] }
+# The lines of notify.sock.
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+
+[dev-dependencies]
+# The fake agent and the recorded copies.
+sqlite-clienttest = { path = "clienttest" }
+tempfile = "=3.27.0"
+
+# The crate is its own workspace, so its tests and its coverage gate run here.
+[workspace]
+members = ["clienttest"]
+resolver = "3"

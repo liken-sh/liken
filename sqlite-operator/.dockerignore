@@ -1,6 +1,8 @@
 # The build needs the module files and the Go sources. Everything else is
-# documentation, manifests, tests, the simulator, or the lab. A change to a
-# file in this list builds no image.
+# documentation, manifests, tests, the simulator, the lab, or the Rust client,
+# which an image takes as a build context of its own. A change to a file in this
+# list builds no image.
+client
 deploy
 docs
 lab
@@ -9,6 +11,7 @@ skills
 smoke
 notify/notifytest
 replica/simulate
+store/storedump
 store/storetest
 **/*_test.go
 README.md
@@ -16,5 +19,6 @@ AGENTS.md
 LICENSE
 /sqlite-operator
 /coverage.out
+/coverage-client.xml
 /coverage-store.out
 /coverage-shards

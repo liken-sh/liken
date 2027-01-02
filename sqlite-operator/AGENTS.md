@@ -66,7 +66,15 @@ the wire. A change to it needs a new version of the protocol.
   `peers/` is the connections between the agents. `notify/` is the Go
   client of the socket that a program of a pod uses, and
   `notify/notifytest/` is a socket for the tests of such a program.
-  `reads/` is the protocol between the kubectl plugin in `cli/` and the
+- `client/` is the crate for Rust programs: it opens the copy, writes and
+  reads it, and asks the agent. `client/clienttest/` has a database file and
+  a fake agent for their tests. Two files of it are recorded from Go, so
+  that both sides speak of the same database and the same socket. After a
+  change to the tables or triggers of `store/`, run
+  `go test ./store/storedump -update`, and after one to the protocol, run
+  `go test ./notify/notifytest -update`. The second one can need a change
+  to the fake in `client/clienttest/`.
+- `reads/` is the protocol between the kubectl plugin in `cli/` and the
   subcommand `read` of the image. The operator, the agent, and the plugin
   are files of the program's own package.
 

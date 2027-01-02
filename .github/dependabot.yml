@@ -115,6 +115,7 @@ updates:
       - /recording-operator/screen
       - /recording-operator/screen-contract
       - /recording-operator/splitter
+      - /sqlite-operator/client
     schedule:
       interval: monthly
     open-pull-requests-limit: 0

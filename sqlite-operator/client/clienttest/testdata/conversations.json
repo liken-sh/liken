@@ -1,0 +1,331 @@
+{
+  "wait": "{\"wait\":{\"site\":\"5077331094372291473\",\"from\":41,\"through\":42}}\n",
+  "catchUp": "{\"catchUp\":{}}\n",
+  "conversations": [
+    {
+      "name": "a wait for edits",
+      "steps": [
+        {
+          "do": "commit",
+          "n": 3,
+          "hears": [
+            "{\"changed\":0,\"site\":\"5077331094372291473\"}",
+            "{\"changed\":3,\"site\":\"5077331094372291473\"}"
+          ]
+        },
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"5077331094372291473\",\"from\":0,\"through\":3}}",
+          "hears": [
+            "{\"durable\":3,\"overwritten\":[]}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a wait for everything",
+      "steps": [
+        {
+          "do": "commit",
+          "n": 3,
+          "hears": [
+            "{\"changed\":0,\"site\":\"5077331094372291473\"}",
+            "{\"changed\":3,\"site\":\"5077331094372291473\"}"
+          ]
+        },
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"5077331094372291473\",\"from\":3,\"through\":3}}",
+          "hears": [
+            "{\"durable\":3,\"overwritten\":[]}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a request with an id",
+      "steps": [
+        {
+          "do": "send",
+          "line": "{\"id\":\"a\",\"catchUp\":{}}",
+          "hears": [
+            "{\"changed\":0,\"site\":\"5077331094372291473\"}",
+            "{\"id\":\"a\",\"caughtUp\":true}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "too few nodes for a while",
+      "steps": [
+        {
+          "do": "commit",
+          "n": 1,
+          "hears": [
+            "{\"changed\":0,\"site\":\"5077331094372291473\"}",
+            "{\"changed\":1,\"site\":\"5077331094372291473\"}"
+          ]
+        },
+        {
+          "do": "hold",
+          "hears": []
+        },
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"5077331094372291473\",\"from\":0,\"through\":1}}",
+          "hears": []
+        },
+        {
+          "do": "send",
+          "line": "{\"catchUp\":{}}",
+          "hears": []
+        },
+        {
+          "do": "release",
+          "hears": [
+            "{\"durable\":1,\"overwritten\":[]}",
+            "{\"caughtUp\":true}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a row that lost",
+      "steps": [
+        {
+          "do": "commit",
+          "n": 3,
+          "hears": [
+            "{\"changed\":0,\"site\":\"5077331094372291473\"}",
+            "{\"changed\":3,\"site\":\"5077331094372291473\"}"
+          ]
+        },
+        {
+          "do": "overwrite",
+          "n": 2,
+          "table": "plays",
+          "key": [
+            "film-1"
+          ],
+          "hears": [
+            "{\"changed\":4,\"site\":\"5077331094372291473\"}"
+          ]
+        },
+        {
+          "do": "overwrite",
+          "n": 2,
+          "table": "plays",
+          "key": [
+            "film-1"
+          ],
+          "hears": [
+            "{\"changed\":5,\"site\":\"5077331094372291473\"}"
+          ]
+        },
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"5077331094372291473\",\"from\":0,\"through\":3}}",
+          "hears": [
+            "{\"durable\":3,\"overwritten\":[{\"table\":\"plays\",\"key\":[\"film-1\"]}]}"
+          ]
+        },
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"5077331094372291473\",\"from\":2,\"through\":3}}",
+          "hears": [
+            "{\"durable\":3,\"overwritten\":[]}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a row that lost and has no name",
+      "steps": [
+        {
+          "do": "commit",
+          "n": 3,
+          "hears": [
+            "{\"changed\":0,\"site\":\"5077331094372291473\"}",
+            "{\"changed\":3,\"site\":\"5077331094372291473\"}"
+          ]
+        },
+        {
+          "do": "overwrite",
+          "n": 1,
+          "hears": [
+            "{\"changed\":4,\"site\":\"5077331094372291473\"}"
+          ]
+        },
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"5077331094372291473\",\"from\":0,\"through\":3}}",
+          "hears": [
+            "{\"durable\":3,\"overwritten\":[],\"unnamed\":1}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "another site during a wait",
+      "steps": [
+        {
+          "do": "commit",
+          "n": 1,
+          "hears": [
+            "{\"changed\":0,\"site\":\"5077331094372291473\"}",
+            "{\"changed\":1,\"site\":\"5077331094372291473\"}"
+          ]
+        },
+        {
+          "do": "hold",
+          "hears": []
+        },
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"5077331094372291473\",\"from\":0,\"through\":1}}",
+          "hears": []
+        },
+        {
+          "do": "send",
+          "line": "{\"catchUp\":{}}",
+          "hears": []
+        },
+        {
+          "do": "changeSite",
+          "hears": [
+            "{\"changed\":1,\"site\":\"5077331094372291474\"}",
+            "{\"error\":{\"reason\":\"SiteChanged\",\"message\":\"waiting for changes of the site 5077331094372291473: the copy has another site, 5077331094372291474\",\"through\":1}}"
+          ]
+        },
+        {
+          "do": "release",
+          "hears": [
+            "{\"caughtUp\":true}"
+          ]
+        },
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"5077331094372291473\",\"from\":0,\"through\":1}}",
+          "hears": [
+            "{\"error\":{\"reason\":\"SiteChanged\",\"message\":\"waiting for changes of the site 5077331094372291473: the copy has another site, 5077331094372291474\",\"through\":1}}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "counters that the copy does not have",
+      "steps": [
+        {
+          "do": "commit",
+          "n": 1,
+          "hears": [
+            "{\"changed\":0,\"site\":\"5077331094372291473\"}",
+            "{\"changed\":1,\"site\":\"5077331094372291473\"}"
+          ]
+        },
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"5077331094372291473\",\"from\":0,\"through\":2}}",
+          "hears": [
+            "{\"error\":{\"reason\":\"InvalidRequest\",\"message\":\"waiting for the changes 0 to 2: want two values of the change counter, the smaller one first and none over 1\",\"through\":2}}"
+          ]
+        },
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"5077331094372291473\",\"from\":1,\"through\":0}}",
+          "hears": [
+            "{\"error\":{\"reason\":\"InvalidRequest\",\"message\":\"waiting for the changes 1 to 0: want two values of the change counter, the smaller one first and none over 1\"}}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a site that is no number",
+      "steps": [
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"x\",\"from\":0,\"through\":1}}",
+          "hears": [
+            "{\"changed\":0,\"site\":\"5077331094372291473\"}",
+            "{\"error\":{\"reason\":\"InvalidRequest\",\"message\":\"wait.site is the site of liken_state as a string\",\"through\":1}}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "rows that were damaged",
+      "steps": [
+        {
+          "do": "commit",
+          "n": 2,
+          "hears": [
+            "{\"changed\":0,\"site\":\"5077331094372291473\"}",
+            "{\"changed\":2,\"site\":\"5077331094372291473\"}"
+          ]
+        },
+        {
+          "do": "changeSite",
+          "hears": [
+            "{\"changed\":2,\"site\":\"5077331094372291474\"}"
+          ]
+        },
+        {
+          "do": "doubt",
+          "table": "plays",
+          "key": [
+            "film-1"
+          ],
+          "hears": [
+            "{\"changed\":2,\"site\":\"5077331094372291475\"}"
+          ]
+        },
+        {
+          "do": "doubt",
+          "hears": [
+            "{\"changed\":2,\"site\":\"5077331094372291476\"}"
+          ]
+        },
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"5077331094372291476\",\"from\":2,\"through\":2}}",
+          "hears": [
+            "{\"durable\":2,\"overwritten\":[{\"table\":\"plays\",\"key\":[\"film-1\"]}],\"unnamed\":1}"
+          ]
+        },
+        {
+          "do": "settle",
+          "hears": [
+            "{\"changed\":4,\"site\":\"5077331094372291476\"}"
+          ]
+        },
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"5077331094372291476\",\"from\":2,\"through\":2}}",
+          "hears": [
+            "{\"durable\":2,\"overwritten\":[],\"replaced\":true}"
+          ]
+        },
+        {
+          "do": "send",
+          "line": "{\"wait\":{\"site\":\"5077331094372291476\",\"from\":4,\"through\":4}}",
+          "hears": [
+            "{\"durable\":4,\"overwritten\":[]}"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a request that the agent does not know",
+      "steps": [
+        {
+          "do": "send",
+          "line": "{\"hello\":{}}",
+          "hears": [
+            "{\"changed\":0,\"site\":\"5077331094372291473\"}",
+            "{\"error\":{\"reason\":\"InvalidRequest\",\"message\":\"Send one of wait, ready, catchUp, and seal\"}}"
+          ]
+        }
+      ]
+    }
+  ]
+}

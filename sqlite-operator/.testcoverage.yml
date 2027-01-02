@@ -9,12 +9,13 @@ profile: coverage.out
 # No test runs main.go, which builds the in-cluster clients and starts
 # the subcommands. The programs of lab/workload run only in the drills.
 # The tests of replica/simulate run the search program as a process, and
-# storetest is code of the tests.
+# storetest and storedump are code of the tests.
 exclude:
   paths:
     - ^main\.go$
     - ^lab/workload/
     - ^replica/simulate/search/
+    - ^store/storedump/
     - ^store/storetest/
 
 threshold:

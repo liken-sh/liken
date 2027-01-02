@@ -31,6 +31,13 @@ protocol, connects again after a restart of the agent, and imports only
 the standard library. The package `notify/notifytest` has a fake agent for
 the tests of such a program.
 
+A Rust program can link the crate `sqlite-client` in
+[`sqlite-operator/client`](https://github.com/liken-sh/liken/tree/main/sqlite-operator/client).
+It also opens the database file, and it writes the rows again that lost to
+an edit of another node. The crate `sqlite-clienttest` beside it has a fake
+agent and a database file for tests. Neither is on crates.io, so link them
+with `git` or `path` in `Cargo.toml`.
+
 ## Several requests on one connection
 
 A connection can have several requests open at once, and their answers
