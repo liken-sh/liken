@@ -14,10 +14,12 @@
 /coverage.out
 /coverage-idle-screen.xml
 /coverage-display.xml
+/coverage-player.xml
 /coverage.html
 
 # The Rust build tree. The two crates are one cargo workspace, so cargo
 # writes one target tree at the root and rebuilds anything it needs. It
 # never belongs to the tree.
 /target/
+/player/target/
 /cli/dist/

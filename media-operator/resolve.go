@@ -259,8 +259,17 @@ func resolvePlay(namespace string, items []PlayItem, next *PlayNext, screen fram
 // albumItem reports whether the item's block marks it as an album, the
 // only kind of directory item the pod expands.
 func albumItem(item PlayItem) bool {
-	return item.Presentation != nil && isAlbum(*item.Presentation)
+	return item.Presentation != nil &&
+		item.Presentation.Type == presentationTypeMusic && item.Presentation.Hint == presentationHintAlbum
 }
+
+// The presentation values that mark an album. An item needs both,
+// because type music alone is one track. player/src/presentation.rs has
+// the same values.
+const (
+	presentationTypeMusic = "music"
+	presentationHintAlbum = "album"
+)
 
 type resolvedPreferences struct {
 	AudioLanguages    []string

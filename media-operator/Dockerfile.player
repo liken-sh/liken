@@ -1,50 +1,38 @@
-# The image of a playback pod: mpv and its video and audio libraries,
-# with /media-operator-pod as the entrypoint in its player mode. The
-# operator image cannot be the base, because it is scratch with static
-# binaries and mpv needs its shared libraries.
+# The image of a playback pod: mpv and its video and audio libraries, with
+# /media-player as the entrypoint, which builds mpv's arguments.
 
-FROM golang AS build
-# With the default comma in GOPROXY, `go` downloads from the module's
-# origin only when proxy.golang.org returns 404 or 410, so a download
-# that the proxy drops partway fails the build. With a pipe, `go` falls
-# back to the origin after any proxy error. GOSUMDB keeps its default,
-# so the checksum database still verifies a module from the origin.
-ENV GOPROXY="https://proxy.golang.org|direct"
+FROM rust AS build
+
+# cargo-auditable records the crate graph in the binary's `.dep-v0`
+# section, so syft and Trivy list the crates of the image.
+COPY --from=toolchains pin.sh /toolchains/
+COPY --from=toolchains cargo-auditable/fetch.sh /toolchains/cargo-auditable/
+RUN bash /toolchains/cargo-auditable/fetch.sh /usr/local/cargo/bin
+
+# rust-toolchain.toml stays out, because rustup would download the
+# components that only the tests need. The dependencies are a few small
+# crates, which compile in seconds, so they have no layer of their own.
+# --locked fails the build when Cargo.lock needs a change.
+#
+# cargo.sh copies the license files of the standard library and of each
+# linked crate. It runs in the same RUN as the build because a cache mount
+# exists only during the RUN that mounts it.
 WORKDIR /src
-# The module files come first, so a source edit reuses the cached
-# download layer.
-COPY go.mod go.sum ./
-# go.mod replaces the kubernetes module with ../kubernetes, so the
-# `kubernetes` build context is copied to /kubernetes, which is
-# ../kubernetes from /src.
-COPY --from=kubernetes go.mod go.sum /kubernetes/
-# go.mod also replaces mqtt-operator with ../mqtt-operator. The build
-# context `mqtt` supplies its module files and the package of the Broker
-# type, which the operator reads, at /mqtt-operator.
-COPY --from=mqtt go.mod go.sum /mqtt-operator/
-RUN go mod download
-COPY --from=kubernetes . /kubernetes/
-COPY --from=mqtt mqtt/*.go /mqtt-operator/mqtt/
-COPY *.go ./
-# The api role embeds openapi.json at compile time.
-COPY openapi.json ./
-COPY edl/ ./edl/
-COPY subtitlefonts/ ./subtitlefonts/
-# These are the flags that the operator image's Dockerfile uses for its
-# own build of /media-operator-pod, so both images run the same program.
-# The `pod` build tag leaves out client-go's leader election, which only
-# the operator needs.
-RUN CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /media-operator-pod .
+COPY player/Cargo.toml player/Cargo.lock ./
+COPY player/src/ src/
+COPY --from=notices cargo.sh /
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo auditable build --release --locked --bin media-player --bin subtitlefonts \
+    && cp target/release/media-player target/release/subtitlefonts / \
+    && sh /cargo.sh /notices
+
 # libass draws the scripts whose fonts declare a tall box in small
 # letters, so the image has changed copies of those fonts.
-# subtitlefonts/main.go describes the change.
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /subtitlefonts ./subtitlefonts
+# player/src/subtitle_fonts.rs describes the change.
 COPY --from=fonts /usr/share/fonts/noto/ /noto/
 COPY --from=brand fonts/NotoSans-Regular.ttf /house.ttf
 RUN mkdir /copies && /subtitlefonts /house.ttf /noto /copies
-# License notices for the Go standard library and each linked module.
-COPY --from=notices go.sh /
-RUN CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
 
 # The mpv base image builds on the ffmpeg, vaapi, and vulkan images. The
 # compositor's image also builds on vulkan, so a node that runs both
@@ -59,14 +47,14 @@ COPY --link --from=fonts / /
 # Each copy replaces the font of the same name, so fontconfig finds one
 # font for each script.
 COPY --from=build /copies/ /usr/share/fonts/noto/
-COPY subtitlefonts/copyright /usr/share/doc/subtitlefonts/copyright
+COPY player/subtitle-fonts-copyright /usr/share/doc/subtitlefonts/copyright
 
 # The base images start from scratch and have no CA bundle. The player
 # runs mpv with --tls-verify=yes, so without the trust component's
 # bundle every https:// URL would fail.
 COPY --from=trust / /
 
-COPY --from=build /media-operator-pod /media-operator-pod
+COPY --from=build /media-player /media-player
 COPY --from=build /notices /
 
 # The files that a pattern:// URI plays. `make patterns` writes them
@@ -86,8 +74,13 @@ COPY --from=brand fonts/NotoSans-Regular.ttf \
 # font does not have. This file gives the order.
 COPY fontconfig/local.conf /etc/fonts/local.conf
 
-# The player mode builds mpv's arguments from the environment that the
+# The program links the libc and libgcc_s of the builder, and runs with
+# those of the base. This step runs the loader's --list mode, which fails
+# when one is missing or is too old.
+RUN ["/lib64/ld-linux-x86-64.so.2", "--list", "/media-player"]
+
+# The program builds mpv's arguments from the environment that the
 # operator sets and then execs mpv. So mpv is the container's main
 # process: the kubelet's stop signal goes to mpv, and mpv's exit code is
 # the container's.
-ENTRYPOINT ["/media-operator-pod", "player"]
+ENTRYPOINT ["/media-player"]

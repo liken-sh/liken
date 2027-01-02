@@ -12,7 +12,6 @@ replace github.com/liken-sh/liken/kubernetes => ../kubernetes
 replace github.com/liken-sh/liken/mqtt-operator => ../mqtt-operator
 
 require (
-	github.com/dhowden/tag v0.0.0-20240417053706-3d75831295e8
 	// The capabilities agent calls libva through purego, which opens a
 	// shared library and calls it from Go with CGO_ENABLED=0, so the
 	// agent builds in the same Go stage as every other program here.

@@ -18,7 +18,7 @@ import (
 // block: its start, its end, its number of statements, and the number
 // of times the tests ran it.
 //
-//	github.com/liken-sh/liken/media-operator/edl/album.go:40.13,43.22 3 0
+//	github.com/liken-sh/liken/media-operator/patterns.go:40.13,43.22 3 0
 var profileRow = regexp.MustCompile(`^(.+):(\d+)\.\d+,(\d+)\.\d+ (\d+) (\d+)$`)
 
 // readProfile counts statements, not lines, because go-test-coverage

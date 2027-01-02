@@ -48,9 +48,9 @@ type playReport struct {
 }
 
 // The environment variables that the operator sets on the pods it
-// creates. The sidecar, the player shim, and the remote pod run from
-// this binary and read these constants. The idle client and the display
-// are separate programs and declare their own copies of the names.
+// creates. The sidecar and the remote pod run from this binary and read
+// these constants. The player, the idle client, and the display are
+// separate programs and declare their own copies of the names.
 const (
 	// The Play of a playback pod. The sidecar builds its status and
 	// availability topics from them.
@@ -69,15 +69,15 @@ const (
 	playerNameVariable = "MEDIA_PLAYER_NAME"
 
 	// playStartVariable is the Play's spec.start, set only when the Play
-	// has one. The player shim passes it to mpv as --start.
+	// has one. The player passes it to mpv as --start.
 	playStartVariable = "MEDIA_PLAY_START"
 
 	// playerOptionsVariable is the mpv flags that the operator resolved
-	// from the Player's preferences, one per line. The player shim
+	// from the Player's preferences, one per line. The player
 	// appends each to mpv's arguments.
 	playerOptionsVariable = "MEDIA_PLAYER_OPTIONS"
 
-	// playerVerboseVariable, when set, makes the player shim run mpv
+	// playerVerboseVariable, when set, makes the player run mpv
 	// without --quiet. The operator copies it from its own environment
 	// onto every playback pod it creates.
 	playerVerboseVariable = "MEDIA_PLAYER_VERBOSE"

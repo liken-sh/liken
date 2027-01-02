@@ -10,12 +10,7 @@ threshold:
   total: 95
 
 override:
-  # mpv's EDL format: parsing and timeline arithmetic, with no I/O.
-  - path: ^edl$
-    threshold: 97
-  # A developer tool that prints a timeline on a workstation. No image
-  # ships it.
-  - path: ^local/edl$
-    threshold: 95
+  # A developer tool that prints a presentation block on a workstation. No
+  # image ships it.
   - path: ^local/present$
     threshold: 95

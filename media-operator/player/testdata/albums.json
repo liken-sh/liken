@@ -1,0 +1,357 @@
+[
+  {
+    "name": "every-format",
+    "tracks": [
+      {
+        "file": "01 - one.mp3",
+        "title": "Prélude"
+      },
+      {
+        "file": "02 - two.flac",
+        "title": "Menuet"
+      },
+      {
+        "file": "03 - three.m4a",
+        "title": "Clair de lune"
+      },
+      {
+        "file": "04 - four.ogg",
+        "title": "Passepied"
+      },
+      {
+        "file": "05 - Rêverie.wma",
+        "title": "Rêverie"
+      },
+      {
+        "file": "06 - Arabesque.wav",
+        "title": "Arabesque"
+      }
+    ],
+    "artist": "Claude Debussy",
+    "album": "Suite bergamasque",
+    "year": 1905
+  },
+  {
+    "name": "id3",
+    "tracks": [
+      {
+        "file": "01 - v2.2.mp3",
+        "title": "Prélude"
+      },
+      {
+        "file": "02 - v2.3 latin.mp3",
+        "title": "Rêverie"
+      },
+      {
+        "file": "03 - v2.3 utf-16.mp3",
+        "title": "Rêverie"
+      },
+      {
+        "file": "04 - v2.3 utf-16 be.mp3",
+        "title": "Rêverie"
+      },
+      {
+        "file": "05 - v2.4 utf-8.mp3",
+        "title": "Rêverie"
+      },
+      {
+        "file": "06 - v2.4 utf-16 no mark.mp3",
+        "title": "Rêverie"
+      },
+      {
+        "file": "07 - v1 only.mp3",
+        "title": "Nocturne"
+      },
+      {
+        "file": "08 - v1 beside v2.mp3",
+        "title": "v1 beside v2"
+      },
+      {
+        "file": "09 - with a zero at its end.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "10 - lines.mp3",
+        "title": "Part One Part Two and Three"
+      },
+      {
+        "file": "11 - spaces.mp3",
+        "title": "spaces"
+      },
+      {
+        "file": "12 - spaces around.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "13 - signs.mp3",
+        "title": "100%, a=b; \"c\" [1905]"
+      },
+      {
+        "file": "14 - no sound.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "15 - empty title.mp3",
+        "title": "empty title"
+      },
+      {
+        "file": "16 - no tag.mp3",
+        "title": "no tag"
+      },
+      {
+        "file": "17 - not sound.mp3",
+        "title": "not sound"
+      },
+      {
+        "file": "18 - not a flac.flac",
+        "title": "not a flac"
+      },
+      {
+        "file": "19 - a tag before.flac",
+        "title": "From the front"
+      },
+      {
+        "file": "20 - a flac by another name.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "21 - two titles.mp3",
+        "title": "NuagesFêtes"
+      },
+      {
+        "file": "22 - a mark of a wide sign.mp3",
+        "title": "月の光"
+      },
+      {
+        "file": "23 - a slash in v2.3.mp3",
+        "title": "Day/Night; Dusk"
+      },
+      {
+        "file": "24 - a slash in v2.4.mp3",
+        "title": "Day/Night; Dusk"
+      },
+      {
+        "file": "25 - two frames.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "26 - two frames in v2.2.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "27 - a longer header in v2.3.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "28 - a longer header in v2.4.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "29 - a length in the frame.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "30 - compressed without a length.mp3",
+        "title": "compressed without a length"
+      },
+      {
+        "file": "31 - a damaged comment.mp3",
+        "title": "a damaged comment"
+      },
+      {
+        "file": "32 - a picture without an end.mp3",
+        "title": "a picture without an end"
+      },
+      {
+        "file": "33 - garbage in the padding.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "34 - a frame past the end.mp3",
+        "title": "a frame past the end"
+      },
+      {
+        "file": "35 - odd utf-16.mp3",
+        "title": "odd utf-16"
+      },
+      {
+        "file": "36 - other frames in v2.2.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "37 - other frames in v2.3.mp3",
+        "title": "other frames in v2.3"
+      },
+      {
+        "file": "38 - encrypted in v2.3.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "39 - compressed in v2.3.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "40 - an identifier without an end.mp3",
+        "title": "an identifier without an end"
+      },
+      {
+        "file": "41 - a description that is not utf-16.mp3",
+        "title": "a description that is not utf-16"
+      },
+      {
+        "file": "42 - one byte of utf-16.mp3",
+        "title": "one byte of utf-16"
+      },
+      {
+        "file": "43 - an unknown encoding.mp3",
+        "title": "Rêverie"
+      },
+      {
+        "file": "44 - an older version.mp3",
+        "title": "an older version"
+      }
+    ],
+    "artist": "Claude Debussy",
+    "album": "Suite bergamasque",
+    "year": 1905
+  },
+  {
+    "name": "link",
+    "tracks": [],
+    "artist": "",
+    "album": "",
+    "year": 0
+  },
+  {
+    "name": "other-tags",
+    "tracks": [
+      {
+        "file": "01 - two titles.flac",
+        "title": "Fêtes"
+      },
+      {
+        "file": "02 - no title.flac",
+        "title": "no title"
+      },
+      {
+        "file": "03 - two titles.m4a",
+        "title": "Nuages data Fêtes"
+      },
+      {
+        "file": "04 - no title.m4a",
+        "title": "no title"
+      },
+      {
+        "file": "05 - two titles.ogg",
+        "title": "Fêtes"
+      },
+      {
+        "file": "06 - a title at the end.mp3",
+        "bytes": [
+          83,
+          105,
+          114,
+          232,
+          110,
+          101,
+          115
+        ]
+      },
+      {
+        "file": "07 - tags of ape.mp3",
+        "title": "tags of ape"
+      },
+      {
+        "file": "08 - a chunk of id3.wav",
+        "title": "a chunk of id3"
+      },
+      {
+        "file": "09 - a title at the end.wav",
+        "title": "Sirenes"
+      },
+      {
+        "file": "10 - unsynchronised.mp3",
+        "title": "Rêverie"
+      },
+      {
+        "file": "11 - a tag and a title at the end.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "12 - a tag at the front.wav",
+        "title": "Menuet"
+      },
+      {
+        "file": "13 - padded.mp3",
+        "title": "Menuet"
+      },
+      {
+        "file": "14 - lines at the end.mp3",
+        "title": "A B xx"
+      },
+      {
+        "file": "15 - opus.ogg",
+        "title": "Jeux"
+      },
+      {
+        "file": "16 - flac in ogg.ogg",
+        "title": "flac in ogg"
+      },
+      {
+        "file": "17 - an mp4.mp3",
+        "title": "Jeux"
+      },
+      {
+        "file": "18 - a note of another program.m4a",
+        "title": "Clair de lune"
+      },
+      {
+        "file": "19 - a note of the usual program.m4a",
+        "title": "Clair de lune"
+      },
+      {
+        "file": "20 - a title of an unknown class.m4a",
+        "title": "a title of an unknown class"
+      },
+      {
+        "file": "21 - a picture of no class.m4a",
+        "title": "Nuages"
+      },
+      {
+        "file": "22 - another picture of no class.m4a",
+        "title": "another picture of no class"
+      },
+      {
+        "file": "23 - a picture and a number.m4a",
+        "title": "Nuages"
+      },
+      {
+        "file": "24 - a short track number.m4a",
+        "title": "a short track number"
+      },
+      {
+        "file": "25 - an empty number.m4a",
+        "title": "an empty number"
+      },
+      {
+        "file": "26 - a title in a note.m4a",
+        "title": "Nuages"
+      },
+      {
+        "file": "27 - a note with a wrong size.m4a",
+        "title": "a note with a wrong size"
+      },
+      {
+        "file": "28 - a note with bytes left.m4a",
+        "title": "a note with bytes left"
+      },
+      {
+        "file": "29 - a cut atom.m4a",
+        "title": "a cut atom"
+      }
+    ],
+    "artist": "",
+    "album": "",
+    "year": 0
+  }
+]

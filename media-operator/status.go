@@ -165,6 +165,14 @@ func foldReport(status *PlayStatus, latest *playReport) {
 	status.SubtitleLanguage = latest.SubtitleLanguage
 }
 
+// compositorLostExit is the exit code of mpv when its Wayland connection
+// closes or breaks. player/src/arguments.rs binds the key that mpv acts
+// on then to a quit with this code. Without it mpv exits with code 0, and
+// the pass would read a film that played to its end. With it the pod
+// fails, and the operator makes the pod again at the last position that
+// mpv reported.
+const compositorLostExit = 7
+
 // podFailureMessage describes why a pod failed. It prefers the player
 // container's terminated state, because the exit code tells a person
 // what happened. 1 means the player could not build mpv's arguments or

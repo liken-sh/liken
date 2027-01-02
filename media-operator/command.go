@@ -143,7 +143,7 @@ type commander struct {
 	ended bool
 
 	// How long exit waits between the ending and the quit. A playback pod
-	// sets it to exitGrace. The block server and most tests leave it zero.
+	// sets it to exitGrace. Most tests leave it zero.
 	grace time.Duration
 
 	// The playlist item that is playing, counted from one, or zero before
@@ -152,8 +152,7 @@ type commander struct {
 	itemMutex sync.Mutex
 	item      int
 
-	// metrics is nil in the block server and in tests that do not check
-	// metrics.
+	// metrics is nil in tests that do not check metrics.
 	metrics *commandMetrics
 }
 
@@ -413,10 +412,10 @@ func (c *commander) reportOver(ctx context.Context, conn net.Conn) {
 	c.exit()
 }
 
-// drive runs the loop on mpv's socket, for the reporter and for the
-// block server. It passes each report to send, and forwards the current
-// item's block to the display. The block server passes a send that does
-// nothing, because it has no bus.
+// drive runs the loop on mpv's socket. It passes each report to send, and
+// forwards the current item's block to the display.
+// player/src/blocks.rs forwards the blocks in the same way on a
+// workstation.
 func (c *commander) drive(ctx context.Context, conn net.Conn, send reportSender) {
 	if err := c.attach(conn); err != nil {
 		fmt.Fprintf(os.Stderr, "command: no reports for this run: %v\n", err)
@@ -625,8 +624,8 @@ func (c *commander) send(report playReport) error {
 // for that time if the operator waited for the pod to go.
 //
 // A run with no report publishes nothing, because there is no item or
-// position to send, and the pod's deletion ends that run. The block
-// server has no bus and publishes nothing.
+// position to send, and the pod's deletion ends that run. Without a bus
+// it publishes nothing.
 //
 // It returns true only for the call that marked the run ended. A later
 // call publishes the same report again.

@@ -7,7 +7,7 @@
 # timeline, the album's presentation block, and the two mpv flags that
 # blank the video, so the cover has the frame to itself.
 #
-# An album plays as one piece of media: local/edl reads the directory's
+# An album plays as one piece of media: player/src/bin/edl.rs reads the files'
 # tags and writes one mpv EDL timeline, each track a segment with its
 # title, so mpv exposes one duration and one chapter per track. The film's
 # chapter stop then steps the tracks. A single file plays as a one-track
@@ -27,7 +27,7 @@ if [ ! -e "$target" ]; then
   exit 1
 fi
 
-# The Go source sits in the repository above this file, so its path resolves
+# The crate sits in the repository above this file, so its path resolves
 # from this script's own directory and needs no absolute path.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/.." && pwd)"
@@ -42,10 +42,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# A directory is an album. local/edl reads its tags twice: once for the EDL
-# timeline mpv plays, and once for the block the display reads. go -C runs
-# it from the repository root, where a relative album path names another
-# file, so the path is made absolute first. The block carries the album's
+# A directory is an album. The program edl of the crate in player/ reads its
+# tags twice: once for the EDL timeline mpv plays, and once for the block the
+# display reads. The block carries the album's
 # artist, album, and year; the track names travel as chapter titles inside
 # the EDL.
 #
@@ -55,8 +54,9 @@ trap cleanup EXIT
 if [ -d "$target" ]; then
   album="$(realpath "$target")"
   EDL="$(mktemp --tmpdir local-music.XXXXXX.edl)"
-  go -C "$root" run ./local/edl "$album" >"$EDL"
-  BLOCK="$(go -C "$root" run ./local/edl -block "$album" || true)"
+  cargo build --manifest-path "$root/player/Cargo.toml" --release --bin edl
+  "$root/player/target/release/edl" "$album" >"$EDL"
+  BLOCK="$("$root/player/target/release/edl" --block "$album" || true)"
   [ -n "$BLOCK" ] || BLOCK='{"type":"music"}'
   MEDIA="$EDL"
 else

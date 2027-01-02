@@ -113,3 +113,16 @@ func describeChosenTrack(tracks []subtitleTrack, id int) string {
 	}
 	return fmt.Sprintf("subtitle track %d", id)
 }
+
+// presentationAt returns the presentation block of one item. An item with
+// no block, or with a block that does not parse, gets an empty block.
+func presentationAt(blocks []json.RawMessage, index int) Presentation {
+	var presentation Presentation
+	if index < 0 || index >= len(blocks) {
+		return presentation
+	}
+	if err := json.Unmarshal(blocks[index], &presentation); err != nil {
+		return Presentation{}
+	}
+	return presentation
+}

@@ -1327,18 +1327,17 @@ target "media-operator" {
 }
 
 target "media-operator-player" {
-  description = "mpv, the brand's fonts, and media-operator's player shim, for the pod that plays a film on a Player's screen."
+  description = "mpv, the brand's fonts, and the program that builds mpv's arguments, for the pod that plays a film on a Player's screen."
   context    = "media-operator"
   dockerfile = "Dockerfile.player"
   platforms  = ["linux/amd64"]
   contexts = {
     "brand" = "brand"
     "fonts" = PUBLISHED_FONTS != "" ? "docker-image://${PUBLISHED_FONTS}" : "target:fonts"
-    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
-    "kubernetes" = "kubernetes"
     "mpv" = PUBLISHED_MPV != "" ? "docker-image://${PUBLISHED_MPV}" : "target:mpv"
-    "mqtt" = "mqtt-operator"
     "notices" = "notices"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
+    "toolchains" = "toolchains"
     "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
   }
   args = {

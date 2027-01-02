@@ -31,7 +31,6 @@ COPY --from=mqtt mqtt/*.go /mqtt-operator/mqtt/
 COPY *.go ./
 # The api embeds openapi.json.
 COPY openapi.json ./
-COPY edl/ ./edl/
 # The binary is static even though this image has a libc, so that the
 # same build runs in every image that ships /media-operator.
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /media-operator .

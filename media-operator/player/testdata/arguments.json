@@ -1,0 +1,623 @@
+[
+  {
+    "name": "a film",
+    "environment": {},
+    "items": [
+      "/media/0/film.mkv"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--",
+      "/media/0/film.mkv"
+    ]
+  },
+  {
+    "name": "two films and a URL",
+    "environment": {},
+    "items": [
+      "/media/0/a.mkv",
+      "/media/1/b.mkv",
+      "https://media.example/c.mkv?a=1&b=2"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--",
+      "/media/0/a.mkv",
+      "/media/1/b.mkv",
+      "https://media.example/c.mkv?a=1&b=2"
+    ]
+  },
+  {
+    "name": "no item",
+    "environment": {},
+    "items": [],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--"
+    ]
+  },
+  {
+    "name": "no item with a music block",
+    "environment": {
+      "MEDIA_PRESENTATIONS": "[{\"type\":\"music\"}]"
+    },
+    "items": [],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--"
+    ]
+  },
+  {
+    "name": "an item that starts with a dash",
+    "environment": {},
+    "items": [
+      "--version",
+      "-"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--",
+      "--version",
+      "-"
+    ]
+  },
+  {
+    "name": "a start",
+    "environment": {
+      "MEDIA_PLAY_START": "1:02:03"
+    },
+    "items": [
+      "/media/0/film.mkv"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--start=1:02:03",
+      "--",
+      "/media/0/film.mkv"
+    ]
+  },
+  {
+    "name": "an empty start",
+    "environment": {
+      "MEDIA_PLAYER_OPTIONS": "",
+      "MEDIA_PLAYER_VERBOSE": "",
+      "MEDIA_PLAY_START": "",
+      "MEDIA_PRESENTATIONS": ""
+    },
+    "items": [
+      "/media/0/film.mkv"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--",
+      "/media/0/film.mkv"
+    ]
+  },
+  {
+    "name": "verbose",
+    "environment": {
+      "MEDIA_PLAYER_VERBOSE": "1"
+    },
+    "items": [
+      "/media/0/film.mkv"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--",
+      "/media/0/film.mkv"
+    ]
+  },
+  {
+    "name": "verbose with any value",
+    "environment": {
+      "MEDIA_PLAYER_VERBOSE": "false"
+    },
+    "items": [
+      "/media/0/film.mkv"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--",
+      "/media/0/film.mkv"
+    ]
+  },
+  {
+    "name": "the operator's options",
+    "environment": {
+      "MEDIA_PLAYER_OPTIONS": "--alang=en,de\n--sid=no\n--sub-font=Noto Sans\n--sub-font-size=43.5\n--sub-color=#FFFFFFFF\n--audio-spdif=ac3,truehd"
+    },
+    "items": [
+      "/media/0/film.mkv"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--alang=en,de",
+      "--sid=no",
+      "--sub-font=Noto Sans",
+      "--sub-font-size=43.5",
+      "--sub-color=#FFFFFFFF",
+      "--audio-spdif=ac3,truehd",
+      "--",
+      "/media/0/film.mkv"
+    ]
+  },
+  {
+    "name": "options with empty lines",
+    "environment": {
+      "MEDIA_PLAYER_OPTIONS": "\n--alang=en\n\n--mute=yes\n"
+    },
+    "items": [
+      "/media/0/film.mkv"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--alang=en",
+      "--mute=yes",
+      "--",
+      "/media/0/film.mkv"
+    ]
+  },
+  {
+    "name": "an option with a space at its end",
+    "environment": {
+      "MEDIA_PLAYER_OPTIONS": " --alang=en "
+    },
+    "items": [
+      "/media/0/film.mkv"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      " --alang=en ",
+      "--",
+      "/media/0/film.mkv"
+    ]
+  },
+  {
+    "name": "one track",
+    "environment": {
+      "MEDIA_PRESENTATIONS": "[{\"type\":\"music\"}]"
+    },
+    "items": [
+      "/media/0/one.flac"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--vid=no",
+      "--force-window=yes",
+      "--",
+      "/media/0/one.flac"
+    ]
+  },
+  {
+    "name": "two tracks",
+    "environment": {
+      "MEDIA_PRESENTATIONS": "[{\"type\":\"music\",\"title\":\"Menuet\"},{\"type\":\"music\"}]"
+    },
+    "items": [
+      "/media/0/one.flac",
+      "/media/0/two.flac"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--vid=no",
+      "--force-window=yes",
+      "--",
+      "/media/0/one.flac",
+      "/media/0/two.flac"
+    ]
+  },
+  {
+    "name": "a track and a film",
+    "environment": {
+      "MEDIA_PRESENTATIONS": "[{\"type\":\"music\"},{\"type\":\"video\"}]"
+    },
+    "items": [
+      "/media/0/one.flac",
+      "/media/0/film.mkv"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--",
+      "/media/0/one.flac",
+      "/media/0/film.mkv"
+    ]
+  },
+  {
+    "name": "a track and an item with no block",
+    "environment": {
+      "MEDIA_PRESENTATIONS": "[{\"type\":\"music\"}]"
+    },
+    "items": [
+      "/media/0/one.flac",
+      "/media/0/two.flac"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--",
+      "/media/0/one.flac",
+      "/media/0/two.flac"
+    ]
+  },
+  {
+    "name": "a track and an empty block",
+    "environment": {
+      "MEDIA_PRESENTATIONS": "[{\"type\":\"music\"},{}]"
+    },
+    "items": [
+      "/media/0/one.flac",
+      "/media/0/two.flac"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--",
+      "/media/0/one.flac",
+      "/media/0/two.flac"
+    ]
+  },
+  {
+    "name": "a track and a null block",
+    "environment": {
+      "MEDIA_PRESENTATIONS": "[{\"type\":\"music\"},null]"
+    },
+    "items": [
+      "/media/0/one.flac",
+      "/media/0/two.flac"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--",
+      "/media/0/one.flac",
+      "/media/0/two.flac"
+    ]
+  },
+  {
+    "name": "a block that is not an object",
+    "environment": {
+      "MEDIA_PRESENTATIONS": "[\"music\"]"
+    },
+    "items": [
+      "/media/0/one.flac"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--",
+      "/media/0/one.flac"
+    ]
+  },
+  {
+    "name": "a type that is not text",
+    "environment": {
+      "MEDIA_PRESENTATIONS": "[{\"type\":1}]"
+    },
+    "items": [
+      "/media/0/one.flac"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--",
+      "/media/0/one.flac"
+    ]
+  },
+  {
+    "name": "blocks that are not an array",
+    "environment": {
+      "MEDIA_PRESENTATIONS": "{\"type\":\"music\"}"
+    },
+    "items": [
+      "/media/0/one.flac"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--",
+      "/media/0/one.flac"
+    ]
+  },
+  {
+    "name": "blocks that are cut off",
+    "environment": {
+      "MEDIA_PRESENTATIONS": "[{\"type\":\"music\"}"
+    },
+    "items": [
+      "/media/0/one.flac"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--quiet",
+      "--",
+      "/media/0/one.flac"
+    ]
+  },
+  {
+    "name": "music with everything else",
+    "environment": {
+      "MEDIA_PLAYER_OPTIONS": "--replaygain=album",
+      "MEDIA_PLAYER_VERBOSE": "1",
+      "MEDIA_PLAY_START": "0:00:30",
+      "MEDIA_PRESENTATIONS": "[{\"type\":\"music\",\"hint\":\"\",\"artist\":\"Claude Debussy\",\"year\":1905,\"marks\":[]}]"
+    },
+    "items": [
+      "/media/0/one.flac"
+    ],
+    "arguments": [
+      "--vo=dmabuf-wayland",
+      "--hwdec=vaapi",
+      "--fullscreen",
+      "--keepaspect-window=no",
+      "--ao=pipewire",
+      "--input-ipc-server=/ipc/mpv.sock",
+      "--osc=no",
+      "--load-console=no",
+      "--osd-font=Noto Sans",
+      "--input-conf=memory://CLOSE_WIN quit 7",
+      "--wayland-app-id=liken-media-video",
+      "--tls-verify=yes",
+      "--vid=no",
+      "--force-window=yes",
+      "--start=0:00:30",
+      "--replaygain=album",
+      "--",
+      "/media/0/one.flac"
+    ]
+  }
+]

@@ -1,0 +1,44 @@
+# The program of a playback pod's player container, media-player, and the tools
+# that share its code: edl and serve-blocks for a workstation, and subtitlefonts
+# for the build of the player image.
+[package]
+name = "media-player"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "media_player"
+path = "src/lib.rs"
+
+[[bin]]
+name = "media-player"
+path = "src/main.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+# lofty reads the comments of a FLAC, Ogg Vorbis, or Opus file.
+lofty = "=0.26.0"
+serde = { version = "=1.0.230", features = ["derive"] }
+# raw_value passes a presentation block on byte for byte.
+serde_json = { version = "=1.0.157", features = ["raw_value"] }
+signal-hook = { version = "=0.4.7", default-features = false }
+
+[dev-dependencies]
+sha2 = { version = "=0.11.3", default-features = false }
+tempfile = "=3.27.0"
+
+# The crate is its own workspace, because its release profile is not that of the
+# screens in the workspace above it.
+[workspace]
+resolver = "3"
+
+# The program reads some tags and then becomes mpv, so its size matters more
+# than its speed.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

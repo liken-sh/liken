@@ -67,36 +67,11 @@ func TestCommandDoesNotJoinTheBrokerWithAnInvalidAttempt(t *testing.T) {
 	mustMatch(t, cmd == nil, true)
 }
 
-func TestBlocksServeObservesTheLocalSocketAndStopsWithIt(t *testing.T) {
-	t.Setenv(mpvSocketVariable, "local.sock")
-	synctest.Test(t, func(t *testing.T) {
-		local, mpv := net.Pipe()
-		defer mpv.Close()
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			serveBlocks(t.Context(), func(_ context.Context, path string) (net.Conn, error) {
-				mustMatch(t, path, "local.sock")
-				return local, nil
-			})
-		}()
-		skipObserves(t, readAsync(mpv))
-		mustSucceed(t, mpv.Close())
-		select {
-		case <-done:
-		case <-time.After(time.Second):
-			t.Fatal("block server stayed up after EOF")
-		}
-	})
-}
-
 func TestCommandStartupWithNoSocket(t *testing.T) {
-	t.Setenv(mpvSocketVariable, "")
 	dial := func(_ context.Context, path string) (net.Conn, error) {
 		mustMatch(t, path, mpvSocketPath)
 		return nil, context.DeadlineExceeded
 	}
-	serveBlocks(t.Context(), dial)
 	cmd := &commander{}
 	cmd.report(t.Context(), dial)
 	mustMatch(t, cmd.haveReport, false)

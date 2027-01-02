@@ -1,7 +1,7 @@
 # Working on media-operator
 
 This directory contains `media-operator`, a Go Kubernetes operator
-with screen programs in Rust. `README.md` says what it is for and
+with the programs of the player and the screens in Rust. `README.md` says what it is for and
 describes its kinds.
 
 ## How it runs
@@ -16,7 +16,8 @@ The pod build is the same code built with the build tag `pod`, and it
 leaves out leader election. The operator and `media-api` use the
 full build because both use a `Lease` for leader election. For each
 `Play`, the operator creates a playback pod. In that pod, the
-`player` container builds the arguments for `mpv` and runs it. The
+`player` container runs the Rust program in `player/`, which builds the
+arguments for `mpv` and then becomes `mpv`. The
 `command` sidecar reads presses and commands from the bus and
 publishes the playback report. The
 `display` sidecar runs the Rust program in `display/`, which draws the
@@ -92,6 +93,12 @@ policy in the provider as described in
 
 - `keycodes.go` is generated from the kernel's `input-event-codes.h`.
   `make codes` regenerates it.
+- `player/` is a crate with its own `Cargo.lock`, so a change to the
+  screens' dependencies does not rebuild the player image. It also has
+  the programs that `local/music` and `local/video` run on a
+  workstation, and the one that the build of the player image runs to
+  change the fonts of some scripts. `player/testdata/` holds the
+  recorded arguments, titles, and timelines.
 - `openapi.json` is the OpenAPI document of `media-api`. A test fails
   when it differs from the router, and `go generate` regenerates it.
   `docs/Makefile` generates the route reference from it.

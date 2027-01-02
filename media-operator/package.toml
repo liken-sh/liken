@@ -39,13 +39,22 @@ env = { WLR_RENDERER = "pixman" }
 apt = ["cage", "wlr-randr", "mesa-vulkan-drivers", "libvulkan1", "libwayland-client0", "libxkbcommon0"]
 coverage = ["coverage-idle-screen.xml", "coverage-display.xml"]
 
+# cargo fmt, clippy, and the tests of the program of the player container, with
+# their coverage floor.
+[[jobs]]
+name = "rust-player"
+toolchain = "rust"
+dir = "player"
+run = "make test"
+coverage = ["coverage-player.xml"]
+
 # Runs the formatters, linters, and file checks in
 # .pre-commit-config.yaml.
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-# The go and rust jobs already run these hooks' checks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt"]
+# The go and Rust jobs already run these hooks' checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt", "cargo-fmt-player"]
 
 [outputs]
 deploy = "deploy"
@@ -58,11 +67,12 @@ deploy = "deploy"
 #
 # Every image built from this module's go.mod takes the kubernetes
 # module and mqtt-operator as build contexts, because go.mod replaces
-# them with ../kubernetes and ../mqtt-operator. The screen images build from the Rust workspace alone.
+# them with ../kubernetes and ../mqtt-operator. The screen images build from
+# the Rust workspace alone, and the player image from the crate in player/.
 #
-# The player and screen images copy the image of the fonts component. The
-# screen images also take toolchains as a build context, for the
-# cargo-auditable that toolchains/cargo-auditable/fetch.sh pins.
+# The player and screen images copy the image of the fonts component. They
+# also take toolchains as a build context, for the cargo-auditable that
+# toolchains/cargo-auditable/fetch.sh pins.
 [[outputs.images]]
 name = "media-operator"
 description = "media-operator, and the pod build of the same program that each sidecar runs."
@@ -72,9 +82,9 @@ contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notic
 
 [[outputs.images]]
 name = "media-operator-player"
-description = "mpv, the brand's fonts, and media-operator's player shim, for the pod that plays a film on a Player's screen."
+description = "mpv, the brand's fonts, and the program that builds mpv's arguments, for the pod that plays a film on a Player's screen."
 file = "Dockerfile.player"
-contexts = { brand = "brand", kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notices" }
+contexts = { brand = "brand", notices = "notices", toolchains = "toolchains" }
 smoke = "media-operator/smoke/media-operator-player.sh"
 
 [[outputs.images]]

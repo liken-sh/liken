@@ -41,8 +41,6 @@ COPY --from=mqtt mqtt/*.go /mqtt-operator/mqtt/
 COPY *.go ./
 # The api role embeds the OpenAPI document at compile time.
 COPY openapi.json ./
-# *.go does not copy subdirectories, and the binary imports edl.
-COPY edl/ ./edl/
 # scratch has no loader, so CGO_ENABLED=0 builds static binaries.
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /media-operator . \
     && CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /media-operator-pod .

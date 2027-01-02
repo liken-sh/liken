@@ -44,5 +44,12 @@ repos:
         name: cargo fmt
         entry: bash -c 'cargo fmt --check'
         language: system
-        files: \.rs$|^Cargo\.(toml|lock)$|rust-toolchain\.toml$
+        files: \.rs$|^Cargo\.(toml|lock)$|^rust-toolchain\.toml$
+        exclude: ^player/
+        pass_filenames: false
+      - id: cargo-fmt-player
+        name: cargo fmt (player)
+        entry: bash -c 'cd player && cargo fmt --check'
+        language: system
+        files: ^player/.*\.rs$|^player/rust-toolchain\.toml$
         pass_filenames: false

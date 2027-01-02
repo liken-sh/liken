@@ -1,0 +1,655 @@
+[
+  {
+    "name": "two items and a next block",
+    "environment": {
+      "MEDIA_NEXT": " {\"title\":\"After\",\"request\":{\"z\":1,\"a\":[1.0,  2]}} ",
+      "MEDIA_PRESENTATIONS": "[{\"type\":\"video\", \"title\":\"The <First> & \\\"Only\\\" é\",\"marks\":[{\"kind\":\"intro\",\"start\":1.50}]} , {\"b\":2,\"a\":1.0e3}]"
+    },
+    "exchanges": [
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"request_id\":0,\"error\":\"success\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":null}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":-1}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":3,\"name\":\"time-pos\",\"data\":1.5}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"start-file\",\"playlist_entry_id\":1}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":0}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{\"type\":\"video\", \"title\":\"The <First> & \\\"Only\\\" é\",\"marks\":[{\"kind\":\"intro\",\"start\":1.50}]}"
+          ],
+          [
+            "script-message",
+            "next",
+            " {\"title\":\"After\",\"request\":{\"z\":1,\"a\":[1.0,  2]}} "
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"file-loaded\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":0}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{\"type\":\"video\", \"title\":\"The <First> & \\\"Only\\\" é\",\"marks\":[{\"kind\":\"intro\",\"start\":1.50}]}"
+          ],
+          [
+            "script-message",
+            "next",
+            " {\"title\":\"After\",\"request\":{\"z\":1,\"a\":[1.0,  2]}} "
+          ]
+        ]
+      },
+      {
+        "mpv": "not JSON",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-next\"]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"another\",\"liken-exit\"]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":1}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{\"b\":2,\"a\":1.0e3}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{\"b\":2,\"a\":1.0e3}"
+          ],
+          [
+            "script-message",
+            "next",
+            " {\"title\":\"After\",\"request\":{\"z\":1,\"a\":[1.0,  2]}} "
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":2}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ],
+          [
+            "script-message",
+            "next",
+            " {\"title\":\"After\",\"request\":{\"z\":1,\"a\":[1.0,  2]}} "
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":0}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{\"type\":\"video\", \"title\":\"The <First> & \\\"Only\\\" é\",\"marks\":[{\"kind\":\"intro\",\"start\":1.50}]}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":\"1\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-exit\"]}",
+        "commands": [
+          [
+            "quit",
+            "0"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":1}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{\"type\":\"video\", \"title\":\"The <First> & \\\"Only\\\" é\",\"marks\":[{\"kind\":\"intro\",\"start\":1.50}]}"
+          ],
+          [
+            "script-message",
+            "next",
+            " {\"title\":\"After\",\"request\":{\"z\":1,\"a\":[1.0,  2]}} "
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "no next block",
+    "environment": {
+      "MEDIA_PRESENTATIONS": "[{\"type\":\"video\", \"title\":\"The <First> & \\\"Only\\\" é\",\"marks\":[{\"kind\":\"intro\",\"start\":1.50}]} , {\"b\":2,\"a\":1.0e3}]"
+    },
+    "exchanges": [
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"request_id\":0,\"error\":\"success\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":null}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":-1}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":3,\"name\":\"time-pos\",\"data\":1.5}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"start-file\",\"playlist_entry_id\":1}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":0}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{\"type\":\"video\", \"title\":\"The <First> & \\\"Only\\\" é\",\"marks\":[{\"kind\":\"intro\",\"start\":1.50}]}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"file-loaded\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":0}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{\"type\":\"video\", \"title\":\"The <First> & \\\"Only\\\" é\",\"marks\":[{\"kind\":\"intro\",\"start\":1.50}]}"
+          ]
+        ]
+      },
+      {
+        "mpv": "not JSON",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-next\"]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"another\",\"liken-exit\"]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":1}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{\"b\":2,\"a\":1.0e3}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{\"b\":2,\"a\":1.0e3}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":2}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":0}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{\"type\":\"video\", \"title\":\"The <First> & \\\"Only\\\" é\",\"marks\":[{\"kind\":\"intro\",\"start\":1.50}]}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":\"1\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-exit\"]}",
+        "commands": [
+          [
+            "quit",
+            "0"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":1}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{\"type\":\"video\", \"title\":\"The <First> & \\\"Only\\\" é\",\"marks\":[{\"kind\":\"intro\",\"start\":1.50}]}"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "no blocks",
+    "environment": {},
+    "exchanges": [
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"request_id\":0,\"error\":\"success\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":null}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":-1}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":3,\"name\":\"time-pos\",\"data\":1.5}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"start-file\",\"playlist_entry_id\":1}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":0}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"file-loaded\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":0}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "not JSON",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-next\"]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"another\",\"liken-exit\"]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":1}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":2}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":0}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":\"1\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-exit\"]}",
+        "commands": [
+          [
+            "quit",
+            "0"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":1}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "name": "values that do not decode",
+    "environment": {
+      "MEDIA_NEXT": "null",
+      "MEDIA_PRESENTATIONS": "{}"
+    },
+    "exchanges": [
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"request_id\":0,\"error\":\"success\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":null}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":-1}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":3,\"name\":\"time-pos\",\"data\":1.5}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"start-file\",\"playlist_entry_id\":1}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":0}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"file-loaded\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":0}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "not JSON",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-next\"]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"another\",\"liken-exit\"]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[]}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":1}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":2}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":0}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":\"1\"}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-exit\"]}",
+        "commands": [
+          [
+            "quit",
+            "0"
+          ]
+        ]
+      },
+      {
+        "mpv": "{\"event\":\"property-change\",\"id\":2,\"name\":\"playlist-pos\",\"data\":1}",
+        "commands": []
+      },
+      {
+        "mpv": "{\"event\":\"client-message\",\"args\":[\"liken-presentation-request\"]}",
+        "commands": [
+          [
+            "script-message",
+            "presentation",
+            "{}"
+          ]
+        ]
+      }
+    ]
+  }
+]

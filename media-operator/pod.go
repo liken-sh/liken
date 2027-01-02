@@ -74,7 +74,7 @@ func playerNodeTolerations() []Toleration {
 const sidecarRestartPolicy = "Always"
 
 // playbackGracePeriod is the pod's terminationGracePeriodSeconds. The
-// player shim execs mpv, which exits as soon as it receives SIGTERM, and
+// player program execs mpv, which exits as soon as it receives SIGTERM, and
 // the pod has no state to flush. The Kubernetes default of 30 seconds
 // would only delay the pod's deletion.
 const playbackGracePeriod = 5
@@ -94,7 +94,7 @@ func podName(play string) string {
 // buildPod returns the playback pod for a Play. Its restartPolicy is
 // Never, because the end of the pod is the end of the run, and a film
 // that finished is not a failure to restart. The player image's
-// entrypoint shim starts mpv, so the container's arguments are only the
+// entrypoint starts mpv, so the container's arguments are only the
 // resolved playlist in spec order.
 func buildPod(
 	play *Play, claim *ResourceClaim, resolved resolution,
@@ -117,14 +117,14 @@ func buildPod(
 		Image:        image,
 		Args:         resolved.Items,
 		VolumeMounts: mounts,
-		// The shim reads each block's item type, and expands a music
+		// The player reads each block's item type, and expands a music
 		// album into one timeline before it starts mpv.
 		Env: []EnvVar{{Name: presentationsVariable, Value: blocks}},
 	}
 	if next != "" {
 		container.Env = append(container.Env, EnvVar{Name: nextVariable, Value: next})
 	}
-	// The shim turns the start into mpv's --start.
+	// The player turns the start into mpv's --start.
 	if play.Spec.Start != "" {
 		container.Env = append(container.Env,
 			EnvVar{Name: playStartVariable, Value: play.Spec.Start})
@@ -198,6 +198,11 @@ func buildPod(
 	bus.connect(&pod.Spec, &pod.Spec.InitContainers[0])
 	return pod
 }
+
+// brandFont is the font family of the subtitles. Dockerfile.player
+// installs it from brand/fonts, and the idle screen uses the same family.
+// player/src/arguments.rs has it for mpv's own text.
+const brandFont = "Noto Sans"
 
 // houseSubtitleSize is the size of a subtitle's line box, in rows of a
 // 720-row screen. It is the house font size, 28.65, times the 1.519 that a

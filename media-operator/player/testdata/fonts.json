@@ -1,0 +1,114 @@
+[
+  {
+    "name": "NotoSansDevanagari-Regular.ttf",
+    "ascent": 1.4,
+    "descent": 0.51,
+    "source": "dcea779aebb8df50e1c48ef373150c83079a833351e826188df77dc22d730ef6",
+    "copy": "f3961a9cde016d41a4879aecda1474d3a36d6bf54fa0e4643de029cc2248b0e8"
+  },
+  {
+    "name": "NotoSansThai-Regular.ttf",
+    "ascent": 1,
+    "descent": 0.45,
+    "source": "6be8d4e0e537186fc051ba258086c48a40757f0e70b3dce1bc88cb22403ed2bb",
+    "copy": ""
+  },
+  {
+    "name": "NotoSansLao-Regular.ttf",
+    "ascent": 1.124,
+    "descent": 0.40800000000000003,
+    "source": "764c5dc06d74fe3e754987a13ca7ad2b0de186d166baa84539b9a355097abe04",
+    "copy": ""
+  },
+  {
+    "name": "NotoSansKhmer-Regular.ttf",
+    "ascent": 1.124,
+    "descent": 0.41000000000000003,
+    "source": "aa92a6377158334ac5200899d611baa644c6ddbabc0570b87c5735dc5ac46341",
+    "copy": ""
+  },
+  {
+    "name": "NotoSansWide-Regular.ttf",
+    "ascent": 0.3335,
+    "descent": 1.7775,
+    "source": "7a1508ee1748f5f215f0446f3086178739d73c0a5a22da9a26eaa1ab5e9e975f",
+    "copy": "f3961a9cde016d41a4879aecda1474d3a36d6bf54fa0e4643de029cc2248b0e8"
+  },
+  {
+    "name": "NotoSansBalinese-Regular.ttf",
+    "ascent": 1.6,
+    "descent": 1.2,
+    "source": "02c22a23c32d471a82377d4701b0cad2e7d5e484601918b154c3e841fadc3ce2",
+    "copy": "3a7fe429f8662f1b87d81a06c8cf650e7de10116ba147d181626c317292b0e41"
+  },
+  {
+    "name": "NotoSansGrantha-Regular.ttf",
+    "ascent": 1.6,
+    "descent": 1.2,
+    "source": "02c22a23c32d471a82377d4701b0cad2e7d5e484601918b154c3e841fadc3ce2",
+    "copy": "3a7fe429f8662f1b87d81a06c8cf650e7de10116ba147d181626c317292b0e41"
+  },
+  {
+    "name": "NotoSansJavanese-Regular.ttf",
+    "ascent": 1.6,
+    "descent": 1.2,
+    "source": "02c22a23c32d471a82377d4701b0cad2e7d5e484601918b154c3e841fadc3ce2",
+    "copy": "3a7fe429f8662f1b87d81a06c8cf650e7de10116ba147d181626c317292b0e41"
+  },
+  {
+    "name": "NotoSansKawi-Regular.ttf",
+    "ascent": 1.6,
+    "descent": 1.2,
+    "source": "02c22a23c32d471a82377d4701b0cad2e7d5e484601918b154c3e841fadc3ce2",
+    "copy": "3a7fe429f8662f1b87d81a06c8cf650e7de10116ba147d181626c317292b0e41"
+  },
+  {
+    "name": "NotoSansMarchen-Regular.ttf",
+    "ascent": 1.6,
+    "descent": 1.2,
+    "source": "02c22a23c32d471a82377d4701b0cad2e7d5e484601918b154c3e841fadc3ce2",
+    "copy": "3a7fe429f8662f1b87d81a06c8cf650e7de10116ba147d181626c317292b0e41"
+  },
+  {
+    "name": "NotoSansMyanmar-Regular.ttf",
+    "ascent": 1.6,
+    "descent": 1.2,
+    "source": "02c22a23c32d471a82377d4701b0cad2e7d5e484601918b154c3e841fadc3ce2",
+    "copy": "3a7fe429f8662f1b87d81a06c8cf650e7de10116ba147d181626c317292b0e41"
+  },
+  {
+    "name": "NotoSansSoyombo-Regular.ttf",
+    "ascent": 1.6,
+    "descent": 1.2,
+    "source": "02c22a23c32d471a82377d4701b0cad2e7d5e484601918b154c3e841fadc3ce2",
+    "copy": "3a7fe429f8662f1b87d81a06c8cf650e7de10116ba147d181626c317292b0e41"
+  },
+  {
+    "name": "NotoSansTaiTham-Regular.ttf",
+    "ascent": 1.6,
+    "descent": 1.2,
+    "source": "02c22a23c32d471a82377d4701b0cad2e7d5e484601918b154c3e841fadc3ce2",
+    "copy": "3a7fe429f8662f1b87d81a06c8cf650e7de10116ba147d181626c317292b0e41"
+  },
+  {
+    "name": "NotoSansZanabazarSquare-Regular.ttf",
+    "ascent": 1.6,
+    "descent": 1.2,
+    "source": "02c22a23c32d471a82377d4701b0cad2e7d5e484601918b154c3e841fadc3ce2",
+    "copy": "3a7fe429f8662f1b87d81a06c8cf650e7de10116ba147d181626c317292b0e41"
+  },
+  {
+    "name": "NotoSerifDivesAkuru-Regular.ttf",
+    "ascent": 1.6,
+    "descent": 1.2,
+    "source": "02c22a23c32d471a82377d4701b0cad2e7d5e484601918b154c3e841fadc3ce2",
+    "copy": "3a7fe429f8662f1b87d81a06c8cf650e7de10116ba147d181626c317292b0e41"
+  },
+  {
+    "name": "NotoSerifTibetan-Regular.ttf",
+    "ascent": 0.9,
+    "descent": 0.3,
+    "source": "dc0582f50743d0cd0b13214814278d28d7419575214e39ea3f91086af9ba8832",
+    "copy": ""
+  }
+]

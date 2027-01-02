@@ -34,7 +34,7 @@ func TestAZeroExitFinishesTheRun(t *testing.T) {
 }
 
 // After any non-zero exit, the pass creates the pod again at the last
-// reported position. compositorLostExit in player.go explains why a lost
+// reported position. compositorLostExit in status.go explains why a lost
 // compositor exits non-zero.
 func TestANonZeroExitResumesTheRunWhereItWas(t *testing.T) {
 	cases := []struct {

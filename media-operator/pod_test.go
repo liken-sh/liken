@@ -144,7 +144,7 @@ func TestBuildPodRunsThePlayerOnTheResolvedList(t *testing.T) {
 	if !reflect.DeepEqual(container.Args, args) {
 		t.Errorf("args = %v, want %v", container.Args, args)
 	}
-	// The shim reads the blocks to expand a music album, so every run
+	// The player reads the blocks to expand a music album, so every run
 	// has them.
 	env := []EnvVar{
 		{Name: presentationsVariable, Value: "[{}]"},
@@ -569,7 +569,7 @@ func TestMpvPreferenceOptions(t *testing.T) {
 }
 
 // The player container gets the resolved options as one variable joined
-// with newlines, which the shim splits into mpv arguments.
+// with newlines, which the player splits into mpv arguments.
 func TestBuildPodCarriesTheResolvedOptions(t *testing.T) {
 	play := testPlay()
 	claim := buildClaim(play, testPlayer())

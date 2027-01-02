@@ -1,11 +1,12 @@
 # `make test` runs every check that CI runs, with the same commands, so
 # a change that passes here passes in CI. The Go module and the Rust
-# workspace are in this directory, so their checks are here. The docs
-# have their own Makefile, which `test-docs` calls.
+# workspace are in this directory, so their checks are here. The crate in
+# player/ and the docs have their own Makefiles, which `test-player` and
+# `test-docs` call.
 #
 # Each coverage gate has one floor, stored in one place that CI also
 # reads. The Go floor is in .testcoverage.yml, and the floors of the
-# two Rust crates are below.
+# two Rust crates of the workspace are below.
 
 # A recipe that fails or is killed can leave a partial target that is
 # newer than its inputs. make deletes it, so the next run builds it
@@ -13,7 +14,7 @@
 .DELETE_ON_ERROR:
 
 .PHONY: test
-test: test-go test-rust test-docs
+test: test-go test-rust test-player test-docs
 
 # keycodes.go is generated from this kernel header and is committed, so
 # you need the header only to regenerate the table against a newer
@@ -135,8 +136,8 @@ patterns/speakers-1280x720.mkv: $(SPEAKER_FONT)
 # when this command lists any package.
 UNTESTED_PACKAGES := go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.ImportPath}}{{end}}' ./...
 
-# The sidecar containers and the player shim run the pod build, the
-# program built with the build tag pod. leader_pod.go gives the reason
+# The sidecar containers run the pod build, the program built with the
+# build tag pod. leader_pod.go gives the reason
 # for the tag. Their watches need client-go's reflector, dynamic client,
 # and rest packages. This check fails when the pod build
 # also links the typed clientset, the informer factories, or leader
@@ -205,6 +206,10 @@ test-rust:
 	cargo llvm-cov report -p media-display \
 		--cobertura --output-path coverage-display.xml
 
+.PHONY: test-player
+test-player:
+	$(MAKE) -C player test
+
 .PHONY: test-docs
 test-docs:
 # The reference pages are generated and committed. A fresh checkout
@@ -232,7 +237,7 @@ test-docs:
 # The report puts the coverage data on one page, which the site
 # publishes at /coverage.html. It reads what the gates already wrote:
 # the Go profile from test-go, and one Cobertura file for each crate
-# from test-rust. Run `make test` first, or the inputs are stale or
+# from test-rust and test-player. Run `make test` first, or the inputs are stale or
 # missing.
 #
 # `test` does not depend on this target, because the gate decides pass
@@ -242,12 +247,13 @@ test-docs:
 # dependency of the docs module, so it runs from docs/ and needs
 # nothing installed. -root is this directory, the source tree that the
 # inputs describe.
-COVERAGE_INPUTS := coverage.out coverage-idle-screen.xml coverage-display.xml
+COVERAGE_INPUTS := coverage.out coverage-idle-screen.xml coverage-display.xml \
+	coverage-player.xml
 
 .PHONY: coverage-report
 coverage-report:
 	cd docs && go tool coverage -title media-operator -root .. \
 		-label Go -label "Rust (idle-screen)" \
-		-label "Rust (media-display)" \
+		-label "Rust (media-display)" -label "Rust (media-player)" \
 		-out ../coverage.html \
 		$(addprefix ../,$(COVERAGE_INPUTS))

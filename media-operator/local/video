@@ -76,7 +76,7 @@ fi
 # listens.
 HOST_RUNTIME="$XDG_RUNTIME_DIR"
 
-# The Go source and the crate sit in the repository above this file, so their
+# The Go source and the crates sit in the repository above this file, so their
 # paths resolve from this script's own directory and need no absolute path.
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/.." && pwd)"
@@ -140,16 +140,16 @@ m no-osd cycle mute ; script-message volume-changed
 q quit
 BINDINGS
 
-# Build what the run needs: the compositor image, the Go binary the block
-# server runs as, and the display. The compositor builds FROM the weston
+# Build what the run needs: the compositor image, the block server, and the
+# display. The compositor builds FROM the weston
 # image of this checkout, through the bake file at the top of the
 # repository.
 repository=$(cd "$root/.." && pwd)
 (cd "$repository" && docker buildx bake --progress=quiet \
   -f docker-bake.hcl -f media-operator/local/weston-nested/docker-bake.hcl \
   local-video-weston --load)
-BIN="$SOCKETS/media-operator"
-go -C "$root" build -o "$BIN" .
+cargo build --manifest-path "$root/player/Cargo.toml" --release --bin serve-blocks
+SERVE_BIN="$root/player/target/release/serve-blocks"
 cargo build --manifest-path "$root/Cargo.toml" --release -p media-display
 DISPLAY_BIN="$root/target/release/media-display"
 
@@ -266,11 +266,10 @@ if [ ! -S "$SOCK" ]; then
   exit 1
 fi
 
-# The block server is the media-operator binary in serve-blocks mode.
-# serve-blocks forwards each item's presentation block to the display, the same
-# code the pod's command sidecar runs.
+# serve-blocks forwards each item's presentation block to the display, as the
+# pod's command sidecar does.
 MEDIA_MPV_SOCKET="$SOCK" MEDIA_PRESENTATIONS="$PRESENTATIONS" \
-  "$BIN" serve-blocks >"$SOCKETS/serve.log" 2>&1 &
+  "$SERVE_BIN" >"$SOCKETS/serve.log" 2>&1 &
 SERVE=$!
 
 # The display opens its window only after mpv reports a position, so its

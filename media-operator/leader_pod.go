@@ -4,14 +4,14 @@ package main
 
 // This file replaces leader.go in the pod build, the binary for the
 // roles in the operator's pods: the command sidecar in each playback
-// pod, the reader in each Remote's pod, and the player shim. leader.go
-// imports client-go's leader election, typed clientset, and scheme
-// through kubernetes/election. These roles never run an election, and
-// a copy of them runs in every playback pod and every Remote's pod, so
-// the build tag pod leaves those packages out to make the binary
-// smaller and lower its memory at start. Their watches therefore use
-// only client-go's reflector and dynamic client (watch.go). The api
-// runs the full build, because its signer runs behind an election
+// pod, and the reader in each Remote's pod. leader.go imports
+// client-go's leader election, typed clientset, and scheme through
+// kubernetes/election. These roles never run an election, and a copy
+// of them runs in every playback pod and every Remote's pod, so the
+// build tag pod leaves those packages out to make the binary smaller
+// and lower its memory at start. Their watches therefore use only
+// client-go's reflector and dynamic client (watch.go). The api runs
+// the full build, because its signer runs behind an election
 // (apisignerlead.go).
 
 import (
