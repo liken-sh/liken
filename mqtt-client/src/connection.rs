@@ -131,6 +131,7 @@ pub fn open(options: Options) -> (Client, Events, Connection) {
         log,
         record_limit,
         backoff,
+        gives_up,
         files,
     } = options;
     let (filters, refused): (Vec<_>, Vec<_>) = filters
@@ -172,6 +173,7 @@ pub fn open(options: Options) -> (Client, Events, Connection) {
             requests,
             queued: 0,
             failures: 0,
+            gives_up,
             goodbye: None,
             events: sender,
             log,
@@ -205,6 +207,8 @@ pub struct Connection {
     queued: usize,
     /// How many attempts failed since the start or the last session.
     failures: usize,
+    /// Set when the program ends its work at the first failure.
+    gives_up: bool,
     /// Set when the DISCONNECT is on its way: when to stop waiting for the
     /// broker.
     goodbye: Option<Instant>,
@@ -295,7 +299,13 @@ impl Connection {
     /// Opens one session and serves it until it ends.
     async fn session(&mut self) -> End {
         let mut connected = false;
-        let limit = ATTEMPT_SECONDS[self.failures.min(ATTEMPT_SECONDS.len() - 1)];
+        let last = ATTEMPT_SECONDS.len() - 1;
+        let attempt = if self.gives_up {
+            last
+        } else {
+            self.failures.min(last)
+        };
+        let limit = ATTEMPT_SECONDS[attempt];
         self.eventloop.set_network_options(network(limit));
         loop {
             if let Some(end) = self.send(connected) {

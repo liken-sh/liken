@@ -1,14 +1,15 @@
 //! The client that reaches a server.
 
 use std::ffi::OsString;
+use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Instant;
 
 use ureq::http;
 use ureq::tls::{Certificate, PemItem, RootCerts, TlsConfig, parse_pem};
 
+use super::query::sendable;
 use super::{Method, Request, Response, Transport, redirect};
 
 /// The version of this build, which the image build sets.
@@ -45,10 +46,6 @@ fn roots(path: &Path) -> Vec<Certificate<'static>> {
         .collect()
 }
 
-/// The most bytes that the client reads of an answer that leads to another address. A connection
-/// whose answer was read to its end takes the next request.
-const LARGEST_REDIRECT: u64 = 2048;
-
 /// A client that keeps its connections, and goes on to where a server sends it. Each other answer
 /// comes back whatever its status is.
 pub struct Agent(ureq::Agent);
@@ -70,8 +67,10 @@ impl Agent {
         let settings = ureq::Agent::config_builder()
             .http_status_as_error(false)
             // ureq drops the key at each redirect to plain HTTP, and sends no body a second time.
-            // `send` follows them.
+            // `redirect::follow` goes on.
             .max_redirects(0)
+            // No request says which types it takes, unless its own headers do.
+            .accept("")
             .tls_config(tls);
         Agent(settings.build().into())
     }
@@ -85,9 +84,13 @@ impl Agent {
         };
         let mut built = http::Request::builder()
             .method(method)
-            .uri(request.full_address());
+            .uri(sendable(&request.full_address()));
         for (name, value) in request.full_headers() {
             built = built.header(name, value);
+        }
+        if let Some(file) = &request.file {
+            let file = File::open(file)?;
+            return self.0.run(self.timed(request, built.body(file)?));
         }
         // A method without a body refuses one, also an empty one.
         match request.method {
@@ -125,27 +128,7 @@ impl Default for Agent {
 
 impl Transport for Agent {
     fn send(&self, request: &Request) -> Result<Response, String> {
-        let began = Instant::now();
-        let mut answer = self.once(request)?;
-        let mut requests = 1;
-        let mut last = request.clone();
-        while let Some(mut next) = redirect::next(&last, answer.status, answer.header("location")) {
-            if requests == redirect::MOST {
-                return Err(format!("the server sent the request on {requests} times"));
-            }
-            let _ = std::io::copy(
-                &mut answer.body.take(LARGEST_REDIRECT),
-                &mut std::io::sink(),
-            );
-            if !next.long_body {
-                next.time = request.time.saturating_sub(began.elapsed());
-            }
-            // A server can write the key into the address that it names.
-            answer = self.once(&next).map_err(|error| request.redacted(&error))?;
-            requests += 1;
-            last = next;
-        }
-        Ok(answer)
+        redirect::follow(request, |request| self.once(request))
     }
 }
 
@@ -292,6 +275,25 @@ mod tests {
         });
         let error = Agent::new().send(&update(address)).err().unwrap();
         assert_eq!(error, "the server sent the request on 10 times");
+    }
+
+    #[test]
+    fn a_file_goes_out_as_the_body_at_each_address() {
+        let (new, came) = serve("HTTP/1.1 204 None\r\n\r\n".to_string());
+        let (old, first) = serve(leads_to(307, &format!("{new}/a")));
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(b"the document").unwrap();
+        let mut request = Request::get(old, LONG);
+        request.method = Method::Post;
+        request.file = Some(file.path().to_owned());
+        assert!(Agent::new().send(&request).unwrap().is_success());
+        for came in [first.join().unwrap(), came.join().unwrap()] {
+            let came = came.to_lowercase();
+            assert!(came.ends_with("\r\n\r\nthe document"), "{came}");
+            assert!(came.contains("content-length: 12\r\n") && !came.contains("accept:"));
+        }
+        request.file = Some("/nowhere/file".into());
+        assert!(Agent::new().send(&request).is_err());
     }
 
     #[test]

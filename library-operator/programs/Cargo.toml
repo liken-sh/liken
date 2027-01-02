@@ -44,10 +44,10 @@ rustls = { version = "=0.23.49", default-features = false, features = [
 ] }
 serde = { version = "=1.0.230", features = ["derive"] }
 # With float_roundtrip, a number that is read and written again stays the same.
-serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
+serde_json = { version = "=1.0.157", features = ["float_roundtrip", "raw_value"] }
 sha2 = { version = "=0.11.3", default-features = false }
 sqlite-client = { path = "../../sqlite-operator/client" }
-tokio = { version = "=1.55.0", default-features = false, features = ["io-util", "macros", "net", "rt", "time"] }
+tokio = { version = "=1.55.0", default-features = false, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 volume = { path = "../volume" }
 work = { path = "../work" }
 # It trusts the CA bundle of the image, which http/agent.rs reads.

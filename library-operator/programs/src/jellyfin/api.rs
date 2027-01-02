@@ -202,12 +202,10 @@ impl Api {
         }
         let request = Request {
             method,
-            address: format!("{}{path}", self.base),
             headers,
             key: Some(Key::Header("authorization", "", self.authorization.clone())),
             body,
-            time,
-            long_body: false,
+            ..Request::get(format!("{}{path}", self.base), time)
         };
         let answer = self
             .transport

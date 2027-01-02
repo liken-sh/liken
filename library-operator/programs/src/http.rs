@@ -4,11 +4,12 @@
 //! address, and a key that a library below puts into its text is taken out of it here.
 
 mod agent;
-mod query;
-mod redirect;
+pub(crate) mod query;
+pub(crate) mod redirect;
 mod secret;
 
 use std::io::Read;
+use std::path::PathBuf;
 use std::time::Duration;
 
 pub use agent::{Agent, user_agent};
@@ -26,6 +27,9 @@ pub struct Request {
     pub key: Option<Key>,
     /// The body of a POST or a PUT.
     pub body: Vec<u8>,
+    /// A file that is the body of a POST in place of `body`, for one that does not belong in
+    /// memory.
+    pub file: Option<PathBuf>,
     /// How long the whole request may take, with the reading of the answer.
     pub time: Duration,
     /// Whether `time` ends with the headers of the answer. A download of many hundred megabytes
@@ -41,6 +45,7 @@ impl Request {
             headers: Vec::new(),
             key: None,
             body: Vec::new(),
+            file: None,
             time,
             long_body: false,
         }

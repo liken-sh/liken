@@ -1,0 +1,294 @@
+{
+  "environment": {
+    "JOB_NAME": "films-walk-1",
+    "LIBRARY_BUS_ADDRESS": "mqtt://broker.test:1883",
+    "LIBRARY_CONTAINER": "close",
+    "LIBRARY_KIND": "movies",
+    "LIBRARY_NAME": "films",
+    "LIBRARY_NAMESPACE": "house",
+    "LIBRARY_SUBTITLE_LANGUAGES": "de",
+    "LIBRARY_TOPIC_BASE": "liken/library",
+    "LIBRARY_WEBHOOKS": "[\"http://one.test/hook?key=a%20b\",\"https://two.test:8443/\",\"http://three.test/a b\",\"http://four.test/moved\",\"http://five.test/found\",\"no address\",\"http://six.test/refused\",\"mailto:somebody@example.org\",\"http://seven.test/loop\",\"http://user:word@eight.test/hook\"]",
+    "LIBRARY_WEBHOOK_TOKEN_1": "s3cret",
+    "LIBRARY_WEBHOOK_TOKEN_3": "other",
+    "LIBRARY_WEBHOOK_TOKEN_4": "third",
+    "LIBRARY_WEBHOOK_TOKEN_9": "fourth",
+    "LIBRARY_WORKER": "enrich",
+    "LIBRARY_WORK_LISTS": "",
+    "LIBRARY_WORK_LIST_LENGTHS": "trickplay=x,titles=0"
+  },
+  "rows": [
+    "INSERT OR IGNORE INTO movies (added, art, arts, body, content_rating, id, kind, library, nfo_facts, path, rating, released, set_id, slug, sort_key, tagline, title) VALUES (0, '', '[\"a/poster.jpg\",\"a/fanart.jpg\"]', 'not JSON', 'PG', 'movie:tmdb:1000', 'movies', 'house/films', ',overview,', 'Film 0 (1982)', 1e-07, '', '', 's0', 'Øre & Ære <1>', NULL, 'Øre & Ære <1>')",
+    "INSERT OR IGNORE INTO aliases (alias, item, library, source) VALUES ('movie:tmdb:1000', 'movie:tmdb:1000', 'house/films', 'provider')",
+    "INSERT OR IGNORE INTO aliases (alias, item, library, source) VALUES ('movie:path:film-0', 'movie:tmdb:1000', 'house/films', 'provider')",
+    "INSERT OR IGNORE INTO aliases (alias, item, library, source) VALUES ('movie:imdb:tt9000000', 'movie:tmdb:1000', 'house/films', 'provider')",
+    "INSERT OR IGNORE INTO genres (genre, item, library, rank) VALUES ('Mystery & More', 'movie:tmdb:1000', 'house/films', 3)",
+    "INSERT OR IGNORE INTO trailers (item, key, library, official, provider, published, url) VALUES ('movie:tmdb:1000', '0', 'house/films', 0, 'peertube', '2001-01-01', 'https://example.org/watch?v=1&t=2')",
+    "INSERT OR IGNORE INTO trailers (item, key, library, official, provider, published, url) VALUES ('movie:tmdb:1000', '1', 'house/films', 0, 'tmdb', '2001-01-01', 'https://example.org/watch?v=1&t=2')",
+    "INSERT OR IGNORE INTO files (arrived, audio_codec, container, credits_chapter_ms, duration_ms, events, faceless_tail_ms, intro_chapter_end_ms, intro_chapter_start_ms, library, modified, path, present, probed, role, size_bytes, trickplay, type, video_codec) VALUES (9, 'aac', 'mkv', 0, 5400000, 0, 0, 0, 0, 'house/films', 1700000001, 'Film 0 (1982)/Film 0 - 0.mkv', 1, 1700000001, 'primary', 101, '', 'video', 'h264')",
+    "INSERT OR IGNORE INTO file_items (item, library, path) VALUES ('movie:tmdb:1000', 'house/films', 'Film 0 (1982)/Film 0 - 0.mkv')",
+    "INSERT OR IGNORE INTO streams (codec, events, kind, library, ordinal, path, title) VALUES ('h264', 12, 'video', 'house/films', 0, 'Film 0 (1982)/Film 0 - 0.mkv', 'Comment <ary>')",
+    "INSERT OR IGNORE INTO streams (codec, events, kind, library, ordinal, path, title) VALUES ('h264', 12, 'audio', 'house/films', 1, 'Film 0 (1982)/Film 0 - 0.mkv', 'Comment <ary>')",
+    "INSERT OR IGNORE INTO marks (confidence, end_ms, kind, library, ordinal, path, source, start_ms) VALUES (0.5, 2652239, 'preview', 'house/films', 1, 'Film 0 (1982)/Film 0 - 0.mkv', 'theintrodb', 3266127)",
+    "INSERT OR IGNORE INTO marks (confidence, end_ms, kind, library, ordinal, path, source, start_ms) VALUES (0.5, 3291003, 'credits', 'house/films', 0, 'Film 0 (1982)/Film 0 - 0.mkv', 'theintrodb', 1115701)",
+    "INSERT OR IGNORE INTO marks (kind, library, ordinal, path, source, start_ms) VALUES ('credits', 'house/films', -1, 'Film 0 (1982)/Film 0 - 0.mkv', 'estimate', 3103504)",
+    "INSERT OR IGNORE INTO files (arrived, audio_codec, container, credits_chapter_ms, duration_ms, events, faceless_tail_ms, intro_chapter_end_ms, intro_chapter_start_ms, library, modified, path, present, probed, role, size_bytes, trickplay, type, video_codec) VALUES (5, 'aac', 'mkv', 0, 5400000, NULL, 0, 60000, 0, 'house/films', 1700000001, 'Film 0 (1982)/Film 0 - 1.mkv', 1, 1700000001, 'primary', 102, 'x.trickplay', 'video', 'h264')",
+    "INSERT OR IGNORE INTO file_items (item, library, path) VALUES ('movie:tmdb:1000', 'house/films', 'Film 0 (1982)/Film 0 - 1.mkv')",
+    "INSERT OR IGNORE INTO marks (confidence, end_ms, kind, library, ordinal, path, source, start_ms) VALUES (1.0, 2831584, 'recap', 'house/films', 0, 'Film 0 (1982)/Film 0 - 1.mkv', 'theintrodb', 161560)",
+    "INSERT OR IGNORE INTO marks (confidence, end_ms, kind, library, ordinal, path, source, start_ms) VALUES (0.5, 596550, 'credits', 'house/films', 7, 'Film 0 (1982)/Film 0 - 1.mkv', 'introdb', 3998213)",
+    "INSERT OR IGNORE INTO marks (confidence, end_ms, kind, library, ordinal, path, source, start_ms) VALUES (1.0, 1686319, 'intro', 'house/films', 3, 'Film 0 (1982)/Film 0 - 1.mkv', 'introdb', NULL)",
+    "INSERT OR IGNORE INTO marks (confidence, end_ms, kind, library, ordinal, path, source, start_ms) VALUES (NULL, 5177193, 'credits', 'house/films', 2, 'Film 0 (1982)/Film 0 - 1.mkv', 'theintrodb', 5026494)",
+    "INSERT OR IGNORE INTO marks (kind, library, ordinal, path, source, start_ms) VALUES ('credits', 'house/films', -2, 'Film 0 (1982)/Film 0 - 1.mkv', 'estimate', 308182)",
+    "INSERT OR IGNORE INTO files (dialogue, language, library, modified, path, probed, role, type) VALUES ('', 'fr', 'house/films', 1700000000, 'Film 0 (1982)/Film 0 - 1.en.forced.srt', 1700000000, 'full', 'subtitle')",
+    "INSERT OR IGNORE INTO file_items (item, library, path) VALUES ('movie:tmdb:1000', 'house/films', 'Film 0 (1982)/Film 0 - 1.en.forced.srt')",
+    "INSERT OR IGNORE INTO files (dialogue, language, library, modified, path, probed, role, type) VALUES ('{\"first\":183730,\"last\":5703131,\"gaps\":[{\"start\":267955,\"end\":394901},{\"start\":1445719,\"end\":1572926},{\"start\":2161004,\"end\":2270187},{\"start\":2769803,\"end\":2908330},{\"start\":3234804,\"end\":3344724},{\"start\":3778654,\"end\":3832193},{\"start\":4201735,\"end\":4254473},{\"start\":4408102,\"end\":4496200},{\"start\":5553716,\"end\":5682438}]}', 'en', 'house/films', 1700000000, 'Film 0 (1982)/Film 0 - 1.fr.srt', 1700000000, 'sdh', 'subtitle')",
+    "INSERT OR IGNORE INTO file_items (item, library, path) VALUES ('movie:tmdb:1000', 'house/films', 'Film 0 (1982)/Film 0 - 1.fr.srt')",
+    "INSERT OR IGNORE INTO files (arrived, audio_codec, container, credits_chapter_ms, duration_ms, events, faceless_tail_ms, intro_chapter_end_ms, intro_chapter_start_ms, library, modified, path, present, probed, role, size_bytes, trickplay, type, video_codec) VALUES (9, 'aac', 'mkv', 1442395, 1500000, NULL, 0, 0, 0, 'house/films', 1700000001, 'Film 0 (1982)/Film 0 - 2.mkv', 1, 1700000001, 'primary', 101, 'x.trickplay', 'video', 'h264')",
+    "INSERT OR IGNORE INTO file_items (item, library, path) VALUES ('movie:tmdb:1000', 'house/films', 'Film 0 (1982)/Film 0 - 2.mkv')",
+    "INSERT OR IGNORE INTO streams (codec, events, kind, library, ordinal, path, title) VALUES ('h264', 12, 'video', 'house/films', 0, 'Film 0 (1982)/Film 0 - 2.mkv', 'Comment <ary>')",
+    "INSERT OR IGNORE INTO marks (confidence, end_ms, kind, library, ordinal, path, source, start_ms) VALUES (1.0, 362750, 'recap', 'house/films', 0, 'Film 0 (1982)/Film 0 - 2.mkv', 'introdb', 1305307)",
+    "INSERT OR IGNORE INTO marks (confidence, end_ms, kind, library, ordinal, path, source, start_ms) VALUES (0.5, 1028408, 'credits', 'house/films', 5, 'Film 0 (1982)/Film 0 - 2.mkv', 'introdb', 1130023)",
+    "INSERT OR IGNORE INTO marks (kind, library, ordinal, path, source, start_ms) VALUES ('credits', 'house/films', -4, 'Film 0 (1982)/Film 0 - 2.mkv', 'estimate', 908171)",
+    "INSERT OR IGNORE INTO files (dialogue, language, library, modified, path, probed, role, type) VALUES ('{\"first\":127157,\"last\":1667315,\"gaps\":[{\"start\":1508598,\"end\":1598146}]}', 'fr', 'house/films', 1700000000, 'Film 0 (1982)/Film 0 - 2.en.forced.srt', 1700000000, 'full', 'subtitle')",
+    "INSERT OR IGNORE INTO file_items (item, library, path) VALUES ('movie:tmdb:1000', 'house/films', 'Film 0 (1982)/Film 0 - 2.en.forced.srt')",
+    "INSERT OR IGNORE INTO movies (id, library, set_id, title) VALUES ('movie:tmdb:1000', 'house/others', 'set:tmdb:5', 'Another')",
+    "INSERT OR IGNORE INTO files (duration_ms, library, path, role, type) VALUES (5400000, 'house/others', 'Film 0 (1982)/Film 0 - 0.mkv', 'primary', 'video')",
+    "INSERT OR IGNORE INTO file_items (item, library, path) VALUES ('movie:tmdb:1000', 'house/others', 'Film 0 (1982)/Film 0 - 0.mkv')",
+    "INSERT OR IGNORE INTO marks (kind, library, ordinal, path, source, start_ms) VALUES ('credits', 'house/others', -1, 'Film 0 (1982)/Film 0 - 0.mkv', 'estimate', 1)",
+    "INSERT OR IGNORE INTO marks (kind, library, ordinal, path, source, start_ms) VALUES ('credits-placement', 'house/others', -3, 'Film 0 (1982)/Film 0 - 0.mkv', 'titles', 1)",
+    "INSERT OR IGNORE INTO marks (kind, library, ordinal, path, source, start_ms) VALUES ('intro', 'house/films', -2, 'nobody.mkv', 'estimate', 1)",
+    "INSERT OR IGNORE INTO contributors (born, library, name, path) VALUES ('1970', 'house/films', 'Ada Example', '.contributors/Ada Example')",
+    "INSERT OR IGNORE INTO franchises (body, id, library, title) VALUES ('{\"universe\":\"Prime\"}', 'franchise:name:saga', 'house/franchises', 'Example Saga')",
+    "INSERT OR IGNORE INTO sets (id, library, title) VALUES ('set:tmdb:77', 'house/films', 'Gone')",
+    "INSERT OR IGNORE INTO sets (added, id, library, title) VALUES (4, 'set:tmdb:5', 'house/films', 'Earlier')",
+    "INSERT OR IGNORE INTO sets (id, library, title) VALUES ('set:tmdb:77', 'house/others', 'Theirs')",
+    "INSERT OR IGNORE INTO runs (finished, job, library, started, worker) VALUES (946684740, 'films-walk-1', 'house/films', 946684710, 'scan')",
+    "INSERT OR IGNORE INTO runs (failure, finished, job, library, started, worker) VALUES ('earlier', 946683900, 'films-walk-0', 'house/films', 946683801, 'enrich')",
+    "INSERT OR IGNORE INTO tallies (container, job, library, metric, started, value, worker) VALUES ('art', 'films-walk-0', 'house/films', 'm', 946511999, 1.0, 'enrich')",
+    "INSERT OR IGNORE INTO tallies (container, job, library, metric, started, value, worker) VALUES ('art', 'films-walk-0', 'house/films', 'm', 946511999, 1.0, 'scan')",
+    "INSERT OR IGNORE INTO tallies (container, job, library, metric, started, value, worker) VALUES ('art', 'films-walk-0', 'house/films', 'm', 946512000, 1.0, 'enrich')",
+    "INSERT OR IGNORE INTO tallies (container, job, library, metric, started, value, worker) VALUES ('art', 'films-walk-0', 'house/films', 'm', 946512000, 1.0, 'scan')",
+    "INSERT OR IGNORE INTO tallies (container, job, library, metric, started, value, worker) VALUES ('art', 'films-walk-0', 'house/films', 'm', 946684795, 1.0, 'enrich')",
+    "INSERT OR IGNORE INTO tallies (container, job, library, metric, started, value, worker) VALUES ('art', 'films-walk-0', 'house/films', 'm', 946684795, 1.0, 'scan')"
+  ],
+  "notes": {
+    "videos-before.json": "{}",
+    "walk-scope": "folders"
+  },
+  "receivers": {
+    "eight.test": [
+      "204"
+    ],
+    "else.test": [
+      "308 http://four.test/back"
+    ],
+    "else2.test": [
+      "200"
+    ],
+    "five.test": [
+      "302 http://else2.test/seen"
+    ],
+    "four.test": [
+      "307 http://else.test/hook",
+      "308 /again",
+      "200"
+    ],
+    "one.test": [
+      "503",
+      "429",
+      "408",
+      "500",
+      "204"
+    ],
+    "seven.test": [
+      "307 /loop"
+    ],
+    "three.test": [
+      "401"
+    ],
+    "two.test:8443": [
+      "201"
+    ]
+  },
+  "after": {
+    "file_items": [
+      "'house/films','Film 0 (1982)/Film 0 - 0.mkv','movie:tmdb:1000',0,0",
+      "'house/films','Film 0 (1982)/Film 0 - 1.en.forced.srt','movie:tmdb:1000',0,0",
+      "'house/films','Film 0 (1982)/Film 0 - 1.fr.srt','movie:tmdb:1000',0,0",
+      "'house/films','Film 0 (1982)/Film 0 - 1.mkv','movie:tmdb:1000',0,0",
+      "'house/films','Film 0 (1982)/Film 0 - 2.en.forced.srt','movie:tmdb:1000',0,0",
+      "'house/films','Film 0 (1982)/Film 0 - 2.mkv','movie:tmdb:1000',0,0",
+      "'house/others','Film 0 (1982)/Film 0 - 0.mkv','movie:tmdb:1000',0,0"
+    ],
+    "files": [
+      "'house/films','Film 0 (1982)/Film 0 - 0.mkv','mkv','h264','aac',0,0,101,5400000,'',1,'video','primary','',1700000001,9,0,1700000001,0,0,0,'',0,0",
+      "'house/films','Film 0 (1982)/Film 0 - 1.en.forced.srt','','','',0,0,0,0,'',1,'subtitle','full','fr',1700000000,0,0,1700000000,0,0,0,'',NULL,0",
+      "'house/films','Film 0 (1982)/Film 0 - 1.fr.srt','','','',0,0,0,0,'',1,'subtitle','sdh','en',1700000000,0,0,1700000000,0,0,0,'{\"first\":183730,\"last\":5703131,\"gaps\":[{\"start\":267955,\"end\":394901},{\"start\":1445719,\"end\":1572926},{\"start\":2161004,\"end\":2270187},{\"start\":2769803,\"end\":2908330},{\"start\":3234804,\"end\":3344724},{\"start\":3778654,\"end\":3832193},{\"start\":4201735,\"end\":4254473},{\"start\":4408102,\"end\":4496200},{\"start\":5553716,\"end\":5682438}]}',NULL,0",
+      "'house/films','Film 0 (1982)/Film 0 - 1.mkv','mkv','h264','aac',0,0,102,5400000,'x.trickplay',1,'video','primary','',1700000001,5,0,1700000001,0,0,60000,'',NULL,0",
+      "'house/films','Film 0 (1982)/Film 0 - 2.en.forced.srt','','','',0,0,0,0,'',1,'subtitle','full','fr',1700000000,0,0,1700000000,0,0,0,'{\"first\":127157,\"last\":1667315,\"gaps\":[{\"start\":1508598,\"end\":1598146}]}',NULL,0",
+      "'house/films','Film 0 (1982)/Film 0 - 2.mkv','mkv','h264','aac',0,0,101,1500000,'x.trickplay',1,'video','primary','',1700000001,9,0,1700000001,1442395,0,0,'',NULL,0",
+      "'house/others','Film 0 (1982)/Film 0 - 0.mkv','','','',0,0,0,5400000,'',1,'video','primary','',0,0,0,0,0,0,0,'',NULL,0"
+    ],
+    "genres": [
+      "'house/films','movie:tmdb:1000',3,'Mystery & More'"
+    ],
+    "marks": [
+      "'house/films','Film 0 (1982)/Film 0 - 0.mkv',0,'credits',1115701,3291003,'theintrodb',0.5",
+      "'house/films','Film 0 (1982)/Film 0 - 0.mkv',1,'preview',3266127,2652239,'theintrodb',0.5",
+      "'house/films','Film 0 (1982)/Film 0 - 1.mkv',-2,'intro',0,1686319,'estimate',NULL",
+      "'house/films','Film 0 (1982)/Film 0 - 1.mkv',-1,'credits',5026494,5177193,'estimate',NULL",
+      "'house/films','Film 0 (1982)/Film 0 - 1.mkv',0,'recap',161560,2831584,'theintrodb',1.0",
+      "'house/films','Film 0 (1982)/Film 0 - 1.mkv',2,'credits',5026494,5177193,'theintrodb',NULL",
+      "'house/films','Film 0 (1982)/Film 0 - 1.mkv',3,'intro',NULL,1686319,'introdb',1.0",
+      "'house/films','Film 0 (1982)/Film 0 - 1.mkv',7,'credits',3998213,596550,'introdb',0.5",
+      "'house/films','Film 0 (1982)/Film 0 - 2.mkv',-1,'credits',1442395,NULL,'estimate',NULL",
+      "'house/films','Film 0 (1982)/Film 0 - 2.mkv',0,'recap',1305307,362750,'introdb',1.0",
+      "'house/films','Film 0 (1982)/Film 0 - 2.mkv',5,'credits',1130023,1028408,'introdb',0.5",
+      "'house/others','Film 0 (1982)/Film 0 - 0.mkv',-3,'credits-placement',1,NULL,'titles',NULL",
+      "'house/others','Film 0 (1982)/Film 0 - 0.mkv',-1,'credits',1,NULL,'estimate',NULL"
+    ],
+    "movies": [
+      "'house/films','movie:tmdb:1000','movies','Film 0 (1982)','Øre & Ære <1>','Øre & Ære <1>','',0,'','[\"a/poster.jpg\",\"a/fanart.jpg\"]',0,'not JSON','s0','',',overview,','PG',NULL,1.0e-07",
+      "'house/others','movie:tmdb:1000','','','Another','','',0,'','[]',0,'{}','','set:tmdb:5','',NULL,NULL,NULL"
+    ],
+    "runs": [
+      "'house/films','enrich','films-walk-1',946684800,946684800,0,0,'','','',0",
+      "'house/films','scan','films-walk-1',946684710,946684740,0,0,'','','',0",
+      "'house/films','webhooks','films-walk-1',946684800,946684920,0,0,'','webhook 3 (three.test): the receiver answered 401 Unauthorized; webhook 6 (no host): sending the request: unsupported protocol scheme \"\"; webhook 7 (six.test): sending the request: connection refused; webhook 8 (no host): sending the request: unsupported protocol scheme \"mailto\"; webhook 9 (seven.test): sending the request: stopped after 10 redirects','',0"
+    ],
+    "sets": [
+      "'house/others','set:tmdb:77','','','Theirs','','',0,'',0,'{}',''"
+    ],
+    "streams": [
+      "'house/films','Film 0 (1982)/Film 0 - 0.mkv',0,'video','h264','',0,0,0,'','','','',0,0,'',0,0,'','Comment <ary>',0,0,1,12,NULL,NULL,NULL,NULL,NULL,NULL,NULL",
+      "'house/films','Film 0 (1982)/Film 0 - 0.mkv',1,'audio','h264','',0,0,0,'','','','',0,0,'',0,0,'','Comment <ary>',0,0,1,12,NULL,NULL,NULL,NULL,NULL,NULL,NULL",
+      "'house/films','Film 0 (1982)/Film 0 - 2.mkv',0,'video','h264','',0,0,0,'','','','',0,0,'',0,0,'','Comment <ary>',0,0,1,12,NULL,NULL,NULL,NULL,NULL,NULL,NULL"
+    ],
+    "tallies": [
+      "'house/films','enrich','films-walk-0','art',946512000,'m','',1.0",
+      "'house/films','enrich','films-walk-0','art',946684795,'m','',1.0",
+      "'house/films','scan','films-walk-0','art',946511999,'m','',1.0",
+      "'house/films','scan','films-walk-0','art',946512000,'m','',1.0",
+      "'house/films','scan','films-walk-0','art',946684795,'m','',1.0"
+    ]
+  },
+  "requests": {
+    "eight.test": [
+      "POST /hook HTTP/1.1\r\nHost: eight.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nAuthorization: Bearer fourth\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close"
+    ],
+    "else.test": [
+      "POST /hook HTTP/1.1\r\nHost: else.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://four.test/moved\r\nAccept-Encoding: gzip\r\nConnection: close"
+    ],
+    "else2.test": [
+      "GET /seen HTTP/1.1\r\nHost: else2.test\r\nUser-Agent: library-operator\r\nReferer: http://five.test/found\r\nAccept-Encoding: gzip\r\nConnection: close"
+    ],
+    "five.test": [
+      "POST /found HTTP/1.1\r\nHost: five.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nAuthorization: Bearer third\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close"
+    ],
+    "four.test": [
+      "POST /moved HTTP/1.1\r\nHost: four.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nAuthorization: Bearer other\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /back HTTP/1.1\r\nHost: four.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://else.test/hook\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /again HTTP/1.1\r\nHost: four.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://four.test/back\r\nAccept-Encoding: gzip\r\nConnection: close"
+    ],
+    "one.test": [
+      "POST /hook?key=a%20b HTTP/1.1\r\nHost: one.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /hook?key=a%20b HTTP/1.1\r\nHost: one.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /hook?key=a%20b HTTP/1.1\r\nHost: one.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /hook?key=a%20b HTTP/1.1\r\nHost: one.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /hook?key=a%20b HTTP/1.1\r\nHost: one.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close"
+    ],
+    "seven.test": [
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close",
+      "POST /loop HTTP/1.1\r\nHost: seven.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nReferer: http://seven.test/loop\r\nAccept-Encoding: gzip\r\nConnection: close"
+    ],
+    "three.test": [
+      "POST /a%20b HTTP/1.1\r\nHost: three.test\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close"
+    ],
+    "two.test:8443": [
+      "POST / HTTP/1.1\r\nHost: two.test:8443\r\nUser-Agent: library-operator\r\nContent-Length: 8018\r\nAuthorization: Bearer s3cret\r\nContent-Type: application/json\r\nAccept-Encoding: gzip\r\nConnection: close"
+    ]
+  },
+  "body": "{\"namespace\":\"house\",\"library\":\"films\",\"kind\":\"movies\",\"job\":\"films-walk-1\",\"walk\":\"folders\",\"started\":\"2000-01-01T00:00:00Z\",\"finished\":\"2000-01-01T00:00:00Z\",\"titles\":[{\"change\":\"added\",\"table\":\"movies\",\"row\":{\"added\":0,\"art\":\"\",\"arts\":[\"a/poster.jpg\",\"a/fanart.jpg\"],\"body\":\"not JSON\",\"content_rating\":\"PG\",\"duration\":0,\"id\":\"movie:tmdb:1000\",\"kind\":\"movies\",\"library\":\"house/films\",\"nfo_facts\":\",overview,\",\"path\":\"Film 0 (1982)\",\"rating\":1e-7,\"released\":\"\",\"set_id\":\"\",\"slug\":\"s0\",\"sort_key\":\"Øre \\u0026 Ære \\u003c1\\u003e\",\"tagline\":null,\"title\":\"Øre \\u0026 Ære \\u003c1\\u003e\"},\"files\":[{\"change\":\"added\",\"row\":{\"arrived\":9,\"audio_codec\":\"aac\",\"bitrate\":0,\"container\":\"mkv\",\"credits_chapter_ms\":0,\"dialogue\":\"\",\"duration_ms\":5400000,\"events\":0,\"faceless_tail_ms\":0,\"height\":0,\"intro_chapter_end_ms\":0,\"intro_chapter_start_ms\":0,\"language\":\"\",\"library\":\"house/films\",\"modified\":1700000001,\"path\":\"Film 0 (1982)/Film 0 - 0.mkv\",\"present\":1,\"probed\":1700000001,\"role\":\"primary\",\"size_bytes\":101,\"trickplay\":\"\",\"type\":\"video\",\"video_codec\":\"h264\",\"width\":0},\"streams\":[{\"active_height\":null,\"active_left\":null,\"active_top\":null,\"active_width\":null,\"bitrate\":0,\"channels\":0,\"codec\":\"h264\",\"color_primaries\":\"\",\"color_space\":\"\",\"color_transfer\":\"\",\"depth\":0,\"dolby_vision\":0,\"events\":12,\"forced\":0,\"frame_rate\":\"\",\"height\":0,\"image_canvas_height\":null,\"image_ink_bottom\":null,\"image_line_height\":null,\"is_default\":0,\"kind\":\"video\",\"language\":\"\",\"layout\":\"\",\"library\":\"house/films\",\"ordinal\":0,\"path\":\"Film 0 (1982)/Film 0 - 0.mkv\",\"present\":1,\"profile\":\"\",\"sample_rate\":0,\"title\":\"Comment \\u003cary\\u003e\",\"width\":0},{\"active_height\":null,\"active_left\":null,\"active_top\":null,\"active_width\":null,\"bitrate\":0,\"channels\":0,\"codec\":\"h264\",\"color_primaries\":\"\",\"color_space\":\"\",\"color_transfer\":\"\",\"depth\":0,\"dolby_vision\":0,\"events\":12,\"forced\":0,\"frame_rate\":\"\",\"height\":0,\"image_canvas_height\":null,\"image_ink_bottom\":null,\"image_line_height\":null,\"is_default\":0,\"kind\":\"audio\",\"language\":\"\",\"layout\":\"\",\"library\":\"house/films\",\"ordinal\":1,\"path\":\"Film 0 (1982)/Film 0 - 0.mkv\",\"present\":1,\"profile\":\"\",\"sample_rate\":0,\"title\":\"Comment \\u003cary\\u003e\",\"width\":0}],\"marks\":[{\"confidence\":0.5,\"end_ms\":3291003,\"kind\":\"credits\",\"library\":\"house/films\",\"ordinal\":0,\"path\":\"Film 0 (1982)/Film 0 - 0.mkv\",\"source\":\"theintrodb\",\"start_ms\":1115701},{\"confidence\":0.5,\"end_ms\":2652239,\"kind\":\"preview\",\"library\":\"house/films\",\"ordinal\":1,\"path\":\"Film 0 (1982)/Film 0 - 0.mkv\",\"source\":\"theintrodb\",\"start_ms\":3266127}]},{\"row\":{\"arrived\":0,\"audio_codec\":\"\",\"bitrate\":0,\"container\":\"\",\"credits_chapter_ms\":0,\"dialogue\":\"\",\"duration_ms\":0,\"events\":null,\"faceless_tail_ms\":0,\"height\":0,\"intro_chapter_end_ms\":0,\"intro_chapter_start_ms\":0,\"language\":\"fr\",\"library\":\"house/films\",\"modified\":1700000000,\"path\":\"Film 0 (1982)/Film 0 - 1.en.forced.srt\",\"present\":1,\"probed\":1700000000,\"role\":\"full\",\"size_bytes\":0,\"trickplay\":\"\",\"type\":\"subtitle\",\"video_codec\":\"\",\"width\":0},\"streams\":[],\"marks\":[]},{\"row\":{\"arrived\":0,\"audio_codec\":\"\",\"bitrate\":0,\"container\":\"\",\"credits_chapter_ms\":0,\"dialogue\":{\"first\":183730,\"gaps\":[{\"end\":394901,\"start\":267955},{\"end\":1572926,\"start\":1445719},{\"end\":2270187,\"start\":2161004},{\"end\":2908330,\"start\":2769803},{\"end\":3344724,\"start\":3234804},{\"end\":3832193,\"start\":3778654},{\"end\":4254473,\"start\":4201735},{\"end\":4496200,\"start\":4408102},{\"end\":5682438,\"start\":5553716}],\"last\":5703131},\"duration_ms\":0,\"events\":null,\"faceless_tail_ms\":0,\"height\":0,\"intro_chapter_end_ms\":0,\"intro_chapter_start_ms\":0,\"language\":\"en\",\"library\":\"house/films\",\"modified\":1700000000,\"path\":\"Film 0 (1982)/Film 0 - 1.fr.srt\",\"present\":1,\"probed\":1700000000,\"role\":\"sdh\",\"size_bytes\":0,\"trickplay\":\"\",\"type\":\"subtitle\",\"video_codec\":\"\",\"width\":0},\"streams\":[],\"marks\":[]},{\"change\":\"added\",\"row\":{\"arrived\":5,\"audio_codec\":\"aac\",\"bitrate\":0,\"container\":\"mkv\",\"credits_chapter_ms\":0,\"dialogue\":\"\",\"duration_ms\":5400000,\"events\":null,\"faceless_tail_ms\":0,\"height\":0,\"intro_chapter_end_ms\":60000,\"intro_chapter_start_ms\":0,\"language\":\"\",\"library\":\"house/films\",\"modified\":1700000001,\"path\":\"Film 0 (1982)/Film 0 - 1.mkv\",\"present\":1,\"probed\":1700000001,\"role\":\"primary\",\"size_bytes\":102,\"trickplay\":\"x.trickplay\",\"type\":\"video\",\"video_codec\":\"h264\",\"width\":0},\"streams\":[],\"marks\":[{\"confidence\":null,\"end_ms\":1686319,\"kind\":\"intro\",\"library\":\"house/films\",\"ordinal\":-2,\"path\":\"Film 0 (1982)/Film 0 - 1.mkv\",\"source\":\"estimate\",\"start_ms\":0},{\"confidence\":null,\"end_ms\":5177193,\"kind\":\"credits\",\"library\":\"house/films\",\"ordinal\":-1,\"path\":\"Film 0 (1982)/Film 0 - 1.mkv\",\"source\":\"estimate\",\"start_ms\":5026494},{\"confidence\":1,\"end_ms\":2831584,\"kind\":\"recap\",\"library\":\"house/films\",\"ordinal\":0,\"path\":\"Film 0 (1982)/Film 0 - 1.mkv\",\"source\":\"theintrodb\",\"start_ms\":161560},{\"confidence\":null,\"end_ms\":5177193,\"kind\":\"credits\",\"library\":\"house/films\",\"ordinal\":2,\"path\":\"Film 0 (1982)/Film 0 - 1.mkv\",\"source\":\"theintrodb\",\"start_ms\":5026494},{\"confidence\":1,\"end_ms\":1686319,\"kind\":\"intro\",\"library\":\"house/films\",\"ordinal\":3,\"path\":\"Film 0 (1982)/Film 0 - 1.mkv\",\"source\":\"introdb\",\"start_ms\":null},{\"confidence\":0.5,\"end_ms\":596550,\"kind\":\"credits\",\"library\":\"house/films\",\"ordinal\":7,\"path\":\"Film 0 (1982)/Film 0 - 1.mkv\",\"source\":\"introdb\",\"start_ms\":3998213}]},{\"row\":{\"arrived\":0,\"audio_codec\":\"\",\"bitrate\":0,\"container\":\"\",\"credits_chapter_ms\":0,\"dialogue\":{\"first\":127157,\"gaps\":[{\"end\":1598146,\"start\":1508598}],\"last\":1667315},\"duration_ms\":0,\"events\":null,\"faceless_tail_ms\":0,\"height\":0,\"intro_chapter_end_ms\":0,\"intro_chapter_start_ms\":0,\"language\":\"fr\",\"library\":\"house/films\",\"modified\":1700000000,\"path\":\"Film 0 (1982)/Film 0 - 2.en.forced.srt\",\"present\":1,\"probed\":1700000000,\"role\":\"full\",\"size_bytes\":0,\"trickplay\":\"\",\"type\":\"subtitle\",\"video_codec\":\"\",\"width\":0},\"streams\":[],\"marks\":[]},{\"change\":\"added\",\"row\":{\"arrived\":9,\"audio_codec\":\"aac\",\"bitrate\":0,\"container\":\"mkv\",\"credits_chapter_ms\":1442395,\"dialogue\":\"\",\"duration_ms\":1500000,\"events\":null,\"faceless_tail_ms\":0,\"height\":0,\"intro_chapter_end_ms\":0,\"intro_chapter_start_ms\":0,\"language\":\"\",\"library\":\"house/films\",\"modified\":1700000001,\"path\":\"Film 0 (1982)/Film 0 - 2.mkv\",\"present\":1,\"probed\":1700000001,\"role\":\"primary\",\"size_bytes\":101,\"trickplay\":\"x.trickplay\",\"type\":\"video\",\"video_codec\":\"h264\",\"width\":0},\"streams\":[{\"active_height\":null,\"active_left\":null,\"active_top\":null,\"active_width\":null,\"bitrate\":0,\"channels\":0,\"codec\":\"h264\",\"color_primaries\":\"\",\"color_space\":\"\",\"color_transfer\":\"\",\"depth\":0,\"dolby_vision\":0,\"events\":12,\"forced\":0,\"frame_rate\":\"\",\"height\":0,\"image_canvas_height\":null,\"image_ink_bottom\":null,\"image_line_height\":null,\"is_default\":0,\"kind\":\"video\",\"language\":\"\",\"layout\":\"\",\"library\":\"house/films\",\"ordinal\":0,\"path\":\"Film 0 (1982)/Film 0 - 2.mkv\",\"present\":1,\"profile\":\"\",\"sample_rate\":0,\"title\":\"Comment \\u003cary\\u003e\",\"width\":0}],\"marks\":[{\"confidence\":null,\"end_ms\":null,\"kind\":\"credits\",\"library\":\"house/films\",\"ordinal\":-1,\"path\":\"Film 0 (1982)/Film 0 - 2.mkv\",\"source\":\"estimate\",\"start_ms\":1442395},{\"confidence\":1,\"end_ms\":362750,\"kind\":\"recap\",\"library\":\"house/films\",\"ordinal\":0,\"path\":\"Film 0 (1982)/Film 0 - 2.mkv\",\"source\":\"introdb\",\"start_ms\":1305307},{\"confidence\":0.5,\"end_ms\":1028408,\"kind\":\"credits\",\"library\":\"house/films\",\"ordinal\":5,\"path\":\"Film 0 (1982)/Film 0 - 2.mkv\",\"source\":\"introdb\",\"start_ms\":1130023}]}],\"previous\":[],\"genres\":[{\"genre\":\"Mystery \\u0026 More\",\"item\":\"movie:tmdb:1000\",\"library\":\"house/films\",\"rank\":3}],\"credits\":[],\"trailers\":[{\"item\":\"movie:tmdb:1000\",\"key\":\"0\",\"kind\":\"\",\"language\":\"\",\"library\":\"house/films\",\"name\":\"\",\"official\":0,\"provider\":\"peertube\",\"published\":\"2001-01-01\",\"reason\":\"\",\"resolution\":0,\"score\":0,\"site\":\"\",\"url\":\"https://example.org/watch?v=1\\u0026t=2\"},{\"item\":\"movie:tmdb:1000\",\"key\":\"1\",\"kind\":\"\",\"language\":\"\",\"library\":\"house/films\",\"name\":\"\",\"official\":0,\"provider\":\"tmdb\",\"published\":\"2001-01-01\",\"reason\":\"\",\"resolution\":0,\"score\":0,\"site\":\"\",\"url\":\"https://example.org/watch?v=1\\u0026t=2\"}],\"set\":null,\"franchises\":[]}]}",
+  "messages": {},
+  "log": [
+    "library.liken.sh: posted 1 title to 10 webhooks, and 5 refused it"
+  ]
+}

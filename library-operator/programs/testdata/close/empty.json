@@ -1,0 +1,34 @@
+{
+  "environment": {
+    "JOB_NAME": "films-walk-1",
+    "LIBRARY_BUS_ADDRESS": "mqtt://broker.test:1883",
+    "LIBRARY_CONTAINER": "close",
+    "LIBRARY_KIND": "movies",
+    "LIBRARY_NAME": "films",
+    "LIBRARY_NAMESPACE": "house",
+    "LIBRARY_TOPIC_BASE": "liken/library",
+    "LIBRARY_WORKER": "enrich"
+  },
+  "rows": null,
+  "notes": {},
+  "receivers": null,
+  "after": {
+    "file_items": [],
+    "files": [],
+    "genres": [],
+    "marks": [],
+    "movies": [],
+    "runs": [
+      "'house/films','enrich','films-walk-1',946684800,946684800,0,0,'','','',0"
+    ],
+    "sets": [],
+    "streams": [],
+    "tallies": []
+  },
+  "requests": {},
+  "body": "",
+  "messages": {},
+  "log": [
+    ""
+  ]
+}

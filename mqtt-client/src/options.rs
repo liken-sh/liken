@@ -21,6 +21,7 @@ pub struct Options {
     pub(crate) log: Log,
     pub(crate) record_limit: usize,
     pub(crate) backoff: Backoff,
+    pub(crate) gives_up: bool,
     pub(crate) files: Files,
 }
 
@@ -37,6 +38,7 @@ impl Options {
             log: Log::default(),
             record_limit: RECORD_LIMIT,
             backoff: Backoff::default(),
+            gives_up: false,
             files: Files::mounted(),
         })
     }
@@ -74,6 +76,15 @@ impl Options {
     /// end of a session, doubled with each failure up to `longest`.
     pub fn backoff(mut self, shortest: Duration, longest: Duration) -> Self {
         self.backoff = Backoff { shortest, longest };
+        self
+    }
+
+    /// For a program that ends its work at the first failure. The first
+    /// attempt to connect is short otherwise, because a second one follows.
+    /// Here it has the 10 seconds of a later attempt, for a broker that is
+    /// slow to answer.
+    pub fn gives_up(mut self) -> Self {
+        self.gives_up = true;
         self
     }
 

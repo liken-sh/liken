@@ -12,9 +12,9 @@ use super::bus::Broker;
 use super::history::{Counts, History, Left, Whose};
 use super::limit::Limit;
 use super::settings::Settings;
-use super::stop;
 use crate::Program;
 use crate::modes::Mode;
+use crate::stop;
 
 pub const MODE: Mode = Mode {
     name: "jellyfin-backfill",

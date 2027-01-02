@@ -125,12 +125,12 @@ fn serve(jellyfin: &Jellyfin, mut stream: TcpStream) {
             } else {
                 Method::Get
             },
-            address: format!("http://jellyfin.example{}", rest.split(' ').next().unwrap()),
-            headers: Vec::new(),
             key: Some(Key::Header("authorization", "", Secret::new(key))),
             body,
-            time: Duration::ZERO,
-            long_body: false,
+            ..Request::get(
+                format!("http://jellyfin.example{}", rest.split(' ').next().unwrap()),
+                Duration::ZERO,
+            )
         };
         let answer = jellyfin.send(&request).unwrap();
         let mut text = Vec::new();

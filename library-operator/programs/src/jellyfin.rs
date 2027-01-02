@@ -25,7 +25,6 @@ mod reconcile;
 mod retry;
 mod server;
 mod settings;
-mod stop;
 mod webhook;
 mod work;
 

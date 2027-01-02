@@ -29,6 +29,8 @@ pub const SCAN: &str = "scan";
 pub const RESCAN: &str = "rescan";
 pub const CLEANUP: &str = "cleanup";
 pub const ENRICH: &str = "enrich";
+/// The delivery of the webhooks, which the last container of a Job makes.
+pub const WEBHOOKS: &str = "webhooks";
 
 /// The last run of one worker.
 #[derive(Clone, Debug, Default, PartialEq)]

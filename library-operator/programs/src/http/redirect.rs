@@ -1,20 +1,52 @@
 //! Where a request goes on to when a server sends it to another address.
 
+use std::io::Read;
+use std::time::Instant;
+
 use ureq::http::Uri;
 
-use super::{Key, Method, Request};
+use super::{Key, Method, Request, Response};
 
 /// The most requests for one answer. A server that leads in a circle would never end.
-pub const MOST: usize = 10;
+const MOST: usize = 10;
 
 /// The headers that say what a body is. A request that lost its body has none of them.
 const ABOUT_THE_BODY: &str = "content-type";
+
+/// The most bytes that are read of an answer that leads to another address. A connection whose answer
+/// was read to its end takes the next request.
+const LARGEST: u64 = 2048;
+
+/// Sends a request, and goes on to where each answer leads, in the time of the request.
+pub fn follow(
+    request: &Request,
+    send: impl Fn(&Request) -> Result<Response, String>,
+) -> Result<Response, String> {
+    let began = Instant::now();
+    let mut answer = send(request)?;
+    let mut requests = 1;
+    let mut last = request.clone();
+    while let Some(mut to) = next(&last, answer.status, answer.header("location")) {
+        if requests == MOST {
+            return Err(format!("the server sent the request on {requests} times"));
+        }
+        let _ = std::io::copy(&mut answer.body.take(LARGEST), &mut std::io::sink());
+        if !to.long_body {
+            to.time = request.time.saturating_sub(began.elapsed());
+        }
+        // A server can write the key into the address that it names.
+        answer = send(&to).map_err(|error| request.redacted(&error))?;
+        requests += 1;
+        last = to;
+    }
+    Ok(answer)
+}
 
 /// Returns the next request, or none for an answer that leads nowhere.
 ///
 /// A key in the query belongs to the first address, and the server writes what the next one needs.
 /// A key in a header goes on to the same host, on any port, and never to another one.
-pub fn next(request: &Request, status: u16, location: Option<&str>) -> Option<Request> {
+fn next(request: &Request, status: u16, location: Option<&str>) -> Option<Request> {
     let location = location.filter(|location| !location.is_empty())?;
     let keeps_its_body = match status {
         301..=303 => false,
@@ -35,6 +67,7 @@ pub fn next(request: &Request, status: u16, location: Option<&str>) -> Option<Re
     if !keeps_its_body && next.method != Method::Get {
         next.method = Method::Get;
         next.body.clear();
+        next.file = None;
         next.headers.retain(|(name, _)| *name != ABOUT_THE_BODY);
     }
     Some(next)

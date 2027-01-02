@@ -35,6 +35,18 @@ async fn each_attempt_gets_more_time_up_to_ten_seconds() {
     assert_eq!(limits, [3, 5, 10, 10]);
 }
 
+#[tokio::test(start_paused = true)]
+async fn the_only_attempt_of_a_program_has_ten_seconds() {
+    let silent = TcpListener::bind("127.0.0.1:0").expect("binding a port");
+    let at = silent.local_addr().expect("reading the port");
+    let options = Options::new(&format!("mqtt://{at}"), "close/den/films")
+        .expect("reading the address")
+        .gives_up();
+    let (_client, _events, mut connection) = open(options);
+
+    assert_eq!(lasts(&mut connection).await, 10);
+}
+
 #[tokio::test]
 async fn the_first_attempt_after_a_session_has_the_shortest_limit_again() {
     let broker = FakeBroker::new();

@@ -27,6 +27,20 @@ pub fn escaped(text: &str) -> String {
     out
 }
 
+/// Escapes what a request can't have in its address, such as the space that a person wrote there.
+/// What is escaped already stays as it is.
+pub(crate) fn sendable(address: &str) -> String {
+    let mut out = String::with_capacity(address.len());
+    for byte in address.bytes() {
+        if byte.is_ascii_graphic() && !b"\"<>\\^`{|}".contains(&byte) {
+            out.push(byte.into());
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
 /// Adds one parameter to an address, in its place among those that are there.
 pub(super) fn with(address: &str, name: &str, value: &str) -> String {
     let (before, held) = address.split_once('?').unwrap_or((address, ""));
@@ -51,6 +65,19 @@ mod tests {
             "query=The+L%C3%B3ng+%26+Short~&year=1982"
         );
         assert_eq!(query(&[]), "");
+    }
+
+    #[test]
+    fn an_address_has_only_what_a_request_can_have() {
+        for (written, sent) in [
+            (
+                "http://one.example/a b/é?q=<1>&r=%20",
+                "http://one.example/a%20b/%C3%A9?q=%3C1%3E&r=%20",
+            ),
+            ("http://user:word@[::1]:80/x", "http://user:word@[::1]:80/x"),
+        ] {
+            assert_eq!(sendable(written), sent);
+        }
     }
 
     #[test]

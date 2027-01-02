@@ -98,6 +98,12 @@ a plan here and name the component that implements it.
   the operator's own test reads them, so a field changes in all three.
 - `container/` is the crate that a program has its environment, its clock, the
   signal that ends it, and its log from.
+- `programs/src/close/` and `programs/src/cleanup.rs` are the last container
+  of a Library's `Job` and the program of a Library that goes away. Their
+  tests read what the Go programs did from `programs/testdata/close/` and
+  `programs/testdata/cleanup/`, and `programs/testdata/franchises/` has the
+  rows of `franchise.yaml` files. To write them again, run
+  `RECORD=1 go test . -run 'TestTheRecorded(Closes|Cleanup|Franchises|Fetches)'`.
 - `programs/src/jellyfin/` is the program of the Jellyfin pod and of its
   backfill. `programs/testdata/jellyfin/` has scenarios: what the recorder
   and Jellyfin send, and each request, message, and log line that must

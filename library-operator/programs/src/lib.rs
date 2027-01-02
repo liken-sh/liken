@@ -3,6 +3,8 @@
 
 pub mod allocator;
 pub mod catalog;
+mod cleanup;
+mod close;
 pub mod dialogue;
 pub mod http;
 pub mod jellyfin;
@@ -19,6 +21,7 @@ pub mod providers;
 mod recorded;
 pub mod report;
 pub mod scan;
+mod stop;
 pub mod subtitles;
 pub mod themes;
 pub mod titles_place;

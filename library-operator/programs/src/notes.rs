@@ -91,24 +91,20 @@ pub fn videos(catalog: &Catalog, library: &str) -> Result<BTreeMap<String, Video
     let sql = "SELECT f.path, f.size_bytes, f.modified, i.item FROM files f \
          LEFT JOIN file_items i ON i.library = f.library AND i.path = f.path \
          WHERE f.library = ?1 AND f.type = 'video' ORDER BY f.path, i.item";
-    catalog.read(|connection| {
-        let mut statement = connection.prepare_cached(sql)?;
-        let mut rows = statement.query([library])?;
-        let mut videos = BTreeMap::<String, Video>::new();
-        while let Some(row) = rows.next()? {
-            let video = videos.entry(row.get(0)?).or_default();
-            (video.size, video.modified) = (row.get(1)?, row.get(2)?);
-            video.items.extend(
-                row.get::<_, Option<String>>(3)?
-                    .filter(|item| !item.is_empty()),
-            );
-        }
-        Ok(videos)
-    })
+    let mut videos = BTreeMap::<String, Video>::new();
+    catalog.rows(sql, [library], |row| {
+        let (path, item): (String, Option<String>) = (row.get(0)?, row.get(3)?);
+        let (size, modified) = (row.get(1)?, row.get(2)?);
+        let video = videos.entry(path).or_default();
+        (video.size, video.modified) = (size, modified);
+        video.items.extend(item.filter(|item| !item.is_empty()));
+        Ok(())
+    })?;
+    Ok(videos)
 }
 
-/// The rows of a query with a library and the key of something in it, as JSON, with the columns that hold JSON as what they hold. A text there that
-/// is no JSON stays a text.
+/// The rows of a query with a library and the key of something in it, as JSON. The columns that hold
+/// JSON are what they hold, and a text there that is no JSON stays a text.
 pub fn rows(
     connection: &Connection,
     sql: &str,
