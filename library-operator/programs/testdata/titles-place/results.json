@@ -1,0 +1,96 @@
+{
+  "a tool that fails": {
+    "published": {
+      "kind": "end-titles",
+      "job": "movies-titles-place-1",
+      "at": "2000-01-01T00:00:00Z",
+      "result": "failed",
+      "reason": "titles: a reading does not load",
+      "model": "2026-11-14T12:00:00Z",
+      "readings": 4,
+      "newestReading": "1999-10-15T15:08:20Z",
+      "placements": 4,
+      "sure": 0,
+      "none": 0,
+      "missing": 1
+    },
+    "marks": [
+      "A/a.mkv -3 credits-placement 5000000 - titles 0.5",
+      "B/b.mkv -3 credits-placement 5200000 - titles 0.7",
+      "D/d.mkv -3 credits-placement 5300000 - titles 0.9",
+      "E/e.mkv -3 credits-placement 5450000 - titles 0.45"
+    ],
+    "runs": [
+      "titles-place movies-titles-place-1 946684800 946684800 titles: a reading does not load"
+    ]
+  },
+  "no model": {
+    "published": {
+      "kind": "end-titles",
+      "job": "movies-titles-place-1",
+      "at": "2000-01-01T00:00:00Z",
+      "result": "failed",
+      "reason": "the volume holds no model at .liken/titles/model.json under the root",
+      "model": "2026-11-14T12:00:00Z",
+      "readings": 4,
+      "newestReading": "1999-10-15T15:08:20Z",
+      "placements": 4,
+      "sure": 0,
+      "none": 0,
+      "missing": 0
+    },
+    "marks": [
+      "A/a.mkv -3 credits-placement 5000000 - titles 0.5",
+      "B/b.mkv -3 credits-placement 5200000 - titles 0.7",
+      "D/d.mkv -3 credits-placement 5300000 - titles 0.9",
+      "E/e.mkv -3 credits-placement 5450000 - titles 0.45"
+    ],
+    "runs": [
+      "titles-place movies-titles-place-1 946684800 946684800 the volume holds no model at .liken/titles/model.json under the root"
+    ]
+  },
+  "no reading on the volume": {
+    "published": {
+      "kind": "end-titles",
+      "job": "movies-titles-place-1",
+      "at": "2000-01-01T00:00:00Z",
+      "result": "placed",
+      "model": "2026-11-14T12:00:00Z",
+      "readings": 4,
+      "newestReading": "1999-10-15T15:08:20Z",
+      "placements": 0,
+      "sure": 0,
+      "none": 0,
+      "missing": 4
+    },
+    "marks": [
+      "A/a.mkv -1 credits 5500000 - estimate -"
+    ],
+    "runs": [
+      "titles-place movies-titles-place-1 946684800 946684800 "
+    ]
+  },
+  "placed": {
+    "published": {
+      "kind": "end-titles",
+      "job": "movies-titles-place-1",
+      "at": "2000-01-01T00:00:00Z",
+      "result": "placed",
+      "model": "2026-11-14T12:00:00Z",
+      "readings": 4,
+      "newestReading": "1999-10-15T15:08:20Z",
+      "placements": 2,
+      "sure": 1,
+      "none": 1,
+      "missing": 1
+    },
+    "marks": [
+      "A/a.mkv -3 credits-placement 5400001 - titles 0.91",
+      "A/a.mkv -1 credits 5400001 - titles -",
+      "E/e.mkv -3 credits-placement 5450000 - titles 0.45"
+    ],
+    "runs": [
+      "titles-place movies-titles-place-1 946684800 946684800 "
+    ]
+  }
+}

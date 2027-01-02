@@ -166,7 +166,7 @@ name = "library-operator-programs"
 description = "The programs of the pods that library-operator creates, such as the one that keeps the watch history and a Jellyfin server in step."
 context = "programs"
 file = "programs/Dockerfile"
-contexts = { container = "library-operator/container", mqtt-client = "mqtt-client", nfo = "library-operator/nfo", notices = "notices", progress = "library-operator/progress", progress-clock = "progress-clock", sqlite-client = "sqlite-operator/client", toolchains = "toolchains", volume = "library-operator/volume" }
+contexts = { container = "library-operator/container", mqtt-client = "mqtt-client", nfo = "library-operator/nfo", notices = "notices", progress = "library-operator/progress", progress-clock = "progress-clock", sqlite-client = "sqlite-operator/client", toolchains = "toolchains", volume = "library-operator/volume", work = "library-operator/work" }
 smoke = "library-operator/smoke/library-operator-programs.sh"
 
 [[outputs.images]]

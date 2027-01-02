@@ -21,6 +21,7 @@ pub mod report;
 pub mod scan;
 pub mod subtitles;
 pub mod themes;
+pub mod titles_place;
 pub mod walk;
 
 pub use container::{clock, ending, environment, log, opaque};

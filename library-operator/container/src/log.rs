@@ -1,7 +1,8 @@
 //! The log of a container.
 
 use std::io::Write;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::time::Duration;
 
 use crate::opaque::opaque_text;
 
@@ -40,10 +41,7 @@ impl Log {
     pub fn in_memory() -> (Self, Lines) {
         let lines = Lines::default();
         let into = lines.clone();
-        (
-            Self::to(move |line| into.held().push(line.to_string())),
-            lines,
-        )
+        (Self::to(move |line| into.add(line)), lines)
     }
 
     /// The same log for a library at this root, so that the hash of a path is that of its place
@@ -69,11 +67,28 @@ impl Log {
 
 /// The lines of a log in memory.
 #[derive(Clone, Default)]
-pub struct Lines(Arc<Mutex<Vec<String>>>);
+pub struct Lines(Arc<(Mutex<Vec<String>>, Condvar)>);
 
 impl Lines {
     fn held(&self) -> std::sync::MutexGuard<'_, Vec<String>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn add(&self, line: &str) {
+        self.held().push(line.to_string());
+        self.0.1.notify_all();
+    }
+
+    /// Waits for a line that has this text, and takes no line. It panics when none comes in a
+    /// minute.
+    pub fn until(&self, text: &str) {
+        let has_none = |lines: &mut Vec<String>| !lines.iter().any(|line| line.contains(text));
+        let (lines, waited) = self
+            .0
+            .1
+            .wait_timeout_while(self.held(), Duration::from_secs(60), has_none)
+            .unwrap_or_else(PoisonError::into_inner);
+        assert!(!waited.timed_out(), "no line has {text:?}: {lines:?}");
     }
 
     /// Takes the lines since the last call.
@@ -102,6 +117,19 @@ mod tests {
             ]
         );
         assert!(lines.take().is_empty());
+    }
+
+    #[test]
+    fn a_wait_for_a_line_ends_when_another_thread_writes_it() {
+        let (log, lines) = Log::in_memory();
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                log.line("starting");
+                log.line("ended");
+            });
+            lines.until("ended");
+        });
+        assert_eq!(lines.take().len(), 2);
     }
 
     #[test]

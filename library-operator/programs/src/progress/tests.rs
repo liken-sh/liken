@@ -274,14 +274,12 @@ fn a_recorder_waits_for_its_store() {
     // A recorder with no store says why, and ends when it is told to.
     let recorder = Running::start(&broker, &database.dir().join("nowhere"), false);
     let mut session = broker.accept();
+    recorder
+        .lines
+        .until("waiting for the Database house-progress: ");
     drop(recorder.end);
     assert_eq!(next_on(&mut session, AVAILABILITY), "offline");
     recorder.thread.join().unwrap().unwrap();
-    let said = recorder.lines.take().join("\n");
-    assert!(
-        said.contains("waiting for the Database house-progress: "),
-        "{said}"
-    );
 }
 
 #[test]

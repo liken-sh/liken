@@ -1,0 +1,4 @@
+{"video":"ROOT/A/a.mkv","start":5400.0005,"confidence":0.91,"from":5100.0,"duration":6000.0}
+{"video":"ROOT/B/b.mkv","start":null,"confidence":0.2,"from":5100.0,"duration":6000.0}
+{"video":"ROOT/E/e.mkv","start":5450.0,"confidence":0.45,"from":5100.0,"duration":6000.0}
+{"video":"ROOT/F/f.mkv","start":1.0,"confidence":0.99,"from":5100.0,"duration":6000.0}

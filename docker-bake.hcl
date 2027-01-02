@@ -1207,6 +1207,7 @@ target "library-operator-programs" {
     "toolchains" = "toolchains"
     "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
     "volume" = "library-operator/volume"
+    "work" = "library-operator/work"
   }
   args = {
     VERSION = VERSION

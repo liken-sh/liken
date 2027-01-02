@@ -31,11 +31,12 @@ COPY --from=container Cargo.toml ../container/
 COPY --from=nfo Cargo.toml ../nfo/
 COPY --from=progress Cargo.toml ../progress/
 COPY --from=volume Cargo.toml ../volume/
+COPY --from=work Cargo.toml ../work/
 COPY --from=mqtt-client Cargo.toml /src/mqtt-client/
 COPY --from=progress-clock Cargo.toml /src/progress-clock/
 COPY --from=sqlite-client Cargo.toml /src/sqlite-operator/client/
 COPY --from=sqlite-client clienttest/Cargo.toml /src/sqlite-operator/client/clienttest/
-RUN for crate in . ../container ../nfo ../progress ../volume /src/mqtt-client /src/progress-clock \
+RUN for crate in . ../container ../nfo ../progress ../volume ../work /src/mqtt-client /src/progress-clock \
         /src/sqlite-operator/client /src/sqlite-operator/client/clienttest; do \
         mkdir "$crate/src" && : > "$crate/src/lib.rs" || exit 1; \
     done \
@@ -52,6 +53,7 @@ COPY --from=container src/ ../container/src/
 COPY --from=nfo src/ ../nfo/src/
 COPY --from=progress src/ ../progress/src/
 COPY --from=volume src/ ../volume/src/
+COPY --from=work src/ ../work/src/
 COPY --from=mqtt-client src/ /src/mqtt-client/src/
 COPY --from=progress-clock src/ /src/progress-clock/src/
 COPY --from=sqlite-client src/ /src/sqlite-operator/client/src/
@@ -67,7 +69,7 @@ COPY --from=notices cargo.sh /
 ARG VERSION=dev
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    touch src/main.rs src/lib.rs ../container/src/lib.rs ../nfo/src/lib.rs ../progress/src/lib.rs ../volume/src/lib.rs \
+    touch src/main.rs src/lib.rs ../container/src/lib.rs ../nfo/src/lib.rs ../progress/src/lib.rs ../volume/src/lib.rs ../work/src/lib.rs \
         /src/mqtt-client/src/lib.rs /src/progress-clock/src/lib.rs /src/sqlite-operator/client/src/lib.rs \
     && export CARGO_BUILD_TARGET="$(rustc --print host-tuple)" LIBRARY_PROGRAMS_VERSION="$VERSION" \
     && cargo auditable build --release --locked \

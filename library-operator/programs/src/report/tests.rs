@@ -397,17 +397,21 @@ mod on_the_bus {
             ])
         };
         let (opened, end) = opened(environment, Clock::of_the_machine());
+        let news = News::new().unwrap();
         opened.run("INSERT INTO movies (library, id) VALUES ('house/films', 'movie:tmdb:1001');");
-        // The reporter waits for its copy, so the refresh times are there at its first reports.
+        // The reporter waits for its copy until it has the refresh times, so its first reports have
+        // the library that only they name. A later report would wait for the end of a rest.
         opened.database.agent().hold();
         std::thread::scope(|scope| {
-            let ran = scope.spawn(|| bus::run(&opened.program));
+            let ran = scope.spawn(|| bus::report(&opened.program, &news));
             let mut session = broker.accept();
             session.publish("liken/library/libraries/house/shows/refresh", "{}", true);
             assert_eq!(session.client_id(), "report/house/catalog");
             let availability = "liken/library/catalogs/house/availability";
             let will = (availability.to_owned(), b"offline".to_vec());
             assert_eq!(session.will(), Some(will));
+            news.wait(&opened.program.ending, Some(Duration::from_secs(60)))
+                .unwrap();
             opened.database.agent().release();
             message(&mut session, "/availability", |payload| payload == "online");
             message(&mut session, "/films/status", |payload| {

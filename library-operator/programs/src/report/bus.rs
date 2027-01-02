@@ -25,6 +25,11 @@ const GOODBYE: Duration = Duration::from_secs(5);
 const STACK: usize = 256 * 1024;
 
 pub fn run(program: &Program) -> Result<(), String> {
+    report(program, &News::new()?)
+}
+
+/// Reports until the end of the program. What the other threads hear goes through `news`.
+pub(super) fn report(program: &Program, news: &News) -> Result<(), String> {
     let environment = &program.environment;
     let namespace = environment.text("LIBRARY_NAMESPACE").to_owned();
     let base = match environment.text("LIBRARY_TOPIC_BASE") {
@@ -41,7 +46,6 @@ pub fn run(program: &Program) -> Result<(), String> {
         "reporting the catalog of {namespace} from the Database {database}"
     ));
 
-    let news = News::new()?;
     let log = program.log.clone();
     let id = mqtt_client::client_id(
         MODE.name,
@@ -65,7 +69,7 @@ pub fn run(program: &Program) -> Result<(), String> {
     })?;
 
     std::thread::scope(|scope| {
-        let (news, topics) = (&news, &topics);
+        let topics = &topics;
         let small = |name: &str| Builder::new().name(name.to_owned()).stack_size(STACK);
         small("refresh")
             .spawn_scoped(scope, move || listen(events, topics, news))
