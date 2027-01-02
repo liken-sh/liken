@@ -1,0 +1,49 @@
+{
+  "pipewire": "running",
+  "encoder": "",
+  "method": "GET",
+  "url": "/v1/audio/sinks/kitchen/audio.flac",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "node": "desk-dac",
+      "direction": "sink",
+      "format": "flac",
+      "beginSeconds": 0
+    },
+    "status": 503,
+    "contentType": "application/json",
+    "body": {
+      "reason": "EncoderFailed",
+      "message": "running flac: exec: \"flac\": executable file not found in $PATH:"
+    }
+  },
+  "answer": {
+    "status": 503,
+    "headers": {
+      "Content-Type": [
+        "application/problem+json"
+      ],
+      "Link": [
+        "</v1/audio/openapi.json>; rel=\"service-desc\", <https://liken.sh/audio/docs/reference/api/>; rel=\"service-doc\", <https://kubernetes.default.svc/apis/audio.liken.sh/v1alpha1/sinks/kitchen>; rel=\"describedby\""
+      ],
+      "Retry-After": [
+        "5"
+      ],
+      "Vary": [
+        "Accept"
+      ]
+    },
+    "body": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "detail": "running flac: exec: \"flac\": executable file not found in $PATH:",
+      "instance": "/v1/audio/sinks/kitchen/audio.flac#<id>"
+    }
+  },
+  "metrics": [
+    "audio_capture_failures_total{reason=\"connect\"} 1"
+  ]
+}

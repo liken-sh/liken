@@ -245,11 +245,11 @@ Media Fragments puts the zero of NPT at the start of the source media
 the moment that the capture pod accepts the request. The
 `clock:` format would state that directly, but it is in the advanced
 Media Fragments document and not in version 1.0. The capture
-container sends the response headers immediately, starts `pw-record`
-immediately, discards samples until `begin` on its own clock, and
-stops the encoder at `end`. So the first sample of the body was
-recorded at the request time plus `begin`, when `pw-record` and the
-encoder started before `begin` had passed.
+container starts to record immediately, sends the response headers as
+soon as PipeWire has linked the recording, discards samples until
+`begin` on its own clock, and stops the encoder at `end`. So the first
+sample of the body was recorded at the request time plus `begin`, when
+the recording and the encoder started before `begin` had passed.
 
 Media Fragments tells a user agent to ignore an invalid, unknown, or
 non-existent dimension (sections 6.2, 6.2.1, 6.3.1). This API returns
@@ -367,9 +367,9 @@ Every error is an RFC 9457 problem document with the media type
 `about:blank`, `title` is the HTTP status phrase (section 4.2.1).
 `instance` is the request path, a `#`, and the request ID. The log
 line that the API writes for the request has the same ID. `detail`
-contains the error text of the part that failed, word for word: the
-`stderr` of `pw-record`, the `stderr` of an encoder, or the
-`status.message` from the API server. A `406` also has an
+contains the error text of the part that failed, word for word: that
+of PipeWire, that of an encoder, or the `status.message` from the API
+server. A `406` also has an
 `acceptable` list of `{"type", "href"}` objects. On an extension
 route, the list has that route's own type and the types of the other
 extension routes, with their URLs (RFC 9110 section 15.5.7).
@@ -389,7 +389,7 @@ extension routes, with their URLs (RFC 9110 section 15.5.7).
 | `409` | the object is away, which means it has no `status.node`. `detail` tells you to power on or connect the device | `application/problem+json`, type `away` | RFC 9110 section 15.5.10 |
 | `500` | the tap connected to a node other than the one that you asked for | `application/problem+json`, type `wrong-target` | RFC 9110 section 15.6.1 |
 | `502` | the capture pod returned a response that is not HTTP, or an error response that is not a problem document | `application/problem+json` | RFC 9110 section 15.6.3 |
-| `503` | the API could not read the object from the API server, the node has no Ready capture pod, the capture pod is at its tap limit, refused the connection, presented a leaf that does not name its node, or could not read the PipeWire graph, or PipeWire refused `pw-record` | `Retry-After: 5`, `application/problem+json` | RFC 9110 sections 15.6.4 and 10.2.3 |
+| `503` | the API could not read the object from the API server, the node has no Ready capture pod, the capture pod is at its tap limit, refused the connection, presented a leaf that does not name its node, or could not read the PipeWire graph, or PipeWire refused the recording | `Retry-After: 5`, `application/problem+json` | RFC 9110 sections 15.6.4 and 10.2.3 |
 | `504` | the capture pod sent no response headers within the header timeout | `application/problem+json` | RFC 9110 section 15.6.5 |
 
 The API returns `409` only when you can fix the cause, and `detail`

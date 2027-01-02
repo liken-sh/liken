@@ -1,0 +1,10 @@
+{
+  "request": {
+    "node": "desk-dac",
+    "direction": "sink",
+    "format": "opus",
+    "beginSeconds": 0,
+    "bitrate": 5
+  },
+  "message": "bitrate=5"
+}

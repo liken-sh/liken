@@ -1,0 +1,28 @@
+{
+  "pipewire": "running",
+  "encoder": "printf '%s ' \"${0##*/}\" \"$@\"; wc -c",
+  "method": "GET",
+  "url": "/v1/audio/sinks/kitchen/audio?bitrate=128&t=,1",
+  "accept": "audio/flac",
+  "answer": {
+    "status": 400,
+    "headers": {
+      "Content-Type": [
+        "application/problem+json"
+      ],
+      "Link": [
+        "</v1/audio/openapi.json>; rel=\"service-desc\", <https://liken.sh/audio/docs/reference/api/>; rel=\"service-doc\", <https://kubernetes.default.svc/apis/audio.liken.sh/v1alpha1/sinks/kitchen>; rel=\"describedby\", </v1/audio/sinks/kitchen/audio.wav>; rel=\"alternate\"; type=\"audio/wav\", </v1/audio/sinks/kitchen/audio.flac>; rel=\"alternate\"; type=\"audio/flac\", </v1/audio/sinks/kitchen/audio.opus>; rel=\"alternate\"; type=\"audio/ogg\""
+      ],
+      "Vary": [
+        "Accept"
+      ]
+    },
+    "body": {
+      "type": "about:blank",
+      "title": "Bad Request",
+      "status": 400,
+      "detail": "the route /v1/audio/sinks/{name}/audio.flac accepts no bitrate",
+      "instance": "/v1/audio/sinks/kitchen/audio#<id>"
+    }
+  }
+}

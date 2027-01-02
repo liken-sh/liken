@@ -179,7 +179,7 @@ The info document of the `Sink`: the node that a tap runs on, the rate and chann
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -215,7 +215,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -277,7 +277,7 @@ Streams the sound that the speakers of the `Sink` are playing now, in the format
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -320,7 +320,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -382,7 +382,7 @@ Streams the sound that the speakers of the `Sink` are playing now, as FLAC.
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -421,7 +421,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -483,7 +483,7 @@ Streams the sound that the speakers of the `Sink` are playing now, as Ogg Opus.
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -523,7 +523,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -584,7 +584,7 @@ Streams the sound that the speakers of the `Sink` are playing now, as PCM in a R
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -623,7 +623,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -683,7 +683,7 @@ The info document of the `Source`: the node that a tap runs on, the rate and cha
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -719,7 +719,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 406 | `application/problem+json` | [problem](#problem) | `Accept` excludes every representation that the route serves. The `acceptable` member lists the representations that it does serve, each with its URI. |
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -781,7 +781,7 @@ Streams the sound that the microphone of the `Source` is capturing now, in the f
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -824,7 +824,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -886,7 +886,7 @@ Streams the sound that the microphone of the `Source` is capturing now, as FLAC.
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -925,7 +925,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -987,7 +987,7 @@ Streams the sound that the microphone of the `Source` is capturing now, as Ogg O
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -1027,7 +1027,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -1088,7 +1088,7 @@ Streams the sound that the microphone of the `Source` is capturing now, as PCM i
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -1127,7 +1127,7 @@ The headers that GET returns for this route, with no body. HEAD records no sound
 | 409 | `application/problem+json` | [problem](#problem) | The `Sink` or `Source` has no `status.node`. The `detail` says to power on or connect the device. |
 | 500 | `application/problem+json` | [problem](#problem) | The tap connected to a node other than the one that the request asked for. |
 | 502 | `application/problem+json` | [problem](#problem) | The capture pod returned a response that is not HTTP, or an error response that is not a problem document. |
-| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`. |
+| 503 | `application/problem+json` | [problem](#problem) | The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording. |
 | 504 | `application/problem+json` | [problem](#problem) | The capture pod sent no response headers within the header timeout. |
 
 **Headers**
@@ -1193,7 +1193,7 @@ The info document of a `Sink` or `Source`: the node that a tap runs on, the rate
 
 ### problem
 
-The RFC 9457 problem document that every error response contains. `detail` contains the error text of the part that failed, word for word: the `stderr` of `pw-record` or of an encoder, or the status message of the API server. `instance` is the request path, a `#`, and the request ID, which the log line of the request also has.
+The RFC 9457 problem document that every error response contains. `detail` contains the error text of the part that failed, word for word: that of PipeWire or of an encoder, or the status message of the API server. `instance` is the request path, a `#`, and the request ID, which the log line of the request also has.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |

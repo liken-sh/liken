@@ -49,10 +49,16 @@ A capture request goes to the `audio-api` `Deployment`. `audio-api`
 checks authentication and authorization, reads `status.node` of the
 `Sink` or `Source`, and forwards the request to the pod of the
 `audio-capture` `DaemonSet` on that node. The capture pod records from
-PipeWire's socket with `pw-record`, encodes the sound, and streams it
-back. `audio-api` posts a `Captured` `Event` on the `Sink` or `Source`
+PipeWire's socket, encodes the sound with `flac` or `opusenc`, and
+streams it back. `audio-api` posts a `Captured` `Event` on the `Sink` or `Source`
 for each capture request. Neither `audio-api` nor the capture pod
 stores any sound.
+
+The capture server is the Rust crate `capture/`, and the rest of the
+paragraph above is Go. `audio-api` alone reads the public request, and
+sends the server one JSON request, which `capturecontract.go` and
+`capture/src/request.rs` describe. The server refuses a field that it
+doesn't know, and has no connection to PipeWire while no capture runs.
 
 `audio-api` also runs the signer `audio.liken.sh/api` through
 `kubernetes/podcertificates`, in the leader of the `Lease`
@@ -91,6 +97,10 @@ why preparing a claim leaves the volume alone.
   document, with text from `docs/apiref/`.
 - `make openapi` writes `docs/static/v1/audio/openapi.json` from the
   route table. A test fails when the committed file differs from it.
+- `testdata/capture/` has the requests and the answers of the capture
+  server. The tests of `audio-api` and of `capture/` read the same
+  files. `make test-capture` runs both programs together, over their
+  mutual TLS, on a real PipeWire without a sound card.
 - `smoke/audio-operator.sh` checks that the image contains every file
   that PipeWire and WirePlumber load by name. `ldd` doesn't list these
   files.

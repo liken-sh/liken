@@ -1,0 +1,9 @@
+{
+  "request": {
+    "node": "desk-dac",
+    "direction": "monitor",
+    "format": "wav",
+    "beginSeconds": 0
+  },
+  "message": "monitor"
+}

@@ -1,0 +1,10 @@
+{
+  "url": "/v1/audio/sinks/kitchen/audio.opus?bitrate=6",
+  "request": {
+    "node": "desk-dac",
+    "direction": "sink",
+    "format": "opus",
+    "beginSeconds": 0,
+    "bitrate": 6
+  }
+}

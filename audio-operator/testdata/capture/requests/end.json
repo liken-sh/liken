@@ -1,0 +1,10 @@
+{
+  "url": "/v1/audio/sinks/kitchen/audio.wav?t=,10",
+  "request": {
+    "node": "desk-dac",
+    "direction": "sink",
+    "format": "wav",
+    "beginSeconds": 0,
+    "endSeconds": 10
+  }
+}

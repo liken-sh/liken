@@ -1,11 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"crypto/x509"
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -165,82 +165,84 @@ func (l *loggedLines) last() string {
 	return l.lines[len(l.lines)-1]
 }
 
-// containerFake is a fake capture container that the forwarder reaches
-// in place of a pod's IP address.
+// containerFake is a fake capture server that the forwarder reaches in
+// place of a pod's IP address.
 type containerFake struct {
 	mu       sync.Mutex
 	status   int
 	body     []byte
-	headers  http.Header
-	problem  *problem
-	format   captureFormatDocument
-	requests []*url.URL
-	token    string
-	stream   func(http.ResponseWriter)
+	failure  *captureFailure
+	requests []forwardedRequest
+	stream   http.HandlerFunc
 	server   *apiservertest.Server
+}
+
+// forwardedRequest is one request that the API sent to the capture
+// server. Body is empty for a question about a node.
+type forwardedRequest struct {
+	Path          string
+	Authorization string
+	Body          captureRequest
 }
 
 func newContainerFake(t *testing.T) *containerFake {
 	t.Helper()
-	fake := &containerFake{
-		status:  http.StatusOK,
-		body:    []byte("RIFFsamples"),
-		headers: http.Header{},
-		format:  captureFormatDocument{Rate: 48000, Channels: 2},
-	}
-	fake.server = apiservertest.Start(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fake.mu.Lock()
-		fake.requests = append(fake.requests, r.URL)
-		fake.token = r.Header.Get("Authorization")
-		// A test that sets stream writes the whole response. The lock is
-		// released first, so a long stream does not block the fake's
-		// other methods.
-		if write := fake.stream; write != nil {
-			fake.mu.Unlock()
-			write(w)
-			return
-		}
-		defer fake.mu.Unlock()
-		route, name, _ := matchRoute(r.URL.Path)
-		if route.Kind == routeInfo {
-			fake.format.Node = name
-			w.Header().Set("Content-Type", documentType)
-			_ = json.NewEncoder(w).Encode(&fake.format)
-			return
-		}
-		if fake.problem != nil {
-			for key, values := range fake.headers {
-				w.Header()[key] = values
-			}
-			writeProblem(w, r.Method, *fake.problem)
-			return
-		}
-		for key, values := range fake.headers {
-			w.Header()[key] = values
-		}
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Accept-Ranges", "none")
-		w.WriteHeader(fake.status)
-		_, _ = w.Write(fake.body)
-	}))
+	fake := &containerFake{status: http.StatusOK, body: []byte("RIFFsamples")}
+	fake.server = apiservertest.Start(t, http.HandlerFunc(fake.serve))
 	return fake
 }
 
-func (f *containerFake) called() []*url.URL {
+func (f *containerFake) serve(w http.ResponseWriter, r *http.Request) {
+	sent, _ := io.ReadAll(r.Body)
+	r.Body = io.NopCloser(bytes.NewReader(sent))
+	request := forwardedRequest{Path: r.URL.Path, Authorization: r.Header.Get("Authorization")}
+	if r.Method == http.MethodPost {
+		_ = json.Unmarshal(sent, &request.Body)
+	}
 	f.mu.Lock()
+	f.requests = append(f.requests, request)
+	// A test that sets stream writes the whole response. The lock is
+	// released first, so a long stream does not block the fake's other
+	// methods.
+	if write := f.stream; write != nil {
+		f.mu.Unlock()
+		write(w, r)
+		return
+	}
 	defer f.mu.Unlock()
-	return append([]*url.URL(nil), f.requests...)
+	w.Header().Set("Content-Type", "application/json")
+	switch {
+	case f.failure != nil:
+		w.WriteHeader(failureAnswers[f.failure.Reason].status)
+		_ = json.NewEncoder(w).Encode(f.failure)
+	case r.Method == http.MethodGet:
+		_ = json.NewEncoder(w).Encode(captureFormat{Rate: 48000, Channels: 2})
+	default:
+		w.WriteHeader(f.status)
+		_, _ = w.Write(f.body)
+	}
 }
 
-func (f *containerFake) returnsProblem(document problem) {
+func (f *containerFake) called() []forwardedRequest {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.problem = &document
+	return append([]forwardedRequest(nil), f.requests...)
+}
+
+func (f *containerFake) fails(reason, message string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.failure = &captureFailure{Reason: reason, Message: message}
 }
 
 // streams makes write produce the response to each request that the
 // fake receives, for a test that controls when the bytes arrive.
 func (f *containerFake) streams(write func(http.ResponseWriter)) {
+	f.answers(func(w http.ResponseWriter, _ *http.Request) { write(w) })
+}
+
+// answers makes write produce the response from each request.
+func (f *containerFake) answers(write http.HandlerFunc) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.stream = write
@@ -517,10 +519,7 @@ func TestEveryErrorCarriesVaryAndTheServiceLinks(t *testing.T) {
 		}},
 		{"a problem the container returned", http.StatusInternalServerError, func(h *apiHarness) *http.Response {
 			h.addSink("kitchen", "node-1", drillPipeWireNode)
-			h.container.returnsProblem(problem{
-				Type: problemWrongTarget, Title: "Wrong target",
-				Status: http.StatusInternalServerError, Detail: "pw-record linked elsewhere",
-			})
+			h.container.fails("WrongTarget", "PipeWire linked the tap to another node")
 			return h.call(t, http.MethodGet, "/v1/audio/sinks/kitchen/audio.wav", nil)
 		}},
 		{"OPTIONS", http.StatusNoContent, func(h *apiHarness) *http.Response {

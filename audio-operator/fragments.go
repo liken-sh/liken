@@ -56,26 +56,6 @@ type timeSpan struct {
 	Ended bool
 }
 
-// sampleBytes is the size of one sample of one channel, because every
-// tap is s16le.
-const sampleBytes = 2
-
-// bodyBytes returns 0 when the span has no end, because the body then
-// runs until the client closes the connection.
-func (s timeSpan) bodyBytes(rate, channels int) int64 {
-	if !s.Ended {
-		return 0
-	}
-	return rawBytes(s.End-s.Begin, rate, channels)
-}
-
-func rawBytes(length time.Duration, rate, channels int) int64 {
-	if length <= 0 {
-		return 0
-	}
-	return int64(length.Seconds() * float64(rate*channels*sampleBytes))
-}
-
 type captureQuery struct {
 	Span    timeSpan
 	Bitrate int

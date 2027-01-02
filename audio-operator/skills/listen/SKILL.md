@@ -398,7 +398,7 @@ and does not change the recording.
 
 Every error response is an `application/problem+json` document with
 `type`, `title`, `status`, `detail`, and `instance`. `detail` quotes
-the source of the error, such as the stderr of `pw-record`. `curl`
+the source of the error, such as PipeWire. `curl`
 wrote the document to the output file, so read that file:
 
     kubectl -n default exec listen -- cat /tmp/speaker.wav
@@ -409,7 +409,7 @@ wrote the document to the output file, so read that file:
 | 403 | The `SubjectAccessReview` denied the request | Bind `audio-capture-viewer` to your subject, as step 1 shows. The `WWW-Authenticate` header names the scope you need |
 | 404 | The cluster has no `Sink` or `Source` with that name | Check the name with `kubectl get sinks` or `kubectl get sources` |
 | 409 | The endpoint has no `status.node` | The device is absent. Power it on or connect it, and the operator publishes it again |
-| 503 | The capture pod on the node already runs as many recordings as `CAPTURE_TAPS` allows (4 in the shipped manifest), refused the connection, or is not ready. Or the capture pod's leaf does not name its node or comes from a certificate authority that the API does not trust. Or PipeWire rejected `pw-record` | The response has `Retry-After: 5`. Wait five seconds and try again |
+| 503 | The capture pod on the node already runs as many recordings as `CAPTURE_TAPS` allows (4 in the shipped manifest), refused the connection, or is not ready. Or the capture pod's leaf does not name its node or comes from a certificate authority that the API does not trust. Or PipeWire rejected the recording | The response has `Retry-After: 5`. Wait five seconds and try again |
 
 ## 5. Clean up
 

@@ -1,0 +1,56 @@
+{
+  "pipewire": "running",
+  "encoder": "printf '%s ' \"${0##*/}\" \"$@\"; wc -c",
+  "during": [
+    "/v1/audio/sinks/kitchen/audio.wav",
+    "/v1/audio/sinks/kitchen/audio.wav",
+    "/v1/audio/sinks/kitchen/audio.wav",
+    "/v1/audio/sinks/kitchen/audio.wav"
+  ],
+  "method": "GET",
+  "url": "/v1/audio/sources/band/audio.wav",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "node": "stage-box",
+      "direction": "source",
+      "format": "wav",
+      "beginSeconds": 0
+    },
+    "status": 503,
+    "contentType": "application/json",
+    "body": {
+      "reason": "Busy",
+      "message": "this node already runs its limit of 4 taps"
+    }
+  },
+  "answer": {
+    "status": 503,
+    "headers": {
+      "Content-Type": [
+        "application/problem+json"
+      ],
+      "Link": [
+        "</v1/audio/openapi.json>; rel=\"service-desc\", <https://liken.sh/audio/docs/reference/api/>; rel=\"service-doc\", <https://kubernetes.default.svc/apis/audio.liken.sh/v1alpha1/sources/band>; rel=\"describedby\""
+      ],
+      "Retry-After": [
+        "5"
+      ],
+      "Vary": [
+        "Accept"
+      ]
+    },
+    "body": {
+      "type": "https://liken.sh/problems/capture-busy",
+      "title": "Capture busy",
+      "status": 503,
+      "detail": "this node already runs its limit of 4 taps",
+      "instance": "/v1/audio/sources/band/audio.wav#<id>"
+    }
+  },
+  "metrics": [
+    "audio_capture_failures_total{reason=\"limit\"} 1",
+    "audio_captures_active{aspect=\"audio\"} 4"
+  ]
+}

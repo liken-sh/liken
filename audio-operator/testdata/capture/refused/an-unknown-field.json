@@ -1,0 +1,10 @@
+{
+  "request": {
+    "node": "desk-dac",
+    "direction": "sink",
+    "format": "wav",
+    "beginSeconds": 0,
+    "rate": 44100
+  },
+  "message": "rate"
+}

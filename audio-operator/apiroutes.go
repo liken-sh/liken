@@ -4,8 +4,6 @@ package main
 //
 // The router, the discovery document, and the OpenAPI document are each
 // built from this table, so a route added here appears in each of them.
-// In API mode the binary matches a public request against the table,
-// and in capture mode it matches the request that the API forwards.
 //
 // Paths follow /v1/{domain}/[namespaces/{ns}/]{plural}/{name}/{aspect}[.{ext}],
 // the same grammar as the display and media capture APIs. The domain
@@ -18,13 +16,8 @@ import (
 	"strings"
 )
 
-// captureMode and apiMode are command-line modes of the binary. The
-// audio-capture DaemonSet runs capture, and the audio-api Deployment
-// runs api.
-const (
-	captureMode = "capture"
-	apiMode     = "api"
-)
+// apiMode is the command-line mode that the audio-api Deployment runs.
+const apiMode = "api"
 
 // apiDomain is the first label of the CRD API group (audio.liken.sh),
 // and apiPrefix is the start of every route path.
@@ -311,8 +304,7 @@ func (r apiRoute) extensionPath(name, extension string) string {
 
 // matchRoute walks the table and does not use a ServeMux, because the
 // caller needs the matched row. Its Template is the metric label and
-// the log field, and API mode and capture mode must match a path to the
-// same row.
+// the log field.
 func matchRoute(path string) (apiRoute, string, bool) {
 	segments := strings.Split(strings.TrimPrefix(path, "/"), "/")
 	for _, route := range apiRoutes {
@@ -367,13 +359,4 @@ func aspectTemplate(resource, aspect string) string {
 func objectURI(resource, name string) string {
 	return "https://kubernetes.default.svc/apis/" + EndpointGroup + "/" + EndpointVersion +
 		"/" + resource + "/" + name
-}
-
-func representationFor(extension string) (representation, bool) {
-	for _, form := range audioRepresentations {
-		if form.Extension == extension {
-			return form, true
-		}
-	}
-	return representation{}, false
 }

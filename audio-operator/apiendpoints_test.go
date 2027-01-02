@@ -9,11 +9,28 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 )
+
+func readProblemBody(t *testing.T, response *http.Response) problem {
+	t.Helper()
+	if got := response.Header.Get("Content-Type"); got != problemType {
+		t.Errorf("the problem is served as %q, want %q", got, problemType)
+	}
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("reading the problem body: %v", err)
+	}
+	var document problem
+	if err := json.Unmarshal(body, &document); err != nil {
+		t.Fatalf("the body is not a problem document: %v: %s", err, body)
+	}
+	return document
+}
 
 func TestANameTheClusterDoesNotHoldIsANotFound(t *testing.T) {
 	harness := newAPIHarness(t)
@@ -70,18 +87,18 @@ func TestATapForwardsTheNodeNameAndTheQuery(t *testing.T) {
 	if len(called) != 1 {
 		t.Fatalf("the container was called %d times, want 1", len(called))
 	}
-	// The path has status.nodeName, not the Sink's name or the machine
+	// The request has status.nodeName, not the Sink's name or the machine
 	// in status.node, because the container looks up a PipeWire node.
-	if called[0].Path != "/v1/audio/sinks/"+drillPipeWireNode+"/audio.opus" {
-		t.Errorf("the private path is %q, want /v1/audio/sinks/%s/audio.opus", called[0].Path, drillPipeWireNode)
-	}
-	if called[0].RawQuery != "t=5,7&bitrate=128" {
-		t.Errorf("the private query is %q, want t=5,7&bitrate=128", called[0].RawQuery)
+	end := 7.0
+	want := captureRequest{Node: drillPipeWireNode, Direction: directionSink, Format: "opus",
+		BeginSeconds: 5, EndSeconds: &end, Bitrate: 128}
+	if got := called[0].Body; !reflect.DeepEqual(got, want) {
+		t.Errorf("the private request is %+v, want %+v", got, want)
 	}
 	// The private leg authenticates with mutual TLS, so it sends no
 	// bearer token that the capture pod could replay.
-	if harness.container.token != "" {
-		t.Errorf("the private leg carried the Authorization header %q, want none", harness.container.token)
+	if got := called[0].Authorization; got != "" {
+		t.Errorf("the private leg carried the Authorization header %q, want none", got)
 	}
 }
 
@@ -218,11 +235,11 @@ func TestAnAcceptTheRouteCannotServeIsA406WithItsSiblings(t *testing.T) {
 
 func TestTheNegotiationChoosesTheForwardedExtension(t *testing.T) {
 	cases := map[string]string{
-		"":    "audio.wav",
-		"*/*": "audio.wav",
-		"audio/ogg; codecs=opus, audio/flac;q=0.5": "audio.opus",
-		"audio/flac;q=0.5, audio/ogg;q=0.5":        "audio.flac",
-		"audio/wav;q=0, */*":                       "audio.flac",
+		"":    "wav",
+		"*/*": "wav",
+		"audio/ogg; codecs=opus, audio/flac;q=0.5": "opus",
+		"audio/flac;q=0.5, audio/ogg;q=0.5":        "flac",
+		"audio/wav;q=0, */*":                       "flac",
 	}
 	for accept, want := range cases {
 		harness := newAPIHarness(t)
@@ -237,8 +254,8 @@ func TestTheNegotiationChoosesTheForwardedExtension(t *testing.T) {
 		if len(called) != 1 {
 			t.Fatalf("Accept: %q called the container %d times, want 1", accept, len(called))
 		}
-		if !strings.HasSuffix(called[0].Path, want) {
-			t.Errorf("Accept: %q forwarded %q, want a path ending %s", accept, called[0].Path, want)
+		if got := called[0].Body.Format; got != want {
+			t.Errorf("Accept: %q asked for %q, want %s", accept, got, want)
 		}
 	}
 }
@@ -246,13 +263,7 @@ func TestTheNegotiationChoosesTheForwardedExtension(t *testing.T) {
 func TestTheContainersProblemIsRelayedWithThisRequestsInstance(t *testing.T) {
 	harness := newAPIHarness(t)
 	harness.addSink("kitchen", "node-1", drillPipeWireNode)
-	harness.container.returnsProblem(problem{
-		Type:     problemWrongTarget,
-		Title:    "Wrong target",
-		Status:   http.StatusInternalServerError,
-		Detail:   "pw-record linked to a node other than the 46 this request named",
-		Instance: "/v1/audio/sinks/" + drillPipeWireNode + "/audio.wav#deadbeef",
-	})
+	harness.container.fails("WrongTarget", "PipeWire linked the tap to a node other than the 46 this request named")
 	response := harness.call(t, http.MethodGet, "/v1/audio/sinks/kitchen/audio.wav", nil)
 	if response.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("a wrong target returned %s, want 500 Internal Server Error", response.Status)
@@ -261,7 +272,7 @@ func TestTheContainersProblemIsRelayedWithThisRequestsInstance(t *testing.T) {
 	if document.Type != problemWrongTarget {
 		t.Errorf("the problem type is %q, want %q", document.Type, problemWrongTarget)
 	}
-	if !strings.Contains(document.Detail, "pw-record linked to a node other than") {
+	if !strings.Contains(document.Detail, "PipeWire linked the tap to a node other than") {
 		t.Errorf("the detail is %q, want the container's own words", document.Detail)
 	}
 	// The instance names the route the caller called, not the private
@@ -520,13 +531,10 @@ func TestTheMachineAndThePipeWireNodeAreNotInterchangeable(t *testing.T) {
 	if len(called) != 1 {
 		t.Fatalf("the container was called %d times, want 1", len(called))
 	}
-	// The pod lookup used the machine, and the path uses the PipeWire
+	// The pod lookup used the machine, and the request has the PipeWire
 	// node.
-	if called[0].Path != "/v1/audio/sinks/"+drillPipeWireNode+"/audio.wav" {
-		t.Errorf("the private path is %q, want the PipeWire node", called[0].Path)
-	}
-	if strings.Contains(called[0].Path, drillMachine) {
-		t.Error("the API requested a machine from the capture container")
+	if got := called[0].Body.Node; got != drillPipeWireNode {
+		t.Errorf("the private request names %q, want the PipeWire node", got)
 	}
 }
 
@@ -556,8 +564,8 @@ func TestTheInfoRouteTakesTheSameTwoNames(t *testing.T) {
 	}
 	_, _ = io.Copy(io.Discard, response.Body)
 	called := harness.container.called()
-	if len(called) != 1 || called[0].Path != "/v1/audio/sinks/"+drillPipeWireNode {
-		t.Errorf("the info route called the container with %v, want one call to /v1/audio/sinks/%s", called, drillPipeWireNode)
+	if len(called) != 1 || called[0].Path != "/nodes/sink/"+drillPipeWireNode {
+		t.Errorf("the info route called the container with %v, want one call to /nodes/sink/%s", called, drillPipeWireNode)
 	}
 }
 

@@ -1,0 +1,55 @@
+{
+  "pipewire": "running",
+  "encoder": "printf '%s ' \"${0##*/}\" \"$@\"; wc -c",
+  "method": "GET",
+  "url": "/v1/audio/sinks/kitchen/audio?t=,0.1",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "node": "desk-dac",
+      "direction": "sink",
+      "format": "wav",
+      "beginSeconds": 0,
+      "endSeconds": 0.1
+    },
+    "status": 200,
+    "contentType": "audio/wav",
+    "bytes": "UklGRv////9XQVZFZm10IBAAAAABAAIAgLsAAADuAgAEABAAZGF0Yf////8=",
+    "zeros": 19200
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": [
+        "none"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Disposition": [
+        "inline; filename=\"kitchen-<time>.wav\""
+      ],
+      "Content-Location": [
+        "/v1/audio/sinks/kitchen/audio.wav"
+      ],
+      "Content-Type": [
+        "audio/wav"
+      ],
+      "Link": [
+        "</v1/audio/openapi.json>; rel=\"service-desc\", <https://liken.sh/audio/docs/reference/api/>; rel=\"service-doc\", <https://kubernetes.default.svc/apis/audio.liken.sh/v1alpha1/sinks/kitchen>; rel=\"describedby\", </v1/audio/sinks/kitchen/audio.wav>; rel=\"alternate\"; type=\"audio/wav\", </v1/audio/sinks/kitchen/audio.flac>; rel=\"alternate\"; type=\"audio/flac\", </v1/audio/sinks/kitchen/audio.opus>; rel=\"alternate\"; type=\"audio/ogg\""
+      ],
+      "Vary": [
+        "Accept"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "bytes": "UklGRv////9XQVZFZm10IBAAAAABAAIAgLsAAADuAgAEABAAZGF0Yf////8=",
+    "zeros": 19200
+  },
+  "metrics": [
+    "audio_capture_bytes_total{aspect=\"audio\",format=\"wav\"} 19244"
+  ]
+}

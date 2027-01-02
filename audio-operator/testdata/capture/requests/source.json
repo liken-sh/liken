@@ -1,0 +1,9 @@
+{
+  "url": "/v1/audio/sources/band/audio.wav",
+  "request": {
+    "node": "desk-dac",
+    "direction": "source",
+    "format": "wav",
+    "beginSeconds": 0
+  }
+}

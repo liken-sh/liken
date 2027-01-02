@@ -1,0 +1,11 @@
+{
+  "url": "/v1/audio/sources/band/audio?bitrate=96",
+  "accept": "audio/ogg;q=0.9, audio/wav;q=0.1",
+  "request": {
+    "node": "desk-dac",
+    "direction": "source",
+    "format": "opus",
+    "beginSeconds": 0,
+    "bitrate": 96
+  }
+}

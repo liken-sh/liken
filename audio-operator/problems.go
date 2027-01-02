@@ -1,12 +1,9 @@
 package main
 
 // The capture API returns an RFC 9457 problem document for every
-// error. The API mode and the capture container mode of the binary
-// write the same shape, so the API passes the capture container's
-// document to the caller with only its instance replaced. The detail
-// member holds the failing source's own text word for word, as
-// brand/messages.md requires of an error that wraps another program:
-// pw-record's stderr, an encoder's stderr, or the API server's
+// error. The detail member holds the failing source's own text word for
+// word, as brand/messages.md requires of an error that wraps another
+// program: the message of the capture server, or the API server's
 // status.message.
 
 import (
@@ -116,21 +113,6 @@ func writeProblem(w http.ResponseWriter, method string, document problem) {
 	}
 	w.WriteHeader(document.Status)
 	_, _ = w.Write(body)
-}
-
-// readProblem parses the body of a capture container's error response,
-// and returns false when the body is not a problem document. When the
-// API relays a capture container's error, it answers a body that is not
-// a problem document with a 502 upstream-failed problem.
-func readProblem(body []byte) (problem, bool) {
-	var document problem
-	if err := json.Unmarshal(body, &document); err != nil {
-		return problem{}, false
-	}
-	if document.Type == "" || document.Status == 0 {
-		return problem{}, false
-	}
-	return document, true
 }
 
 // writeJSON sends a JSON document with a Content-Length, and only the

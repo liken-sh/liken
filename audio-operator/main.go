@@ -77,27 +77,23 @@ const (
 )
 
 // main selects the program from its first argument. The operator's pod,
-// the audio-capture pods, and the audio-api Deployment run this one
-// image, so every container runs the same version:
+// and the audio-api Deployment run this one image, so every container
+// runs the same version:
 //
 //   - declare is the init container that writes the PipeWire drop-in
 //     that declares the card's nodes.
-//   - capture is the audio-capture DaemonSet, which serves the taps
-//     that record a Sink or a Source.
 //   - api is the audio-api Deployment.
 //   - With no argument, it is the operator.
 //
 // The image also has /audio-daemons, which runs PipeWire and WirePlumber
-// (daemons/), and /allow-realtime, which the operator copies to the
-// machine (hookprogram.go).
+// (daemons/), /audio-capture, which the pods of the audio-capture
+// DaemonSet run (capture/), and /allow-realtime, which the operator
+// copies to the machine (hookprogram.go).
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case declareMode:
 			declare()
-			return
-		case captureMode:
-			capture()
 			return
 		case apiMode:
 			serveAPI()

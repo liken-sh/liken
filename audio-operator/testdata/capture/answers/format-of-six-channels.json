@@ -1,0 +1,55 @@
+{
+  "pipewire": "running",
+  "encoder": "",
+  "method": "GET",
+  "url": "/v1/audio/sinks/theater",
+  "server": {
+    "method": "GET",
+    "path": "/nodes/sink/theater",
+    "status": 200,
+    "contentType": "application/json",
+    "body": {
+      "rate": 48000,
+      "channels": 6
+    }
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "Cache-Control": [
+        "no-cache"
+      ],
+      "Content-Type": [
+        "application/json"
+      ],
+      "Etag": [
+        "\"dev\""
+      ],
+      "Link": [
+        "</v1/audio/openapi.json>; rel=\"service-desc\", <https://liken.sh/audio/docs/reference/api/>; rel=\"service-doc\", <https://kubernetes.default.svc/apis/audio.liken.sh/v1alpha1/sinks/theater>; rel=\"describedby\", </v1/audio/sinks/theater/audio.wav>; rel=\"related\"; type=\"audio/wav\", </v1/audio/sinks/theater/audio.flac>; rel=\"related\"; type=\"audio/flac\", </v1/audio/sinks/theater/audio.opus>; rel=\"related\"; type=\"audio/ogg\""
+      ],
+      "Vary": [
+        "Accept"
+      ]
+    },
+    "body": {
+      "name": "theater",
+      "kind": "Sink",
+      "node": "node-1",
+      "nodeName": "theater",
+      "connectionType": "usb",
+      "rate": 48000,
+      "channels": 6,
+      "mediaTypes": [
+        "audio/wav",
+        "audio/flac",
+        "audio/ogg"
+      ],
+      "extensions": [
+        "wav",
+        "flac",
+        "opus"
+      ]
+    }
+  }
+}

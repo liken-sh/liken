@@ -23,11 +23,25 @@ test-go:
 	go test -race -covermode=atomic -coverprofile=coverage.out ./...
 	go tool go-test-coverage --config=.testcoverage.yml
 
-# The program that runs the daemons, and the hook for realtime priority.
+# The capture server, the program that runs the daemons, and the hook for
+# realtime priority.
 .PHONY: test-rust
 test-rust:
+	$(MAKE) -C capture test
 	$(MAKE) -C daemons test
 	$(MAKE) -C realtime test
+
+# audio-api with the capture server, over their mutual TLS, on a real
+# PipeWire that has no sound card. It needs pipewire, wireplumber, pw-cat,
+# flac, and opus-tools. Each half has its own tests on the same files of
+# testdata/capture/, so CI doesn't run this. Run it after a change to the
+# contract between the two, or to capture/src/pipewire.rs.
+TOGETHER := TheAPIAndTheCaptureServer|TheSoundArrives|AClientThatLeaves|ADeviceThatGoesAway
+.PHONY: test-capture
+test-capture:
+	cd capture && cargo build --locked
+	AUDIO_CAPTURE=$(CURDIR)/capture/target/debug/audio-capture \
+		go test -count=1 -run '$(TOGETHER)' .
 
 # A test fails when the committed OpenAPI document differs from the
 # one rendered from the route table in apiroutes.go in anything but
@@ -57,18 +71,18 @@ test-docs:
 		|| { git status --short -- skills; exit 1; }
 	$(MAKE) -C docs build
 
-# Renders the coverage of the three programs as one HTML page for the
+# Renders the coverage of the four programs as one HTML page for the
 # site. `test` does not depend on it, so a report that fails to render
 # cannot fail a build. coverage is a tool of the docs module, so the command runs
 # from docs/.
 .PHONY: coverage-report
-coverage-report: coverage.out coverage-daemons.xml coverage-realtime.xml
+coverage-report: coverage.out coverage-capture.xml coverage-daemons.xml coverage-realtime.xml
 	cd docs && go tool coverage \
 		-title audio-operator \
 		-root .. \
 		-out ../coverage.html \
-		-label Go -label "Rust (daemons)" -label "Rust (realtime)" \
-		../coverage.out ../coverage-daemons.xml ../coverage-realtime.xml
+		-label Go -label "Rust (capture)" -label "Rust (daemons)" -label "Rust (realtime)" \
+		../coverage.out ../coverage-capture.xml ../coverage-daemons.xml ../coverage-realtime.xml
 
 coverage.out:
 	$(MAKE) test-go

@@ -6,7 +6,7 @@ package main
 //
 // The private leg is mutual TLS. The API presents the leaf that it
 // signed in memory (apiidentity.go), and the capture pod accepts only a
-// leaf that names the ServiceAccount audio-api (capturetls.go). The
+// leaf that names the ServiceAccount audio-api (capture/). The
 // API dials the pod's IP address, and checks the pod's leaf against
 // the CAs of its own signer for the name <node>.audio-capture of the
 // node that it meant to reach. The signer writes that name only into
@@ -15,9 +15,11 @@ package main
 // pod.
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -63,7 +65,6 @@ var (
 )
 
 type forwarder struct {
-	settings podtls.Settings
 	identity *apiIdentity
 
 	// A test sets scheme, address, and dial to point the forwarder at a
@@ -79,15 +80,17 @@ type forwarder struct {
 	clients map[string]*http.Client
 }
 
-func newForwarder(settings podtls.Settings, identity *apiIdentity) *forwarder {
-	return &forwarder{settings: settings, identity: identity, port: capturePort, clients: map[string]*http.Client{}}
+func newForwarder(identity *apiIdentity) *forwarder {
+	return &forwarder{identity: identity, port: capturePort, clients: map[string]*http.Client{}}
 }
 
 // transport answers the HTTP client of a node. Each node has its own
 // client, because each client checks the leaf for the node's own name.
 // A client keeps its connection pool, so taps on the same node reuse a
 // connection and its TLS handshake. The client reads the API's leaf and
-// CAs at each handshake, so a rotation needs no new client.
+// CAs at each handshake, so a rotation needs no new client. The TLS
+// settings are the defaults, which are the fixed ones of the capture
+// server.
 func (f *forwarder) transport(node string) *http.Client {
 	if f.client != nil {
 		return f.client
@@ -104,7 +107,7 @@ func (f *forwarder) transport(node string) *http.Client {
 	client := &http.Client{
 		Transport: &http.Transport{
 			DialContext:     dial,
-			TLSClientConfig: f.settings.ClientConfig(f.identity.certificate, f.identity.pool, captureServerName(node)),
+			TLSClientConfig: podtls.DefaultSettings().ClientConfig(f.identity.certificate, f.identity.pool, captureServerName(node)),
 			// The client has no whole-request timeout, because a tap
 			// streams for as long as the caller reads it.
 			IdleConnTimeout: 60 * time.Second,
@@ -114,17 +117,13 @@ func (f *forwarder) transport(node string) *http.Client {
 	return client
 }
 
-// forward sends a GET to the capture pod and returns its response. The
-// caller closes the response body, which also cancels the request's
-// context.
+// forward sends a request to the capture pod and returns its response:
+// a POST of the body, or a GET when the body is nil. The caller closes
+// the response body, which also cancels the request's context.
 func (f *forwarder) forward(ctx context.Context, pod capturePod,
-	path, rawQuery string, begin time.Duration) (*http.Response, error) {
+	path string, body *captureRequest, begin time.Duration) (*http.Response, error) {
 	client := f.transport(pod.Node)
-	target := f.origin(pod) + path
-	if rawQuery != "" {
-		target += "?" + rawQuery
-	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	request, err := newForwardedRequest(ctx, f.origin(pod)+path, body)
 	if err != nil {
 		return nil, err
 	}
@@ -156,6 +155,26 @@ func (f *forwarder) forward(ctx context.Context, pod capturePod,
 	}
 	response.Body = &cancellingBody{ReadCloser: response.Body, cancel: cancel}
 	return response, nil
+}
+
+func newForwardedRequest(ctx context.Context, target string, body *captureRequest) (*http.Request, error) {
+	if body == nil {
+		return http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	}
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(encoded))
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Content-Type", "application/json")
+	// A tap changes nothing, so net/http can send the request again when
+	// the server closed the idle connection that it chose. net/http reads
+	// this key and doesn't send an empty list of values.
+	request.Header["Idempotency-Key"] = nil
+	return request, nil
 }
 
 // reachable reports whether the connection to the capture pod was made.
@@ -309,18 +328,4 @@ func (r *idleReader) Read(into []byte) (int, error) {
 		return read, fmt.Errorf("the capture container sent nothing for %s", r.after)
 	}
 	return read, err
-}
-
-// relayed lists the headers that relayHeaders copies from a container's
-// problem response. The API cannot derive the container's Retry-After
-// on its own. On a 200, serveTap copies none of the container's headers
-// and sets its own.
-var relayed = []string{"Content-Type", "Cache-Control", "Accept-Ranges", "Retry-After"}
-
-func relayHeaders(from, to http.Header) {
-	for _, name := range relayed {
-		if value := from.Get(name); value != "" {
-			to.Set(name, value)
-		}
-	}
 }

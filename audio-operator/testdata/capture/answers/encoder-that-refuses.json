@@ -1,0 +1,50 @@
+{
+  "pipewire": "running",
+  "encoder": "echo 'ERROR: the number of channels is not supported' >&2\nexit 1",
+  "method": "GET",
+  "url": "/v1/audio/sources/band/audio.flac?t=,0.3",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "node": "stage-box",
+      "direction": "source",
+      "format": "flac",
+      "beginSeconds": 0,
+      "endSeconds": 0.3
+    },
+    "status": 200,
+    "contentType": "audio/flac",
+    "truncated": true
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": [
+        "none"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Disposition": [
+        "inline; filename=\"band-<time>.flac\""
+      ],
+      "Content-Type": [
+        "audio/flac"
+      ],
+      "Link": [
+        "</v1/audio/openapi.json>; rel=\"service-desc\", <https://liken.sh/audio/docs/reference/api/>; rel=\"service-doc\", <https://kubernetes.default.svc/apis/audio.liken.sh/v1alpha1/sources/band>; rel=\"describedby\""
+      ],
+      "Vary": [
+        "Accept"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "truncated": true
+  },
+  "metrics": [
+    "audio_capture_failures_total{reason=\"encoder\"} 1"
+  ]
+}

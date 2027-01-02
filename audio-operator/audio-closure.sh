@@ -63,20 +63,11 @@ stdbuf=$(dpkg -L coreutils | grep '/libstdbuf\.so$')
 # pw-top needs libncursesw and libtinfo, pw-cli needs libreadline, and
 # pw-metadata needs no other libraries.
 #
-# The capture container runs pw-record to tap a sink's monitor ports or
-# a source's output ports, and pipes its raw samples into flac or
-# opusenc. pw-record is the pw-cat binary under another name, so both
-# the link and its target are listed. The Go process does not encode
-# because no pure-Go Opus encoder exists. The container preloads
-# libstdbuf.so into flac and opusenc with _STDBUF_O=0, because both
-# write to stdout through stdio, and without it a silent sink would
-# deliver nothing until the tap ends.
-#
-# pw-cat links libsndfile, which brings libvorbisenc, libvorbis,
-# libmpg123, and libmp3lame. The capture container runs pw-record with
-# --raw, so it never opens those codec libraries, but they are copied
-# with the dependency. libopus is already here for
-# libspa-codec-bluez5-opus.so, so opusenc adds only the encoder.
+# The capture server runs flac or opusenc for each tap. It preloads
+# libstdbuf.so into them with _STDBUF_O=0, because both write to stdout
+# through stdio, and without it a silent sink would deliver nothing until
+# the tap ends. libopus is already here for libspa-codec-bluez5-opus.so,
+# so opusenc adds only the encoder.
 #
 # libspa-bluez5.so is loaded by name when the declare container
 # enables WirePlumber's Bluetooth monitor. It loads each codec plugin
@@ -86,8 +77,9 @@ stdbuf=$(dpkg -L coreutils | grep '/libstdbuf\.so$')
 # to start when a codec it requires is missing, such as the HFP CVSD
 # codec, and WirePlumber then registers no endpoint with bluetoothd.
 #
-# /audio-daemons is a Rust program, which comes from another stage of the
-# Dockerfile. It needs libgcc_s.so.1 and libc.
+# /audio-daemons and /audio-capture are Rust programs, which come from
+# other stages of the Dockerfile. They need libgcc_s.so.1 and libc, and the
+# capture server needs libpipewire-0.3.so.0, which pipewire brings.
 seeds="
 /usr/bin/pipewire
 /usr/bin/wireplumber
@@ -96,8 +88,6 @@ seeds="
 /usr/bin/pw-top
 /usr/bin/pw-cli
 /usr/bin/pw-metadata
-/usr/bin/pw-cat
-/usr/bin/pw-record
 /usr/bin/flac
 /usr/bin/opusenc
 $stdbuf

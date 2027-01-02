@@ -1,0 +1,6 @@
+[
+  {"name": "desk-dac", "direction": "sink", "rate": 48000, "channels": 2, "positions": ["FL", "FR"]},
+  {"name": "theater", "direction": "sink", "rate": 48000, "channels": 6, "positions": ["FL", "FR", "FC", "LFE", "RL", "RR"]},
+  {"name": "desk-mic", "direction": "source", "rate": 48000, "channels": 1, "positions": ["MONO"]},
+  {"name": "stage-box", "direction": "source", "rate": 48000, "channels": 18, "positions": ["AUX0", "AUX1", "AUX2", "AUX3", "AUX4", "AUX5", "AUX6", "AUX7", "AUX8", "AUX9", "AUX10", "AUX11", "AUX12", "AUX13", "AUX14", "AUX15", "AUX16", "AUX17"]}
+]

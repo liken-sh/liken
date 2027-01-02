@@ -1,0 +1,46 @@
+{
+  "pipewire": "running",
+  "encoder": "printf '%s ' \"${0##*/}\" \"$@\"; wc -c",
+  "method": "GET",
+  "url": "/v1/audio/sinks/cellar/audio.wav",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "node": "cellar-dac",
+      "direction": "sink",
+      "format": "wav",
+      "beginSeconds": 0
+    },
+    "status": 404,
+    "contentType": "application/json",
+    "body": {
+      "reason": "NoSuchNode",
+      "message": "PipeWire has no sink node named cellar-dac"
+    }
+  },
+  "answer": {
+    "status": 404,
+    "headers": {
+      "Content-Type": [
+        "application/problem+json"
+      ],
+      "Link": [
+        "</v1/audio/openapi.json>; rel=\"service-desc\", <https://liken.sh/audio/docs/reference/api/>; rel=\"service-doc\", <https://kubernetes.default.svc/apis/audio.liken.sh/v1alpha1/sinks/cellar>; rel=\"describedby\""
+      ],
+      "Vary": [
+        "Accept"
+      ]
+    },
+    "body": {
+      "type": "https://liken.sh/problems/no-node",
+      "title": "No node",
+      "status": 404,
+      "detail": "PipeWire has no sink node named cellar-dac",
+      "instance": "/v1/audio/sinks/cellar/audio.wav#<id>"
+    }
+  },
+  "metrics": [
+    "audio_capture_failures_total{reason=\"target\"} 1"
+  ]
+}

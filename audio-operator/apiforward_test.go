@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"net/http"
 	"strings"
 	"syscall"
 	"testing"
@@ -20,34 +19,6 @@ func TestThePrivateLegDialsThePodsOwnAddress(t *testing.T) {
 	got := relay.origin(capturePod{IP: "10.42.0.7"})
 	if got != "https://10.42.0.7:9201" {
 		t.Errorf("the private leg dials %q, want https://10.42.0.7:9201", got)
-	}
-}
-
-func TestRelayHeadersCopiesOnlyTheRelayedList(t *testing.T) {
-	from := http.Header{}
-	from.Set("Content-Type", "audio/flac")
-	from.Set("Cache-Control", "no-store")
-	from.Set("Accept-Ranges", "none")
-	from.Set("Retry-After", "5")
-	from.Set("Server", "the capture container")
-	from.Set("Link", "<somewhere>; rel=\"alternate\"")
-
-	to := http.Header{}
-	relayHeaders(from, to)
-	for name, want := range map[string]string{
-		"Content-Type":  "audio/flac",
-		"Cache-Control": "no-store",
-		"Accept-Ranges": "none",
-		"Retry-After":   "5",
-	} {
-		if got := to.Get(name); got != want {
-			t.Errorf("%s was relayed as %q, want %q", name, got, want)
-		}
-	}
-	for _, name := range []string{"Server", "Link"} {
-		if got := to.Get(name); got != "" {
-			t.Errorf("%s was relayed as %q, want no such header", name, got)
-		}
 	}
 }
 

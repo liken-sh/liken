@@ -1,0 +1,52 @@
+{
+  "pipewire": "running",
+  "encoder": "printf '%s ' \"${0##*/}\" \"$@\"; wc -c",
+  "method": "GET",
+  "url": "/v1/audio/sources/band/audio.wav?t=,0.1",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "node": "stage-box",
+      "direction": "source",
+      "format": "wav",
+      "beginSeconds": 0,
+      "endSeconds": 0.1
+    },
+    "status": 200,
+    "contentType": "audio/wav",
+    "bytes": "UklGRv////9XQVZFZm10IBAAAAABABIAgLsAAABeGgAkABAAZGF0Yf////8=",
+    "zeros": 172800
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": [
+        "none"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Disposition": [
+        "inline; filename=\"band-<time>.wav\""
+      ],
+      "Content-Type": [
+        "audio/wav"
+      ],
+      "Link": [
+        "</v1/audio/openapi.json>; rel=\"service-desc\", <https://liken.sh/audio/docs/reference/api/>; rel=\"service-doc\", <https://kubernetes.default.svc/apis/audio.liken.sh/v1alpha1/sources/band>; rel=\"describedby\""
+      ],
+      "Vary": [
+        "Accept"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "bytes": "UklGRv////9XQVZFZm10IBAAAAABABIAgLsAAABeGgAkABAAZGF0Yf////8=",
+    "zeros": 172800
+  },
+  "metrics": [
+    "audio_capture_bytes_total{aspect=\"audio\",format=\"wav\"} 172844"
+  ]
+}

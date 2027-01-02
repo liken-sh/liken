@@ -1,0 +1,53 @@
+{
+  "pipewire": "running",
+  "encoder": "head -c 16 >/dev/null\nprintf 'half a file'\nexit 3",
+  "method": "GET",
+  "url": "/v1/audio/sinks/kitchen/audio.flac?t=,0.3",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "node": "desk-dac",
+      "direction": "sink",
+      "format": "flac",
+      "beginSeconds": 0,
+      "endSeconds": 0.3
+    },
+    "status": 200,
+    "contentType": "audio/flac",
+    "bytes": "aGFsZiBhIGZpbGU=",
+    "truncated": true
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": [
+        "none"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Disposition": [
+        "inline; filename=\"kitchen-<time>.flac\""
+      ],
+      "Content-Type": [
+        "audio/flac"
+      ],
+      "Link": [
+        "</v1/audio/openapi.json>; rel=\"service-desc\", <https://liken.sh/audio/docs/reference/api/>; rel=\"service-doc\", <https://kubernetes.default.svc/apis/audio.liken.sh/v1alpha1/sinks/kitchen>; rel=\"describedby\""
+      ],
+      "Vary": [
+        "Accept"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "bytes": "aGFsZiBhIGZpbGU=",
+    "truncated": true
+  },
+  "metrics": [
+    "audio_capture_bytes_total{aspect=\"audio\",format=\"flac\"} 11",
+    "audio_capture_failures_total{reason=\"encoder\"} 1"
+  ]
+}

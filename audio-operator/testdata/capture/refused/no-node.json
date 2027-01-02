@@ -1,0 +1,9 @@
+{
+  "request": {
+    "node": "",
+    "direction": "sink",
+    "format": "wav",
+    "beginSeconds": 0
+  },
+  "message": "node"
+}

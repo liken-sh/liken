@@ -2697,7 +2697,7 @@
         "type": "object"
       },
       "problem": {
-        "description": "The RFC 9457 problem document that every error response contains. `detail` contains the error text of the part that failed, word for word: the `stderr` of `pw-record` or of an encoder, or the status message of the API server. `instance` is the request path, a `#`, and the request ID, which the log line of the request also has.",
+        "description": "The RFC 9457 problem document that every error response contains. `detail` contains the error text of the part that failed, word for word: that of PipeWire or of an encoder, or the status message of the API server. `instance` is the request path, a `#`, and the request ID, which the log line of the request also has.",
         "properties": {
           "acceptable": {
             "items": {
@@ -2857,7 +2857,7 @@
             }
           }
         },
-        "description": "The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused `pw-record`."
+        "description": "The API could not read the `Sink` or `Source` from the API server, the node has no Ready capture pod, or the capture pod is at its tap limit, refused the connection or this API's leaf, has no leaf for its node that this API trusts, could not read the PipeWire graph, or PipeWire refused the recording."
       },
       "wrongTarget": {
         "content": {

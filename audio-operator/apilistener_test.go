@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -75,6 +76,20 @@ func get(t *testing.T, client *http.Client, target string) (*http.Response, erro
 	_, _ = io.Copy(io.Discard, answer.Body)
 	_ = answer.Body.Close()
 	return answer, nil
+}
+
+// scrapeHandler returns the body of a /metrics response without a
+// network socket.
+func scrapeHandler(t *testing.T, handler http.Handler) string {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodGet, "/metrics", nil)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	body, err := io.ReadAll(recorder.Result().Body)
+	if err != nil {
+		t.Fatalf("reading the scrape: %v", err)
+	}
+	return string(body)
 }
 
 func TestTheAPINegotiatesTLS13AndTheHybridGroupByDefault(t *testing.T) {

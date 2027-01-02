@@ -171,7 +171,7 @@ func newAPIServer(client *apiclient.Client, settings podtls.Settings, identity *
 		review:     newReviewer(client, apiAudience),
 		access:     newAuthorizer(client),
 		pods:       newPodIndex(),
-		relay:      newForwarder(settings, identity),
+		relay:      newForwarder(identity),
 		anchors:    anchors,
 		trust:      callerTrust{cluster: anchors.current, own: identity.trusted, media: trustFile(media)},
 		readings:   readings,

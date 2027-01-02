@@ -1,0 +1,52 @@
+{
+  "pipewire": "running",
+  "encoder": "printf '%s ' \"${0##*/}\" \"$@\"; wc -c",
+  "method": "GET",
+  "url": "/v1/audio/sources/desk/audio.wav?t=,0.1",
+  "server": {
+    "method": "POST",
+    "path": "/capture",
+    "request": {
+      "node": "desk-mic",
+      "direction": "source",
+      "format": "wav",
+      "beginSeconds": 0,
+      "endSeconds": 0.1
+    },
+    "status": 200,
+    "contentType": "audio/wav",
+    "bytes": "UklGRv////9XQVZFZm10IBAAAAABAAEAgLsAAAB3AQACABAAZGF0Yf////8=",
+    "zeros": 9600
+  },
+  "answer": {
+    "status": 200,
+    "headers": {
+      "Accept-Ranges": [
+        "none"
+      ],
+      "Cache-Control": [
+        "no-store"
+      ],
+      "Content-Disposition": [
+        "inline; filename=\"desk-<time>.wav\""
+      ],
+      "Content-Type": [
+        "audio/wav"
+      ],
+      "Link": [
+        "</v1/audio/openapi.json>; rel=\"service-desc\", <https://liken.sh/audio/docs/reference/api/>; rel=\"service-doc\", <https://kubernetes.default.svc/apis/audio.liken.sh/v1alpha1/sources/desk>; rel=\"describedby\""
+      ],
+      "Vary": [
+        "Accept"
+      ],
+      "X-Content-Type-Options": [
+        "nosniff"
+      ]
+    },
+    "bytes": "UklGRv////9XQVZFZm10IBAAAAABAAEAgLsAAAB3AQACABAAZGF0Yf////8=",
+    "zeros": 9600
+  },
+  "metrics": [
+    "audio_capture_bytes_total{aspect=\"audio\",format=\"wav\"} 9644"
+  ]
+}

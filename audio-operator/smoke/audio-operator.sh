@@ -29,10 +29,10 @@
 #   and no media bus, but in a pod that has both it opens all three.
 # - `pw-top`, `pw-cli`, and `pw-metadata`, which a person runs with
 #   `kubectl exec` while debugging.
-# - `pw-record`, `flac`, `opusenc`, and `libstdbuf.so`, which the
-#   capture container runs for each tap. `libstdbuf.so` is loaded
-#   through `LD_PRELOAD`, so ldd does not find it either.
-#
+# - `flac`, `opusenc`, and `libstdbuf.so`, which the capture server runs
+#   for each tap. `libstdbuf.so` is loaded through `LD_PRELOAD`, so ldd
+#   does not find it either. A tap without it succeeds too, but its sound
+#   arrives late.
 # - PipeWire's rt module. This run maps it, but pipewire.conf loads it
 #   only when the file exists, so an image without it would pass the
 #   check of mapped files and run PipeWire at normal priority.
@@ -71,7 +71,7 @@ work=$(mktemp -d)
 reader=
 # shellcheck disable=SC2329 # the EXIT trap below calls it
 cleanup() {
-  docker rm -f "$run-pipewire" "$run-wireplumber" "$run-probe" "$run-recorder" "$run-graph" > /dev/null 2>&1 || true
+  docker rm -f "$run-pipewire" "$run-wireplumber" "$run-probe" "$run-capture" "$run-graph" > /dev/null 2>&1 || true
   if [ -n "$reader" ]; then
     # Let jq exit even if it filled the pipe after the last check.
     exec {events}<&-
@@ -90,6 +90,7 @@ docker rm "$container" > /dev/null
 
 for path in \
   /audio-daemons \
+  /audio-capture \
   /allow-realtime \
   /usr/bin/pipewire \
   /usr/bin/wireplumber \
@@ -98,8 +99,6 @@ for path in \
   /usr/bin/pw-top \
   /usr/bin/pw-cli \
   /usr/bin/pw-metadata \
-  /usr/bin/pw-cat \
-  /usr/bin/pw-record \
   /usr/bin/flac \
   /usr/bin/opusenc \
   /usr/libexec/coreutils/libstdbuf.so \
@@ -214,8 +213,8 @@ probe /usr/bin/pw-metadata -n settings \
 # The runner has no sound card, so the graph has no sink, and a
 # capture stream with nothing to link to fails with "no target node
 # available". The null sink from the support plugin needs no hardware
-# and has monitor ports like any sink, so the recorder below taps it
-# as the capture container taps a real sink. `object.linger` keeps the
+# and has monitor ports like any sink, so the capture server below taps it
+# like a real sink. `object.linger` keeps the
 # node after `pw-cli` exits.
 probe /usr/bin/pw-cli create-node adapter \
   '{ factory.name=support.null-audio-sink node.name=gate-sink media.class=Audio/Sink object.linger=true audio.position=[FL FR] }' \
@@ -226,50 +225,49 @@ wait_for "node gate-sink" || {
   exit 1
 }
 
-# `pw-record` opens `libsndfile` and the PipeWire client libraries,
-# and each encoder opens its own codec library, so a run shows a
-# library that the closure missed, through the dynamic loader's error
-# on stderr.
-#
-# The `-P` argument is the properties object that the capture
-# container builds: the node name that the container uses to confirm
-# the tap, and `stream.capture.sink`, which selects a sink's monitor
-# ports. If `pw-cat` rejected that object, the container could never
-# confirm a tap. A recorder with no target appears as suspended before
-# it exits, so wait for the named node to start running.
-docker run -d --name "$run-recorder" -v "$run:$runtime" \
-  -e PIPEWIRE_RUNTIME_DIR="$runtime" -e XDG_RUNTIME_DIR="$runtime" \
-  --entrypoint /usr/bin/pw-record "$image" \
-  -P '{ node.name = "audio-capture-release", stream.capture.sink = true }' \
-  --target gate-sink \
-  --raw --format s16 --rate 48000 --channels 2 - > /dev/null
-found=no
-if wait_for "running audio-capture-release"; then
-  found=yes
-fi
-docker logs "$run-recorder" > /dev/null 2> "$work/pw-record.err" || true
-docker rm -f "$run-recorder" > /dev/null
-if grep -qi 'error while loading shared libraries' "$work/pw-record.err"; then
-  cat "$work/pw-record.err"
-  echo "pw-record is missing a library"
-  exit 1
-fi
-[ "$found" = yes ] || {
-  cat "$work/pw-record.err"
-  echo "pw-record never started recording as audio-capture-release"
-  exit 1
+# The capture server takes the sink's monitor ports with the client library
+# of PipeWire, and runs each encoder. A tap of each format shows that the
+# image has every library and module that they open. Only a client with the
+# certificate of audio-api reaches the server, so the check makes an
+# authority with a leaf for each of the two. curl has to have an OpenSSL of
+# 3.5 or newer, which knows the hybrid key exchange groups.
+certificates="$work/certificates"
+mkdir "$certificates"
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -days 1 \
+  -subj /CN=authority -keyout "$certificates/ca.key" -out "$certificates/ca.pem" 2> /dev/null
+# leaf NAME SAN writes NAME.key and NAME.pem, signed by the authority.
+leaf() {
+  openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-384 -nodes -subj "/CN=$1" \
+    -keyout "$certificates/$1.key" -out "$certificates/$1.csr" 2> /dev/null
+  openssl x509 -req -days 1 -in "$certificates/$1.csr" \
+    -CA "$certificates/ca.pem" -CAkey "$certificates/ca.key" \
+    -extfile <(echo "subjectAltName=$2") -out "$certificates/$1.pem" 2> /dev/null
 }
-for encoder in \
-  "/usr/bin/flac --force-raw-format --endian=little --sign=signed --bps=16 --channels=2 --sample-rate=48000 --stdout -" \
-  "/usr/bin/opusenc --raw --raw-bits 16 --raw-rate 48000 --raw-chan 2 - -"
-do
-  # shellcheck disable=SC2086
-  set -- $encoder
-  head -c 19200 /dev/zero | docker run --rm -i \
-    -e LD_PRELOAD=/usr/libexec/coreutils/libstdbuf.so -e _STDBUF_O=0 \
-    --entrypoint "$1" "$image" "${@:2}" > /dev/null \
-    || { echo "$1 did not encode"; exit 1; }
-done
+leaf node DNS:node-1.audio-capture
+leaf api URI:spiffe://audio.liken.sh/ns/liken-system/sa/audio-api
+cat "$certificates/node.key" "$certificates/node.pem" > "$certificates/credentials.pem"
+chmod -R a+rX "$certificates"
+docker_options=(-p 127.0.0.1::9201 --cap-drop ALL
+  -v "$certificates:/var/run/secrets/audio.liken.sh/api:ro")
+start capture /audio-capture
+docker_options=()
+port=$(docker port "$run-capture" 9201/tcp | sed 's/.*://')
+# capture FORMAT MAGIC takes half a second of the sink, and checks that the
+# file starts with the mark of its format.
+capture() {
+  curl -fsS --retry 10 --retry-connrefused --retry-all-errors --retry-delay 1 --max-time 60 \
+    --cacert "$certificates/ca.pem" --cert "$certificates/api.pem" --key "$certificates/api.key" \
+    --resolve "node-1.audio-capture:$port:127.0.0.1" \
+    --data "{\"node\": \"gate-sink\", \"direction\": \"sink\", \"format\": \"$1\", \"beginSeconds\": 0, \"endSeconds\": 0.5}" \
+    -o "$work/tap.$1" "https://node-1.audio-capture:$port/capture" \
+    && [ "$(head -c 4 "$work/tap.$1")" = "$2" ] && return 0
+  docker logs "$run-capture"
+  echo "the capture server did not record the sink as $1"
+  return 1
+}
+capture wav RIFF
+capture flac fLaC
+capture opus OggS
 
 # `wpctl` connects to PipeWire, not to WirePlumber, so it succeeds
 # even when WirePlumber has exited, and the daemons' maps are read

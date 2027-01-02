@@ -1,9 +1,10 @@
 # The image for every container of the audio-operator pod and of the
 # audio-api Deployment. PipeWire and WirePlumber ship in this image, not
-# in the read-only OS image that liken machines boot. It has three programs
+# in the read-only OS image that liken machines boot. It has four programs
 # of this component: /audio-operator in Go, and in Rust /audio-daemons, the
-# first process of the containers of the two daemons, and /allow-realtime,
-# which the operator copies to the machine.
+# first process of the containers of the two daemons, /audio-capture, which
+# the audio-capture pods run, and /allow-realtime, which the operator copies
+# to the machine.
 
 FROM rust AS cargo
 # cargo-auditable records the crate graph in the binary's `.dep-v0`
@@ -26,6 +27,46 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     cargo auditable build --release --locked \
     && cp target/release/audio-daemons /audio-daemons \
+    && sh /cargo.sh /notices
+
+# The capture server is a client of PipeWire. pipewire-sys makes its bindings
+# from the installed headers, so the headers come from the same snapshot as
+# the library in the closure below, and only the toolchain comes from the
+# `rust` image, whose Debian has an older PipeWire. bindgen loads libclang.
+FROM debian AS build-capture
+ARG SNAPSHOT
+COPY --from=builder snapshot.sh snapshot.sha256 /
+RUN sh /snapshot.sh "$SNAPSHOT" \
+    && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        gcc \
+        libc6-dev \
+        libclang-dev \
+        libpipewire-0.3-dev \
+        pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=cargo /usr/local/rustup /usr/local/rustup
+COPY --from=cargo /usr/local/cargo /usr/local/cargo
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+COPY --from=notices cargo.sh /
+# The crates metricsport and podtls are path dependencies outside this
+# directory, and have the same paths relative to the crate here.
+WORKDIR /liken/audio-operator/capture
+COPY --from=kubernetes metricsport/Cargo.toml /liken/kubernetes/metricsport/
+COPY --from=kubernetes metricsport/src /liken/kubernetes/metricsport/src
+COPY --from=kubernetes podtls/Cargo.toml /liken/kubernetes/podtls/
+COPY --from=kubernetes podtls/src /liken/kubernetes/podtls/src
+COPY capture/Cargo.toml capture/Cargo.lock ./
+COPY capture/src src
+# The version goes into the liken_build_info metric.
+ARG VERSION=dev
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    VERSION="${VERSION}" cargo auditable build --release --locked \
+    && cp target/release/audio-capture /audio-capture \
     && sh /cargo.sh /notices
 
 # The hook runs on the machine, which has no C library, so crt-static links
@@ -94,8 +135,7 @@ COPY --from=builder snapshot.sh snapshot.sha256 closure.sh /
 # audio, so Bluetooth playback needs nothing else from the host.
 #
 # flac and opus-tools provide the two encoders that the capture
-# container pipes pw-record into. pw-record is pw-cat from
-# pipewire-bin. libopus is already installed for the bluez5 codec
+# server runs. libopus is already installed for the bluez5 codec
 # plugin, so opus-tools only adds the opusenc encoder.
 RUN sh /snapshot.sh "$SNAPSHOT" \
     && apt-get upgrade -y \
@@ -141,6 +181,8 @@ COPY config/50-pipewire-log.conf /usr/share/pipewire/pipewire.conf.d/
 
 COPY --from=build-daemons /audio-daemons /audio-daemons
 COPY --from=build-daemons /notices /
+COPY --from=build-capture /audio-capture /audio-capture
+COPY --from=build-capture /notices /
 COPY --from=build-realtime /allow-realtime /allow-realtime
 COPY --from=build /audio-operator /audio-operator
 COPY --from=build /notices /

@@ -7,12 +7,17 @@ package main
 // never contains the token.
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 )
+
+// retryAfterSeconds is the Retry-After value of every 503.
+const retryAfterSeconds = "5"
 
 // ServeHTTP implements http.Handler for the API.
 func (s *apiServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -230,4 +235,28 @@ func callerName(who caller) string {
 		return "-"
 	}
 	return who.Username
+}
+
+// requestID returns a random 16-digit hexadecimal ID for one request. It
+// goes in the instance of the problem document and in the log line, so a
+// response can be matched to its log line.
+func requestID() string {
+	buffer := make([]byte, 8)
+	if _, err := rand.Read(buffer); err != nil {
+		return "0000000000000000"
+	}
+	return hex.EncodeToString(buffer)
+}
+
+// allowsMethod reports whether the routes accept the method.
+func allowsMethod(method string) bool {
+	switch method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	}
+	return false
+}
+
+func allowHeader() string {
+	return "GET, HEAD, OPTIONS"
 }

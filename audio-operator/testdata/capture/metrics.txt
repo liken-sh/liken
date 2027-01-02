@@ -1,0 +1,60 @@
+# HELP audio_capture_bytes_total Bytes this container has sent as capture bodies.
+# TYPE audio_capture_bytes_total counter
+audio_capture_bytes_total{aspect="audio",format="flac"} 0
+audio_capture_bytes_total{aspect="audio",format="opus"} 0
+audio_capture_bytes_total{aspect="audio",format="wav"} 0
+# HELP audio_capture_failures_total Taps that failed, by the kind of failure.
+# TYPE audio_capture_failures_total counter
+audio_capture_failures_total{reason="certificate"} 1
+audio_capture_failures_total{reason="connect"} 1
+audio_capture_failures_total{reason="encoder"} 1
+audio_capture_failures_total{reason="limit"} 1
+audio_capture_failures_total{reason="target"} 1
+audio_capture_failures_total{reason="wrong-target"} 1
+# HELP audio_capture_ready One while the capture pod can read its leaf and can serve a tap.
+# TYPE audio_capture_ready gauge
+audio_capture_ready 1
+# HELP audio_capture_seconds_total Seconds this container has held capture streams open.
+# TYPE audio_capture_seconds_total counter
+audio_capture_seconds_total{aspect="audio",format="flac"} 0
+audio_capture_seconds_total{aspect="audio",format="opus"} 0
+audio_capture_seconds_total{aspect="audio",format="wav"} 0
+# HELP audio_captures_active Capture streams running on this node now.
+# TYPE audio_captures_active gauge
+audio_captures_active{aspect="audio"} 0
+# HELP audio_tls_handshake_failures_total TLS handshakes that did not complete, by listener.
+# TYPE audio_tls_handshake_failures_total counter
+audio_tls_handshake_failures_total{listener="capture"} 1
+# HELP audio_tls_handshakes_total TLS handshakes that completed, by listener and by the negotiated key exchange group.
+# TYPE audio_tls_handshakes_total counter
+audio_tls_handshakes_total{group="X25519MLKEM768",listener="capture"} 1
+# HELP liken_build_info Always 1. The component and version label the release running.
+# TYPE liken_build_info gauge
+liken_build_info{component="audio-capture",version="dev"} 1
+# HELP process_cpu_seconds_total Total user and system CPU time spent in seconds.
+# TYPE process_cpu_seconds_total counter
+process_cpu_seconds_total
+# HELP process_max_fds Maximum number of open file descriptors.
+# TYPE process_max_fds gauge
+process_max_fds
+# HELP process_network_receive_bytes_total Number of bytes received by the process over the network.
+# TYPE process_network_receive_bytes_total counter
+process_network_receive_bytes_total
+# HELP process_network_transmit_bytes_total Number of bytes sent by the process over the network.
+# TYPE process_network_transmit_bytes_total counter
+process_network_transmit_bytes_total
+# HELP process_open_fds Number of open file descriptors.
+# TYPE process_open_fds gauge
+process_open_fds
+# HELP process_resident_memory_bytes Resident memory size in bytes.
+# TYPE process_resident_memory_bytes gauge
+process_resident_memory_bytes
+# HELP process_start_time_seconds Start time of the process since unix epoch in seconds.
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds
+# HELP process_virtual_memory_bytes Virtual memory size in bytes.
+# TYPE process_virtual_memory_bytes gauge
+process_virtual_memory_bytes
+# HELP process_virtual_memory_max_bytes Maximum amount of virtual memory available in bytes.
+# TYPE process_virtual_memory_max_bytes gauge
+process_virtual_memory_max_bytes

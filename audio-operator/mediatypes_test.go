@@ -97,6 +97,16 @@ func TestADocumentRouteNegotiatesItsOwnType(t *testing.T) {
 	}
 }
 
+// representationFor returns the representation with the extension.
+func representationFor(extension string) (representation, bool) {
+	for _, form := range audioRepresentations {
+		if form.Extension == extension {
+			return form, true
+		}
+	}
+	return representation{}, false
+}
+
 func TestTheContentTypeCarriesTheCodecsParameterAndTheLinkTypeDoesNot(t *testing.T) {
 	opus, found := representationFor("opus")
 	if !found {

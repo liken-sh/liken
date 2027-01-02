@@ -1,0 +1,9 @@
+{
+  "request": {
+    "node": "desk-dac",
+    "direction": "sink",
+    "format": "mp3",
+    "beginSeconds": 0
+  },
+  "message": "mp3"
+}

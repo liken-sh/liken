@@ -177,15 +177,3 @@ func TestThePublishedTemplateExpandsIntoACallableQuery(t *testing.T) {
 		t.Errorf("the expansion parsed as %+v, want a span from 5s to 7s and a bitrate of 128", parsed)
 	}
 }
-
-func TestASpanCarriesTheBytesItWants(t *testing.T) {
-	// s16le at 48000 Hz and two channels is 192,000 bytes a second.
-	span := timeSpan{Begin: 5 * time.Second, End: 7 * time.Second, Ended: true}
-	if got := span.bodyBytes(48000, 2); got != 384000 {
-		t.Errorf("the body is %d bytes, want 384000", got)
-	}
-	open := timeSpan{}
-	if got := open.bodyBytes(48000, 2); got != 0 {
-		t.Errorf("an open span bounds the body at %d bytes, want 0 for no bound", got)
-	}
-}

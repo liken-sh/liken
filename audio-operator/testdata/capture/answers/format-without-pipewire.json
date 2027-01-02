@@ -1,0 +1,43 @@
+{
+  "pipewire": "down",
+  "encoder": "",
+  "method": "GET",
+  "url": "/v1/audio/sinks/kitchen",
+  "server": {
+    "method": "GET",
+    "path": "/nodes/sink/desk-dac",
+    "status": 503,
+    "contentType": "application/json",
+    "body": {
+      "reason": "PipeWireUnavailable",
+      "message": "the PipeWire graph cannot be read: can't connect: Host is down"
+    }
+  },
+  "answer": {
+    "status": 503,
+    "headers": {
+      "Content-Type": [
+        "application/problem+json"
+      ],
+      "Link": [
+        "</v1/audio/openapi.json>; rel=\"service-desc\", <https://liken.sh/audio/docs/reference/api/>; rel=\"service-doc\", <https://kubernetes.default.svc/apis/audio.liken.sh/v1alpha1/sinks/kitchen>; rel=\"describedby\", </v1/audio/sinks/kitchen/audio.wav>; rel=\"related\"; type=\"audio/wav\", </v1/audio/sinks/kitchen/audio.flac>; rel=\"related\"; type=\"audio/flac\", </v1/audio/sinks/kitchen/audio.opus>; rel=\"related\"; type=\"audio/ogg\""
+      ],
+      "Retry-After": [
+        "5"
+      ],
+      "Vary": [
+        "Accept"
+      ]
+    },
+    "body": {
+      "type": "about:blank",
+      "title": "Service Unavailable",
+      "status": 503,
+      "detail": "the PipeWire graph cannot be read: can't connect: Host is down",
+      "instance": "/v1/audio/sinks/kitchen#<id>"
+    }
+  },
+  "metrics": [
+    "audio_capture_failures_total{reason=\"connect\"} 1"
+  ]
+}

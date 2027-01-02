@@ -137,23 +137,23 @@ func (s *apiServer) serveInfo(w http.ResponseWriter, r *http.Request, route apiR
 func (s *apiServer) readCaptureFormat(r *http.Request, route apiRoute,
 	endpoint capturedEndpoint, pod capturePod) (captureFormat, error) {
 	response, err := s.relay.forward(r.Context(), pod,
-		apiPrefix+"/"+route.Resource+"/"+endpoint.Status.NodeName, "", 0)
+		captureNodePath(route.Resource, endpoint.Status.NodeName), nil, 0)
 	if err != nil {
 		return captureFormat{}, err
 	}
 	defer drain(response.Body)
 	if response.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(response.Body, maxDrain))
-		if document, isProblem := readProblem(body); isProblem {
-			return captureFormat{}, errors.New(document.Detail)
+		if failure, known := readFailure(body); known {
+			return captureFormat{}, errors.New(failure.Message)
 		}
 		return captureFormat{}, fmt.Errorf("the capture container returned %s", response.Status)
 	}
-	var document captureFormatDocument
-	if err := readJSON(response.Body, &document); err != nil {
+	var format captureFormat
+	if err := readJSON(response.Body, &format); err != nil {
 		return captureFormat{}, err
 	}
-	return captureFormat{Rate: document.Rate, Channels: document.Channels}, nil
+	return format, nil
 }
 
 func (s *apiServer) serveTap(w http.ResponseWriter, r *http.Request, route apiRoute,
@@ -169,14 +169,18 @@ func (s *apiServer) serveTap(w http.ResponseWriter, r *http.Request, route apiRo
 		return requestOutcome{Status: http.StatusOK, Who: who, Ended: "ok"}
 	}
 
-	// The container's path always has the extension, and it names the
-	// PipeWire node in status.nodeName, not the machine in status.node.
-	private := apiPrefix + "/" + route.Resource + "/" + endpoint.Status.NodeName +
-		"/" + route.Aspect + "." + form.Extension
+	// The negotiated route accepts a bitrate, because it can serve Opus.
+	if query.Bitrate != 0 && form.Extension != "opus" {
+		return s.refuseAs(w, r, route, endpoint.Name, who, http.StatusBadRequest, problemBlank, id,
+			fmt.Sprintf("the route %s accepts no bitrate", route.extensionPath("{name}", form.Extension)))
+	}
+
+	// status.nodeName is the PipeWire node, and status.node the machine.
+	request := newCaptureRequest(route.Resource, endpoint.Status.NodeName, form, query)
 	// The idleReader calls stop to end a silent body.
 	streaming, stop := context.WithCancel(r.Context())
 	defer stop()
-	response, err := s.relay.forward(streaming, pod, private, r.URL.RawQuery, query.Span.Begin)
+	response, err := s.relay.forward(streaming, pod, captureRequestPath, &request, query.Span.Begin)
 	if err != nil {
 		return s.relayFailure(w, r, route, endpoint.Name, who, id, err)
 	}
@@ -250,25 +254,23 @@ func (s *apiServer) relayFailure(w http.ResponseWriter, r *http.Request,
 	}
 }
 
-// relayProblem returns the container's problem document to the caller.
-// A response that is not a problem document is a 502, because the API
-// cannot tell what failed on the node.
+// relayProblem returns the failure of the capture server to the caller
+// as a problem document. A response that is not a failure of the contract
+// is a 502, because the API cannot tell what failed on the node.
 func (s *apiServer) relayProblem(w http.ResponseWriter, r *http.Request, route apiRoute,
 	name string, response *http.Response, who caller, id string) requestOutcome {
 	body, _ := io.ReadAll(io.LimitReader(response.Body, maxDrain))
-	document, isProblem := readProblem(body)
-	if !isProblem {
+	failure, known := readFailure(body)
+	if !known {
 		return s.refuseAs(w, r, route, name, who, http.StatusBadGateway, problemUpstreamFailed, id,
 			fmt.Sprintf("the capture container returned %s with %d bytes that are not a problem document",
 				response.Status, len(body)))
 	}
-	relayHeaders(response.Header, w.Header())
-	writeVaryAndLink(w, route, name)
-	// The instance is the caller's path and this request's id, not the
-	// container's private path.
-	document.Instance = instanceOf(r.URL.Path, id)
-	writeProblem(w, r.Method, document)
-	return requestOutcome{Status: document.Status, Who: who}
+	answer := failureAnswers[failure.Reason]
+	if answer.status == http.StatusServiceUnavailable {
+		w.Header().Set("Retry-After", retryAfterSeconds)
+	}
+	return s.refuseAs(w, r, route, name, who, answer.status, answer.kind, id, failure.Message)
 }
 
 func readJSON(body io.Reader, into any) error {

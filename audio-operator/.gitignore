@@ -13,9 +13,11 @@
 /coverage.out
 /coverage.html
 /cli/dist/
+/coverage-capture.xml
 /coverage-daemons.xml
 /coverage-realtime.xml
 
 # cargo's build output.
+/capture/target/
 /daemons/target/
 /realtime/target/

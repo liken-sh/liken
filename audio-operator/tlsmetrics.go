@@ -1,8 +1,8 @@
 package main
 
-// Both listeners with TLS count their handshakes: the API's public
-// listener, with the listener label api, and each capture pod's
-// listener, with capture. The group label is the key exchange group
+// The API's public listener counts its handshakes, with the listener
+// label api. The capture server of each node has the same counters, with
+// the label capture. The group label is the key exchange group
 // that a handshake negotiated, by its name in the IANA TLS Supported
 // Groups registry, so a dashboard shows whether any client still uses
 // a classical group. A client that offers no group of the settings
@@ -16,11 +16,8 @@ import (
 	"github.com/liken-sh/liken/kubernetes/podtls"
 )
 
-// The values of the listener label.
-const (
-	listenerAPI     = "api"
-	listenerCapture = "capture"
-)
+// listenerAPI is the value of the listener label.
+const listenerAPI = "api"
 
 type handshakeMetrics struct {
 	completed *prometheus.CounterVec

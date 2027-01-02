@@ -94,6 +94,7 @@ updates:
       - dependency-name: sigs.k8s.io/*
   - package-ecosystem: cargo
     directories:
+      - /audio-operator/capture
       - /audio-operator/daemons
       - /audio-operator/realtime
       - /brand/iced

@@ -20,6 +20,7 @@ package main
 // operator does not start a process for each read.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -242,13 +243,25 @@ func readGraph(ctx context.Context) (pwGraph, error) {
 	// Output then waits for the stdout pipe. Without it, Output blocks
 	// past the kill when another process inherited the pipe.
 	command.WaitDelay = time.Second
-	stderr := &stderrBuffer{}
+	stderr := &bytes.Buffer{}
 	command.Stderr = stderr
 	raw, err := command.Output()
 	if err != nil {
-		return pwGraph{}, fmt.Errorf("running pw-dump: %w: %s", err, unexpectedStderr(stderr.String()))
+		return pwGraph{}, fmt.Errorf("running pw-dump: %w: %s", err, onOneLine(stderr.String()))
 	}
 	return parseGraph(raw)
+}
+
+// onOneLine joins the lines of a program's stderr that aren't blank, for
+// the error of the command that failed.
+func onOneLine(output string) string {
+	var kept []string
+	for line := range strings.Lines(output) {
+		if line = strings.TrimSpace(line); line != "" {
+			kept = append(kept, line)
+		}
+	}
+	return strings.Join(kept, "; ")
 }
 
 // parseGraph decodes one pw-dump document. It is separate from

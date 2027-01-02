@@ -9,6 +9,7 @@ package main
 // capturemetrics.go, so a tap is not counted twice.
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -129,4 +130,10 @@ func apiRegistryHandler(m *apiMetrics, ready func() bool) http.Handler {
 		writePlain(w, http.StatusOK, "ok")
 	})
 	return served
+}
+
+func writePlain(w http.ResponseWriter, status int, text string) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = fmt.Fprintln(w, text)
 }

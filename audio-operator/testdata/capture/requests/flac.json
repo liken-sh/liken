@@ -1,0 +1,9 @@
+{
+  "url": "/v1/audio/sinks/kitchen/audio.flac",
+  "request": {
+    "node": "desk-dac",
+    "direction": "sink",
+    "format": "flac",
+    "beginSeconds": 0
+  }
+}

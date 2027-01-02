@@ -2,7 +2,7 @@
 
 Proposed and built on 2027-01-02. This is the part of `display-operator` in [root plan
 112](../../../plans/112-go-for-the-operators-and-rust-for-their-programs.md), and it designs the
-crate `podtls`. [`audio-operator` plan 21](../../../audio-operator/plans/21-the-sound-programs-in-rust.md)
+crate `podtls`. [`audio-operator` plan 21](../../../audio-operator/plans/completed/21-the-sound-programs-in-rust.md)
 does the same for sound.
 
 ## The problem

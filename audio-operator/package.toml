@@ -23,6 +23,17 @@ run = "make test-go"
 timeout = 15
 coverage = ["coverage.out"]
 
+# cargo fmt, clippy, and the tests of the capture server, with their coverage
+# floor. The build reads the headers of PipeWire's client library, and bindgen
+# loads libclang.
+[[jobs]]
+name = "rust-capture"
+toolchain = "rust"
+dir = "capture"
+run = "make test"
+apt = ["libclang-dev", "libpipewire-0.3-dev", "pkg-config"]
+coverage = ["coverage-capture.xml"]
+
 # cargo fmt, clippy, and the tests of the program that runs PipeWire and WirePlumber, with its
 # coverage floor. One test runs a dbus-daemon.
 [[jobs]]
@@ -56,7 +67,7 @@ run = "make test-docs"
 name = "prek"
 toolchain = "prek"
 # The go job and the rust jobs run the same checks as these hooks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-daemons", "cargo-fmt-realtime"]
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-capture", "cargo-fmt-daemons", "cargo-fmt-realtime"]
 
 [outputs]
 deploy = "deploy"

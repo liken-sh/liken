@@ -246,8 +246,8 @@ spec:
             # with no ML-KEM, such as an older curl, fails its handshake.
             # Add a classical group, such as x25519, for such a client.
             # TLS_MIN_VERSION 1.2 needs a classical group, because the
-            # hybrid groups exist only in TLS 1.3. Set the same values on
-            # the audio-capture DaemonSet.
+            # hybrid groups exist only in TLS 1.3. The connection to the
+            # audio-capture pods always has the values below.
             - name: TLS_MIN_VERSION
               value: "1.3"
             - name: TLS_KEY_EXCHANGE_GROUPS

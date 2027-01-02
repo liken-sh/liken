@@ -1,0 +1,45 @@
+# The capture server of a node: records a Sink or a Source from PipeWire, encodes
+# the sound with flac or opusenc, and serves it to audio-api over mutual TLS.
+# ../capturecontract.go has the other end of its contract.
+#
+# Only src/pipewire.rs calls PipeWire, so the tests need no daemon.
+[package]
+name = "audio-capture"
+version = "0.1.0"
+edition = "2024"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+bytes = "=1.12.2"
+http = "=1.6.0"
+http-body = "=1.1.0"
+hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio"] }
+metricsport = { path = "../../kubernetes/metricsport" }
+pipewire = "=0.10.1"
+podtls = { path = "../../kubernetes/podtls" }
+rustix = { version = "=1.1.7", default-features = false, features = ["event", "rand", "std"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+tokio = { version = "=1.55.0", default-features = false, features = ["io-util", "macros", "net", "process", "rt", "signal", "sync", "time"] }
+
+[dev-dependencies]
+http-body-util = "=0.1.5"
+podtls = { path = "../../kubernetes/podtls", features = ["authority"] }
+tempfile = "=3.27.0"
+tokio-rustls = { version = "=0.26.6", default-features = false }
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"
+
+# The profile sets no `strip`, so the release binary keeps its
+# cargo-auditable record. An abort leaves out the tables that unwind the stack.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"

@@ -45,6 +45,12 @@ repos:
         language: system
         files: \.go$|^go\.(mod|sum)$
         pass_filenames: false
+      - id: cargo-fmt-capture
+        name: cargo fmt (capture)
+        entry: bash -c 'cd capture && cargo fmt --check'
+        language: system
+        files: ^capture/.*\.rs$|^capture/rust-toolchain\.toml$
+        pass_filenames: false
       - id: cargo-fmt-daemons
         name: cargo fmt (daemons)
         entry: bash -c 'cd daemons && cargo fmt --check'

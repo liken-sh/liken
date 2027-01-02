@@ -322,8 +322,8 @@ func openAPISchemas() map[string]any {
 		"problem": map[string]any{
 			"type": "object",
 			"description": "The RFC 9457 problem document that every error response contains. " +
-				"`detail` contains the error text of the part that failed, word for word: the `stderr` of " +
-				"`pw-record` or of an encoder, or the status message of the API server. " +
+				"`detail` contains the error text of the part that failed, word for word: that of " +
+				"PipeWire or of an encoder, or the status message of the API server. " +
 				"`instance` is the request path, a `#`, and the request ID, which the log " +
 				"line of the request also has.",
 			"required": []any{"type", "title", "status", "instance"},
@@ -430,7 +430,7 @@ func openAPIResponses() map[string]any {
 			"the node has no Ready capture pod, or the capture pod is at its tap limit, " +
 			"refused the connection or this API's leaf, has no leaf for its node that " +
 			"this API trusts, could not read the PipeWire graph, or PipeWire refused " +
-			"`pw-record`.",
+			"the recording.",
 		"gatewayTimeout": "The capture pod sent no response headers within the header timeout.",
 	} {
 		answer := map[string]any{"description": described}
