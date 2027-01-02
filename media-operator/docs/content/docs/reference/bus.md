@@ -91,12 +91,14 @@ seconds, and the random part spreads out the clients that lost the
 broker at the same moment.
 
 The operator's client gives up on a TCP connect after 5 seconds, and on
-a TLS handshake after 30 seconds. The clients in Rust give up when the
-connect, the handshake, and the broker's answer to both take longer than
-10 seconds. A broker pod that is alive answers the connect in
-milliseconds. When the broker's pod is replaced, a dial can go to the
-old pod's address before kube-proxy removes it, and no answer comes. The
-limit ends that dial, and the next dial goes to the new pod.
+a TLS handshake after 30 seconds. The clients in Rust have one limit for
+the connect, the handshake, and the broker's `CONNACK` together. It is 3
+seconds for the first attempt after a session, 5 seconds for the second,
+and 10 seconds for each later one. A broker pod that is alive answers
+the connect in milliseconds. When the broker's pod is replaced, a dial
+can go to the old pod's address before kube-proxy removes it, and no
+answer comes. The limit ends that dial, and the next dial goes to the
+new pod. The longer limits are for a slow machine or a slow link.
 
 The operator's client writes a line to the pod's log when it connects,
 and when an attempt or a session fails:

@@ -52,19 +52,27 @@ with the same Go client. A client that keeps its connection open
 dials again when the connection ends. After a failed attempt it waits a second, and the wait
 doubles after each failure up to 30 seconds. A random part shortens
 each wait by up to half, so the clients of a cluster do not all dial
-at the same moment after the broker restarts. The TCP connect has a
-limit of 5 seconds, and the TLS handshake and the wait for the
-`CONNACK` each have a limit of 30 seconds. A broker pod that is alive
-answers the connect in milliseconds. When the broker's pod is
-replaced, a dial can go to the old pod's address before kube-proxy
-removes it, and no answer comes. The limit ends that dial, and the
-next dial goes to the new pod. When the operator loses its Lease or shuts down while its
-client waits for a `CONNACK`, the client closes the connection at
-once. A client
-sends a `PINGREQ` when it has read nothing from the broker for 15
-seconds, and it closes the connection and dials again when it has read
-nothing for 45 seconds. So a client notices a broker whose node lost
-power in less than a minute.
+at the same moment after the broker restarts.
+
+Each attempt has a limit. A client in Rust, such as the media browser,
+has one limit for the TCP connect, the TLS handshake, and the `CONNACK`
+together: 3 seconds for the first attempt after a session, 5 seconds for
+the second, and 10 seconds for each later one. The longer limits are for
+a slow machine or a slow link. In a client in Go, such as the operator,
+a TCP connect that nothing answers ends after 5 seconds, and an attempt
+that reaches the broker and gets no `CONNACK` ends after about a minute
+at most.
+
+A broker pod that is alive answers the connect in milliseconds. When the
+broker's pod is replaced, a dial can go to the old pod's address before
+kube-proxy removes it, and no answer comes. The limit ends that dial,
+and the next dial goes to the new pod. When the operator loses its Lease
+or shuts down while its client waits for a `CONNACK`, the client closes
+the connection at once.
+
+A client sends a `PINGREQ` on a connection that is quiet, and it closes
+the connection and dials again when the broker does not answer. So a
+client notices a broker whose node lost power within about a minute.
 
 When a client cannot connect, its container writes a line with the
 reason. It writes another line when the reason changes, and one when

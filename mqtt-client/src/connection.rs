@@ -32,12 +32,20 @@ use crate::topic;
 /// keepalives. `media-operator/bus.go` uses the same interval.
 const KEEPALIVE: Duration = Duration::from_secs(30);
 
-/// The limit for the name lookup, the TCP connect, the TLS handshake, and
-/// the CONNACK together, and for each write. A SYN to an address where
-/// nothing answers, such as a broker pod that was replaced, gets no answer,
-/// and Linux repeats it after 1, 3, and 7 seconds. So a link that loses two
-/// of them still connects.
-const CONNECT_SECONDS: u64 = 10;
+/// The limits, in seconds, of the attempts after the start or after a session.
+/// The last one is also the limit of each later attempt. A limit is for the
+/// name lookup, the TCP connect, the TLS handshake, and the CONNACK together,
+/// because `rumqttc` has one limit for all of them.
+///
+/// The first is short, because an attempt can go to an address where nothing
+/// answers, such as that of a broker pod that was replaced, and the next one
+/// goes to the new pod. The last is long, for a slow machine and for a link
+/// that loses packets: Linux repeats a SYN after 1, 3, and 7 seconds, so a
+/// link that loses two of them still connects.
+const ATTEMPT_SECONDS: [u64; 3] = [3, 5, 10];
+
+/// The limit of each write in a session.
+const WRITE_SECONDS: u64 = 10;
 
 /// The largest packet that the client accepts. The broker has the limit
 /// that counts. This one only keeps a damaged length from reserving
@@ -147,13 +155,7 @@ pub fn open(options: Options) -> (Client, Events, Connection) {
             Arc::new(config),
         )));
     }
-    let (requests, mut eventloop) = AsyncClient::new(mqtt, QUEUE);
-    let mut network = NetworkOptions::new();
-    network.set_connection_timeout(CONNECT_SECONDS);
-    // Without this, a press waits for the broker's acknowledgement of the
-    // packet before it.
-    network.set_tcp_nodelay(true);
-    eventloop.set_network_options(network);
+    let (requests, eventloop) = AsyncClient::new(mqtt, QUEUE);
 
     let shared = Arc::new(Shared::new(Outbox::new(filters), record_limit));
     let (ends, ended) = watch::channel(());
@@ -169,6 +171,7 @@ pub fn open(options: Options) -> (Client, Events, Connection) {
             eventloop,
             requests,
             queued: 0,
+            failures: 0,
             goodbye: None,
             events: sender,
             log,
@@ -177,6 +180,16 @@ pub fn open(options: Options) -> (Client, Events, Connection) {
             _ends: ends,
         },
     )
+}
+
+/// `rumqttc` has one limit, for an attempt to connect and for each write.
+fn network(seconds: u64) -> NetworkOptions {
+    let mut network = NetworkOptions::new();
+    network.set_connection_timeout(seconds);
+    // Without this, a press waits for the broker's acknowledgement of the
+    // packet before it.
+    network.set_tcp_nodelay(true);
+    network
 }
 
 /// The work of the connection. Nothing connects until it runs. Dropping it
@@ -190,6 +203,8 @@ pub struct Connection {
     requests: AsyncClient,
     /// How many requests `rumqttc` has not taken from its queue.
     queued: usize,
+    /// How many attempts failed since the start or the last session.
+    failures: usize,
     /// Set when the DISCONNECT is on its way: when to stop waiting for the
     /// broker.
     goodbye: Option<Instant>,
@@ -280,6 +295,8 @@ impl Connection {
     /// Opens one session and serves it until it ends.
     async fn session(&mut self) -> End {
         let mut connected = false;
+        let limit = ATTEMPT_SECONDS[self.failures.min(ATTEMPT_SECONDS.len() - 1)];
+        self.eventloop.set_network_options(network(limit));
         loop {
             if let Some(end) = self.send(connected) {
                 return end;
@@ -303,6 +320,10 @@ impl Connection {
                 Ok(event) => connected |= self.handle(event),
                 Err(error) => {
                     self.lose(connected);
+                    self.failures = match connected {
+                        true => 0,
+                        false => self.failures + 1,
+                    };
                     if self.goodbye.is_some() {
                         return End::Closed;
                     }
@@ -331,6 +352,7 @@ impl Connection {
         use rumqttc::Event::{Incoming, Outgoing as Sent};
         match event {
             Incoming(Packet::ConnAck(_)) => {
+                self.eventloop.set_network_options(network(WRITE_SECONDS));
                 self.shared.outbox().session_started();
                 if let Some(line) = self.lines.connected() {
                     self.log.line(&line);
@@ -527,28 +549,5 @@ async fn until(deadline: Option<Instant>) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_name_lookup_that_hangs_does_not_hold_the_end() {
-        let (answer, lookup) = std::sync::mpsc::channel::<()>();
-        let (end, ends) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let work = async {
-                let (starts, started) = tokio::sync::oneshot::channel();
-                // tokio looks up a name on a thread of this kind too.
-                tokio::task::spawn_blocking(move || {
-                    let _ = starts.send(());
-                    lookup.recv()
-                });
-                started.await.unwrap();
-            };
-            end.send(block_on(work)).unwrap();
-        });
-
-        let ended = ends.recv_timeout(Duration::from_secs(5));
-        drop(answer);
-        assert!(ended.is_ok());
-    }
-}
+#[cfg(test)]
+mod tests;

@@ -39,6 +39,8 @@ bytes = { version = "=1.12.2", optional = true }
 
 [dev-dependencies]
 mqtt-client = { path = ".", features = ["fake-broker"] }
+# `test-util` stops the clock, so a test of a time limit does not wait for it.
+tokio = { version = "=1.55.0", default-features = false, features = ["test-util"] }
 # The TLS tests make a CA, a broker certificate, and client certificates
 # in the test, so no key or certificate is in the repository and none
 # expires.
