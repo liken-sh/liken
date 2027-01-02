@@ -1,7 +1,11 @@
 package main
 
 import (
+	"encoding/json"
+	"os"
 	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -79,27 +83,30 @@ func TestAKeymapThatDoesNotCompileReturnsNoTable(t *testing.T) {
 	}
 }
 
-func TestTheLookupNormalisesAKeysValueAndMatchesAHatsExactly(t *testing.T) {
-	cases := []struct {
-		name  string
-		event inputEvent
-		want  string
-	}{
-		{name: "a mapped button going down", event: inputEvent{Type: evKey, Code: 0x130, Value: 1}, want: "KEY_ENTER"},
-		{name: "the same button coming up", event: inputEvent{Type: evKey, Code: 0x130, Value: 0}, want: "KEY_ENTER"},
-		{name: "the same button autorepeating", event: inputEvent{Type: evKey, Code: 0x130, Value: 2}, want: "KEY_ENTER"},
-		{name: "a button no row names", event: inputEvent{Type: evKey, Code: 0x133, Value: 1}, want: ""},
-		{name: "the hat one way", event: inputEvent{Type: evAbs, Code: 0x11, Value: -1}, want: "KEY_UP"},
-		{name: "the hat the other way", event: inputEvent{Type: evAbs, Code: 0x11, Value: 1}, want: "KEY_DOWN"},
-		{name: "the hat back at center", event: inputEvent{Type: evAbs, Code: 0x11, Value: 0}, want: ""},
-		{name: "a button's code on the axis type", event: inputEvent{Type: evAbs, Code: 0x130, Value: 1}, want: ""},
+// The sidecar that reads a controller is in Rust and has a copy of the
+// base rows, so the controller works before the operator's table arrives.
+func TestTheSidecarHasTheSameBase(t *testing.T) {
+	file, err := os.ReadFile("sidecar/src/remote/base.json")
+	mustSucceed(t, err)
+	var rows []compiledBinding
+	mustSucceed(t, json.Unmarshal(file, &rows))
+	if !reflect.DeepEqual(rows, baseKeys) {
+		t.Errorf("sidecar/src/remote/base.json has %+v, want %+v", rows, baseKeys)
 	}
+}
 
-	for _, each := range cases {
-		t.Run(each.name, func(t *testing.T) {
-			row, found := lookupKey(baseKeys, each.event)
-			mustMatch(t, found, each.want != "")
-			mustMatch(t, row.Key, each.want)
-		})
+// `make codes` writes the names of the keys for both programs. This
+// fails when only one of the two files was committed.
+func TestTheSidecarHasTheSameNamesOfTheKeys(t *testing.T) {
+	file, err := os.ReadFile("sidecar/src/remote/key_names.rs")
+	mustSucceed(t, err)
+	names := map[uint16]string{}
+	for _, row := range regexp.MustCompile(`\((0x[0-9a-f]{3}), "([A-Z0-9_]+)"\)`).FindAllStringSubmatch(string(file), -1) {
+		code, err := strconv.ParseUint(row[1], 0, 16)
+		mustSucceed(t, err)
+		names[uint16(code)] = row[2]
+	}
+	if !reflect.DeepEqual(names, keyCodeNames) {
+		t.Errorf("key_names.rs has %d names and keycodes.go has %d. Run make codes", len(names), len(keyCodeNames))
 	}
 }

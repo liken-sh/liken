@@ -487,7 +487,7 @@ func testOperator(t *testing.T, cluster *fakeCluster, wake chan struct{}) *opera
 		// The bus is never run, so a publish finds a nil write queue
 		// and is dropped. That is what a pass needs when the test has
 		// no broker.
-		bus:             newBus(pipeTarget, "media-operator-test", nil, nil, nil),
+		bus:             newBus(pipeTarget, "media-operator-test", nil, nil),
 		reports:         newReports(wake),
 		focus:           newFocusCache(wake),
 		peripherals:     newPeripheralCache(),
@@ -1048,7 +1048,7 @@ func TestAPassWiresABoundRemote(t *testing.T) {
 		t.Fatalf("no reader pod was created: %v", cluster.requests)
 	}
 	if got := remotePod.Spec.Containers[0].Command; len(got) != 2 || got[1] != remoteMode {
-		t.Errorf("reader pod command = %v, want the reader mode", got)
+		t.Errorf("reader pod command = %v, want the remote mode", got)
 	}
 	if _, held := cluster.claims["sofa-remote-devices"]; !held {
 		t.Errorf("no Remote claim was created: %v", cluster.requests)
@@ -1074,7 +1074,7 @@ func TestAPassWiresABoundRemote(t *testing.T) {
 // bus queued it, and a bus with no session queues nothing.
 func connectedBus(t *testing.T) *Bus {
 	t.Helper()
-	bus, brokers, connected := startBus(t, 1, nil, nil)
+	bus, brokers, connected := startBus(t, 1, nil)
 	waitForConnect(t, connected)
 	go func() {
 		for {
@@ -1859,7 +1859,7 @@ func TestAnEmptyAvailabilityDoesNotMarkARunSeen(t *testing.T) {
 // back.
 func TestAReconnectRewritesTheKeyTablesAndNoMark(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		bus, brokers, connected := startBus(t, 1, nil, nil)
+		bus, brokers, connected := startBus(t, 1, nil)
 		waitForConnect(t, connected)
 		broker := brokers[0]
 		wake := make(chan struct{}, 1)
@@ -1887,7 +1887,7 @@ func TestAReconnectRewritesTheKeyTablesAndNoMark(t *testing.T) {
 // topic.
 func keysOperator(t *testing.T, cluster *fakeCluster) (*operator, *fakeBroker) {
 	t.Helper()
-	bus, brokers, connected := startBus(t, 1, nil, nil)
+	bus, brokers, connected := startBus(t, 1, nil)
 	waitForConnect(t, connected)
 	return &operator{
 		client:        testAPIClient(t, cluster.handler(t)),
@@ -1984,7 +1984,7 @@ func TestPublishKeysPublishesNothingForAKeymapThatWillNotCompile(t *testing.T) {
 // reads only the status publish.
 func playersOperator(t *testing.T, cluster *fakeCluster) (*operator, *fakeBroker) {
 	t.Helper()
-	bus, brokers, connected := startBus(t, 1, nil, nil)
+	bus, brokers, connected := startBus(t, 1, nil)
 	waitForConnect(t, connected)
 	return &operator{
 		client:      testAPIClient(t, cluster.handler(t)),
@@ -2142,7 +2142,7 @@ func TestADeletedPlayerClearsItsRetainedStatus(t *testing.T) {
 // nothing for.
 func caughtUpOperator(t *testing.T, cluster *fakeCluster) (*operator, *fakeBroker) {
 	t.Helper()
-	bus, brokers, connected := startBus(t, 1, nil, nil)
+	bus, brokers, connected := startBus(t, 1, nil)
 	waitForConnect(t, connected)
 	media := testOperator(t, cluster, make(chan struct{}, 1))
 	media.bus = bus

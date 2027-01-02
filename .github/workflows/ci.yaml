@@ -1632,7 +1632,7 @@ jobs:
       id-token: write
 
   media-operator-publish:
-    needs: [plan, media-operator, brand, ffmpeg, fonts, kubernetes, media-screen, mpv, mqtt-client, mqtt-operator, notices, progress-clock, toolchains, trust, vaapi, vulkan, trivy-db]
+    needs: [plan, media-operator, brand, evdev, ffmpeg, fonts, kubernetes, media-screen, mpv, mqtt-client, mqtt-operator, notices, progress-clock, toolchains, trust, vaapi, vulkan, trivy-db]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['media-operator'].publish != 'none' }}
     uses: ./.github/workflows/component-media-operator.yaml
     with:

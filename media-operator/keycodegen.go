@@ -2,14 +2,17 @@
 
 package main
 
-// keycodegen writes keycodes.go from the kernel's input-event-codes.h.
-// `make codes` runs it. keycodes.go is committed, so a build does not
-// need the kernel header.
+// keycodegen writes the names of the kernel's keys from its
+// input-event-codes.h: keycodes.go for the operator, which checks a
+// Keymap, and key_names.rs for the sidecar that reads a controller.
+// `make codes` runs it. Both files are committed, so a build does not
+// need the kernel header, and a test compares them.
 
 import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -26,8 +29,8 @@ var notCodes = map[string]bool{
 var define = regexp.MustCompile(`^#define\s+((?:KEY|BTN)_[A-Z0-9_]+)\s+(\S+)`)
 
 func main() {
-	if len(os.Args) != 3 {
-		fmt.Fprintf(os.Stderr, "keycodegen: got %d arguments, want 2\nusage: keycodegen <input-event-codes.h> <output.go>\n", len(os.Args)-1)
+	if len(os.Args) != 4 {
+		fmt.Fprintf(os.Stderr, "keycodegen: got %d arguments, want 3\nusage: keycodegen <input-event-codes.h> <output.go> <output.rs>\n", len(os.Args)-1)
 		os.Exit(1)
 	}
 	header, err := os.ReadFile(os.Args[1])
@@ -85,9 +88,32 @@ func main() {
 	}
 	out.WriteString("}\n")
 
-	if err := os.WriteFile(os.Args[2], []byte(out.String()), 0o644); err != nil {
-		fmt.Fprintf(os.Stderr, "keycodegen: writing the table: %v\n", err)
-		os.Exit(1)
+	// The sidecar only looks up the name of a code, so its table has the
+	// first name of each code, in the order of the codes.
+	names := map[uint16]string{}
+	var order []uint16
+	for _, each := range entries {
+		if _, named := names[each.code]; !named {
+			names[each.code] = each.name
+			order = append(order, each.code)
+		}
+	}
+	slices.Sort(order)
+	var rust strings.Builder
+	fmt.Fprintf(&rust, "//! Code generated from %s. DO NOT EDIT.\n\n", os.Args[1])
+	rust.WriteString("/// The name of each code of the kernel's `EV_KEY`, in the order of the codes. A code with\n")
+	rust.WriteString("/// several names has the first one of the header.\n")
+	rust.WriteString("pub const KEY_NAMES: &[(u16, &str)] = &[\n")
+	for _, code := range order {
+		fmt.Fprintf(&rust, "    (0x%03x, %q),\n", code, names[code])
+	}
+	rust.WriteString("];\n")
+
+	for index, text := range []string{out.String(), rust.String()} {
+		if err := os.WriteFile(os.Args[2+index], []byte(text), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "keycodegen: writing the table: %v\n", err)
+			os.Exit(1)
+		}
 	}
 }
 

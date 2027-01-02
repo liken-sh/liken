@@ -4,7 +4,7 @@ name = "media-operator"
 license = "MIT"
 
 [depends]
-components = ["brand", "ffmpeg", "fonts", "kubernetes", "media-screen", "mpv", "mqtt-client", "mqtt-operator", "notices", "progress-clock", "toolchains", "trust", "vaapi", "vulkan"]
+components = ["brand", "evdev", "ffmpeg", "fonts", "kubernetes", "media-screen", "mpv", "mqtt-client", "mqtt-operator", "notices", "progress-clock", "toolchains", "trust", "vaapi", "vulkan"]
 
 [docs]
 prefix = "media"
@@ -48,7 +48,7 @@ dir = "player"
 run = "make test"
 coverage = ["coverage-player.xml"]
 
-# The same for the program of the command sidecar.
+# The same for the program of the command sidecar and of a Remote's pod.
 [[jobs]]
 name = "rust-sidecar"
 toolchain = "rust"
@@ -71,8 +71,7 @@ deploy = "deploy"
 # module and mqtt-operator as build contexts, because go.mod replaces
 # them with ../kubernetes and ../mqtt-operator. The screen images build from
 # the Rust workspace alone, and the player image from the crate in player/.
-# The sidecar image builds from the crate in sidecar/ and, for the pods of a
-# Remote, from the Go module.
+# The sidecar image builds from the crate in sidecar/.
 #
 # The player and screen images copy the image of the fonts component. They
 # also take toolchains as a build context, for the cargo-auditable that
@@ -87,7 +86,7 @@ contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", notices = "notic
 name = "media-operator-sidecar"
 description = "The programs that media-operator runs beside mpv and for each Remote."
 file = "Dockerfile.sidecar"
-contexts = { kubernetes = "kubernetes", media-screen = "media-screen", mqtt = "mqtt-operator", mqtt-client = "mqtt-client", notices = "notices", progress-clock = "progress-clock", toolchains = "toolchains" }
+contexts = { evdev = "evdev", kubernetes = "kubernetes", media-screen = "media-screen", mqtt-client = "mqtt-client", notices = "notices", progress-clock = "progress-clock", toolchains = "toolchains" }
 smoke = "media-operator/smoke/media-operator-sidecar.sh"
 
 [[outputs.images]]

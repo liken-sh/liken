@@ -210,7 +210,9 @@ gamepad button or a hat that has a `repeat` block, the pod generates
 the value 2 events itself. The pod publishes nothing for a control that
 the table maps to nothing. The topic is not retained
 ([why](/docs/reference/bus/#retained-state-and-events)), so a
-subscriber that connects later does not receive an old press.
+subscriber that connects later does not receive an old press. While the
+pod has no connection to the broker, it drops each press and says so in
+its log, so an old press does nothing when the broker is back.
 
 The operator reads the volume keys from this topic: `KEY_VOLUMEUP` and
 `KEY_VOLUMEDOWN` on each press and repeat, and `KEY_MUTE` and

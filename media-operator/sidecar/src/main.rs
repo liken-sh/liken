@@ -2,7 +2,7 @@
 
 use std::process::ExitCode;
 
-use media_sidecar::command;
+use media_sidecar::{command, remote};
 
 fn main() -> ExitCode {
     let mode = std::env::args().nth(1).unwrap_or_default();
@@ -20,8 +20,9 @@ fn main() -> ExitCode {
     };
     match mode.as_str() {
         "command" => runtime.block_on(command::run()),
+        "remote" => runtime.block_on(remote::run()),
         _ => {
-            eprintln!("usage: media-sidecar command");
+            eprintln!("usage: media-sidecar command|remote");
             ExitCode::FAILURE
         }
     }

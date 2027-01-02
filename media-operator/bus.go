@@ -61,15 +61,6 @@ const (
 // every later message on the connection.
 type busHandler func(topic string, payload []byte)
 
-// busWill is the MQTT Last Will that the client sends in CONNECT. The
-// broker publishes it when the connection ends without a DISCONNECT, so
-// a killed pod's availability topic reads offline.
-type busWill struct {
-	Topic    string
-	Payload  []byte
-	Retained bool
-}
-
 // Bus keeps filters and packetID across reconnects. out is the write
 // queue of the open session, and nil while the client is disconnected.
 // mutex guards filters, out, and packetID.
@@ -82,7 +73,6 @@ type Bus struct {
 	// as failureCause returns it. It is empty before the first failure
 	// and after each connect. Only Run's goroutine reads and writes it.
 	failing   string
-	will      *busWill
 	onConnect func(*Bus)
 	handler   busHandler
 
@@ -115,11 +105,10 @@ type Bus struct {
 // newBus returns a client of target. A nil target dials nothing until
 // Retarget names a broker. Run starts it. onConnect, when set, runs
 // after each CONNACK and after the stored subscriptions are sent.
-func newBus(target *busTarget, clientID string, will *busWill, onConnect func(*Bus), handler busHandler) *Bus {
+func newBus(target *busTarget, clientID string, onConnect func(*Bus), handler busHandler) *Bus {
 	bus := &Bus{
 		clientID:   clientID,
 		log:        os.Stderr,
-		will:       will,
 		onConnect:  onConnect,
 		handler:    handler,
 		filters:    map[string]struct{}{},
@@ -346,7 +335,7 @@ func (b *Bus) runSession(parent context.Context, target *busTarget, retargeted <
 	// so Retarget does not wait for a broker that sends nothing.
 	defer context.AfterFunc(parent, func() { conn.Close() })()
 
-	connect, err := encodeConnect(b.clientID, busKeepalive, b.will)
+	connect, err := encodeConnect(b.clientID, busKeepalive)
 	if err != nil {
 		return false, fmt.Errorf("encoding the CONNECT packet: %w", err)
 	}

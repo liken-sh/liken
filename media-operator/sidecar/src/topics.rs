@@ -22,6 +22,28 @@ pub fn play(base: &str, namespace: &str, name: &str) -> Play {
     }
 }
 
+/// The topics of one `Remote`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Remote {
+    /// The keys that somebody presses, repeats, and lets go.
+    pub events: String,
+    pub availability: String,
+    /// The codes that the controller has.
+    pub codes: String,
+    /// The key table, which the operator publishes.
+    pub keys: String,
+}
+
+pub fn remote(base: &str, namespace: &str, name: &str) -> Remote {
+    let topic = |kind: &str| format!("{base}/remotes/{namespace}/{name}/{kind}");
+    Remote {
+        events: topic("events"),
+        availability: topic("availability"),
+        codes: topic("codes"),
+        keys: topic("keys"),
+    }
+}
+
 /// Where a playback pod publishes what follows the run, such as `home`.
 pub fn player_commands(base: &str, namespace: &str, name: &str) -> String {
     format!("{base}/players/{namespace}/{name}/commands")

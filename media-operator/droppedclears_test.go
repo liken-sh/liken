@@ -49,7 +49,7 @@ func drainBroker(t *testing.T, broker *fakeBroker) map[string]bool {
 
 func TestAPlayerStatusClearDroppedOnAFullQueueIsPublishedOnTheNextPass(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		bus, brokers, connected := startBus(t, 1, nil, nil)
+		bus, brokers, connected := startBus(t, 1, nil)
 		waitForConnect(t, connected)
 		statuses := &publishedStatuses{}
 		topic := playerStatusTopic(defaultTopicBase, "house", "gone")
@@ -67,7 +67,7 @@ func TestAPlayerStatusClearDroppedOnAFullQueueIsPublishedOnTheNextPass(t *testin
 
 func TestAKeyTableClearDroppedOnAFullQueueIsPublishedOnTheNextPass(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		bus, brokers, connected := startBus(t, 1, nil, nil)
+		bus, brokers, connected := startBus(t, 1, nil)
 		waitForConnect(t, connected)
 		media := &operator{bus: bus, topicBase: defaultTopicBase, keysPublished: map[string]string{}}
 		topic := remoteKeysTopic(defaultTopicBase, "house", "gone")
@@ -85,7 +85,7 @@ func TestAKeyTableClearDroppedOnAFullQueueIsPublishedOnTheNextPass(t *testing.T)
 
 func TestASweepDroppedOnAFullQueueClearsTheRunOnTheNextPass(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		bus, brokers, connected := startBus(t, 1, nil, nil)
+		bus, brokers, connected := startBus(t, 1, nil)
 		waitForConnect(t, connected)
 		media := &operator{topicBase: defaultTopicBase, bus: bus, reports: newReports(make(chan struct{}, 1))}
 		media.reports.availability("den", "old-film", false, "")

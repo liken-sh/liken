@@ -36,7 +36,7 @@ func publishIdle(t *testing.T, statuses *publishedStatuses, bus *Bus, topics []s
 // published, every later pass would skip it.
 func TestAStatusDroppedOnAFullQueueIsPublishedOnTheNextPass(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		bus, brokers, connected := startBus(t, 1, nil, nil)
+		bus, brokers, connected := startBus(t, 1, nil)
 		waitForConnect(t, connected)
 		statuses := &publishedStatuses{}
 		topics := statusTopics()
@@ -78,7 +78,7 @@ func publishTables(media *operator, count int) []string {
 // next pass.
 func TestAKeyTableDroppedOnAFullQueueIsPublishedOnTheNextPass(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		bus, brokers, connected := startBus(t, 1, nil, nil)
+		bus, brokers, connected := startBus(t, 1, nil)
 		waitForConnect(t, connected)
 		media := &operator{bus: bus, topicBase: defaultTopicBase,
 			keysPublished: map[string]string{}, log: io.Discard}

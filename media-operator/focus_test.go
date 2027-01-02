@@ -15,7 +15,7 @@ func focusOperator(t *testing.T) *operator {
 	t.Helper()
 	media := &operator{
 		topicBase: defaultTopicBase,
-		bus:       newBus(pipeTarget, "focus-test", nil, nil, nil),
+		bus:       newBus(pipeTarget, "focus-test", nil, nil),
 		focus:     newFocusCache(make(chan struct{}, 1)),
 		log:       io.Discard,
 	}
@@ -27,7 +27,7 @@ func focusOperator(t *testing.T) *operator {
 // test can read the retained messages that publishFocus sends.
 func focusBrokerOperator(t *testing.T) (*operator, *fakeBroker) {
 	t.Helper()
-	bus, brokers, connected := startBus(t, 1, nil, nil)
+	bus, brokers, connected := startBus(t, 1, nil)
 	waitForConnect(t, connected)
 	media := &operator{
 		topicBase: defaultTopicBase,

@@ -1,5 +1,3 @@
-//go:build !pod
-
 package main
 
 // Only one copy of the operator may reconcile at a time, because two

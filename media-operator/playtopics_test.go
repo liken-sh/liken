@@ -47,7 +47,7 @@ func TestSweepClearsTheTopicsOfARunWhosePlayIsGone(t *testing.T) {
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				bus, brokers, connected := startBus(t, 1, nil, nil)
+				bus, brokers, connected := startBus(t, 1, nil)
 				waitForConnect(t, connected)
 				broker := brokers[0]
 				wake := make(chan struct{}, 1)
@@ -113,7 +113,7 @@ func TestPassAddsTheFinalizerToEveryPlay(t *testing.T) {
 // can read both a pass's API requests and what it published.
 func busOperator(t *testing.T, cluster *fakeCluster) (*operator, *fakeBroker) {
 	t.Helper()
-	bus, brokers, connected := startBus(t, 1, nil, nil)
+	bus, brokers, connected := startBus(t, 1, nil)
 	waitForConnect(t, connected)
 	media := testOperator(t, cluster, make(chan struct{}, 1))
 	media.bus = bus

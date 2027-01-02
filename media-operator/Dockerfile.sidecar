@@ -1,26 +1,8 @@
 # The image of the containers that media-operator runs beside another program: the
 # command sidecar of a playback pod, and the pod of a Remote.
 #
-# /media-sidecar is the command sidecar, one static program in Rust. The pod of a
-# Remote runs /media-operator-pod, the operator's Go program built with the `pod` tag.
-# That build leaves out client-go's leader election, which only the operator needs
-# (leader_pod.go).
-FROM golang AS build-pod
-# The Dockerfile of the operator explains this proxy setting, and the order of the
-# copies.
-ENV GOPROXY="https://proxy.golang.org|direct"
-WORKDIR /src
-COPY go.mod go.sum ./
-COPY --from=kubernetes go.mod go.sum /kubernetes/
-COPY --from=mqtt go.mod go.sum /mqtt-operator/
-RUN go mod download
-COPY --from=kubernetes . /kubernetes/
-COPY --from=mqtt mqtt/*.go /mqtt-operator/mqtt/
-COPY *.go openapi.json ./
-COPY --from=notices go.sh /
-RUN CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /media-operator-pod . \
-    && CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
-
+# /media-sidecar is one static program in Rust, and its first argument says which of the
+# two it is.
 FROM rust AS build
 
 # cargo-auditable records the crate graph in the binary's `.dep-v0`
@@ -46,11 +28,12 @@ ENV RUSTFLAGS="-C target-feature=+crt-static"
 WORKDIR /media-operator/sidecar
 COPY sidecar/Cargo.toml sidecar/Cargo.lock ./
 COPY mpv-ipc/Cargo.toml ../mpv-ipc/
+COPY --from=evdev Cargo.toml /evdev/
 COPY --from=kubernetes metricsport/Cargo.toml /kubernetes/metricsport/
 COPY --from=media-screen Cargo.toml /media-screen/
 COPY --from=mqtt-client Cargo.toml /mqtt-client/
 COPY --from=progress-clock Cargo.toml /progress-clock/
-RUN for crate in . ../mpv-ipc /kubernetes/metricsport /media-screen /mqtt-client /progress-clock; do \
+RUN for crate in . ../mpv-ipc /evdev /kubernetes/metricsport /media-screen /mqtt-client /progress-clock; do \
         mkdir "$crate/src" && : > "$crate/src/lib.rs" || exit 1; \
     done \
     && echo 'fn main() {}' > src/main.rs
@@ -61,6 +44,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 COPY sidecar/src/ src/
 COPY mpv-ipc/src/ ../mpv-ipc/src/
+COPY --from=evdev src/ /evdev/src/
 COPY --from=kubernetes metricsport/src/ /kubernetes/metricsport/src/
 COPY --from=media-screen src/ /media-screen/src/
 COPY --from=mqtt-client src/ /mqtt-client/src/
@@ -73,8 +57,9 @@ COPY --from=notices cargo.sh /
 # mount exists only during the RUN that mounts it.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    touch src/main.rs src/lib.rs ../mpv-ipc/src/lib.rs /kubernetes/metricsport/src/lib.rs \
-        /media-screen/src/lib.rs /mqtt-client/src/lib.rs /progress-clock/src/lib.rs \
+    touch src/main.rs src/lib.rs ../mpv-ipc/src/lib.rs /evdev/src/lib.rs \
+        /kubernetes/metricsport/src/lib.rs /media-screen/src/lib.rs /mqtt-client/src/lib.rs \
+        /progress-clock/src/lib.rs \
     && export CARGO_BUILD_TARGET="$(rustc --print host-tuple)" \
     && cargo auditable build --release --locked \
     && cp "target/$CARGO_BUILD_TARGET/release/media-sidecar" /media-sidecar \
@@ -82,12 +67,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && sh /static-libc.sh /notices
 
 FROM scratch
-# The trust component's CA bundle. The pod of a Remote checks an external
-# Broker that names no CA against it, as Go reads it from /etc/ssl/certs.
-# /media-sidecar has the same authorities in the binary.
-COPY --from=trust / /
-COPY --from=build-pod /media-operator-pod /media-operator-pod
-COPY --from=build-pod /notices /
+# The image has no CA bundle. An external Broker that names no CA is checked against the
+# authorities in the binary.
 COPY --from=build /media-sidecar /media-sidecar
 COPY --from=build /notices /
 # The image sets no user. The program runs as root, because root owns the volume with

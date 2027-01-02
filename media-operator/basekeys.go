@@ -84,21 +84,3 @@ func indexOfControl(table []compiledBinding, row compiledBinding) int {
 	}
 	return -1
 }
-
-// lookupKey returns the row that matches an input event. The Remote's
-// pod calls it for every event. A key event matches its row whatever
-// its value, so the press, the release, and the autorepeat of a key all
-// return the same row. An axis event must match the row's value
-// exactly, because each direction of a hat has its own row.
-func lookupKey(table []compiledBinding, event inputEvent) (compiledBinding, bool) {
-	value := event.Value
-	if event.Type == evKey {
-		value = 1
-	}
-	for _, row := range table {
-		if row.EventType == event.Type && row.Code == event.Code && row.Value == value {
-			return row, true
-		}
-	}
-	return compiledBinding{}, false
-}

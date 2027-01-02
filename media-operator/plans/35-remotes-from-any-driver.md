@@ -21,9 +21,9 @@ sleeps or disconnects, so the reader's open node stays valid. A USB
 CEC adapter is different. When it is unplugged, the kernel removes
 its event node, and when it comes back, the kernel makes a new one. A
 running container never receives a node that appears after it
-starts. `readNode` returns when its node ends, and `awaitNodes` scans
-the container's own `/dev/input` every 2 seconds (`nodePollDelay` in
-`media-operator/remote.go`), where the new node never appears. So
+starts. The reader lets go of every node when one ends, and then looks at
+the container's own `/dev/input` every 2 seconds (`LOOK_AGAIN` in
+`sidecar/src/remote.rs`), where the new node never appears. So
 after one unplug, the reader runs and reads nothing until a person
 deletes the pod.
 
@@ -62,7 +62,7 @@ claim comes from a template, apart from a Bluetooth controller's.
 
 ## A relay node that answers `ENODEV` for a while
 
-The comment on `nodePollDelay` states a case the rule must not catch:
+The comment on `LOOK_AGAIN` states a case the rule must not catch:
 a Bluetooth relay node answers `ENODEV` while bluetooth-operator
 restores its relay, and answers again when the relay's virtual device
 is back. During that window the glob finds no node that answers. The
@@ -107,8 +107,8 @@ are open, and the build picks the one that holds:
 
 ## How it will be proved
 
-A reader test points `inputNodePattern` at a directory of its own,
+A reader test points the scan (`nodes::scan`) at a directory of its own,
 ends the reader's only node, and removes it. The reader returns with
 an error that names the ended node, and does not wait on
-`nodePollDelay`. A second test keeps a node that answers again, and
+`LOOK_AGAIN`. A second test keeps a node that answers again, and
 the reader reads it with no exit.

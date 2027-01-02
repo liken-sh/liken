@@ -22,3 +22,16 @@ func logLine(out io.Writer, format string, args ...any) {
 	}
 	fmt.Fprintf(out, format+"\n", args...)
 }
+
+// countOf formats a count with its noun, and writes "no" and the plural
+// for zero.
+func countOf(count int, singular, plural string) string {
+	switch count {
+	case 0:
+		return "no " + plural
+	case 1:
+		return "1 " + singular
+	default:
+		return fmt.Sprintf("%d %s", count, plural)
+	}
+}

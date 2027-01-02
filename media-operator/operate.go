@@ -380,7 +380,7 @@ func newOperator(client *apiclient.Client, images companionImages, broker broker
 	}
 	// The client dials nothing until the first pass reads the Broker. lead
 	// has exited the process when POD_NAMESPACE is unset.
-	media.bus = newBus(nil, operatorClientID(os.Getenv(podNamespaceVariable)), nil, onConnect, media.handleBusMessage)
+	media.bus = newBus(nil, operatorClientID(os.Getenv(podNamespaceVariable)), onConnect, media.handleBusMessage)
 	for _, filter := range busFilters(topicBase) {
 		media.bus.Subscribe(filter)
 	}

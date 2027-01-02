@@ -3,7 +3,7 @@ package main
 // Each Remote becomes one long-running pod that runs whether or not
 // anything is playing. The pod's claim for the controller's device
 // schedules it on the machine that has the radio. Its container runs the
-// sidecar image in reader mode, which reads the event nodes of the
+// sidecar image in its remote mode, which reads the event nodes of the
 // claimed device and publishes each event to the Remote's events topic.
 
 const remoteReaderContainer = "reader"
@@ -74,7 +74,7 @@ func buildRemotePod(remote *Remote, claim *ResourceClaim, sidecarImage string, b
 	container := Container{
 		Name:    remoteReaderContainer,
 		Image:   sidecarImage,
-		Command: []string{podBinary, remoteMode},
+		Command: []string{sidecarBinary, remoteMode},
 		Env: []EnvVar{
 			{Name: remoteNamespaceVariable, Value: remote.Metadata.Namespace},
 			{Name: remoteNameVariable, Value: remote.Metadata.Name},

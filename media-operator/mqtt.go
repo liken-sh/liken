@@ -35,14 +35,11 @@ const (
 	mqttProtocolLevel = 0x04
 )
 
-// The CONNECT flag bits this client sets. Clean session asks the broker
-// to keep no session state, because the client subscribes and publishes
-// again after every connect. The client sends no username or password.
-const (
-	connectCleanSession = 0x02
-	connectWillFlag     = 0x04
-	connectWillRetain   = 0x20
-)
+// connectCleanSession is the one CONNECT flag that this client sets. It
+// asks the broker to keep no session state, because the client subscribes
+// and publishes again after every connect. The client sends no will, no
+// username, and no password.
+const connectCleanSession = 0x02
 
 // mqttMaxRemainingLength is the largest body a control packet can
 // have, because the remaining length is at most four bytes of seven bits
@@ -93,11 +90,11 @@ func decodeRemainingLength(reader io.ByteReader) (int, error) {
 }
 
 // appendField appends a value with a two-byte big-endian length prefix,
-// the form of every UTF-8 string and of the will payload. It refuses a
-// value longer than mqttMaxFieldLength, because the length would
-// overflow and the broker would read the rest of the value as the next
-// field. field is the value's name in the error message.
-func appendField[Value string | []byte](buffer []byte, field string, value Value) ([]byte, error) {
+// the form of every UTF-8 string. It refuses a value longer than
+// mqttMaxFieldLength, because the length would overflow and the broker
+// would read the rest of the value as the next field. field is the
+// value's name in the error message.
+func appendField(buffer []byte, field, value string) ([]byte, error) {
 	if len(value) > mqttMaxFieldLength {
 		return nil, fmt.Errorf("mqtt: the %s is %d bytes, and the protocol allows at most %d", field, len(value), mqttMaxFieldLength)
 	}
@@ -118,33 +115,16 @@ func packet(first byte, body []byte) ([]byte, error) {
 	return append(frame, body...), nil
 }
 
-// encodeConnect builds the CONNECT packet. keepalive is in seconds, and
-// will may be nil.
-func encodeConnect(clientID string, keepalive uint16, will *busWill) ([]byte, error) {
-	flags := byte(connectCleanSession)
-	if will != nil {
-		flags |= connectWillFlag
-		if will.Retained {
-			flags |= connectWillRetain
-		}
-	}
-
+// encodeConnect builds the CONNECT packet. keepalive is in seconds.
+func encodeConnect(clientID string, keepalive uint16) ([]byte, error) {
 	body, err := appendField(nil, "protocol name", mqttProtocolName)
 	if err != nil {
 		return nil, err
 	}
-	body = append(body, mqttProtocolLevel, flags)
+	body = append(body, mqttProtocolLevel, connectCleanSession)
 	body = append(body, byte(keepalive>>8), byte(keepalive))
 	if body, err = appendField(body, "client identifier", clientID); err != nil {
 		return nil, err
-	}
-	if will != nil {
-		if body, err = appendField(body, "will topic", will.Topic); err != nil {
-			return nil, err
-		}
-		if body, err = appendField(body, "will payload", will.Payload); err != nil {
-			return nil, err
-		}
 	}
 	return packet(mqttConnect, body)
 }

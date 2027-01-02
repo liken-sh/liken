@@ -1,9 +1,7 @@
-# The api image runs `/media-operator api`. /media-operator is the full
-# build of the program, which the operator image also ships. The api
-# needs the full build, because its signer runs behind a leader
-# election, and the pod build leaves leader election out. The api
-# cannot run in the operator image, because that image is scratch and
-# the api starts ffmpeg to mux each capture.
+# The api image runs `/media-operator api`. /media-operator is the same
+# program that the operator image ships. The api cannot run in the
+# operator image, because that image is scratch and the api starts ffmpeg
+# to mux each capture.
 
 FROM golang AS build
 # proxy.golang.org sometimes drops a download partway through. With a

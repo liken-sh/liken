@@ -16,11 +16,9 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net"
 	"net/url"
 	"os"
-	"path/filepath"
 )
 
 // The files that the kubelet writes into each client pod: the
@@ -39,7 +37,6 @@ const (
 	trustDirectory       = "/var/run/mqtt/trust"
 	credentialBundleName = "credentialbundle.pem"
 	credentialBundleFile = certificateDirectory + "/" + credentialBundleName
-	trustFile            = trustDirectory + "/ca.crt"
 )
 
 // The ports of each scheme when the URL names none. IANA registered 8883
@@ -68,17 +65,9 @@ type busTLS struct {
 var errBusAddress = errors.New("the bus address is not an mqtt:// or mqtts:// URL with a host")
 
 // parseBusAddress reads a URL such as mqtts://bus.liken-system.svc:8883.
-// For mqtts://, the client presents the certificate in the pod's files
-// and trusts the CA in trustFile, or the CAs of the image when the pod
-// has no trust volume.
-func parseBusAddress(address string) (*busTarget, error) {
-	return parseBusAddressWith(address, fileBundle(credentialBundleFile), fileRoots(trustFile))
-}
-
-// parseBusAddressWith is parseBusAddress with the readers of the
-// certificate and the CAs, for the operator, which reads its CAs from
-// the API server.
-func parseBusAddressWith(address string, certificate func() (*tls.Certificate, error), roots func() (*x509.CertPool, error)) (*busTarget, error) {
+// For mqtts://, certificate reads what the client presents, and roots
+// reads the CAs that it trusts.
+func parseBusAddress(address string, certificate func() (*tls.Certificate, error), roots func() (*x509.CertPool, error)) (*busTarget, error) {
 	parsed, err := url.Parse(address)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %q: %v", errBusAddress, address, err)
@@ -143,28 +132,6 @@ func fileBundle(path string) func() (*tls.Certificate, error) {
 			return nil, fmt.Errorf("reading the client certificate %s: %w", path, err)
 		}
 		return &pair, nil
-	}
-}
-
-// fileRoots returns the reader of the CAs in a file. A pod has no trust
-// volume when its Broker is external and names no CA, and the client
-// then checks the broker against the CAs of its image. The choice
-// depends on the volume's directory, and not on the file. A read that
-// finds no file in a mounted volume fails, and the client dials again
-// after its wait, so a pod with a trust volume never trusts the CAs of
-// its image.
-func fileRoots(path string) func() (*x509.CertPool, error) {
-	return func() (*x509.CertPool, error) {
-		bundle, err := os.ReadFile(path)
-		if errors.Is(err, fs.ErrNotExist) {
-			if _, mounted := os.Stat(filepath.Dir(path)); errors.Is(mounted, fs.ErrNotExist) {
-				return nil, nil
-			}
-		}
-		if err != nil {
-			return nil, fmt.Errorf("reading the broker's CA: %w", err)
-		}
-		return poolOf(bundle, path)
 	}
 }
 

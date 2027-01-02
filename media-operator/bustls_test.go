@@ -193,7 +193,7 @@ func startTLSBus(t *testing.T, target *busTarget, broker *tlsBroker) (*Bus, <-ch
 	t.Helper()
 	dialed := make(chan string, 8)
 	connected := make(chan *Bus, 8)
-	bus := newBus(target, "media-operator", nil, func(b *Bus) { connected <- b }, nil)
+	bus := newBus(target, "media-operator", func(b *Bus) { connected <- b }, nil)
 	bus.network = func(ctx context.Context, address string) (net.Conn, error) {
 		dialed <- address
 		near, far := net.Pipe()
@@ -272,10 +272,22 @@ func runBus(t *testing.T, bus *Bus) {
 	}()
 }
 
+// rootsIn returns a reader of the CAs in a file, which reads them again at
+// each connection, as the operator reads the trust bundle of its Broker.
+func rootsIn(path string) func() (*x509.CertPool, error) {
+	return func() (*x509.CertPool, error) {
+		bundle, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		return poolOf(bundle, path)
+	}
+}
+
 // filesTarget parses address with the readers of files.
 func filesTarget(t *testing.T, address string, files clientFiles) *busTarget {
 	t.Helper()
-	target, err := parseBusAddressWith(address, fileBundle(files.bundle), fileRoots(files.trust))
+	target, err := parseBusAddress(address, fileBundle(files.bundle), rootsIn(files.trust))
 	if err != nil {
 		t.Fatalf("parsing %s: %v", address, err)
 	}
@@ -422,9 +434,9 @@ func TestTheClientDoesNotConnectWithoutItsCertificate(t *testing.T) {
 // An mqtt:// address connects with no TLS.
 func TestAnMQTTAddressConnectsInPlaintext(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		target, err := parseBusAddress("mqtt://bus.example")
+		target, err := parseBusAddress("mqtt://bus.example", nil, nil)
 		mustSucceed(t, err)
-		bus := newBus(target, "media-operator", nil, nil, nil)
+		bus := newBus(target, "media-operator", nil, nil)
 		dialed := make(chan string, 1)
 		near, far := net.Pipe()
 		t.Cleanup(func() { near.Close(); far.Close() })
@@ -448,9 +460,9 @@ func TestRetargetDialsTheNewBrokerAtOnce(t *testing.T) {
 		dialed := make(chan string, 4)
 		brokers := make(chan *fakeBroker, 4)
 		connected := make(chan *Bus, 4)
-		first, err := parseBusAddress("mqtt://first.example")
+		first, err := parseBusAddress("mqtt://first.example", nil, nil)
 		mustSucceed(t, err)
-		bus := newBus(first, "media-operator", nil, func(b *Bus) { connected <- b }, nil)
+		bus := newBus(first, "media-operator", func(b *Bus) { connected <- b }, nil)
 		bus.network = func(ctx context.Context, address string) (net.Conn, error) {
 			dialed <- address
 			near, far := net.Pipe()
@@ -463,7 +475,7 @@ func TestRetargetDialsTheNewBrokerAtOnce(t *testing.T) {
 		receive(t, connected, "first CONNACK")
 		old := receive(t, brokers, "first broker")
 
-		second, err := parseBusAddress("mqtt://second.example:1884")
+		second, err := parseBusAddress("mqtt://second.example:1884", nil, nil)
 		mustSucceed(t, err)
 		began := time.Now()
 		bus.Retarget(second)
@@ -481,7 +493,7 @@ func TestRetargetDialsTheNewBrokerAtOnce(t *testing.T) {
 func TestAClientWithNoTargetDialsNothing(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dials := make(chan string, 4)
-		bus := newBus(nil, "media-operator", nil, nil, nil)
+		bus := newBus(nil, "media-operator", nil, nil)
 		bus.network = func(ctx context.Context, address string) (net.Conn, error) {
 			dials <- address
 			near, far := net.Pipe()
@@ -493,7 +505,7 @@ func TestAClientWithNoTargetDialsNothing(t *testing.T) {
 		time.Sleep(time.Hour)
 		mustMatch(t, len(dials), 0)
 
-		target, err := parseBusAddress("mqtt://bus.example")
+		target, err := parseBusAddress("mqtt://bus.example", nil, nil)
 		mustSucceed(t, err)
 		bus.Retarget(target)
 		receive(t, dials, "dial")
@@ -523,7 +535,7 @@ func TestParseBusAddress(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			target, err := parseBusAddress(c.address)
+			target, err := parseBusAddress(c.address, nil, nil)
 			mustSucceed(t, err)
 			mustMatch(t, target.dial, c.dial)
 			mustMatch(t, target.tls != nil, c.secured)
@@ -544,34 +556,10 @@ func TestParseBusAddressRefusesAValueThatIsNotABusURL(t *testing.T) {
 		"mqtt://bus example",
 	} {
 		t.Run(address, func(t *testing.T) {
-			_, err := parseBusAddress(address)
+			_, err := parseBusAddress(address, nil, nil)
 			mustMatch(t, errors.Is(err, errBusAddress), true)
 		})
 	}
-}
-
-// A pod has no trust volume when its Broker is external and names no CA,
-// and it checks the broker against the CAs of its image, which a nil
-// pool means to crypto/tls.
-func TestNoTrustVolumeMeansTheCAsOfTheImage(t *testing.T) {
-	pool, err := fileRoots(filepath.Join(t.TempDir(), "trust", "ca.crt"))()
-	mustSucceed(t, err)
-	mustMatch(t, pool == nil, true)
-}
-
-// A pod with a trust volume trusts only the CA in it. A read that finds
-// no file there fails, and the client dials again after its wait, so it
-// never falls back to the CAs of its image.
-func TestAMissingCAFileInTheTrustVolumeIsAnError(t *testing.T) {
-	_, err := fileRoots(filepath.Join(t.TempDir(), "ca.crt"))()
-	mustFail(t, err)
-}
-
-func TestACAFileWithNoCertificateIsRefused(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "ca.crt")
-	mustWrite(t, path, []byte("not a certificate"))
-	_, err := fileRoots(path)()
-	mustFail(t, err)
 }
 
 // The kubelet writes a projected volume as a directory of files behind

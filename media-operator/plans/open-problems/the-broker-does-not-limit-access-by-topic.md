@@ -21,7 +21,7 @@ key table.
   gets its own certificate, but the certificates name the same
   account. A rule based on that name alone cannot tell two remotes
   apart.
-- [The remote reader](../../remote.go) subscribes to its own keys
+- [The remote reader](../../sidecar/src/remote.rs) subscribes to its own keys
   and publishes events. [Playback](../../input.go) also publishes
   commands, so a rule that allows only remote readers to send
   commands would break playback.

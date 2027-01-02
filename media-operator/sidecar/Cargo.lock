@@ -139,6 +139,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "evdev"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "tokio",
+]
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -366,6 +374,7 @@ dependencies = [
 name = "media-sidecar"
 version = "0.1.0"
 dependencies = [
+ "evdev",
  "media-screen",
  "metricsport",
  "mpv-ipc",

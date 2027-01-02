@@ -1333,16 +1333,14 @@ target "media-operator-sidecar" {
   dockerfile = "Dockerfile.sidecar"
   platforms  = ["linux/amd64"]
   contexts = {
-    "golang" = "docker-image://golang:1.27.5-trixie@sha256:9e90ede802d84ae4c908cea5ebd9751386bd5c925d94e51c45b38844341e4e50"
+    "evdev" = "evdev"
     "kubernetes" = "kubernetes"
     "media-screen" = "media-screen"
-    "mqtt" = "mqtt-operator"
     "mqtt-client" = "mqtt-client"
     "notices" = "notices"
     "progress-clock" = "progress-clock"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
     "toolchains" = "toolchains"
-    "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
   }
   args = {
     VERSION = VERSION

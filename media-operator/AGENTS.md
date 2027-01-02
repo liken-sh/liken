@@ -11,12 +11,9 @@ replica acts at a time. It creates the `ResourceClaim`s and pods for
 `Player`, `Play`, and `Remote`, and writes status for its resources.
 Playback runs in a separate pod.
 
-The pod of each `Remote` runs the pod build of this Go program. The pod
-build is the same code built with the build tag `pod`, and it leaves out
-leader election. The operator and `media-api` use the full build because
-both use a `Lease` for leader election. For each
-`Play`, the operator creates a playback pod. In that pod, the
-`player` container runs the Rust program in `player/`, which builds the
+The operator and `media-api` are one Go program, and each uses a `Lease`
+for leader election. For each `Play`, the operator creates a playback
+pod. In that pod, the `player` container runs the Rust program in `player/`, which builds the
 arguments for `mpv` and then becomes `mpv`. The
 `command` sidecar runs the Rust program in `sidecar/`, which reads
 presses and commands from the bus and publishes the playback report. The
@@ -28,8 +25,9 @@ it maps to that key, such as seeking, pausing, or changing tracks or
 delay.
 The display also sets the properties that place the subtitles. An idle
 pod runs the Rust program in `idle/`, which links the `media-screen`
-crate. The pod of each `Remote` publishes each press of its
-controller.
+crate. The pod of each `Remote` runs the Rust program in `sidecar/` with
+the argument `remote`. It reads its controller through the crate `evdev`
+and publishes each press.
 
 Presses, commands, reports, and screen requests go through the
 `Broker` of mqtt-operator that `MEDIA_BROKER` names, which

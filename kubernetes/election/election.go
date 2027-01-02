@@ -34,8 +34,8 @@
 // writes.
 //
 // The package links client-go's typed clientset for the coordination
-// group, so a program that must stay small, such as the pod build of
-// media-operator, does not import it.
+// group, so a program that must stay small, such as the node build
+// of equipment-operator, does not import it.
 package election
 
 import (

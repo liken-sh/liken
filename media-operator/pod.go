@@ -281,11 +281,13 @@ func mpvPreferenceOptions(prefs resolvedPreferences) []string {
 // the same port as the operator, the API, and the idle pod.
 const commandMetricsPort = 9200
 
-// sidecarBinary is the program of the sidecar image, built from sidecar/,
-// and commandMode is the argument that selects the role beside mpv.
+// sidecarBinary is the program of the sidecar image, built from sidecar/.
+// commandMode is the argument for the container beside mpv, and remoteMode
+// is the one for the pod of a Remote.
 const (
 	sidecarBinary = "/media-sidecar"
 	commandMode   = "command"
+	remoteMode    = "remote"
 )
 
 // commandSidecar returns the native sidecar that runs the sidecar image

@@ -76,12 +76,13 @@ connects to the bus uses an identifier of the same form, with a role
 of its own.
 
 Every client sends a keepalive of 30 seconds, and closes its
-connection and connects again when the broker stops answering. A Go
-client sends a `PINGREQ` when it has written nothing, or read nothing,
-for 15 seconds, and gives up when the broker sends no packet for 45
-seconds, one and a half times the keepalive. A screen's client, from
-the `media-screen` crate, sends a `PINGREQ` every 30 seconds, and gives
-up when the `PINGRESP` has not arrived by the next one. So a client
+connection and connects again when the broker stops answering. The
+operator's client sends a `PINGREQ` when it has written nothing, or read
+nothing, for 15 seconds, and gives up when the broker sends no packet for 45
+seconds, one and a half times the keepalive. The clients of a screen, of
+a playback pod, and of a `Remote`'s pod are in Rust. They send a
+`PINGREQ` every 30 seconds, and give up when the `PINGRESP` has not
+arrived by the next one. So a client
 finds a broker on a node that lost power within a minute, and not when
 TCP gives up after about 15 minutes. After a failed attempt, a client
 waits a random time between half of its backoff and all of it before
@@ -89,16 +90,16 @@ the next one. The backoff starts at 1 second and doubles up to 30
 seconds, and the random part spreads out the clients that lost the
 broker at the same moment.
 
-A Go client gives up on a TCP connect after 5 seconds, and on a TLS
-handshake after 30 seconds. A broker pod that is alive answers the
-connect in milliseconds. When the broker's pod is replaced, a dial can
-go to the old pod's address before kube-proxy removes it, and no
-answer comes. The limit ends that dial, and the next dial goes to the
-new pod.
+The operator's client gives up on a TCP connect after 5 seconds, and on
+a TLS handshake after 30 seconds. The clients in Rust give up when the
+connect, the handshake, and the broker's answer to both take longer than
+10 seconds. A broker pod that is alive answers the connect in
+milliseconds. When the broker's pod is replaced, a dial can go to the
+old pod's address before kube-proxy removes it, and no answer comes. The
+limit ends that dial, and the next dial goes to the new pod.
 
-The Go clients, in the operator and in a `Remote`'s pod, write a line
-to the pod's log when they connect, and when an attempt or a session
-fails:
+The operator's client writes a line to the pod's log when it connects,
+and when an attempt or a session fails:
 
     bus: connected to mqtts://bus.liken-system.svc:8883 as "operator/liken-system/media-operator"
     bus: connecting to mqtts://bus.liken-system.svc:8883, and the client tries again until it connects: waiting for the CONNACK: remote error: tls: unknown certificate authority
@@ -111,8 +112,9 @@ the handshake, so the line says `waiting for the CONNACK` and the
 alert, such as `tls: unknown certificate authority` or
 `tls: certificate required`.
 
-The client in a playback pod's `command` container writes the same line
-when it connects, and its own line when an attempt or a session fails:
+The clients in a playback pod's `command` container and in a `Remote`'s
+pod write the same line when they connect, and lines of their own when an
+attempt or a session fails:
 
     bus: the client cannot connect to the broker, and tries again: Network timeout
     bus: the connection to the broker ended, and the client connects again: Network timeout

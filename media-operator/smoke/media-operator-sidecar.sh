@@ -17,8 +17,11 @@ image=$1
 "$(dirname "$0")/../../notices/check.sh" "$image" \
   usr/share/doc/rust/COPYRIGHT-library.html
 
-output=$(docker run --rm --network none --env MEDIA_BUS_ADDRESS=nowhere \
-  "$image" command 2>&1) && status=0 || status=$?
-echo "$output"
-[ "$status" = 1 ] && [[ "$output" == *MEDIA_BUS_ADDRESS* ]] \
-  || { echo "/media-sidecar command did not read its environment"; exit 1; }
+for mode in command remote; do
+  output=$(docker run --rm --network none --env MEDIA_BUS_ADDRESS=nowhere \
+    --env MEDIA_REMOTE_NAMESPACE=house --env MEDIA_REMOTE_NAME=sofa \
+    "$image" "$mode" 2>&1) && status=0 || status=$?
+  echo "$output"
+  [ "$status" = 1 ] && [[ "$output" == *"reading MEDIA_BUS_ADDRESS"* ]] \
+    || { echo "/media-sidecar $mode did not read its environment"; exit 1; }
+done

@@ -1,5 +1,3 @@
-//go:build !pod
-
 package main
 
 // These tests cover how the operator uses kubernetes/election. The

@@ -71,13 +71,7 @@ func TestEncodersRefuseAFieldPastTwoBytesOfLength(t *testing.T) {
 	}{
 		{name: "a publish topic", encode: func() ([]byte, error) { return encodePublish(long, nil, false) }},
 		{name: "a subscribe filter", encode: func() ([]byte, error) { return encodeSubscribe(1, long) }},
-		{name: "a client identifier", encode: func() ([]byte, error) { return encodeConnect(long, 30, nil) }},
-		{name: "a will topic", encode: func() ([]byte, error) {
-			return encodeConnect("op", 30, &busWill{Topic: long, Payload: []byte("offline")})
-		}},
-		{name: "a will payload", encode: func() ([]byte, error) {
-			return encodeConnect("op", 30, &busWill{Topic: "a/b", Payload: []byte(long)})
-		}},
+		{name: "a client identifier", encode: func() ([]byte, error) { return encodeConnect(long, 30) }},
 	}
 	for _, each := range cases {
 		t.Run(each.name, func(t *testing.T) {
@@ -123,8 +117,8 @@ func TestEncodePublishCarriesAPayloadPastTwoBytesOfLength(t *testing.T) {
 	}
 }
 
-func TestEncodeConnectWithNoWill(t *testing.T) {
-	packet := frameOf(encodeConnect("op", 30, nil))
+func TestEncodeConnect(t *testing.T) {
+	packet := frameOf(encodeConnect("op", 30))
 
 	want := []byte{
 		mqttConnect, 0x0E,
@@ -136,26 +130,6 @@ func TestEncodeConnectWithNoWill(t *testing.T) {
 	}
 	if !bytes.Equal(packet, want) {
 		t.Errorf("connect = %v, want %v", packet, want)
-	}
-}
-
-// A will's topic and payload follow the client identifier.
-func TestEncodeConnectCarriesARetainedWill(t *testing.T) {
-	packet := frameOf(encodeConnect("op", 30, &busWill{
-		Topic:    "a/b",
-		Payload:  []byte("offline"),
-		Retained: true,
-	}))
-
-	flags := packet[9]
-	if flags&connectWillFlag == 0 {
-		t.Errorf("flags = %#x, want the will flag set", flags)
-	}
-	if flags&connectWillRetain == 0 {
-		t.Errorf("flags = %#x, want the will retain bit set", flags)
-	}
-	if !bytes.Contains(packet, []byte("a/b")) || !bytes.Contains(packet, []byte("offline")) {
-		t.Errorf("connect = %v, want the will topic and payload", packet)
 	}
 }
 
@@ -250,7 +224,7 @@ func TestParsePublishRefusesAShortBody(t *testing.T) {
 }
 
 func TestReadPacketReadsBackAConnect(t *testing.T) {
-	frame := frameOf(encodeConnect("media-operator", 30, nil))
+	frame := frameOf(encodeConnect("media-operator", 30))
 	first, body, err := readPacket(bufio.NewReader(bytes.NewReader(frame)))
 	if err != nil {
 		t.Fatalf("reading the CONNECT packet: %v", err)

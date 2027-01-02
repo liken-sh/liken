@@ -108,20 +108,13 @@ func remoteFocusFilter(base string) string {
 	return base + "/remotes/+/+/focus"
 }
 
-// remoteAvailabilityTopic is where a Remote's reader pod publishes
-// online or offline, with no pod UID.
-func remoteAvailabilityTopic(base, namespace, name string) string {
-	return base + "/remotes/" + namespace + "/" + name + "/" + remoteAvailabilityKind
-}
-
-// remoteCodesTopic is where a Remote's reader pod publishes, retained,
-// the key and axis codes that the controller declares, as
-// {"keys": [...], "axes": [...]}. It publishes them each time it opens
-// the controller's input devices, and clears the topic with an empty
-// payload when the devices close.
-func remoteCodesTopic(base, namespace, name string) string {
-	return base + "/remotes/" + namespace + "/" + name + "/" + remoteCodesKind
-}
+// The pod of a Remote publishes two more topics, both retained:
+//
+//   - .../availability says whether the pod has a session.
+//   - .../codes has the key and axis codes that the controller declares, as
+//     {"keys": [...], "axes": [...]}. The pod publishes them each time it
+//     opens the controller's input devices, and clears the topic with an
+//     empty payload when the devices close.
 
 func remoteCodesFilter(base string) string {
 	return base + "/remotes/+/+/" + remoteCodesKind

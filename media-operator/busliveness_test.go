@@ -48,7 +48,7 @@ func TestBusRedialsWhenTheBrokerStopsAnsweringPings(t *testing.T) {
 				conns <- silentNear
 				conns <- liveNear
 				connected := make(chan *Bus, 2)
-				bus := newBus(pipeTarget, "media-operator", nil, func(b *Bus) { connected <- b }, nil)
+				bus := newBus(pipeTarget, "media-operator", func(b *Bus) { connected <- b }, nil)
 				bus.log = io.Discard
 				bus.dial = func(ctx context.Context, _ *busTarget) (net.Conn, error) {
 					select {
@@ -97,7 +97,7 @@ func silentBroker(conn net.Conn, connack bool) {
 // for busSilenceLimit and close a connection to a live broker.
 func TestABusyPublisherKeepsItsConnectionToALiveBroker(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		bus, brokers, connected := startBus(t, 2, nil, nil)
+		bus, brokers, connected := startBus(t, 2, nil)
 		waitForConnect(t, connected)
 
 		for range 120 {
@@ -165,7 +165,7 @@ func TestADialToAnEndpointThatNeverAnswersGivesWayToTheNextDial(t *testing.T) {
 
 		var dials atomic.Int32
 		connected := make(chan *Bus, 2)
-		bus := newBus(pipeTarget, "media-operator", nil, func(b *Bus) { connected <- b }, nil)
+		bus := newBus(pipeTarget, "media-operator", func(b *Bus) { connected <- b }, nil)
 		bus.log = io.Discard
 		bus.network = func(ctx context.Context, _ string) (net.Conn, error) {
 			switch dials.Add(1) {

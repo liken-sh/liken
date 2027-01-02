@@ -36,9 +36,7 @@ spec:
           # composed stream is an ffmpeg mux and the operator's image is
           # a static binary on scratch with no ffmpeg in it.
           image: ghcr.io/liken-sh/media-operator-api:latest
-          # api is another role of the operator's program. The image has
-          # the full build, because the signer runs behind a leader
-          # election, which the pod build leaves out.
+          # api is another role of the operator's program.
           args: [api]
           env:
             # The HTTPS listener. The API serves TLS because every

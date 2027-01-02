@@ -110,13 +110,13 @@ func readTopicFilter(body []byte) (int, string, bool) {
 // startBus starts a client whose dialer returns count pipe connections
 // in order and then blocks, so a client that reconnects more often than
 // the test expects waits instead of spinning.
-func startBus(t *testing.T, count int, will *busWill, handler busHandler) (*Bus, []*fakeBroker, <-chan *Bus) {
+func startBus(t *testing.T, count int, handler busHandler) (*Bus, []*fakeBroker, <-chan *Bus) {
 	t.Helper()
-	return startBusWith(t, count, will, handler, nil)
+	return startBusWith(t, count, handler, nil)
 }
 
 // startBusWith is startBus with a retainedHandler.
-func startBusWith(t *testing.T, count int, will *busWill, handler, retained busHandler) (*Bus, []*fakeBroker, <-chan *Bus) {
+func startBusWith(t *testing.T, count int, handler, retained busHandler) (*Bus, []*fakeBroker, <-chan *Bus) {
 	t.Helper()
 	conns := make(chan net.Conn, count)
 	brokers := make([]*fakeBroker, count)
@@ -131,7 +131,7 @@ func startBusWith(t *testing.T, count int, will *busWill, handler, retained busH
 	}
 
 	connected := make(chan *Bus, count)
-	bus := newBus(pipeTarget, "media-operator", will, func(b *Bus) { connected <- b }, handler)
+	bus := newBus(pipeTarget, "media-operator", func(b *Bus) { connected <- b }, handler)
 	bus.retainedHandler = retained
 	bus.dial = func(ctx context.Context, _ *busTarget) (net.Conn, error) {
 		select {
@@ -173,7 +173,7 @@ func waitForConnect(t *testing.T, connected <-chan *Bus) {
 // Connected is true from the CONNACK until the connection ends.
 func TestConnectedIsTrueWhileASessionIsOpen(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		bus, brokers, connected := startBus(t, 1, nil, nil)
+		bus, brokers, connected := startBus(t, 1, nil)
 		waitForConnect(t, connected)
 		if !bus.Connected() {
 			t.Fatal("the client reports no session after its CONNACK")
@@ -221,7 +221,7 @@ func waitForPublish(t *testing.T, values <-chan brokerPublish) brokerPublish {
 // subscription.
 func TestBusConnectsAndSendsStoredSubscriptions(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		bus, brokers, connected := startBus(t, 1, nil, nil)
+		bus, brokers, connected := startBus(t, 1, nil)
 		bus.Subscribe("liken/media/plays/+/+/status")
 
 		waitForConnect(t, connected)
@@ -234,7 +234,7 @@ func TestBusConnectsAndSendsStoredSubscriptions(t *testing.T) {
 // A publish reaches the broker with its topic, payload, and retain flag.
 func TestBusPublishesToTheBroker(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		bus, brokers, connected := startBus(t, 1, nil, nil)
+		bus, brokers, connected := startBus(t, 1, nil)
 		waitForConnect(t, connected)
 
 		bus.Publish("liken/media/plays/house/movie/status", []byte(`{"item":1}`), true)
@@ -260,7 +260,7 @@ func TestBusDeliversAnInboundPublishToTheHandler(t *testing.T) {
 		handler := func(topic string, payload []byte) {
 			received <- brokerPublish{topic: topic, payload: append([]byte(nil), payload...)}
 		}
-		_, brokers, connected := startBus(t, 1, nil, handler)
+		_, brokers, connected := startBus(t, 1, handler)
 		waitForConnect(t, connected)
 
 		brokers[0].push("liken/media/plays/house/movie/status", []byte(`{"paused":true}`))
@@ -283,7 +283,7 @@ func TestBusDeliversAnInboundPublishToTheHandler(t *testing.T) {
 // subscription again without another Subscribe call.
 func TestBusResendsSubscriptionsAfterAReconnect(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		bus, brokers, connected := startBus(t, 2, nil, nil)
+		bus, brokers, connected := startBus(t, 2, nil)
 		bus.Subscribe("liken/media/plays/+/+/status")
 
 		waitForConnect(t, connected)
@@ -305,7 +305,7 @@ func TestBusResendsSubscriptionsAfterAReconnect(t *testing.T) {
 // returns false, so a caller such as publishDerived sends it again on
 // its next pass.
 func TestBusDropsAPublishWhileDisconnected(t *testing.T) {
-	bus := newBus(pipeTarget, "media-operator", nil, nil, nil)
+	bus := newBus(pipeTarget, "media-operator", nil, nil)
 	// The client never ran, so out is nil.
 	if bus.Publish("liken/media/plays/house/movie/status", []byte("x"), true) {
 		t.Error("Publish on a bus that never connected = true, want false because nothing queued the payload")
@@ -314,11 +314,11 @@ func TestBusDropsAPublishWhileDisconnected(t *testing.T) {
 
 // Nothing listens on port 1, so a TCP dial there fails.
 func TestNewBusDialsTheAddressOverTCP(t *testing.T) {
-	target, err := parseBusAddress("mqtt://127.0.0.1:1")
+	target, err := parseBusAddress("mqtt://127.0.0.1:1", nil, nil)
 	if err != nil {
 		t.Fatalf("parsing the address: %v", err)
 	}
-	bus := newBus(target, "media-operator", nil, nil, nil)
+	bus := newBus(target, "media-operator", nil, nil)
 
 	_, err = bus.dial(context.Background(), target)
 
@@ -332,7 +332,7 @@ func TestNewBusDialsTheAddressOverTCP(t *testing.T) {
 func downBus(t *testing.T) <-chan time.Time {
 	t.Helper()
 	dials := make(chan time.Time, 16)
-	bus := newBus(pipeTarget, "media-operator", nil, nil, nil)
+	bus := newBus(pipeTarget, "media-operator", nil, nil)
 	bus.log = io.Discard
 	bus.dial = func(ctx context.Context, _ *busTarget) (net.Conn, error) {
 		select {
@@ -387,7 +387,7 @@ func TestTwoClientsOfADownBrokerDialAtDifferentTimes(t *testing.T) {
 func TestRunReturnsDuringABackoffWait(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dialed := make(chan struct{}, 1)
-		bus := newBus(pipeTarget, "media-operator", nil, nil, nil)
+		bus := newBus(pipeTarget, "media-operator", nil, nil)
 		bus.dial = func(ctx context.Context, _ *busTarget) (net.Conn, error) {
 			dialed <- struct{}{}
 			return nil, errors.New("the broker is down")
@@ -417,7 +417,7 @@ func TestARetainedMessageReachesTheRetainedHandler(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		live := make(chan string, 2)
 		retained := make(chan string, 2)
-		_, brokers, connected := startBusWith(t, 1, nil,
+		_, brokers, connected := startBusWith(t, 1,
 			func(topic string, _ []byte) { live <- topic },
 			func(topic string, _ []byte) { retained <- topic })
 		waitForConnect(t, connected)
@@ -435,7 +435,7 @@ func TestARetainedMessageReachesTheRetainedHandler(t *testing.T) {
 func TestWithNoRetainedHandlerEveryMessageReachesTheHandler(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		live := make(chan string, 2)
-		_, brokers, connected := startBus(t, 1, nil, func(topic string, _ []byte) { live <- topic })
+		_, brokers, connected := startBus(t, 1, func(topic string, _ []byte) { live <- topic })
 		waitForConnect(t, connected)
 
 		brokers[0].push("liken/media/remotes/house/sofa/focus", []byte("theater"))

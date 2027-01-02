@@ -117,6 +117,16 @@ func TestTheFocusParsersDoNotCrossMatch(t *testing.T) {
 	}
 }
 
+// The topics that the pod of a Remote publishes. The operator only
+// subscribes to them.
+func remoteAvailabilityTopic(base, namespace, name string) string {
+	return base + "/remotes/" + namespace + "/" + name + "/" + remoteAvailabilityKind
+}
+
+func remoteCodesTopic(base, namespace, name string) string {
+	return base + "/remotes/" + namespace + "/" + name + "/" + remoteCodesKind
+}
+
 func TestTheRemoteParsersMatchTheirOwnTopicAlone(t *testing.T) {
 	base := defaultTopicBase
 	availability := remoteAvailabilityTopic(base, "house", "sofa")

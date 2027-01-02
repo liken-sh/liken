@@ -16,14 +16,14 @@
 .PHONY: test
 test: test-go test-rust test-player test-sidecar test-docs
 
-# keycodes.go is generated from this kernel header and is committed, so
-# you need the header only to regenerate the table against a newer
-# kernel.
+# keycodes.go and key_names.rs are generated from this kernel header and
+# are committed, so you need the header only to regenerate the tables
+# against a newer kernel.
 INPUT_EVENT_CODES ?= /usr/include/linux/input-event-codes.h
 
 .PHONY: codes
 codes:
-	go run keycodegen.go $(INPUT_EVENT_CODES) keycodes.go
+	go run keycodegen.go $(INPUT_EVENT_CODES) keycodes.go sidecar/src/remote/key_names.rs
 	gofmt -w keycodes.go
 
 # The test patterns that a pattern:// URI plays are committed in
@@ -136,23 +136,12 @@ patterns/speakers-1280x720.mkv: $(SPEAKER_FONT)
 # when this command lists any package.
 UNTESTED_PACKAGES := go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.ImportPath}}{{end}}' ./...
 
-# The pod of a Remote runs the pod build, the program built with the
-# build tag pod. leader_pod.go gives the reason
-# for the tag. Their watches need client-go's reflector, dynamic client,
-# and rest packages. This check fails when the pod build
-# also links the typed clientset, the informer factories, or leader
-# election, because they make the binary much larger in every Remote's
-# pod.
-POD_BUILD_CLIENT_GO := go list -tags pod -deps . | grep -E '^k8s.io/client-go/(kubernetes|informers|dynamic/dynamicinformer|tools/leaderelection)(/|$$)'
-
 .PHONY: test-go
 test-go:
 	test -z "$$(gofmt -l .)" || { gofmt -l .; exit 1; }
 	go mod tidy -diff
 	test -z "$$($(UNTESTED_PACKAGES))" || { echo 'packages with no test file:'; $(UNTESTED_PACKAGES); exit 1; }
 	go vet ./...
-	go vet -tags pod .
-	test -z "$$($(POD_BUILD_CLIENT_GO))" || { echo 'the pod build links more of client-go than its watches need:'; $(POD_BUILD_CLIENT_GO); exit 1; }
 	go test -race -covermode=atomic -coverprofile=coverage.out ./...
 	go tool go-test-coverage --config=.testcoverage.yml
 

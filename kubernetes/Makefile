@@ -16,13 +16,12 @@ UNTESTED_PACKAGES := go list -f '{{if not (or .TestGoFiles .XTestGoFiles)}}{{.Im
 # PLAIN_K8S lists every k8s.io package that these packages depend on,
 # and `test` fails when the list is not empty.
 #
-# media-operator's pod build and equipment-operator's node build import
-# `informer`, which needs only client-go's reflector, dynamic client, and
-# rest packages. It must not depend on the typed clientset, the informer
-# factories, or leader election, because they are large, and
-# INFORMER_HEAVY lists any of them that it does depend on. Leader
-# election is in `election`, which only an operator that elects a leader
-# imports.
+# equipment-operator's node build imports `informer`, which needs only
+# client-go's reflector, dynamic client, and rest packages. It must not
+# depend on the typed clientset, the informer factories, or leader
+# election, because they are large, and INFORMER_HEAVY lists any of them
+# that it does depend on. Leader election is in `election`, which only an
+# operator that elects a leader imports.
 PLAIN_K8S := go list -deps ./apiclient ./memo ./events ./conditions ./endedpods ./podtls ./failurelog | grep '^k8s.io/'
 INFORMER_HEAVY := go list -deps ./informer | grep -E '^k8s.io/client-go/(kubernetes|informers|dynamic/dynamicinformer|tools/leaderelection)(/|$$)'
 

@@ -38,7 +38,7 @@ func TestTheBusWaitsForAnAcceptedConnectionBeforeSubscribing(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				client, peer := net.Pipe()
 				defer peer.Close()
-				bus := newBus(pipeTarget, "player", nil, nil, nil)
+				bus := newBus(pipeTarget, "player", nil, nil)
 				bus.dial = func(context.Context, *busTarget) (net.Conn, error) { return client, nil }
 				bus.Subscribe("players/#")
 				go func() {
@@ -61,7 +61,7 @@ func TestTheBusRejectsOverlongFieldsAndAClosedBroker(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				client, peer := net.Pipe()
 				peer.Close()
-				bus := newBus(pipeTarget, name, nil, nil, nil)
+				bus := newBus(pipeTarget, name, nil, nil)
 				bus.dial = func(context.Context, *busTarget) (net.Conn, error) { return client, nil }
 				connected, err := bus.runSession(t.Context(), pipeTarget, nil)
 				mustMatch(t, connected, false)
@@ -74,9 +74,9 @@ func TestTheBusRejectsOverlongFieldsAndAClosedBroker(t *testing.T) {
 func TestTheBusRefusesInvalidTrustBeforeDial(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "ca.crt")
 	mustSucceed(t, os.WriteFile(file, []byte("invalid"), 0600))
-	target, err := parseBusAddressWith("mqtts://bus.example.org", nil, fileRoots(file))
+	target, err := parseBusAddress("mqtts://bus.example.org", nil, rootsIn(file))
 	mustSucceed(t, err)
-	bus := newBus(target, "player", nil, nil, nil)
+	bus := newBus(target, "player", nil, nil)
 	bus.network = func(context.Context, string) (net.Conn, error) { t.Fatal("dialed with invalid trust"); return nil, nil }
 	_, err = bus.dialTarget(t.Context(), target)
 	mustFail(t, err)
@@ -84,7 +84,7 @@ func TestTheBusRefusesInvalidTrustBeforeDial(t *testing.T) {
 
 func TestTheBusSubscribesWhileConnectedAndDropsOverlongTopics(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		bus, brokers, connected := startBus(t, 1, nil, nil)
+		bus, brokers, connected := startBus(t, 1, nil)
 		waitForConnect(t, connected)
 		long := strings.Repeat("f", mqttMaxFieldLength+1)
 		bus.Subscribe(long)
@@ -96,7 +96,7 @@ func TestTheBusSubscribesWhileConnectedAndDropsOverlongTopics(t *testing.T) {
 }
 
 func TestTheBusSkipsPacketZeroAndResendsDroppedFilters(t *testing.T) {
-	bus := newBus(pipeTarget, "player", nil, nil, nil)
+	bus := newBus(pipeTarget, "player", nil, nil)
 	bus.packetID = 65534
 	bus.out = make(chan []byte, 1)
 	bus.Subscribe("one")
@@ -115,7 +115,7 @@ func TestTheBusSkipsPacketZeroAndResendsDroppedFilters(t *testing.T) {
 
 func TestABrokerChangeInterruptsDialBackoff(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		bus := newBus(pipeTarget, "player", nil, nil, nil)
+		bus := newBus(pipeTarget, "player", nil, nil)
 		attempts := make(chan string, 2)
 		bus.dial = func(ctx context.Context, target *busTarget) (net.Conn, error) {
 			attempts <- target.address

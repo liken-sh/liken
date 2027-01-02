@@ -296,10 +296,9 @@ context, run the signer for that term, and compete again.
 `media-operator/apisignerlead.go` has this form. The write guard
 refuses each write once the last renewal is older than the renewal
 deadline, so a signer that is still stopping cannot write after
-another replica takes the `Lease`. A program that runs a leader
-election must run the full build. `media-api` runs the operator's
-full build for this reason, because the pod build leaves out
-`kubernetes/election`.
+another replica takes the `Lease`. Some operators have a second, smaller
+build that leaves out `kubernetes/election`. A program that runs a leader
+election must run the full build.
 
 ## How a server names the caller of a client certificate
 

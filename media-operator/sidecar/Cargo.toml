@@ -17,6 +17,7 @@ path = "src/main.rs"
 unsafe_code = "forbid"
 
 [dependencies]
+evdev = { path = "../../evdev" }
 media-screen = { path = "../../media-screen" }
 metricsport = { path = "../../kubernetes/metricsport" }
 mpv-ipc = { path = "../mpv-ipc" }
