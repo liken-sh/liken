@@ -68,6 +68,9 @@ a plan here and name the component that implements it.
   `Database`s, and the operator writes them into `spec.schema`. A schema can
   only grow: `sqlite-operator` refuses one that drops or changes a table or
   a column.
+- `nfo/` is the Rust crate that reads and edits `.nfo` files. No program uses
+  it yet. `xmledit.go` and `nfoedit.go` make the same edits in Go, and
+  `nfo/testdata/recorded.json` has their answers to hard documents.
 - `storefile.go` is a store in the SQLite file that `sqlite-operator` keeps
   on the machine. A writer gives each statement one text for all rows,
   because a statement is slow only the first time (`filewriter.go`).

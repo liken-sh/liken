@@ -1,0 +1,32 @@
+# The `.nfo` files of a media library: reading what they say about a title,
+# and editing the elements that one fact owns. The files belong to people and
+# to other programs, so an edit keeps every byte outside of its elements.
+#
+# The crate has its own reader of XML. Such a file is often not well-formed,
+# and an edit needs the exact place of each element in the bytes of the file.
+[package]
+name = "nfo"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "nfo"
+path = "src/lib.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# Every version is exact, so a build from this manifest resolves the same
+# crates the lock file names.
+[dependencies]
+# A ledger holds the hash of the elements that a fact wrote.
+sha2 = "=0.11.3"
+
+# The recorded cases in testdata/ are JSON.
+[dev-dependencies]
+serde_json = "=1.0.157"
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"

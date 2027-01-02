@@ -56,6 +56,14 @@ dir = "progress"
 run = "make test"
 coverage = ["coverage-progress.xml"]
 
+# `nfo`, which reads and edits the `.nfo` files of a library.
+[[jobs]]
+name = "rust-nfo"
+toolchain = "rust"
+dir = "nfo"
+run = "make test"
+coverage = ["coverage-nfo.xml"]
+
 # `appearances`, the tool that finds the credited people on screen. Its
 # unit tests load no model, so the job needs no OpenVINO and no GPU.
 # The crate has no coverage floor yet.

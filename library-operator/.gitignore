@@ -5,6 +5,7 @@
 /media-browser/target/
 /appearances/target/
 /titles/target/
+/nfo/target/
 /progress/target/
 
 # Hugo's build output, once the site exists.
@@ -17,6 +18,7 @@
 # reads them once; they never belong to the tree.
 /coverage.out
 /coverage-media-browser.xml
+/coverage-nfo.xml
 /coverage-progress.xml
 /coverage.html
 
