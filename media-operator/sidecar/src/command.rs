@@ -47,7 +47,7 @@ const DIRECTORY: &str = "/ipc";
 const LAST_LINE: Duration = Duration::from_millis(100);
 
 /// How long the last messages can take to reach the broker. The kubelet kills the pod
-/// 5 s after its SIGTERM, and the film fades in the first half second.
+/// 5 s after its SIGTERM, and the first second goes to the fade and the end of mpv.
 const LAST_MESSAGES: Duration = Duration::from_secs(3);
 
 /// Runs until mpv closes its socket or the pod gets a SIGTERM.

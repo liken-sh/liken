@@ -153,10 +153,11 @@ impl Client {
     }
 
     /// Ends the connection. It waits until the broker acknowledged every
-    /// record, and dials at once when there is no session and a record
-    /// waits. Then it sends a DISCONNECT, so the broker publishes no will,
-    /// and [`crate::Connection::run`] returns. After `limit` the connection
-    /// ends with what is left, and the error says how many records that is.
+    /// record. When there is no session and a record waits, it dials at once,
+    /// and again after short waits until `limit`. Then it sends a DISCONNECT,
+    /// so the broker publishes no will, and [`crate::Connection::run`]
+    /// returns. After `limit` the connection ends with what is left, and the
+    /// error says how many records that is.
     ///
     /// Later calls of the client are [`Refused::Closed`].
     pub async fn close(&self, limit: Duration) -> Result<(), Undelivered> {

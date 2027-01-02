@@ -57,6 +57,14 @@ const IDENTIFIERS: u16 = 100;
 /// ends, which is right for an event, and the outbox still has the rest.
 const QUEUE: usize = 64;
 
+/// The waits between the attempts after a close. Its limit can be a few
+/// seconds, and a broker that comes back within them has to get the records,
+/// so the longest wait is short.
+const CLOSING: Backoff = Backoff {
+    shortest: Duration::from_millis(100),
+    longest: Duration::from_millis(400),
+};
+
 /// How long the client waits for the broker to close the connection after
 /// the DISCONNECT. If the client closed it first with unread messages in the
 /// socket, the kernel would send a reset, and the broker could lose the last
@@ -198,27 +206,42 @@ enum End {
     Failed { connected: bool, reason: String },
 }
 
+/// How the wait before an attempt ended.
+enum Pause {
+    Over,
+    /// The client was closed during the wait, or before it.
+    Closing,
+    /// The client was closed, and nothing is left to dial for.
+    Done,
+}
+
 impl Connection {
     /// Keeps a session open until [`Client::close`]. It needs a tokio runtime
     /// with its timer and its I/O, and one thread is enough.
     pub async fn run(mut self) {
-        let mut wait = self.backoff.shortest;
-        let mut hurried = false;
+        let mut backoff = self.backoff;
+        let mut wait = backoff.shortest;
+        let mut closing = false;
         loop {
             let (connected, reason) = match self.session().await {
                 End::Closed => return,
                 End::Failed { connected, reason } => (connected, reason),
             };
             if connected {
-                wait = self.backoff.shortest;
+                wait = backoff.shortest;
             }
             if let Some(line) = self.lines.failed(&reason) {
                 self.log.line(&line);
             }
-            if !self.pause(jitter(wait), &mut hurried).await {
-                return;
+            match self.pause(jitter(wait), closing).await {
+                Pause::Over => wait = backoff.after(wait),
+                Pause::Closing => {
+                    closing = true;
+                    backoff = CLOSING;
+                    wait = backoff.shortest;
+                }
+                Pause::Done => return,
             }
-            wait = self.backoff.after(wait);
         }
     }
 
@@ -231,28 +254,28 @@ impl Connection {
         Ok(())
     }
 
-    /// Waits before the next attempt. A close ends the first wait after it
-    /// early, so the records get a chance within the limit of the close.
-    /// Returns false when there is nothing to dial for.
+    /// Waits before the next attempt. `closing` is whether an earlier wait
+    /// ended with [`Pause::Closing`]. Without that, a close ends this wait at
+    /// once.
     ///
     /// It borrows the connection as `mut`, because `rumqttc`'s event loop is
     /// not `Sync`, and a task that holds a shared borrow of it at an `await`
     /// cannot be spawned.
-    async fn pause(&mut self, wait: Duration, hurried: &mut bool) -> bool {
+    async fn pause(&mut self, wait: Duration, closing: bool) -> Pause {
         let over = Instant::now() + wait;
         loop {
-            let closing = self.shared.outbox().closing;
-            if let Some(deadline) = closing {
+            let limit = self.shared.outbox().closing;
+            if let Some(deadline) = limit {
                 if self.shared.outbox().is_empty() || Instant::now() >= deadline {
-                    return false;
+                    return Pause::Done;
                 }
-                if !std::mem::replace(hurried, true) {
-                    return true;
+                if !closing {
+                    return Pause::Closing;
                 }
             }
             tokio::select! {
-                () = tokio::time::sleep_until(over) => return true,
-                () = until(closing) => {}
+                () = tokio::time::sleep_until(over) => return Pause::Over,
+                () = until(limit) => {}
                 () = self.shared.changed.notified() => {}
             }
         }

@@ -14,6 +14,12 @@ use super::{Effect, Now, Playback, json};
 /// compositor and not to the `Player`, so it is no setting.
 const GRACE: Duration = Duration::from_millis(500);
 
+/// How long the container stays after its last messages. mpv closes its socket a moment
+/// before its process ends. If the sidecar were gone by then, the kubelet could start it
+/// again, because its `restartPolicy` is `Always`, and the pod would hold its claims for
+/// longer before the next film.
+const LINGER: Duration = Duration::from_millis(500);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ending {
     /// The run goes on.
@@ -23,6 +29,8 @@ pub enum Ending {
     Grace { until: Duration, leaves: bool },
     /// mpv got its quit, and the sidecar waits until it closes its socket.
     Quit,
+    /// The last messages went out, and mpv's process ends.
+    Linger { until: Duration },
     /// The container exits.
     Done,
 }
@@ -30,7 +38,7 @@ pub enum Ending {
 impl Ending {
     pub fn deadline(self) -> Option<Duration> {
         match self {
-            Self::Grace { until, .. } => Some(until),
+            Self::Grace { until, .. } | Self::Linger { until } => Some(until),
             _ => None,
         }
     }
@@ -47,20 +55,22 @@ impl Playback {
         match self.ending {
             Ending::None => self.publish_ending(now, false),
             Ending::Quit => self.command(&order::quit()),
-            Ending::Grace { .. } | Ending::Done => {}
+            Ending::Grace { .. } | Ending::Linger { .. } | Ending::Done => {}
         }
     }
 
     /// The kubelet asked the container to stop. mpv is in another container, which gets
     /// a SIGTERM too, so the sidecar doesn't wait for its socket.
     pub fn stop(&mut self, now: Now) {
-        if let Ending::Done | Ending::Grace { leaves: true, .. } = self.ending {
+        if let Ending::Grace { leaves: true, .. } | Ending::Linger { .. } | Ending::Done =
+            self.ending
+        {
             return;
         }
         self.log("command: the kubelet asked the pod to stop, so the run ends".to_string());
         if self.has_ended() {
             self.command(&order::quit());
-            self.leave();
+            self.leave(now);
         } else {
             self.publish_ending(now, true);
         }
@@ -69,24 +79,28 @@ impl Playback {
     /// mpv closed its socket.
     pub(super) fn end_with_mpv(&mut self, now: Now) {
         if self.has_ended() {
-            self.leave();
+            self.leave(now);
             return;
         }
         self.log("command: mpv closed its socket, so the run ends".to_string());
         self.publish_ending(now, true);
     }
 
-    pub(super) fn end_grace(&mut self, now: Now) {
-        let Ending::Grace { until, leaves } = self.ending else {
-            return;
-        };
-        if now.elapsed < until {
-            return;
-        }
-        self.command(&order::quit());
-        match leaves {
-            true => self.leave(),
-            false => self.ending = Ending::Quit,
+    /// Takes the next step of the ending, if its time has come.
+    pub(super) fn end_wait(&mut self, now: Now) {
+        match self.ending {
+            Ending::Grace { until, leaves } if now.elapsed >= until => {
+                self.command(&order::quit());
+                match leaves {
+                    true => self.leave(now),
+                    false => self.ending = Ending::Quit,
+                }
+            }
+            Ending::Linger { until } if now.elapsed >= until => {
+                self.ending = Ending::Done;
+                self.effects.push(Effect::Done);
+            }
+            _ => {}
         }
     }
 
@@ -118,11 +132,13 @@ impl Playback {
 
     // An empty payload deletes the retained report, so a finished `Play` doesn't read as
     // playing.
-    fn leave(&mut self) {
-        if self.ending == Ending::Done {
+    fn leave(&mut self, now: Now) {
+        if let Ending::Linger { .. } | Ending::Done = self.ending {
             return;
         }
-        self.ending = Ending::Done;
+        self.ending = Ending::Linger {
+            until: now.elapsed + LINGER,
+        };
         let offline = self.settings.availability("offline");
         for (topic, payload) in [
             (&self.settings.topics.status, Vec::new()),
@@ -133,6 +149,5 @@ impl Playback {
                 payload,
             });
         }
-        self.effects.push(Effect::Done);
     }
 }

@@ -73,13 +73,14 @@ struct Answers {
     published: Vec<Published>,
     log: Vec<Line>,
     versions: BTreeMap<String, String>,
-    done: bool,
+    /// When the container exits.
+    done: Option<u64>,
 }
 
 impl Answers {
     fn take(&mut self, at: u64, playback: &mut Playback) {
         for effect in playback.effects() {
-            assert!(!self.done, "{effect:?} after the end");
+            assert!(self.done.is_none(), "{effect:?} after the end");
             match effect {
                 Effect::Mpv(line) => self.to_mpv.push((at, serde_json::from_str(&line).unwrap())),
                 Effect::Log(line) => self.log.push(Line { at, line }),
@@ -87,7 +88,7 @@ impl Answers {
                 Effect::State { topic, payload } | Effect::Record { topic, payload } => {
                     self.publish(at, topic, &payload, true);
                 }
-                Effect::Done => self.done = true,
+                Effect::Done => self.done = Some(at),
             }
         }
     }
@@ -143,7 +144,7 @@ fn play(run: &Run) -> Answers {
             playback.tick(now(at));
             answers.take(at, &mut playback);
         }
-        if answers.done {
+        if answers.done.is_some() {
             return answers;
         }
         let now = now(step.at);
@@ -182,6 +183,8 @@ fn each_run_gets_its_answers() {
         assert_eq!(answers.to_mpv, want, "to mpv: {}", run.name);
         assert_eq!(answers.published, run.published, "published: {}", run.name);
         assert_eq!(answers.log, run.log, "log: {}", run.name);
-        assert!(answers.done, "{} did not end", run.name);
+        // The container stays for the time in which mpv ends.
+        let last = run.published.last().unwrap();
+        assert_eq!(answers.done, Some(last.at + 500), "the exit: {}", run.name);
     }
 }

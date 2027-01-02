@@ -120,7 +120,7 @@ impl Playback {
 
     /// A deadline passed.
     pub fn tick(&mut self, now: Now) {
-        self.end_grace(now);
+        self.end_wait(now);
         if let Some(choices) = &mut self.choices {
             let next = choices.tick(now.elapsed);
             self.choose(now, next);
