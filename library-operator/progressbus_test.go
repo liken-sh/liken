@@ -8,35 +8,21 @@ import (
 	"testing"
 )
 
-func TestTheOutsideTopicsCarryThePlayLayout(t *testing.T) {
-	base := defaultTopicBase
-	cases := []struct {
-		name string
-		got  string
-		want string
-	}{
-		{
-			name: "one play",
-			got:  playOutsideTopic(base, "house", "jellyfin-7-19"),
-			want: "liken/library/plays/house/jellyfin-7-19/outside",
-		},
-		{
-			name: "one namespace's plays",
-			got:  playOutsideFilter(base, "house"),
-			want: "liken/library/plays/house/+/outside",
-		},
-	}
-	for _, each := range cases {
-		t.Run(each.name, func(t *testing.T) {
-			if each.got != each.want {
-				t.Errorf("topic = %q, want %q", each.got, each.want)
-			}
-		})
+// The topic of a play outside the cluster, which the jellyfin role publishes.
+func outsideTopic(play string) string {
+	return "liken/library/plays/house/" + play + "/outside"
+}
+
+func TestTheOutsideFilterTakesOnePartForThePlay(t *testing.T) {
+	want := "liken/library/plays/house/+/outside"
+	if got := playOutsideFilter(defaultTopicBase, "house"); got != want {
+		t.Errorf("filter = %q, want %q", got, want)
 	}
 }
 
-// The parser reads the outside kind off the topic the helper built, so the
-// publishing side and the reading side cannot drift apart.
+// The parser reads the topics that the helpers build, so the publishing side
+// and the reading side cannot drift apart. The jellyfin role builds the topic
+// of an outside play.
 func TestParsePlayTopicNamesThePlayAndTheKind(t *testing.T) {
 	base := defaultTopicBase
 	cases := []struct {
@@ -49,7 +35,7 @@ func TestParsePlayTopicNamesThePlayAndTheKind(t *testing.T) {
 	}{
 		{
 			name:      "an outside topic",
-			topic:     playOutsideTopic(base, "house", "jellyfin-7-19"),
+			topic:     outsideTopic("jellyfin-7-19"),
 			namespace: "house",
 			play:      "jellyfin-7-19",
 			kind:      playOutsideKind,
@@ -139,7 +125,7 @@ func TestParsePersonTopicNamesThePersonAndTheKind(t *testing.T) {
 			ok:        true,
 		},
 		{name: "a topic under another base", topic: "other/people/person-b/forget"},
-		{name: "a plays topic", topic: playOutsideTopic(base, "house", "play-1")},
+		{name: "a plays topic", topic: outsideTopic("play-1")},
 		{name: "a people topic with a kind this operator does not read", topic: base + "/people/person-b/watched"},
 		{name: "an answer with no namespace", topic: base + "/people/person-b/forgotten"},
 		{name: "an empty person", topic: base + "/people//forget"},

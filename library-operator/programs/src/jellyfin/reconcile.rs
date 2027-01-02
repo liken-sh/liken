@@ -123,7 +123,7 @@ pub fn run(
     }
 }
 
-/// Does one reading, and returns what Jellyfin refused.
+/// Does one reading, and returns whom to read again.
 pub fn once(
     history: &History,
     log: &Log,
@@ -133,14 +133,11 @@ pub fn once(
 ) -> Option<Whose> {
     let Left {
         counts,
+        refused,
         unread,
         errors,
     } = history.send(whose, limit, pause);
     if !errors.is_empty() {
-        let refused = match &unread {
-            Some(Whose::These(users)) => users.len(),
-            _ => 0,
-        };
         log.line(&format!(
             "the jellyfin reconcile read {} users and could not read {refused}: {}",
             counts.users,

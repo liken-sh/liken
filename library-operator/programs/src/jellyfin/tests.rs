@@ -3,6 +3,7 @@
 mod broker;
 mod fake;
 mod scenarios;
+mod server;
 mod threads;
 
 use std::sync::{Arc, Mutex};

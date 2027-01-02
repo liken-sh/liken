@@ -47,7 +47,7 @@ serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
 sha2 = { version = "=0.11.3", default-features = false }
 sqlite-client = { path = "../../sqlite-operator/client" }
-tokio = { version = "=1.55.0", default-features = false, features = ["net", "rt", "time"] }
+tokio = { version = "=1.55.0", default-features = false, features = ["io-util", "net", "rt", "time"] }
 # It trusts the CA bundle of the image, which http/agent.rs reads.
 ureq = { version = "=3.6.0", default-features = false, features = [
     "gzip",
@@ -59,6 +59,7 @@ mqtt-client = { path = "../../mqtt-client", features = ["fake-broker"] }
 rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
 sqlite-clienttest = { path = "../../sqlite-operator/client/clienttest" }
 tempfile = "=3.27.0"
+tokio = { version = "=1.55.0", default-features = false, features = ["test-util"] }
 
 # The crate is its own workspace, so cargo doesn't look for one in a directory
 # above it.

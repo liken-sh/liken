@@ -4,11 +4,12 @@ use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Instant;
 
 use ureq::http;
 use ureq::tls::{Certificate, PemItem, RootCerts, TlsConfig, parse_pem};
 
-use super::{Method, Request, Response, Transport};
+use super::{Method, Request, Response, Transport, redirect};
 
 /// The version of this build, which the image build sets.
 const VERSION: &str = match option_env!("LIBRARY_PROGRAMS_VERSION") {
@@ -44,7 +45,12 @@ fn roots(path: &Path) -> Vec<Certificate<'static>> {
         .collect()
 }
 
-/// A client that keeps its connections. Each answer comes back whatever its status is.
+/// The most bytes that the client reads of an answer that leads to another address. A connection
+/// whose answer was read to its end takes the next request.
+const LARGEST_REDIRECT: u64 = 2048;
+
+/// A client that keeps its connections, and goes on to where a server sends it. Each other answer
+/// comes back whatever its status is.
 pub struct Agent(ureq::Agent);
 
 impl Agent {
@@ -63,6 +69,9 @@ impl Agent {
             .build();
         let settings = ureq::Agent::config_builder()
             .http_status_as_error(false)
+            // ureq drops the key at each redirect to plain HTTP, and sends no body a second time.
+            // `send` follows them.
+            .max_redirects(0)
             .tls_config(tls);
         Agent(settings.build().into())
     }
@@ -116,6 +125,33 @@ impl Default for Agent {
 
 impl Transport for Agent {
     fn send(&self, request: &Request) -> Result<Response, String> {
+        let began = Instant::now();
+        let mut answer = self.once(request)?;
+        let mut requests = 1;
+        let mut last = request.clone();
+        while let Some(mut next) = redirect::next(&last, answer.status, answer.header("location")) {
+            if requests == redirect::MOST {
+                return Err(format!("the server sent the request on {requests} times"));
+            }
+            let _ = std::io::copy(
+                &mut answer.body.take(LARGEST_REDIRECT),
+                &mut std::io::sink(),
+            );
+            if !next.long_body {
+                next.time = request.time.saturating_sub(began.elapsed());
+            }
+            // A server can write the key into the address that it names.
+            answer = self.once(&next).map_err(|error| request.redacted(&error))?;
+            requests += 1;
+            last = next;
+        }
+        Ok(answer)
+    }
+}
+
+impl Agent {
+    /// Sends one request, and returns the answer also where it leads to another address.
+    fn once(&self, request: &Request) -> Result<Response, String> {
         let answer = self
             .answer(request)
             .map_err(|error| request.redacted(&reason(&error)))?;
@@ -152,7 +188,7 @@ mod tests {
     const LONG: Duration = Duration::from_secs(60);
 
     /// Answers one request with this text, and returns what came.
-    fn serve(answer: &'static str) -> (String, std::thread::JoinHandle<String>) {
+    fn serve(answer: String) -> (String, std::thread::JoinHandle<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = format!("http://{}", listener.local_addr().unwrap());
         let served = std::thread::spawn(move || {
@@ -181,8 +217,9 @@ mod tests {
 
     #[test]
     fn a_refusal_is_an_answer() {
-        let (address, served) =
-            serve("HTTP/1.1 429 Slow\r\nRetry-After: 7\r\nContent-Length: 4\r\n\r\nwait");
+        let (address, served) = serve(
+            "HTTP/1.1 429 Slow\r\nRetry-After: 7\r\nContent-Length: 4\r\n\r\nwait".to_string(),
+        );
         let mut request = Request::get(format!("{address}/find"), LONG);
         request.key = Some(Key::Query("apikey", Secret::new("s3cret")));
         let mut answer = Agent::default().send(&request).unwrap();
@@ -202,9 +239,64 @@ mod tests {
         );
     }
 
+    fn leads_to(status: u16, address: &str) -> String {
+        format!(
+            "HTTP/1.1 {status} Else\r\nLocation: {address}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )
+    }
+
+    /// A POST with a key in a header.
+    fn update(address: String) -> Request {
+        Request {
+            method: Method::Post,
+            key: Some(Key::Header("authorization", "", Secret::new("s3cret"))),
+            body: b"{}".to_vec(),
+            ..Request::get(address, LONG)
+        }
+    }
+
+    #[test]
+    fn a_request_goes_on_to_another_address_of_its_host() {
+        for (status, first_line, body) in [(302, "GET /a", ""), (307, "POST /a", "{}")] {
+            let (new, came) = serve("HTTP/1.1 204 None\r\n\r\n".to_string());
+            let (old, first) = serve(leads_to(status, &format!("{new}/a")));
+            assert!(Agent::new().send(&update(old)).unwrap().is_success());
+            assert!(first.join().unwrap().starts_with("POST / "));
+            let came = came.join().unwrap();
+            assert!(came.starts_with(first_line) && came.ends_with(&format!("\r\n\r\n{body}")));
+            assert!(came.contains("authorization: s3cret\r\n"), "{came}");
+        }
+    }
+
+    #[test]
+    fn another_host_never_gets_the_key() {
+        let (new, came) = serve("HTTP/1.1 204 None\r\n\r\n".to_string());
+        let (old, _) = serve(leads_to(307, &new.replace("127.0.0.1", "localhost")));
+        assert!(Agent::new().send(&update(old)).unwrap().is_success());
+        let came = came.join().unwrap();
+        assert!(came.ends_with("{}") && !came.contains("s3cret"), "{came}");
+    }
+
+    #[test]
+    fn a_server_that_leads_in_a_circle_is_an_error() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                assert!(stream.read(&mut [0; 4096]).unwrap() > 0);
+                stream
+                    .write_all(leads_to(302, "/s3cret").as_bytes())
+                    .unwrap();
+            }
+        });
+        let error = Agent::new().send(&update(address)).err().unwrap();
+        assert_eq!(error, "the server sent the request on 10 times");
+    }
+
     #[test]
     fn a_body_goes_out_whole() {
-        let (address, served) = serve("HTTP/1.1 204 None\r\n\r\n");
+        let (address, served) = serve("HTTP/1.1 204 None\r\n\r\n".to_string());
         let mut request = Request::get(address, LONG);
         request.method = Method::Post;
         request

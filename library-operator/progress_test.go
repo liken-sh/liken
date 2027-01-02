@@ -193,7 +193,7 @@ func TestAnOutsideMessageWritesTheWholeRow(t *testing.T) {
 			Position: 4210, Duration: 8160, At: 1_757_300_000,
 		})
 
-		role.onMessage(playOutsideTopic(defaultTopicBase, "house", "jellyfin-7-19"), payload)
+		role.onMessage(outsideTopic("jellyfin-7-19"), payload)
 
 		row := heldPlay(t, db, "jellyfin-7-19")
 		if row.Player != "jellyfin" || row.Position != 4210 || row.Recorded != 1_757_300_000 {
@@ -217,7 +217,7 @@ func TestAnEmptyMessageWritesNoRow(t *testing.T) {
 	}{
 		{name: "a position", topic: mediaPlayStatusTopic("house", "play-1")},
 		{name: "a final status", topic: playFinalTopic(defaultTopicBase, "house", "play-1")},
-		{name: "an outside play", topic: playOutsideTopic(defaultTopicBase, "house", "play-1")},
+		{name: "an outside play", topic: outsideTopic("play-1")},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

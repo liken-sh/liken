@@ -197,6 +197,28 @@ fn only_the_user_whose_items_were_refused_is_read_again() {
 }
 
 #[test]
+fn a_user_that_jellyfin_deleted_is_not_read_again() {
+    let rig = Rig::new(house());
+    rig.jellyfin.set("deletedUser", "user-a".into());
+    rig.role
+        .receive("liken/library/progress/house/availability", b"online");
+    let mut schedule = Schedule::default();
+    rig.reconcile(&mut schedule, 1);
+    assert_eq!(rig.sent_for(), ["person-b"]);
+    assert_eq!(
+        schedule.wait(),
+        None,
+        "only the next list can have the user"
+    );
+    let lines = rig.lines.take().join("\n");
+    assert!(
+        lines.contains("could not read the items of the user person-a: jellyfin /Items")
+            && lines.contains("read 2 users and could not read 1: "),
+        "{lines}"
+    );
+}
+
+#[test]
 fn a_new_request_reads_everybody_again() {
     let mut schedule = Schedule::default();
     let rig = Rig::new(house());

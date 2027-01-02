@@ -511,26 +511,6 @@ func (b *Bus) PublishWait(ctx context.Context, topic string, payload []byte, ret
 	}
 }
 
-// Session answers with a channel that closes when the current session
-// ends, or with a closed channel while the client has no session. A
-// caller that must send a whole run on one session reads it before the
-// run and after it.
-func (b *Bus) Session() <-chan struct{} {
-	b.mutex.Lock()
-	defer b.mutex.Unlock()
-	if b.ended == nil {
-		return closedSession
-	}
-	return b.ended
-}
-
-// closedSession is the answer of Session while the client has no session.
-var closedSession = func() <-chan struct{} {
-	closed := make(chan struct{})
-	close(closed)
-	return closed
-}()
-
 // Subscribe remembers the filter and sends it if the client is
 // connected. The remembered set is what runSession re-sends on every
 // reconnect, so a subscription outlives the connection it was made on.

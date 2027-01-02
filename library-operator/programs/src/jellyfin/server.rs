@@ -11,9 +11,11 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
-use hyper_util::server::graceful::GracefulShutdown;
+use hyper_util::server::graceful::{GracefulConnection, GracefulShutdown};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpListener;
 
+use super::head_limit::HeadLimit;
 use super::webhook::{Answer, Webhook};
 use crate::log::Log;
 
@@ -23,6 +25,10 @@ const LARGEST_EVENT: usize = 1 << 20;
 /// How long a client can take to send the head of a request, and how long a stop waits for the
 /// answers in progress.
 const LONGEST: Duration = Duration::from_secs(10);
+
+/// How long a connection stays open between two requests. Jellyfin posts the progress of a film
+/// every 10 seconds, and a connection that the server closes at that moment loses the event.
+const IDLE: Duration = Duration::from_secs(120);
 
 /// Serves every connection until `stop` ends, and then finishes the answers in progress.
 pub async fn serve(
@@ -37,16 +43,7 @@ pub async fn serve(
         tokio::select! {
             accepted = listener.accept() => match accepted {
                 Ok((stream, _)) => {
-                    let webhook = Arc::clone(&webhook);
-                    let service = service_fn(move |request| {
-                        let webhook = Arc::clone(&webhook);
-                        async move { Ok::<_, Infallible>(answer(webhook, request).await) }
-                    });
-                    let connection = http1::Builder::new()
-                        .timer(TokioTimer::new())
-                        .header_read_timeout(LONGEST)
-                        .serve_connection(TokioIo::new(stream), service);
-                    let connection = connections.watch(connection);
+                    let connection = connections.watch(connection(stream, Arc::clone(&webhook)));
                     // An error here is a client that went away.
                     tokio::spawn(async move { drop(connection.await) });
                 }
@@ -68,6 +65,26 @@ pub async fn serve(
             "shutting the webhook server down: an answer was still in progress after 10 seconds",
         );
     }
+}
+
+/// Answers the requests of one client, one after the other.
+pub fn connection<S>(
+    stream: S,
+    webhook: Arc<Webhook>,
+) -> impl GracefulConnection<Error = hyper::Error> + Send + 'static
+where
+    S: AsyncRead + AsyncWrite + Send + Unpin + 'static,
+{
+    let (read, write) = tokio::io::split(stream);
+    let (read, progress) = HeadLimit::new(read, LONGEST);
+    let service = service_fn(move |request| {
+        let (webhook, progress) = (Arc::clone(&webhook), progress.clone());
+        async move { Ok::<_, Infallible>(progress.answering(answer(webhook, request)).await) }
+    });
+    http1::Builder::new()
+        .timer(TokioTimer::new())
+        .header_read_timeout(IDLE)
+        .serve_connection(TokioIo::new(tokio::io::join(read, write)), service)
 }
 
 async fn answer(webhook: Arc<Webhook>, request: Request<Incoming>) -> Response<Full<Bytes>> {

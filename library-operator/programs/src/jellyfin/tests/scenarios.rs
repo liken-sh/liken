@@ -72,13 +72,10 @@ fn played(server: &Value, steps: &[Value]) -> Vec<Value> {
                 let history = History::new(rig.outbound(), rig.messages.clone(), topics());
                 let Left {
                     counts,
-                    unread,
+                    refused,
                     errors,
+                    ..
                 } = history.send(&Whose::Everybody, &limit, &|_| ());
-                let refused = match unread {
-                    Some(Whose::These(users)) => users.len(),
-                    _ => 0,
-                };
                 came["counts"] = json!([counts.users, counts.published, counts.skipped, refused]);
                 if !errors.is_empty() {
                     came["failed"] = true.into();

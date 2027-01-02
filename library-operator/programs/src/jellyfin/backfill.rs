@@ -29,6 +29,11 @@ const CONNECT: Duration = Duration::from_secs(30);
 const LAST: Duration = Duration::from_secs(30);
 
 fn run(program: &Program) -> Result<(), String> {
+    run_within(program, LAST)
+}
+
+/// Runs the mode with this much time for the broker to take the last plays.
+pub fn run_within(program: &Program, last: Duration) -> Result<(), String> {
     let settings = Settings::read(program)?;
     let log = &program.log;
     log.line(&format!(
@@ -39,7 +44,7 @@ fn run(program: &Program) -> Result<(), String> {
         .enable_all()
         .build()
         .map_err(|error| error.to_string())?;
-    let (counts, done) = runtime.block_on(send(program, &settings));
+    let (counts, done) = runtime.block_on(send(program, &settings, last));
     runtime.shutdown_background();
     log.line(&format!(
         "backfilled {} users: {} plays published, {} items skipped",
@@ -48,7 +53,11 @@ fn run(program: &Program) -> Result<(), String> {
     done.map_err(|error| format!("the jellyfin backfill failed: {error}"))
 }
 
-async fn send(program: &Program, settings: &Settings) -> (Counts, Result<(), String>) {
+async fn send(
+    program: &Program,
+    settings: &Settings,
+    last: Duration,
+) -> (Counts, Result<(), String>) {
     let options = match settings.bus(MODE.name, program) {
         Ok(options) => options,
         Err(error) => return (Counts::default(), Err(error)),
@@ -77,7 +86,7 @@ async fn send(program: &Program, settings: &Settings) -> (Counts, Result<(), Str
         Err(error) => return (Counts::default(), Err(error.to_string())),
     };
     // Only now does the broker have every play.
-    if let Err(undelivered) = client.close(LAST).await {
+    if let Err(undelivered) = client.close(last).await {
         errors.push(undelivered.to_string());
     }
     let done = if errors.is_empty() {

@@ -46,6 +46,11 @@ key reaches the pod through a `secretKeyRef`, so the operator never
 reads it. The [Catalog](https://liken.sh/library/docs/reference/catalogs/) reference describes
 every field.
 
+When the server redirects a request to another address of the same host,
+the role follows it with the key. It never sends the key to another
+host, and Jellyfin then refuses the request. So give the address that
+the redirect leads to.
+
 ## 2. Set up the Webhook plugin
 
 Jellyfin tells the role what a person plays through its Webhook

@@ -59,6 +59,32 @@ impl List<'_> {
     }
 }
 
+/// Why there is no answer, without the API key.
+#[derive(Debug)]
+pub struct Failure {
+    why: String,
+    status: Option<StatusCode>,
+}
+
+impl Failure {
+    /// Whether the server says that it doesn't have what the request names.
+    pub fn is_not_found(&self) -> bool {
+        self.status == Some(StatusCode::NOT_FOUND)
+    }
+}
+
+impl From<String> for Failure {
+    fn from(why: String) -> Self {
+        Failure { why, status: None }
+    }
+}
+
+impl From<Failure> for String {
+    fn from(failure: Failure) -> Self {
+        failure.why
+    }
+}
+
 /// The client of one server. A clone is the same client.
 #[derive(Clone)]
 pub struct Api {
@@ -94,7 +120,7 @@ impl Api {
         list: List,
         limit: &Limit,
         each: &mut dyn FnMut(Item),
-    ) -> Result<(), String> {
+    ) -> Result<(), Failure> {
         let list = list.path();
         let mut start = 0;
         loop {
@@ -146,8 +172,8 @@ impl Api {
         limit: &Limit,
     ) -> Result<(), String> {
         let body = serde_json::to_vec(update).map_err(|error| error.to_string())?;
-        self.send(Method::Post, &user_data_path(item, user), body, limit)
-            .map(drop)
+        self.send(Method::Post, &user_data_path(item, user), body, limit)?;
+        Ok(())
     }
 
     /// Reads a small answer whole.
@@ -168,7 +194,7 @@ impl Api {
         path: &str,
         body: Vec<u8>,
         limit: &Limit,
-    ) -> Result<Response, String> {
+    ) -> Result<Response, Failure> {
         let time = limit.left().map_err(|error| self.failed(path, &error))?;
         let mut headers = vec![("accept", "application/json".to_string())];
         if method == Method::Post {
@@ -193,18 +219,14 @@ impl Api {
         let mut text = Vec::new();
         // The status says enough without the text.
         let _ = answer.body.take(LARGEST_REFUSAL).read_to_end(&mut text);
-        let status = StatusCode::from_u16(answer.status)
-            .ok()
-            .and_then(|status| status.canonical_reason());
-        let status = format!("{} {}", answer.status, status.unwrap_or_default());
-        Err(self.failed(
-            path,
-            &format!(
-                "{}: {}",
-                status.trim_end(),
-                String::from_utf8_lossy(&text).trim()
-            ),
-        ))
+        let status = StatusCode::from_u16(answer.status).ok();
+        let name = status.and_then(|status| status.canonical_reason());
+        let named = format!("{} {}", answer.status, name.unwrap_or_default());
+        let text = String::from_utf8_lossy(&text);
+        Err(Failure {
+            why: self.failed(path, &format!("{}: {}", named.trim_end(), text.trim())),
+            status,
+        })
     }
 
     /// The error of a request, without the API key, which a server could repeat in its text.

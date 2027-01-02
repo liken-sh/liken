@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use mqtt_client::fake_broker::{FakeBroker, Publish, Sent, Session};
 use serde_json::{Value, json};
@@ -129,6 +130,19 @@ fn a_backfill_loses_no_play_when_the_broker_restarts() {
     }
     assert_eq!(run.join().unwrap(), Ok(()));
     assert_eq!(plays.len(), 40);
+}
+
+#[test]
+fn a_backfill_fails_when_the_broker_confirms_no_play() {
+    let broker = FakeBroker::new();
+    let (program, _end, _) = program(&broker, &films(2));
+    let last = Duration::from_millis(50);
+    let run = thread::spawn(move || backfill::run_within(&program, last));
+    let _silent = broker.accept();
+    assert_eq!(
+        run.join().unwrap().unwrap_err(),
+        "the jellyfin backfill failed: the connection to the broker ended with 2 records that the broker did not acknowledge",
+    );
 }
 
 #[test]

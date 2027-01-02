@@ -5,6 +5,7 @@
 
 mod agent;
 mod query;
+mod redirect;
 mod secret;
 
 use std::io::Read;

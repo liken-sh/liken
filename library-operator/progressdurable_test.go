@@ -374,7 +374,7 @@ func TestTheRoleDoesNotWaitForAPositionAnAudienceOrAnOutsidePlay(t *testing.T) {
 		role.onMessage(mediaPlayStatusTopic("house", "play-1"), report)
 		role.onMessage(mediaPlayStatusTopic("house", "play-1"), report)
 		role.onMessage(mediaPlayStatusTopic("house", "play-2"), []byte(`{"item":0,"position":"0:10:00","duration":"1:30:00"}`))
-		role.onMessage(playOutsideTopic(defaultTopicBase, "house", "outside-1"), []byte(`{"position":9,"duration":9,"at":1766500000}`))
+		role.onMessage(outsideTopic("outside-1"), []byte(`{"position":9,"duration":9,"at":1766500000}`))
 
 		if len(store.waits) != 0 {
 			t.Errorf("the role waited for %+v, want no wait", store.waits)

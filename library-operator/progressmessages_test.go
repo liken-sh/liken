@@ -28,9 +28,9 @@ func progressMessages() map[string]any {
 	return map[string]any{
 		"topics": map[string]string{
 			"audience":       playAudienceTopic("liken/library", "den", "film"),
-			"outside":        playOutsideTopic("liken/library", "den", "film"),
+			"outside":        "liken/library/plays/den/film/outside",
 			"mark":           playMarkTopic("liken/library", "den", "film"),
-			"markSent":       playMarkSentTopic("liken/library", "den", "film"),
+			"markSent":       "liken/library/plays/den/film/sent",
 			"lastStatus":     playFinalTopic("liken/library", "den", "film"),
 			"recorded":       playRecordedTopic("liken/library", "den", "film"),
 			"recommendation": recommendationTopic("liken/library", "den", "film"),

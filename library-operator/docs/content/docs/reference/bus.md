@@ -47,28 +47,19 @@ the signer through a `RoleBinding` to `mqtt-operator`'s `ClusterRole`
 operator's own client presents the same certificate from its own
 `Deployment`, and reads the broker's CA through the API server.
 
-The operator and each of its pods except the media browser connect
-with the same Go client. A client that keeps its connection open
-dials again when the connection ends. After a failed attempt it waits a second, and the wait
+A client that keeps its connection open dials again when the
+connection ends. After a failed attempt it waits a second, and the wait
 doubles after each failure up to 30 seconds. A random part shortens
 each wait by up to half, so the clients of a cluster do not all dial
-at the same moment after the broker restarts.
-
-Each attempt has a limit. A client in Rust, such as the media browser,
-has one limit for the TCP connect, the TLS handshake, and the `CONNACK`
-together: 3 seconds for the first attempt after a session, 5 seconds for
-the second, and 10 seconds for each later one. The longer limits are for
-a slow machine or a slow link. In a client in Go, such as the operator,
-a TCP connect that nothing answers ends after 5 seconds, and an attempt
-that reaches the broker and gets no `CONNACK` ends after about a minute
-at most.
-
-A broker pod that is alive answers the connect in milliseconds. When the
-broker's pod is replaced, a dial can go to the old pod's address before
-kube-proxy removes it, and no answer comes. The limit ends that dial,
-and the next dial goes to the new pod. When the operator loses its Lease
-or shuts down while its client waits for a `CONNACK`, the client closes
-the connection at once.
+at the same moment after the broker restarts. Each attempt has a limit:
+a TCP connect that nothing answers ends after at most 10 seconds, and an
+attempt that reaches the broker and gets no `CONNACK` ends after about a
+minute at most. A broker pod that is alive answers the connect in
+milliseconds. When the broker's pod is replaced, a dial can go to the
+old pod's address before kube-proxy removes it, and no answer comes. The
+limit ends that dial, and the next dial goes to the new pod. When the
+operator loses its Lease or shuts down while its client waits for a
+`CONNACK`, the client closes the connection at once.
 
 A client sends a `PINGREQ` on a connection that is quiet, and it closes
 the connection and dials again when the broker does not answer. So a
@@ -76,20 +67,24 @@ client notices a broker whose node lost power within about a minute.
 
 When a client cannot connect, its container writes a line with the
 reason. It writes another line when the reason changes, and one when
-it connects again, but no line for a retry with the same reason:
+it connects again, but no line for a retry with the same reason. Some
+clients give their identifier in the line, and others do not:
 
     library.liken.sh: the MQTT client "report/media/media" cannot connect to the broker, and tries again: reading the CONNACK: remote error: tls: unknown certificate authority
     library.liken.sh: the MQTT client "report/media/media" connected to the broker again
 
+    library.liken.sh: the client cannot connect to the broker, and tries again: Network timeout
+    library.liken.sh: the client connected to the broker again
+
+Some clients also write a line when a session ends:
+
+    library.liken.sh: the connection to the broker ended, and the client connects again: Network timeout
+
+The lines of the media browser begin with `media-screen:`. To find the
+lines of every client, search the logs for `the broker`.
+
 Under TLS 1.3, a broker sends its refusal of a client certificate after
-the handshake, so the reason is the read of the `CONNACK`.
-
-The media browser's client, from the `media-screen` crate, writes its
-lines by the same rule, and writes one when a session ends:
-
-    media-screen: the client cannot connect to the broker, and tries again: Network timeout
-    media-screen: the connection to the broker ended, and the client connects again: Network timeout
-    media-screen: the client connected to the broker again
+the handshake, so the reason can come from the read of the `CONNACK`.
 
 One broker serves every namespace, so each client's MQTT client
 identifier contains its role, the namespace, and the name of the
@@ -198,26 +193,30 @@ sent mark with the mark. The totals of a store and the two
 `Catalog` goes, and the next `Catalog` of the namespace replaces them.
 
 A broker that runs with persistence off and restarts holds no retained
-message, and a publish that the operator makes while it is disconnected
-is dropped. So the operator publishes each of its retained topics again
-after every connect to the broker, the first one included: the pass that
-the connect starts publishes the `refresh`, `audience`, `final`, and
-`forget` topics with the payload it last published on each, so a
-`forget` request keeps the time of the first ask. The operator's client
-drops a publish when its write queue is full, for example while the
-broker falls behind on a burst of many topics. The operator publishes a
-dropped topic again on its next pass, which runs within ten seconds.
+message. So each writer publishes the retained topics that it still
+holds again after every connect to the broker, the first one included.
+The operator does this in the pass that the connect starts. It publishes
+the `refresh`, `audience`, `final`, and `forget` topics with the payload
+it last published on each, so a `forget` request keeps the time of the
+first ask.
 
-The media browser keeps a mark and a recommendation until the broker
-confirms them. It keeps a play request only while the loading screen of
-that choice stands.
+What an outage does to a message depends on the sender:
 
-A message that a sender publishes once is not dropped on a full queue.
-The publish waits for room: an outside play of the Jellyfin backfill
-and of the jellyfin role's reconcile waits up to 30 seconds, the
-clear of a topic whose object goes waits up to 5 seconds, and each
-answer of the progress role, its `recorded` mark and its `forgotten`
-answer, waits up to 10 seconds. The operator
+* The operator drops a publish that it makes while it is disconnected,
+  or while its write queue is full, for example while the broker falls
+  behind on a burst of many topics. It publishes a dropped topic again
+  on its next pass, which runs within ten seconds.
+* The jellyfin role and the Jellyfin backfill keep an outside play until
+  the broker confirms it, and send it again after the next connect.
+* The progress role reads the message that an answer is for again after
+  each connect, because that message is retained. So a `recorded` mark
+  or a `forgotten` answer that did not reach the broker goes out then.
+
+A message that a sender publishes once is not dropped while the broker
+falls behind. The publish waits for room: an outside play of the
+Jellyfin backfill and of the jellyfin role's reconcile waits up to 30
+seconds, the clear of a topic whose object goes waits up to 5 seconds,
+and each answer of the progress role waits too. The operator
 clears the topics of a `Person` and of a `Library` before it releases
 the object's finalizer, so a `Person` or a `Library` that is deleting
 stays until the broker takes the clears. It clears the topics of a
@@ -475,12 +474,6 @@ and publishes it here, and the operator joins each path to the
 an event and is not retained: a broker that held the last one would
 replay it to the operator on every reconnect.
 
-A browser that has no session with the broker keeps the request while
-the loading screen of that choice stands, and sends it once when a
-session starts. It forgets the request when the person presses back or
-chooses something else, or when the screen goes to sleep. Each of these
-has a line in the browser's log.
-
 The operator names the topic on the browser container as
 `LIBRARY_PLAY_TOPIC`. The `Player` comes from the topic and never from
 the payload, so a request cannot name a `Player` other than the one
@@ -572,9 +565,7 @@ browser republishes what it holds whenever its bus session starts,
 under the stamp the message already carries, because a reconnect is
 not a press. When the answer lapses, three hours after the last press,
 the browser publishes the empty payload, which drops the retained
-message. The browser sends the empty payload again until the broker
-acknowledges it, so an answer that lapses during an outage is cleared
-after it.
+message.
 
 The browser acts on a retained delivery alone, which is the broker's
 catch-up on the subscription. A live delivery is the echo of its own
@@ -731,10 +722,7 @@ A mark can also name a list of a series' episodes, which
 publishes: see [a list of episodes](#a-list-of-episodes).
 
 The mark is retained, because the person pressed once and nothing
-repeats the press. The browser publishes it at QoS 1, and sends it again
-until the broker acknowledges it, so a mark that a person sets during an
-outage of the broker arrives after it. A browser that restarts during
-the outage loses the mark. A progress role that is down when the person
+repeats the press. A progress role that is down when the person
 presses reads the mark when it subscribes again. The progress role
 clears the topic 24 hours after `at`, once it has recorded the mark.
 A mark it reads after those 24 hours, it records and clears at once.
@@ -850,8 +838,8 @@ made in Jellyfin since. Jellyfin clears an item's last played date on an
 unplayed toggle, so the date cannot stop a second send alone. The role
 publishes each record it holds again after every connect to the broker,
 because a broker that restarts with persistence off holds no record. A
-record that the role's client drops on a full write queue goes out again
-on the role's next ten-second pass.
+record that finds no room in the role's client goes out on the role's
+next ten-second pass.
 
 The role clears the record when the progress role clears the mark. A
 record it reads more than 24 hours after `at`, it clears at once,

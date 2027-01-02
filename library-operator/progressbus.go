@@ -49,7 +49,6 @@ const (
 	playAudienceKind    = "audience"
 	playOutsideKind     = "outside"
 	playMarkKind        = "mark"
-	playMarkSentKind    = "sent"
 	playFinalKind       = "final"
 	playRecordedKind    = "recorded"
 	personForgetKind    = "forget"
@@ -236,12 +235,6 @@ func playAudienceTopic(base, namespace, name string) string {
 	return base + "/plays/" + namespace + "/" + name + "/" + playAudienceKind
 }
 
-// Carries one play that ran outside this cluster. Not retained; the jellyfin
-// role publishes it and nothing clears it.
-func playOutsideTopic(base, namespace, name string) string {
-	return base + "/plays/" + namespace + "/" + name + "/" + playOutsideKind
-}
-
 // The branch every topic of one namespace's plays is under. The media
 // browser takes it in its environment and names each mark under it.
 func playsBranch(base, namespace string) string {
@@ -254,15 +247,6 @@ func playsBranch(base, namespace string) string {
 // one topic and one row.
 func playMarkTopic(base, namespace, name string) string {
 	return playsBranch(base, namespace) + "/" + name + "/" + playMarkKind
-}
-
-// Carries the jellyfin role's record that it sent one mark to Jellyfin.
-// Retained, so a jellyfin role that restarts while the mark is still on
-// the broker does not send it again over a toggle a person made in
-// Jellyfin since. The jellyfin role publishes it and clears it with the
-// mark.
-func playMarkSentTopic(base, namespace, name string) string {
-	return playsBranch(base, namespace) + "/" + name + "/" + playMarkSentKind
 }
 
 // Carries the last status of an ended Play. Retained; the operator

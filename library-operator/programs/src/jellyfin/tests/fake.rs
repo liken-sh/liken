@@ -258,6 +258,9 @@ fn answer(server: &mut Value, method: &str, uri: &str, body: &Value) -> (u16, St
         let is_of = |item: &Value| types.split(',').any(|kind| item["Type"] == kind);
         list(&server["items"]).into_iter().filter(is_of).collect()
     } else {
+        if server["deletedUser"] == user {
+            return refused(404);
+        }
         let is_played = of("isPlayed") == "true";
         if server["refuseUser"] == user && (is_played || server["refusePlayed"] != true) {
             return refused(500);

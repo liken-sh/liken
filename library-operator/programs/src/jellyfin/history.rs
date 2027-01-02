@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use progress::{Message, OutsidePlay, Topics};
 use progress_clock::Version;
 
-use super::api::List;
+use super::api::{Failure, List};
 use super::bus::{Bus, ROOM};
 use super::date;
 use super::item::{self, Aliases, Item, Kind, User};
@@ -45,7 +45,9 @@ pub enum Whose {
 #[derive(Debug, Default)]
 pub struct Left {
     pub counts: Counts,
-    /// The users whose items Jellyfin didn't give.
+    /// How many users' items Jellyfin didn't give.
+    pub refused: usize,
+    /// Whom to read again.
     pub unread: Option<Whose>,
     pub errors: Vec<String>,
 }
@@ -99,13 +101,19 @@ impl History {
             left.counts.users += 1;
             let items = match self.items_of(&user.id, limit) {
                 Ok(items) => items,
-                Err(error) => {
+                Err(failure) => {
+                    // Jellyfin has no such user anymore, so only the next list says who is there.
+                    let is_gone = failure.is_not_found();
+                    let error = String::from(failure);
                     self.out.log.line(&format!(
                         "could not read the items of the user {}: {error}",
                         user.name
                     ));
                     left.errors.push(error);
-                    unread.push(user);
+                    left.refused += 1;
+                    if !is_gone {
+                        unread.push(user);
+                    }
                     continue;
                 }
             };
@@ -135,7 +143,7 @@ impl History {
     /// lists, and the newer one counts.
     ///
     /// Only the items of one person are in memory, and never a list as Jellyfin sends it.
-    fn items_of(&self, user: &str, limit: &Limit) -> Result<Vec<Item>, String> {
+    fn items_of(&self, user: &str, limit: &Limit) -> Result<Vec<Item>, Failure> {
         let mut items: Vec<Item> = Vec::new();
         let mut places: HashMap<String, usize> = HashMap::new();
         for list in [List::Resumable(user), List::Played(user)] {

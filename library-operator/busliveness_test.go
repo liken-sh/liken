@@ -141,14 +141,14 @@ func TestBusKeepsABusyConnectionToABrokerThatAnswersPings(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		bus, brokers, connected := startBus(t, 1, nil, nil)
 		waitForConnect(t, connected)
-		session, started := bus.Session(), time.Now()
+		started := time.Now()
 
 		for range 4 * busKeepalive / 5 {
 			time.Sleep(5 * time.Second)
 			bus.Publish("liken/library/busy", []byte("on"), false)
 			select {
 			case <-brokers[0].pubs:
-			case <-session:
+			case <-time.After(time.Second):
 				t.Fatalf("the client closed the connection after %s, want it kept, because the broker answers each PINGREQ",
 					time.Since(started))
 			}
