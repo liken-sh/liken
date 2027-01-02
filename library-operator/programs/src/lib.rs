@@ -8,6 +8,7 @@ pub mod http;
 pub mod jellyfin;
 pub mod language;
 pub mod letters;
+pub mod marks;
 pub mod modes;
 pub mod notes;
 pub mod phases;
