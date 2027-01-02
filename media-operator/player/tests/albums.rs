@@ -1,5 +1,6 @@
 //! Albums as folders on a disk, against the recorded timelines.
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -158,4 +159,49 @@ fn an_album_that_cannot_play_is_an_error() {
     let album = folder(&["01.mp3"]);
     let error = expanded(album.path(), ALBUM, &missing).unwrap_err();
     assert!(error.contains("writing the timeline"), "{error}");
+}
+
+/// A cover is a comment of an Ogg file, in base64, and comes before the title here. It has more
+/// bytes than a reader of tags keeps in memory.
+#[test]
+fn an_ogg_track_with_a_large_cover_has_its_title() {
+    let cover = [b"METADATA_BLOCK_PICTURE=".as_slice(), &[b'A'; 17 << 20]].concat();
+    let mut packet = b"OpusTags\0\0\0\0\x02\0\0\0".to_vec();
+    for comment in [cover.as_slice(), b"TITLE=Nuages"] {
+        packet.extend(u32::try_from(comment.len()).unwrap().to_le_bytes());
+        packet.extend(comment);
+    }
+    let album = folder(&["01.ogg"]);
+    let track = album.path().join("01.ogg");
+    fs::write(&track, pages(&packet)).unwrap();
+    assert_eq!(title::of(&track), b"Nuages");
+}
+
+/// The pages of an Ogg file with one packet. Most pages of a large cover are the same, and the
+/// checksum of each different page is made once.
+fn pages(packet: &[u8]) -> Vec<u8> {
+    let mut parts: Vec<&[u8]> = packet.chunks(255).collect();
+    if packet.len().is_multiple_of(255) {
+        parts.push(&[]);
+    }
+    let mut made: HashMap<Vec<u8>, Vec<u8>> = HashMap::new();
+    let pages = parts.chunks(255).enumerate().map(|(index, parts)| {
+        let mut page = [b"OggS\0".as_slice(), &[u8::from(index > 0)], &[0; 20]].concat();
+        page.push(u8::try_from(parts.len()).unwrap());
+        page.extend(parts.iter().map(|part| u8::try_from(part.len()).unwrap()));
+        page.extend(parts.concat());
+        made.entry(page)
+            .or_insert_with_key(|page| with_sum(page))
+            .clone()
+    });
+    pages.collect::<Vec<_>>().concat()
+}
+
+fn with_sum(page: &[u8]) -> Vec<u8> {
+    let sum = page.iter().fold(0u32, |sum, &byte| {
+        (0..8).fold(sum ^ u32::from(byte) << 24, |sum, _| {
+            sum << 1 ^ if sum >> 31 == 1 { 0x04c1_1db7 } else { 0 }
+        })
+    });
+    [&page[..22], &sum.to_le_bytes(), &page[26..]].concat()
 }

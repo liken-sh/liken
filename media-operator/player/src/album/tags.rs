@@ -6,17 +6,13 @@
 //! a WAV file, a WMA file, and the APE tags of an MP3 file don't count, and such a track has the
 //! title of its file name.
 
+mod comments;
 mod id3v2;
 mod mp4;
 
 use std::fs::File;
 use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-
-use lofty::config::ParseOptions;
-use lofty::file::TaggedFileExt;
-use lofty::probe::Probe;
-use lofty::tag::{Accessor, ItemKey, Tag, TagType};
 
 /// What the tags of a file say, without spaces at the ends. A value that no tag has is empty. An
 /// ID3v1 tag doesn't say how its text is encoded, so the values are bytes.
@@ -41,33 +37,19 @@ pub fn read(path: &Path) -> Option<Tags> {
     file.read_exact(&mut start).ok()?;
     file.rewind().ok()?;
     match &start {
-        start if start.starts_with(b"fLaC") || start.starts_with(b"OggS") => comments(file),
+        start if start.starts_with(b"fLaC") => comments::flac(&mut file),
+        start if start.starts_with(b"OggS") => comments::ogg(&mut file),
         start if start[4..8] == *b"ftyp" => mp4::read(&mut file),
         start if start.starts_with(b"ID3") => id3v2::read(file),
         _ => id3v1(file),
     }
 }
 
-/// Reads the comments of a FLAC, Ogg Vorbis, or Opus file.
-fn comments(file: BufReader<File>) -> Option<Tags> {
-    let options = ParseOptions::new()
-        .read_properties(false)
-        .read_cover_art(false);
-    let file = Probe::new(file).options(options).guess_file_type().ok()?;
-    let file = file.read().ok()?;
-    let tag = file.tag(TagType::VorbisComments)?;
-    Some(Tags {
-        title: comment(tag, ItemKey::TrackTitle),
-        artist: comment(tag, ItemKey::TrackArtist),
-        album: comment(tag, ItemKey::AlbumTitle),
-        year: tag.date().map_or(0, |date| date.year),
-    })
-}
-
-/// Of several comments with one name, the last one counts.
-fn comment(tag: &Tag, key: ItemKey) -> Vec<u8> {
-    let last = tag.get_strings(key).last().unwrap_or_default();
-    trim(last.as_bytes()).to_vec()
+/// The next bytes of a file, or nothing when it has fewer.
+fn take(file: &mut impl Read, count: u64) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let read = file.take(count).read_to_end(&mut bytes).ok()?;
+    (read as u64 == count).then_some(bytes)
 }
 
 /// Reads the tag of 128 bytes at the end of a file: `TAG`, 30 bytes each for the title, the

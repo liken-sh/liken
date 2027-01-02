@@ -18,8 +18,6 @@ path = "src/main.rs"
 unsafe_code = "forbid"
 
 [dependencies]
-# lofty reads the comments of a FLAC, Ogg Vorbis, or Opus file.
-lofty = "=0.26.0"
 serde = { version = "=1.0.230", features = ["derive"] }
 # raw_value passes a presentation block on byte for byte.
 serde_json = { version = "=1.0.157", features = ["raw_value"] }

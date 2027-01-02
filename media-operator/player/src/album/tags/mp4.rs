@@ -6,7 +6,7 @@
 use std::fs::File;
 use std::io::{BufReader, Read};
 
-use super::{Tags, number, trim};
+use super::{Tags, number, take, trim};
 
 /// The atoms that are items with a value. An atom named `----` has the name of its item in it.
 const ITEMS: [&[u8]; 19] = [
@@ -46,7 +46,7 @@ pub fn read(file: &mut BufReader<File>) -> Option<Tags> {
                 }
             },
             name if ITEMS.contains(&name.as_slice()) => {
-                let data = take(file, size.wrapping_sub(8))?;
+                let data = take(file, size.wrapping_sub(8).into())?;
                 (name.to_vec(), value(name, &data)?)
             }
             _ => {
@@ -83,12 +83,6 @@ fn header(file: &mut BufReader<File>) -> Option<Option<(u32, [u8; 4])>> {
     }
 }
 
-fn take(file: &mut BufReader<File>, count: u32) -> Option<Vec<u8>> {
-    let mut bytes = Vec::new();
-    let read = file.take(count.into()).read_to_end(&mut bytes).ok()?;
-    (read as u64 == u64::from(count)).then_some(bytes)
-}
-
 /// Skips the atom whose header was read. The size includes the header.
 fn skip(file: &mut BufReader<File>, size: u32) -> Option<()> {
     file.seek_relative(size.wrapping_sub(8).into()).ok()
@@ -122,7 +116,7 @@ fn custom(file: &mut BufReader<File>, mut size: u32) -> Option<Option<(Vec<u8>, 
     while size > 8 {
         let (length, part) = header(file)??;
         size = size.checked_sub(length)?;
-        let data = take(file, length.wrapping_sub(8))?;
+        let data = take(file, length.wrapping_sub(8).into())?;
         let data = data.get(4..)?.to_vec();
         match &part {
             b"mean" => program = data,

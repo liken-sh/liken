@@ -1,5 +1,117 @@
 [
   {
+    "name": "comments",
+    "tracks": [
+      {
+        "file": "01 - text that is not utf-8.flac",
+        "bytes": [
+          70,
+          234,
+          116,
+          101,
+          115
+        ]
+      },
+      {
+        "file": "02 - a comment without a sign.flac",
+        "title": "a comment without a sign"
+      },
+      {
+        "file": "03 - a picture.flac",
+        "title": "Nuages"
+      },
+      {
+        "file": "04 - a picture of an unknown kind.flac",
+        "title": "a picture of an unknown kind"
+      },
+      {
+        "file": "05 - a picture that is cut.flac",
+        "title": "a picture that is cut"
+      },
+      {
+        "file": "06 - no last block.flac",
+        "title": "no last block"
+      },
+      {
+        "file": "07 - two blocks of comments.flac",
+        "title": "Fêtes"
+      },
+      {
+        "file": "08 - a cut comment.flac",
+        "title": "a cut comment"
+      },
+      {
+        "file": "09 - a longer last block.flac",
+        "title": "Nuages"
+      },
+      {
+        "file": "10 - a picture in a comment.flac",
+        "title": "Nuages"
+      },
+      {
+        "file": "11 - a picture that is not base64.flac",
+        "title": "a picture that is not base64"
+      },
+      {
+        "file": "12 - a picture with a wrong sign.flac",
+        "title": "a picture with a wrong sign"
+      },
+      {
+        "file": "13 - a picture with lines.flac",
+        "title": "Nuages"
+      },
+      {
+        "file": "14 - a title with a sign.flac",
+        "title": "a = b"
+      },
+      {
+        "file": "21 - a packet on two pages.ogg",
+        "title": "Nuages"
+      },
+      {
+        "file": "22 - a wrong checksum.ogg",
+        "title": "a wrong checksum"
+      },
+      {
+        "file": "23 - a page that goes on from nothing.ogg",
+        "title": "a page that goes on from nothing"
+      },
+      {
+        "file": "24 - two streams.ogg",
+        "title": "Nuages"
+      },
+      {
+        "file": "25 - no comments.ogg",
+        "title": "no comments"
+      },
+      {
+        "file": "26 - text that is not utf-8.ogg",
+        "bytes": [
+          70,
+          234,
+          116,
+          101,
+          115
+        ]
+      },
+      {
+        "file": "27 - bytes between the pages.ogg",
+        "title": "bytes between the pages"
+      },
+      {
+        "file": "28 - a cut page.ogg",
+        "title": "a cut page"
+      },
+      {
+        "file": "29 - three packets on a page.ogg",
+        "title": "Nuages"
+      }
+    ],
+    "artist": "",
+    "album": "",
+    "year": 1899
+  },
+  {
     "name": "every-format",
     "tracks": [
       {
