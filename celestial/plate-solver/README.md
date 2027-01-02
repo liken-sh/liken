@@ -113,38 +113,39 @@ seconds to finish. It leaves its socket behind, and the next server at the
 same path replaces it. It logs its start and its failures, and nothing about
 the questions.
 
-## Ask from Go
+## Ask from Rust
 
-The package `client` has a type for each question and answer:
+The crate `plate-solver-questions`, in [`questions/`](questions/), has a type
+for each question and answer. Its feature `client` adds a client:
 
-```go
-solver := client.New(client.Socket("/run/plate-solver/plate-solver.sock"))
-found, err := solver.Stars(ctx, client.StarsQuestion{Frame: "2026-12-22/0001.fits"})
-answer, err := solver.Solve(ctx, client.SolveQuestion{
-	Width: found.Width, Height: found.Height, Stars: found.Stars,
-	RADegrees: 10.68, DecDegrees: 41.27, RadiusDegrees: 2,
-	ScaleLow: 1.35, ScaleHigh: 1.65, Time: exposed,
-})
+```rust
+let solver = Client::new("/run/plate-solver/plate-solver.sock");
+let frame = "2026-12-22/0001.fits".into();
+let found = solver.stars(&stars::Question { frame }).await?;
+let answer = solver.solve(&solve::Question {
+    width: found.width, height: found.height, stars: found.stars,
+    ra_degrees: 10.68, dec_degrees: 41.27, radius_degrees: 2.0,
+    scale_low: 1.35, scale_high: 1.65, time: "2026-12-22T03:04:05Z".into(),
+}).await?;
 ```
 
 There are three ways not to get a solution:
 
-- **No match.** `err` is nil, `answer.Solution` is nil, and `answer.Reason`
+- **No match.** The answer is `solve::Answer::Unsolved`, and its `reason`
   says why. The frame can have clouds, or point somewhere else. When
-  `answer.LimitReached` is true, the time ran out first, so a smaller radius
-  or a better hint can help.
-- **No answer.** The error has `client.ErrNoAnswer` in its chain. The server
-  isn't there, or failed, or took longer than the context allows, or gave an
-  answer without a field that the client knows. The same question can have an
-  answer later. When the error also has `client.ErrUnfinishedFrame`, the
-  file is only the start of a frame. Ask again when the file changes, and not
-  forever: a file that was cut short for good has the same error.
-- **Refused.** The error is a `*client.RefusedError`. The question is
-  wrong, or the server has no catalog, and asking again doesn't help.
+  `limit_reached` is true, the time ran out first, so a smaller radius or a
+  better hint can help.
+- **No answer.** The error is `Failure::NoAnswer`. The server isn't there, or
+  failed, or gave an answer without a field that the client knows, or the
+  file is only the start of a frame. The same question can have an answer
+  later. Don't ask forever: a file that was cut short for good has the same
+  error.
+- **Refused.** The error is `Failure::Refused`. The question is wrong, or
+  the server has no catalog, and asking again doesn't help.
 
-The package `client/clienttest` has a fake server for a test. It works in
-a `testing/synctest` bubble, and its default answers are answers of the
-real server.
+The client has no limit for the time of an answer. To give up, drop the
+future, for example with a timeout. The connection then closes, and the
+server ends its work on the question.
 
 ## The questions
 
@@ -272,6 +273,6 @@ The rotation and the parity have the sign and the zero of astrometry.net's
 
 ## Development
 
-`make test` runs the checks of the server and of the client.
+`make test` runs the checks of the server and of the crate `questions/`.
 
 MIT. See [LICENSE](LICENSE).

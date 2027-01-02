@@ -145,6 +145,23 @@ func TestTheWaitForTheOutboxPodSaysWhatThePodWaitsFor(t *testing.T) {
 	}
 }
 
+// The operator has no image for the outbox pod, so there is no pod whose status
+// could say what is wrong.
+func TestATargetSaysThatTheOutboxPodHasNoImage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w := newWorld(t)
+		w.configure = withoutImages
+		w.outbox.set(func() { w.outbox.down = true })
+		w.put(targetsPath, target("m42", lights(1)))
+		w.put(reservationsPath, reservationIn(observatory.ReservationReady))
+		w.start(t)
+		waitUntil(t, func() bool { return w.imaging(t, "m42") == "False "+astrophotography.ReasonOutboxNotReady })
+		if got := w.imagingMessage(t, "m42"); !strings.Contains(got, framesImageVariable) {
+			t.Errorf("the Imaging message is %q, want the variable %s", got, framesImageVariable)
+		}
+	})
+}
+
 func TestAChangeDuringTheWaitForTheOutboxPod(t *testing.T) {
 	cases := []struct {
 		name   string

@@ -8,7 +8,7 @@ use field::{CAMERA, Camera, SkyStar, random};
 use plate_solver::catalog::{self, Catalog};
 use plate_solver::failure::Failure;
 use plate_solver::solution::{Parity, Solution};
-use plate_solver::solve::{Answer, Question, answer};
+use plate_solver::solve::{Answer, Question, Unsolved, answer};
 use plate_solver::stars::Star;
 
 struct Sky {
@@ -37,10 +37,10 @@ fn separation_arcseconds(a: (f64, f64), b: (f64, f64)) -> f64 {
 fn solution(question: &Question) -> Result<Solution, String> {
     match answer(&SKY.catalog, question).unwrap() {
         Answer::Solved(solution) => Ok(solution),
-        Answer::Unsolved {
+        Answer::Unsolved(Unsolved {
             reason,
             limit_reached,
-        } => {
+        }) => {
             assert!(!limit_reached, "only the server has a limit");
             Err(reason)
         }

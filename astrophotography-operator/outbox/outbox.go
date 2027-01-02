@@ -1,6 +1,5 @@
 // Package outbox is about a reservation's outbox claim: where frames go
-// in it, and the server of the outbox mode of the operator's binary,
-// which runs in the reservation's outbox pod. observatory-operator
+// in it, and the HTTP API of the reservation's outbox pod. observatory-operator
 // mounts the claim at /outbox in each camera's pod. This operator mounts
 // it at the same path in the outbox pods, which read centering frames,
 // and in the promotion Job, which moves frames to the archive. So the

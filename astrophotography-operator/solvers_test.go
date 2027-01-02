@@ -31,7 +31,7 @@ func TestASolverGetsItsDeploymentAndService(t *testing.T) {
 		}{
 			{"strategy", d.Spec.Strategy.Type, "Recreate"},
 			{"replicas", *d.Spec.Replicas, int32(1)},
-			{"image", pod.Containers[0].Image, testImages.operator},
+			{"image", pod.Containers[0].Image, testImages.frames},
 			{"args", strings.Join(pod.Containers[0].Args, " "), "solver --plate-solver /run/plate-solver/plate-solver.sock"},
 			{"sidecar", sidecar.Name + " " + sidecar.RestartPolicy, "plate-solver Always"},
 			{"sidecar image", sidecar.Image, testImages.plateSolver},
@@ -298,14 +298,21 @@ func TestAnotherCatalogReplacesTheDeployment(t *testing.T) {
 	})
 }
 
+// withoutImages makes an operator whose image is named by a digest alone, so it
+// can't name the image of its pods.
+func withoutImages(o *operator) {
+	o.images = podImages{}
+	_, o.imagesFault = framesImage("ghcr.io/liken-sh/astrophotography-operator@sha256:c0ffee")
+}
+
 func TestASolverIsNotReadyWithoutTheImagesOfItsPod(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		w := startWorkloads(t, func(o *operator) { o.images = podImages{} })
+		w := startWorkloads(t, withoutImages)
 		w.api.put(solversPath, solverObject("lab", nil))
 		settle()
 		ready := readyOf(w.solver(t, "lab"))
-		if ready.Reason != astrophotography.ReasonPodNotReady || ready.Message != errNoImages.Error() {
-			t.Errorf("Ready reason is %s (%s), want PodNotReady with the message of errNoImages", ready.Reason, ready.Message)
+		if ready.Reason != astrophotography.ReasonPodNotReady || !strings.Contains(ready.Message, framesImageVariable) {
+			t.Errorf("Ready reason is %s (%s), want PodNotReady and the variable to set", ready.Reason, ready.Message)
 		}
 		if _, held := objectOf[deployment](t, w.api, deploymentsPath, "observatory", "lab-solver"); held {
 			t.Error("a Deployment with no image")

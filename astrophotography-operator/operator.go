@@ -38,9 +38,10 @@ type operator struct {
 	metrics  *metrics
 	logs     io.Writer
 	// images are the images of the solver and outbox pods (images.go).
-	// They are empty when the leader could not find them, and then no
-	// solver or outbox pod is created.
-	images podImages
+	// When the leader could not find them, imagesFault has the reason, and
+	// no solver or outbox pod is created.
+	images      podImages
+	imagesFault error
 
 	changed *changeNotifier
 	stores  *stores

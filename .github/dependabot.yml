@@ -43,7 +43,6 @@ updates:
       - /bluetooth-operator
       - /bluetooth-operator/docs
       - /brand
-      - /celestial/plate-solver
       - /celestial/sky
       - /ci
       - /display-operator
@@ -94,7 +93,7 @@ updates:
       - dependency-name: sigs.k8s.io/*
   - package-ecosystem: cargo
     directories:
-      - /audio-operator/capture
+      - /astrophotography-operator/frames
       - /audio-operator/daemons
       - /audio-operator/realtime
       - /brand/iced
@@ -102,7 +101,6 @@ updates:
       - /celestial/sky
       - /display-operator/capture
       - /display-operator/compositor
-      - /evdev
       - /kubernetes/metricsport
       - /kubernetes/podtls
       - /kubernetes/supervise
@@ -116,7 +114,6 @@ updates:
       - /library-operator/volume
       - /media-operator
       - /media-operator/player
-      - /media-operator/sidecar
       - /media-screen
       - /midi-operator
       - /midi-operator/chord

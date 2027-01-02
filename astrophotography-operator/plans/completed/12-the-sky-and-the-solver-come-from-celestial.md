@@ -9,9 +9,10 @@ drills under [Proof](#proof) have not run. What [plan
 and [plan 10](../10-planetary-and-solar-imaging.md) need of `sky` stays in
 those plans.
 
-On 2027-01-02, [plan 15](../15-the-solver-and-the-outbox-in-rust.md)
-proposed to reverse one decision of this plan: the worker and the solver
-move from the Go binary to Rust, and the worker becomes `outbox`.
+On 2027-01-02, [plan 15](15-the-solver-and-the-outbox-in-rust.md)
+reversed one decision of this plan: the worker and the solver moved from
+the Go binary to a Rust program, and the worker became `outbox`. The Go
+client of `plate-solver` is now a Rust one.
 
 ## The problem
 

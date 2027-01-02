@@ -31,6 +31,4 @@ threshold:
   # promote/ and catalog/: file system errors from a sync, a stat, or a
   # read after an open, and the fallback for a share that refuses
   # RENAME_NOREPLACE, which tmpfs never does.
-  #
-  # outbox/: a centering frame that matches and then cannot be removed.
   total: 97

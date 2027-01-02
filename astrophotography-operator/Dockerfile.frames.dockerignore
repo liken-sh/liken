@@ -1,0 +1,7 @@
+# The image is the Rust program, so a change to a test or to the operator doesn't
+# build it again.
+*
+!frames/Cargo.toml
+!frames/Cargo.lock
+!frames/src/
+!frames/static-libc.sh

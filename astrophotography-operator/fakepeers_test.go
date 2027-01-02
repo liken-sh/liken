@@ -16,7 +16,6 @@ import (
 	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 	"github.com/liken-sh/liken/astrophotography-operator/outbox"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
-	platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
 )
 
 // labCatalog is the catalog of the solver in the lab fleet.
@@ -79,7 +78,7 @@ func (f *fakePeers) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.extracts = append(f.extracts, request)
 		width := 4.93
 		response = outbox.ExtractResponse{
-			Width: 1280, Height: 1024, Found: f.stars, Stars: []platesolver.Star{{X: 1, Y: 2, Flux: 3}}, MedianFWHM: &width,
+			Width: 1280, Height: 1024, Found: f.stars, Stars: []solver.Star{{X: 1, Y: 2, Flux: 3}}, MedianFWHM: &width,
 		}
 	default:
 		http.NotFound(w, r)
@@ -94,7 +93,7 @@ func (f *fakePeers) solve(request solver.SolveRequest) solver.SolveResponse {
 	}
 	response := solver.SolveResponse{
 		Solved: true, Center: &coordinates.Position{RA: request.Center.RA, Dec: request.Center.Dec + f.reach},
-		Scale: (request.ScaleLow + request.ScaleHigh) / 2, Rotation: 180, Parity: platesolver.Negative, Matched: 40,
+		Scale: (request.ScaleLow + request.ScaleHigh) / 2, Rotation: 180, Parity: solver.Negative, Matched: 40,
 	}
 	if len(f.solutions) > 0 {
 		response, f.solutions = f.solutions[0], f.solutions[1:]

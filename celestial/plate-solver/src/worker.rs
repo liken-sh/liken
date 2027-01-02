@@ -117,10 +117,10 @@ impl Workers {
             // search that ended: it tries something else.
             Err(_) if name == "solve" => {
                 let limit = self.limit.as_secs_f64();
-                let answer = solve::Answer::Unsolved {
+                let answer = solve::Answer::Unsolved(solve::Unsolved {
                     reason: format!("no match within the limit of {limit} seconds"),
                     limit_reached: true,
-                };
+                });
                 serde_json::to_value(answer).map_err(|e| internal(&e))
             }
             Err(_) => {

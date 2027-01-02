@@ -18,11 +18,12 @@ You need:
   uses `m42` in the namespace `observatory`.
 * A telescope that `observatory-operator` runs, such as the `east`
   telescope of its example observatory of INDI simulators.
-* A cluster that can pull the image `ghcr.io/liken-sh/plate-solver`. For
-  each reservation, the operator starts an outbox pod that mounts the
-  outbox claim. It reports the outbox's free space, and `plate-solver`
-  beside it finds the stars in a centering frame. The operator starts no
-  exposure until the outbox pod responds.
+* A cluster that can pull the images `ghcr.io/liken-sh/plate-solver` and
+  `ghcr.io/liken-sh/astrophotography-operator-frames`. For each
+  reservation, the operator starts an outbox pod that mounts the outbox
+  claim. It reports the outbox's free space, and `plate-solver` beside it
+  finds the stars in a centering frame. The operator starts no exposure
+  until the outbox pod responds.
 * For a target with `centering`, a `Solver` that is `Ready`
   ([Set up a solver](https://liken.sh/astrophotography/docs/guides/set-up-a-solver/)). Without one, the
   operator images the target without centering it.

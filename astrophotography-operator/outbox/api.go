@@ -1,8 +1,9 @@
 package outbox
 
-import platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
+import "github.com/liken-sh/liken/astrophotography-operator/solver"
 
-// The HTTP API of the outbox mode, which the operator calls. The
+// The HTTP API of an outbox pod, which the operator calls and the Rust
+// program in frames/ serves. The tests of both read testdata/answers.json. The
 // operator runs one outbox pod for each Reservation that is Activating
 // or Ready and has an outbox. The pod mounts the outbox and reports its
 // contents and free space. plate-solver runs beside it with the same
@@ -19,7 +20,7 @@ const (
 	// PathExtract accepts a POST with an ExtractRequest and returns an
 	// ExtractResponse.
 	PathExtract = "/extract"
-	// PathOutbox accepts a GET and returns an ContentsResponse.
+	// PathOutbox accepts a GET and returns a ContentsResponse.
 	PathOutbox = "/outbox"
 	// PathCentering accepts a DELETE of PathCentering + <FRAMEID> and
 	// deletes that centering frame from the outbox.
@@ -42,8 +43,8 @@ type ExtractResponse struct {
 	Height int `json:"height"`
 	// Found is the number of stars in the frame. Stars lists only the
 	// brightest of them, brightest first, up to a limit of plate-solver.
-	Found int                `json:"found"`
-	Stars []platesolver.Star `json:"stars"`
+	Found int           `json:"found"`
+	Stars []solver.Star `json:"stars"`
 	// MedianFWHM is the median full width at half maximum of the stars, in
 	// pixels. It is nil when no star has a width, which says nothing about
 	// the focus.

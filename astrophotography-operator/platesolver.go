@@ -4,7 +4,7 @@ package main
 // the sky. It is a program of its own, from celestial/plate-solver. It runs
 // as a native sidecar in each outbox pod, where it reads the frames of
 // the outbox, and in each solver's pod, where it reads the star catalog.
-// The operator's binary in the same pod asks it over a Unix socket.
+// The program of frames/ in the same pod asks it over a Unix socket.
 //
 // A native sidecar is an init container with the restartPolicy Always. The
 // kubelet starts the other container after its startup probe passes, and

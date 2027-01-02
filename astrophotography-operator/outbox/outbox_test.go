@@ -44,20 +44,21 @@ func TestFramePathUploadAndParseAgree(t *testing.T) {
 	}
 }
 
-func TestParseRefusesWhatNoFrameIs(t *testing.T) {
-	cases := []struct{ name, path string }{
-		{"a file of the camera's directory", "east-main/stray.fits"},
-		{"a file of the reservation's directory", "east-main/east-tonight/stray.fits"},
-		{"a file that is no FITS file", "east-main/east-tonight/m42/M42_0001.xisf"},
-		{"an absolute path", "/outbox/east-main/east-tonight/m42/M42_0001.fits"},
-		{"an empty part", "east-main//m42/M42_0001.fits"},
-		{"a part that leaves the outbox", "east-main/east-tonight/m42/../M42_0001.fits"},
-		{"a centering frame in a subdirectory", "east-main/east-tonight/_centering/a/b.fits"},
+// The outbox pod reads paths by the same layout, in frames/src/layout.rs, and
+// its tests read the same file.
+func TestParseReadsThePathsThatTheOutboxPodReads(t *testing.T) {
+	type path struct {
+		Path, Camera, Reservation, Target, Name, Refused string
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			if frame, err := Parse(c.path); err == nil {
-				t.Errorf("Parse(%q) = %+v, want an error", c.path, frame)
+	for _, c := range fromFile[[]path](t, "testdata/paths.json") {
+		t.Run(c.Path, func(t *testing.T) {
+			frame, err := Parse(c.Path)
+			refused := ""
+			if err != nil {
+				refused = err.Error()
+			}
+			if want := (Frame{Camera: c.Camera, Reservation: c.Reservation, Target: c.Target, Name: c.Name}); frame != want || refused != c.Refused {
+				t.Errorf("Parse = %+v, %q; want %+v, %q", frame, refused, want, c.Refused)
 			}
 		})
 	}

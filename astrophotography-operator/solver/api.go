@@ -1,7 +1,7 @@
-// Package solver is the binary's solver mode. It runs in the pod of a
-// Solver, beside plate-solver, which has the star catalog. The mode serves
-// HTTP to the operator, and asks plate-solver each question over a Unix
-// socket. This file defines the HTTP API that the operator calls.
+// Package solver has the types of the HTTP API of a Solver's pod, which the
+// operator calls. The Rust program in frames/ serves it, and asks the
+// plate-solver beside it, which has the star catalog. The tests of both read
+// testdata/answers.json.
 //
 // A request that fails gets a status other than 2xx and a line of text
 // that gives the reason. 503 means that plate-solver gave no answer, so
@@ -14,7 +14,6 @@ import (
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
 	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
-	platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
 )
 
 // Port is the port that the solver listens on and its Service exposes.
@@ -35,9 +34,9 @@ const (
 // expects the frame to point.
 type SolveRequest struct {
 	// Width and Height are the size of the frame in pixels.
-	Width  int                `json:"width"`
-	Height int                `json:"height"`
-	Stars  []platesolver.Star `json:"stars"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	Stars  []Star `json:"stars"`
 	// Center is the expected center, J2000, in degrees, and Radius is how
 	// far from it the frame can point, in degrees.
 	Center coordinates.Position `json:"center"`
@@ -50,6 +49,25 @@ type SolveRequest struct {
 	// year to year, and the solver puts each one where it was then.
 	Time time.Time `json:"time"`
 }
+
+// Star is where a star is in a frame, and how bright. plate-solver's README
+// says what each field means.
+type Star struct {
+	X    float64 `json:"x"`
+	Y    float64 `json:"y"`
+	Flux float64 `json:"flux"`
+}
+
+// Parity is which way around a frame shows the sky, by the names of
+// astrometry.net.
+type Parity string
+
+const (
+	// Positive is a frame that shows the sky as the eye does.
+	Positive Parity = "positive"
+	// Negative is a frame that is a mirror image of the sky.
+	Negative Parity = "negative"
+)
 
 // SolveResponse says where a frame points, or why its stars match nothing.
 type SolveResponse struct {
@@ -67,9 +85,7 @@ type SolveResponse struct {
 	// and 90 is east.
 	Scale    float64 `json:"scale,omitempty"`
 	Rotation float64 `json:"rotation,omitempty"`
-	// Parity is positive for a frame that shows the sky as the eye does,
-	// and negative for a mirror image.
-	Parity platesolver.Parity `json:"parity,omitempty"`
+	Parity   Parity  `json:"parity,omitempty"`
 	// Matched is how many of the stars are on a star of the catalog.
 	Matched int `json:"matched,omitempty"`
 }

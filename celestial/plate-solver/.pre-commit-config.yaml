@@ -20,27 +20,7 @@ repos:
     hooks:
       - id: cargo-fmt
         name: cargo fmt
-        entry: bash -c 'cargo fmt --check'
+        entry: bash -c 'cargo fmt --all --check'
         language: system
         files: \.rs$|^Cargo\.(toml|lock)$|^rust-toolchain\.toml$
-        pass_filenames: false
-      - id: gofmt
-        name: gofmt
-        entry: bash -c 'test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }'
-        language: system
-        files: \.go$
-        pass_filenames: false
-      - id: go-vet
-        name: go vet
-        entry: go vet ./...
-        language: system
-        files: \.go$|^go\.(mod|sum)$
-        pass_filenames: false
-      - id: go-mod-tidy
-        name: go mod tidy
-        # `-diff` prints what tidy would change and writes nothing, so a
-        # stale go.mod fails the commit instead of changing under it.
-        entry: bash -c 'go mod tidy -diff'
-        language: system
-        files: \.go$|^go\.(mod|sum)$
         pass_filenames: false

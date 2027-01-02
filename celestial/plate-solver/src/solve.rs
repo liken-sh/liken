@@ -10,15 +10,15 @@ use celestial_solver::match_field::MatchParams;
 use celestial_solver::metadata::image_metadata::ImageMetadata;
 use celestial_solver::solve::{SolveParams, solve_stars};
 use celestial_time::julian::JulianDate;
+pub use plate_solver_questions::solve::{Answer, Question, Unsolved};
 use rayon::prelude::*;
-use serde::{Deserialize, Serialize, Serializer};
 
 use crate::catalog::Catalog;
 use crate::cones;
 use crate::detections;
 use crate::failure::{Failure, short};
 use crate::fits::LONGEST_SIDE;
-use crate::solution::{self, LEAST_MATCHED, Solution, Verdict};
+use crate::solution::{self, LEAST_MATCHED, Verdict};
 use crate::stars::Star;
 
 /// The most stars of a question. A longer list is not from `stars`.
@@ -50,81 +50,12 @@ const MOST_CONES: f64 = 100_000.0;
 /// whose center is at the end of the reach.
 const MARGIN: f64 = 1.2;
 
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Question {
-    /// The size of the frame that the stars are from, in pixels.
-    pub width: usize,
-    pub height: usize,
-    /// The stars, in any order.
-    pub stars: Vec<Star>,
-    /// The expected center of the frame, ICRS.
-    pub ra_degrees: f64,
-    pub dec_degrees: f64,
-    /// How far from there the center can be.
-    pub radius_degrees: f64,
-    /// The range of the plate scale, in arcseconds per pixel.
-    pub scale_low: f64,
-    pub scale_high: f64,
-    /// When the frame was exposed, RFC 3339. The solver moves each star of
-    /// the catalog to where it was then.
-    pub time: String,
-}
-
-/// The JSON has a field `solved`, and beside it the fields of the variant.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Answer {
-    Solved(Solution),
-    Unsolved {
-        /// Why the stars have no solution.
-        reason: String,
-        /// Whether the time ran out before the search ended, so the frame can
-        /// still be somewhere in the radius.
-        limit_reached: bool,
-    },
-}
-
-impl Answer {
-    fn unsolved(reason: String) -> Self {
-        Self::Unsolved {
-            reason,
-            limit_reached: false,
-        }
-    }
-}
-
-impl Serialize for Answer {
-    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        #[derive(Serialize)]
-        struct Solved<'a> {
-            solved: bool,
-            #[serde(flatten)]
-            solution: &'a Solution,
-        }
-        #[derive(Serialize)]
-        #[serde(rename_all = "camelCase")]
-        struct Unsolved<'a> {
-            solved: bool,
-            reason: &'a str,
-            limit_reached: bool,
-        }
-        match self {
-            Self::Solved(solution) => Solved {
-                solved: true,
-                solution,
-            }
-            .serialize(serializer),
-            Self::Unsolved {
-                reason,
-                limit_reached,
-            } => Unsolved {
-                solved: false,
-                reason,
-                limit_reached: *limit_reached,
-            }
-            .serialize(serializer),
-        }
-    }
+/// The answer of a search that ended without a match.
+fn unsolved(reason: String) -> Answer {
+    Answer::Unsolved(Unsolved {
+        reason,
+        limit_reached: false,
+    })
 }
 
 /// A question that was checked.
@@ -142,7 +73,7 @@ pub fn answer(catalog: &Catalog, question: &Question) -> Result<Answer, Failure>
     let count = search.stars.len();
     if count < LEAST_MATCHED {
         let reason = format!("{count} stars are too few to match, which takes {LEAST_MATCHED}");
-        return Ok(Answer::unsolved(reason));
+        return Ok(unsolved(reason));
     }
     let half_diagonal = search.half_diagonal();
     let cones = cones::around(search.hint, search.radius, REACH * half_diagonal);
@@ -158,7 +89,7 @@ pub fn answer(catalog: &Catalog, question: &Question) -> Result<Answer, Failure>
             return found;
         }
     }
-    Ok(Answer::unsolved(format!(
+    Ok(unsolved(format!(
         "no stars of the catalog within {} degrees match the {} stars",
         search.radius,
         question.stars.len()
@@ -280,7 +211,7 @@ impl Search {
             Verdict::Accepted(solution) => Some(Answer::Solved(solution)),
             Verdict::Rejected => None,
             // The match is real, so no other place has a better one.
-            Verdict::NoCenter(reason) => Some(Answer::unsolved(reason)),
+            Verdict::NoCenter(reason) => Some(unsolved(reason)),
         })
     }
 }

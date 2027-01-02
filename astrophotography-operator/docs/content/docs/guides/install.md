@@ -65,12 +65,21 @@ The base creates:
 
 Later, the operator creates a `Deployment` and a `Service` for each
 `Solver` and for each reservation it holds, in that resource's
-namespace. Their pods run the operator's own image with `plate-solver`
-beside it. The operator reads the image of `plate-solver` from its
-environment variable `ASTROPHOTOGRAPHY_PLATE_SOLVER_IMAGE`. The base
-makes kustomize change that variable too, so the entry under `images:`
-above sets it. If you write your own manifests, set the variable to the
-full image reference.
+namespace. Their pods run two images:
+
+* `ghcr.io/liken-sh/astrophotography-operator-frames` has the program that
+  answers the operator. The operator makes the name from the image of its
+  own container, with the suffix `-frames` and the same tag, so you don't
+  set it. If you copy the operator's image to a registry of your own, copy
+  this one beside it. If you name the operator's image by a digest
+  alone, it has no tag: set the environment variable
+  `ASTROPHOTOGRAPHY_FRAMES_IMAGE` of the operator to the full image
+  reference.
+* `ghcr.io/liken-sh/plate-solver` runs beside it. The operator reads its
+  image from the environment variable
+  `ASTROPHOTOGRAPHY_PLATE_SOLVER_IMAGE`. The base makes kustomize change
+  that variable too, so the entry under `images:` above sets it. If you
+  write your own manifests, set the variable to the full image reference.
 
 This site also serves the [manifests](/deploy/kustomization.yaml) as
 raw YAML, so you can read them first or write your own.

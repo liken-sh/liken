@@ -1,0 +1,13 @@
+[
+  {"path": "east-main/east-tonight/m42/M42/2026-10-12/Luminance/M42_Luminance_300s_20261012T231506Z_4f2a9c01d3e7.fits", "camera": "east-main", "reservation": "east-tonight", "target": "m42", "name": "M42/2026-10-12/Luminance/M42_Luminance_300s_20261012T231506Z_4f2a9c01d3e7"},
+  {"path": "east-main/east-tonight/m42/M42_0001.fits", "camera": "east-main", "reservation": "east-tonight", "target": "m42", "name": "M42_0001"},
+  {"path": "east-main/east-tonight/_centering/0199d3a0-0000-7000-8000-000000000001.fits", "camera": "east-main", "reservation": "east-tonight", "name": "0199d3a0-0000-7000-8000-000000000001"},
+  {"path": "east-main/stray.fits", "refused": "\"east-main/stray.fits\" is not inside a target's directory or the _centering directory"},
+  {"path": "east-main/east-tonight/stray.fits", "refused": "\"east-main/east-tonight/stray.fits\" is not inside a target's directory or the _centering directory"},
+  {"path": "east-main/east-tonight/m42/M42_0001.xisf", "refused": "\"east-main/east-tonight/m42/M42_0001.xisf\" is not a .fits file"},
+  {"path": "/outbox/east-main/east-tonight/m42/M42_0001.fits", "refused": "\"/outbox/east-main/east-tonight/m42/M42_0001.fits\" has an empty, '.', or '..' path element"},
+  {"path": "east-main//m42/M42_0001.fits", "refused": "\"east-main//m42/M42_0001.fits\" has an empty, '.', or '..' path element"},
+  {"path": "east-main/./m42/M42_0001.fits", "refused": "\"east-main/./m42/M42_0001.fits\" has an empty, '.', or '..' path element"},
+  {"path": "east-main/east-tonight/m42/../M42_0001.fits", "refused": "\"east-main/east-tonight/m42/../M42_0001.fits\" has an empty, '.', or '..' path element"},
+  {"path": "east-main/east-tonight/_centering/a/b.fits", "refused": "\"east-main/east-tonight/_centering/a/b.fits\" is in a subdirectory of _centering, which holds only files"}
+]

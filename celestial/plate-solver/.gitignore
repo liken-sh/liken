@@ -3,6 +3,5 @@
 
 # The coverage data that the gates measure, and the page that `make
 # coverage-report` draws from it. CI writes them on every run.
-/coverage.out
 /coverage-plate-solver.xml
 /coverage.html

@@ -8,7 +8,12 @@
 .DELETE_ON_ERROR:
 
 .PHONY: test
-test: test-go test-docs
+test: test-go test-frames test-docs
+
+# The program of the outbox pods and the solver pods.
+.PHONY: test-frames
+test-frames:
+	$(MAKE) -C frames test
 
 # -race with -covermode=atomic runs the race check and writes the
 # coverage profile in one test run. go-test-coverage is a `tool`
@@ -48,18 +53,22 @@ test-docs:
 		|| { git status --short -- skills; exit 1; }
 	$(MAKE) -C docs build
 
-# Writes the coverage profile as one HTML page for the site. `test`
+# Writes the coverage of the Go programs and of frames/ as one HTML page for the site. `test`
 # does not depend on it, because only the gate decides whether a change
 # passes. coverage is a `tool` of the docs module, so the command runs
 # from docs/ with paths relative to it.
 .PHONY: coverage-report
-coverage-report: coverage.out
+coverage-report: coverage.out coverage-frames.xml
 	cd docs && go tool coverage \
 		-title astrophotography-operator \
 		-root .. \
 		-out ../coverage.html \
-		-label Go ../coverage.out
+		-label Go -label "Rust (frames)" \
+		../coverage.out ../coverage-frames.xml
 
 # Runs the tests first when there is no profile to draw.
 coverage.out:
 	$(MAKE) test-go
+
+coverage-frames.xml:
+	$(MAKE) test-frames

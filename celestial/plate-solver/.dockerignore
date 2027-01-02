@@ -1,9 +1,6 @@
-# The images of the operators that import the Go client build with this
-# directory as the context named plate-solver, and read only the client from it.
+# The images of the programs that link the crate questions build with this
+# directory as the context named plate-solver, and read only the crate from it.
 # plate-solver's own image reads Dockerfile.dockerignore instead.
 *
-!go.mod
-!go.sum
-!client/
-client/clienttest/
-client/*_test.go
+!questions/Cargo.toml
+!questions/src/

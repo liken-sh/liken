@@ -12,8 +12,9 @@ operator connects to the telescope's INDI server as a client. If the
 telescope has a `Guider`, it also connects to PHD2's event server.
 The operator uses those connections to run the imaging session.
 
-The operator creates these workloads, which run its own image. The
-first argument of the binary is the mode (`modes.go`).
+The operator creates these workloads. The outbox pods and the solver pods
+run the program of `frames/`, a Rust crate with an image of its own. The
+promotion `Job` runs the operator's image with the argument `promote`.
 
 - An outbox `Deployment` in the reservation's namespace mounts the
   outbox claim, reports what is in it, and gives the stars of a centering
@@ -31,8 +32,9 @@ mount stays where it is, and the runner tries again
 
 The outbox pod and the solver pod each have the sidecar `plate-solver`, from
 `celestial/plate-solver`, which does the work on the frame and the stars
-(`platesolver.go`). The mode of our binary serves HTTP to the operator
-and asks the sidecar over a Unix socket. The kernel can end the sidecar
+(`platesolver.go`). The program of `frames/` serves HTTP to the operator
+and asks the sidecar over a Unix socket, with the client in
+`celestial/plate-solver/questions`. The kernel can end the sidecar
 for its memory, so the operator sends a request again when it gets a 503
 or no answer (`patientPeer`). A catalog is data under a license of its
 own, so it is never a default and never part of an image of ours that
@@ -62,8 +64,19 @@ packages also runs this component's tests. It reads only what
 `observatory-operator` publishes for a reservation's holder.
 `observatory-operator/AGENTS.md` describes the contract between them.
 
+The operator and `frames/` have to agree on the HTTP API and on the layout
+of an outbox. Both tests read the same files: `answers.json` in
+`outbox/testdata/` and `solver/testdata/`, and `outbox/testdata/paths.json`.
+A change to the API changes the Go types, the Rust types, and a case there.
+
+The frames in an outbox are the only copies of pictures that took a night.
+The program of `frames/` deletes centering frames and nothing else, and
+`frames/tests/pod/deletes.rs` has files that a wrong delete would reach.
+
 ## Finding things
 
+- `frames/` is the program of the outbox pods and the solver pods. Its
+  `Makefile` runs its checks.
 - `deploy/` contains the CRDs of `Target` and `Solver`, which are
   written by hand. The tests in `astrophotography/` compare them with
   the Go types through the API server's own validators.

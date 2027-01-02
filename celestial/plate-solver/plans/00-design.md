@@ -19,8 +19,8 @@ exposed.
 A Rust server links
 [`celestial-solver`](https://github.com/gaker/celestial) and answers two
 questions over HTTP with JSON on a Unix socket, as [`sky`](../../sky/) does.
-The [README](../README.md) documents the questions, and a Go client and a
-fake for tests are in `client/`.
+The [README](../README.md) documents the questions, and the crate
+`questions/` has their types and a client.
 
 - **Each question has a process.** A search in the library can't be
   stopped, and a thread can't be killed. A process ends when the time is up

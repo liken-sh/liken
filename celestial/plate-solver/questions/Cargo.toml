@@ -1,0 +1,29 @@
+# The questions of plate-solver and their answers, as types, for the server and
+# for the programs that ask it. The README of plate-solver documents each field.
+[package]
+name = "plate-solver-questions"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "plate_solver_questions"
+path = "src/lib.rs"
+
+[features]
+# Asks a server over its socket. The server itself leaves it out.
+client = ["dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:serde_json", "dep:tokio"]
+
+[dependencies]
+serde = { version = "=1.0.230", features = ["derive"] }
+
+http-body-util = { version = "=0.1.5", optional = true }
+hyper = { version = "=1.13.1", default-features = false, features = ["client", "http1"], optional = true }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio"], optional = true }
+serde_json = { version = "=1.0.157", optional = true }
+tokio = { version = "=1.55.0", default-features = false, features = ["macros", "net"], optional = true }
+
+[dev-dependencies]
+plate-solver-questions = { path = ".", features = ["client"] }
+tempfile = "=3.27.0"
+tokio = { version = "=1.55.0", default-features = false, features = ["io-util", "rt", "time"] }

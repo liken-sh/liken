@@ -60,12 +60,16 @@ func (w *work) reportOutboxAway(reason string, away error) error {
 	return w.setImaging(false, astrophotography.ReasonOutboxNotReady, message)
 }
 
-// outboxFault returns why a reservation's outbox pod can't start,
-// or "" when there is no pod or the pod has no such reason.
+// outboxFault returns why a reservation's outbox pod can't start, or "" when
+// nothing says so. Without an image the operator creates no pod, so then the
+// reason is the operator's own.
 func (o *operator) outboxFault(namespace, reservation string) string {
 	p := reportedPod(o.podsOf(namespace, outboxLabel, reservation))
-	if p == nil {
-		return ""
+	if p != nil {
+		return p.cannotStart()
 	}
-	return p.cannotStart()
+	if o.imagesFault != nil {
+		return o.imagesFault.Error()
+	}
+	return ""
 }

@@ -1,0 +1,192 @@
+[
+  {
+    "name": "a frame that solves",
+    "plateSolver": {"status": 200, "json": {"decDegrees": 40.2000191, "logOdds": 131.6, "matched": 20, "parity": "positive", "raDegrees": 120.300058, "rotationDegrees": 29.99, "scale": 1.999983, "solved": true}},
+    "request": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "center": {"ra": 120.3, "dec": 40.2}, "radius": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "question": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "raDegrees": 120.3, "decDegrees": 40.2, "radiusDegrees": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "answer": {"status": 200, "type": "application/json", "json": {"solved": true, "center": {"ra": 120.300058, "dec": 40.2000191}, "scale": 1.999983, "rotation": 29.99, "parity": "positive", "matched": 20}},
+    "log": "searched for 1 stars within 2 degrees of 120.3000, 40.2000 for TIME: the frame points at 120.3001, 40.2000, with 20 stars of the catalog"
+  },
+  {
+    "name": "a mirrored frame that is not turned",
+    "plateSolver": {"status": 200, "json": {"solved": true, "raDegrees": 83.8, "decDegrees": -5.4, "scale": 2, "rotationDegrees": 0, "parity": "negative", "matched": 31, "logOdds": 40.5}},
+    "request": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "center": {"ra": 120.3, "dec": 40.2}, "radius": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "question": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "raDegrees": 120.3, "decDegrees": 40.2, "radiusDegrees": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "answer": {"status": 200, "type": "application/json", "json": {"solved": true, "center": {"ra": 83.8, "dec": -5.4}, "scale": 2, "parity": "negative", "matched": 31}},
+    "log": "searched for 1 stars within 2 degrees of 120.3000, 40.2000 for TIME: the frame points at 83.8000, -5.4000, with 31 stars of the catalog"
+  },
+  {
+    "name": "a frame that matches nothing",
+    "plateSolver": {"status": 200, "json": {"solved": false, "reason": "no stars of the catalog within 2 degrees match the 1 stars", "limitReached": false}},
+    "request": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "center": {"ra": 120.3, "dec": 40.2}, "radius": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "question": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "raDegrees": 120.3, "decDegrees": 40.2, "radiusDegrees": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "answer": {"status": 200, "type": "application/json", "json": {"solved": false, "reason": "no stars of the catalog within 2 degrees match the 1 stars"}},
+    "log": "searched for 1 stars within 2 degrees of 120.3000, 40.2000 for TIME: no solution: no stars of the catalog within 2 degrees match the 1 stars"
+  },
+  {
+    "name": "a search that ran out of time",
+    "plateSolver": {"status": 200, "json": {"solved": false, "reason": "no match within the limit of 60 seconds", "limitReached": true}},
+    "request": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "center": {"ra": 120.3, "dec": 40.2}, "radius": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "question": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "raDegrees": 120.3, "decDegrees": 40.2, "radiusDegrees": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "answer": {"status": 200, "type": "application/json", "json": {"solved": false, "reason": "no match within the limit of 60 seconds", "limitReached": true}},
+    "log": "searched for 1 stars within 2 degrees of 120.3000, 40.2000 for TIME: no solution: no match within the limit of 60 seconds"
+  },
+  {
+    "name": "a request without any field",
+    "plateSolver": {"status": 400, "text": "scaleLow: 0 is not from 0.01 to 1000\n"},
+    "request": {"method": "POST", "path": "/solve", "json": {}},
+    "question": {"method": "POST", "path": "/solve", "json": {"width": 0, "height": 0, "stars": [], "raDegrees": 0, "decDegrees": 0, "radiusDegrees": 0, "scaleLow": 0, "scaleHigh": 0, "time": ""}},
+    "answer": {"status": 400, "type": "text/plain; charset=utf-8", "text": "plate-solver refused the question solve: scaleLow: 0 is not from 0.01 to 1000\n"},
+    "log": "searched for 0 stars within 0 degrees of 0.0000, 0.0000 for TIME: plate-solver refused the question solve: scaleLow: 0 is not from 0.01 to 1000"
+  },
+  {
+    "name": "a request with a field that the solver does not know",
+    "plateSolver": {"status": 200, "json": {"solved": false, "reason": "no match", "limitReached": false}},
+    "request": {"method": "POST", "path": "/solve", "json": {"later": 1, "width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "center": {"ra": 120.3, "dec": 40.2}, "radius": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "question": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "raDegrees": 120.3, "decDegrees": 40.2, "radiusDegrees": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "answer": {"status": 200, "type": "application/json", "json": {"solved": false, "reason": "no match"}},
+    "log": "searched for 1 stars within 2 degrees of 120.3000, 40.2000 for TIME: no solution: no match"
+  },
+  {
+    "name": "a question that plate-solver refuses",
+    "plateSolver": {"status": 400, "text": "scaleHigh: 2.2 is not from 3 to 12\n"},
+    "request": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "center": {"ra": 120.3, "dec": 40.2}, "radius": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "question": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "raDegrees": 120.3, "decDegrees": 40.2, "radiusDegrees": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "answer": {"status": 400, "type": "text/plain; charset=utf-8", "text": "plate-solver refused the question solve: scaleHigh: 2.2 is not from 3 to 12\n"},
+    "log": "searched for 1 stars within 2 degrees of 120.3000, 40.2000 for TIME: plate-solver refused the question solve: scaleHigh: 2.2 is not from 3 to 12"
+  },
+  {
+    "name": "a question that is too large for plate-solver",
+    "plateSolver": {"status": 413, "text": "reading a question of at most 1048576 bytes: length limit exceeded\n"},
+    "request": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "center": {"ra": 120.3, "dec": 40.2}, "radius": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "question": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "raDegrees": 120.3, "decDegrees": 40.2, "radiusDegrees": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "answer": {"status": 400, "type": "text/plain; charset=utf-8", "text": "plate-solver refused the question solve: reading a question of at most 1048576 bytes: length limit exceeded\n"},
+    "log": "searched for 1 stars within 2 degrees of 120.3000, 40.2000 for TIME: plate-solver refused the question solve: reading a question of at most 1048576 bytes: length limit exceeded"
+  },
+  {
+    "name": "a solve that fails",
+    "plateSolver": {"status": 500, "text": "running a process: it ended with signal: 9 (SIGKILL)\n"},
+    "request": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "center": {"ra": 120.3, "dec": 40.2}, "radius": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "question": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "raDegrees": 120.3, "decDegrees": 40.2, "radiusDegrees": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "answer": {"status": 503, "type": "text/plain; charset=utf-8", "text": "plate-solver gave no answer to the question solve: 500 Internal Server Error: running a process: it ended with signal: 9 (SIGKILL)\n"},
+    "log": "searched for 1 stars within 2 degrees of 120.3000, 40.2000 for TIME: plate-solver gave no answer to the question solve: 500 Internal Server Error: running a process: it ended with signal: 9 (SIGKILL)"
+  },
+  {
+    "name": "a question that plate-solver did not get in time",
+    "plateSolver": {"status": 408, "text": "the question did not end within 5s\n"},
+    "request": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "center": {"ra": 120.3, "dec": 40.2}, "radius": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "question": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "raDegrees": 120.3, "decDegrees": 40.2, "radiusDegrees": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "answer": {"status": 503, "type": "text/plain; charset=utf-8", "text": "plate-solver gave no answer to the question solve: 408 Request Timeout: the question did not end within 5s\n"},
+    "log": "searched for 1 stars within 2 degrees of 120.3000, 40.2000 for TIME: plate-solver gave no answer to the question solve: 408 Request Timeout: the question did not end within 5s"
+  },
+  {
+    "name": "a solution without a field",
+    "plateSolver": {"status": 200, "json": {"solved": true, "raDegrees": 83.8, "decDegrees": -5.4, "scale": 2, "rotationDegrees": 0, "parity": "negative", "matched": 31}},
+    "request": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "center": {"ra": 120.3, "dec": 40.2}, "radius": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "question": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "raDegrees": 120.3, "decDegrees": 40.2, "radiusDegrees": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "answer": {"status": 503, "type": "text/plain; charset=utf-8", "textStarts": "plate-solver gave no answer to the question solve: "},
+    "logStarts": "searched for 1 stars within 2 degrees of 120.3000, 40.2000 for TIME: plate-solver gave no answer to the question solve: "
+  },
+  {
+    "name": "an unsolved answer that does not say whether the time ran out",
+    "plateSolver": {"status": 200, "json": {"solved": false, "reason": "no match"}},
+    "request": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "center": {"ra": 120.3, "dec": 40.2}, "radius": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "question": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "raDegrees": 120.3, "decDegrees": 40.2, "radiusDegrees": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "answer": {"status": 503, "type": "text/plain; charset=utf-8", "textStarts": "plate-solver gave no answer to the question solve: "},
+    "logStarts": "searched for 1 stars within 2 degrees of 120.3000, 40.2000 for TIME: plate-solver gave no answer to the question solve: "
+  },
+  {
+    "name": "an answer that is not JSON",
+    "plateSolver": {"status": 200, "text": "nope"},
+    "request": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "center": {"ra": 120.3, "dec": 40.2}, "radius": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "question": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "raDegrees": 120.3, "decDegrees": 40.2, "radiusDegrees": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "answer": {"status": 503, "type": "text/plain; charset=utf-8", "textStarts": "plate-solver gave no answer to the question solve: "},
+    "logStarts": "searched for 1 stars within 2 degrees of 120.3000, 40.2000 for TIME: plate-solver gave no answer to the question solve: "
+  },
+  {
+    "name": "a solve while plate-solver is away",
+    "request": {"method": "POST", "path": "/solve", "json": {"width": 1280, "height": 1024, "stars": [{"x": 1.5, "y": 2, "flux": 300}], "center": {"ra": 120.3, "dec": 40.2}, "radius": 2, "scaleLow": 1.8, "scaleHigh": 2.2, "time": "2026-12-22T03:04:05.123456789Z"}},
+    "answer": {"status": 503, "type": "text/plain; charset=utf-8", "textStarts": "plate-solver gave no answer to the question solve: "},
+    "logStarts": "searched for 1 stars within 2 degrees of 120.3000, 40.2000 for TIME: plate-solver gave no answer to the question solve: "
+  },
+  {
+    "name": "a request that is not JSON",
+    "request": {"method": "POST", "path": "/solve", "text": "{"},
+    "answer": {"status": 400, "type": "text/plain; charset=utf-8", "textStarts": "reading the request: "}
+  },
+  {
+    "name": "a request without a body",
+    "request": {"method": "POST", "path": "/solve"},
+    "answer": {"status": 400, "type": "text/plain; charset=utf-8", "textStarts": "reading the request: "}
+  },
+  {
+    "name": "a width that is not a number",
+    "request": {"method": "POST", "path": "/solve", "json": {"width": "wide"}},
+    "answer": {"status": 400, "type": "text/plain; charset=utf-8", "textStarts": "reading the request: "}
+  },
+  {
+    "name": "a request over 1 MiB",
+    "request": {"method": "POST", "path": "/solve", "spaces": 1048577},
+    "answer": {"status": 400, "type": "text/plain; charset=utf-8", "textStarts": "reading the request: "}
+  },
+  {
+    "name": "the catalog",
+    "plateSolver": {"status": 200, "json": {"catalog": {"epoch": 2017.5, "limitingMagnitude": 16.0, "release": "DR4", "stars": 12000}, "frames": true}},
+    "request": {"method": "GET", "path": "/catalog"},
+    "question": {"method": "GET", "path": "/ready"},
+    "answer": {"status": 200, "type": "application/json", "json": {"release": "DR4", "limitingMagnitude": 16, "stars": 12000}}
+  },
+  {
+    "name": "the catalog, with a query",
+    "plateSolver": {"status": 200, "json": {"catalog": {"epoch": 2017.5, "limitingMagnitude": 16.0, "release": "DR4", "stars": 12000}, "frames": true}},
+    "request": {"method": "GET", "path": "/catalog?verbose"},
+    "question": {"method": "GET", "path": "/ready"},
+    "answer": {"status": 200, "type": "application/json", "json": {"release": "DR4", "limitingMagnitude": 16, "stars": 12000}}
+  },
+  {
+    "name": "a catalog of no release",
+    "plateSolver": {"status": 200, "json": {"frames": false, "catalog": {"release": "", "epoch": 2020, "limitingMagnitude": 12.5, "stars": 5}}},
+    "request": {"method": "GET", "path": "/catalog"},
+    "question": {"method": "GET", "path": "/ready"},
+    "answer": {"status": 200, "type": "application/json", "json": {"limitingMagnitude": 12.5, "stars": 5}}
+  },
+  {
+    "name": "a plate-solver without a catalog",
+    "plateSolver": {"status": 200, "json": {"frames": true, "catalog": null}},
+    "request": {"method": "GET", "path": "/catalog"},
+    "question": {"method": "GET", "path": "/ready"},
+    "answer": {"status": 500, "type": "text/plain; charset=utf-8", "text": "plate-solver runs without a star catalog\n"}
+  },
+  {
+    "name": "a plate-solver that does not say whether it has a catalog",
+    "plateSolver": {"status": 200, "json": {"frames": true}},
+    "request": {"method": "GET", "path": "/catalog"},
+    "question": {"method": "GET", "path": "/ready"},
+    "answer": {"status": 503, "type": "text/plain; charset=utf-8", "textStarts": "plate-solver gave no answer to the question ready: "}
+  },
+  {
+    "name": "the catalog while plate-solver is away",
+    "request": {"method": "GET", "path": "/catalog"},
+    "answer": {"status": 503, "type": "text/plain; charset=utf-8", "textStarts": "plate-solver gave no answer to the question ready: "}
+  },
+  {
+    "name": "a GET of a solve",
+    "request": {"method": "GET", "path": "/solve"},
+    "answer": {"status": 405, "type": "text/plain; charset=utf-8", "text": "GET is not allowed on /solve\n"}
+  },
+  {
+    "name": "a POST of the catalog",
+    "request": {"method": "POST", "path": "/catalog"},
+    "answer": {"status": 405, "type": "text/plain; charset=utf-8", "text": "POST is not allowed on /catalog\n"}
+  },
+  {
+    "name": "a path that does not exist",
+    "request": {"method": "GET", "path": "/"},
+    "answer": {"status": 404, "type": "text/plain; charset=utf-8", "text": "404 page not found\n"}
+  },
+  {
+    "name": "a path under a solve",
+    "request": {"method": "POST", "path": "/solve/"},
+    "answer": {"status": 404, "type": "text/plain; charset=utf-8", "text": "404 page not found\n"}
+  }
+]

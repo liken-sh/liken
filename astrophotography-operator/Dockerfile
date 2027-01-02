@@ -2,8 +2,8 @@
 # operator can create Jobs in every namespace it serves, so the image
 # has no shell and no tools for an attacker to use. Its only TLS peer
 # is the API server, whose CA the kubelet mounts, so the image needs no
-# trust store. The promotion Jobs, the outbox pods, and the solvers run this
-# image in modes of their own.
+# trust store. The promotion Jobs run this image too. The outbox pods and the
+# solver pods run the image of Dockerfile.frames.
 
 FROM golang AS build
 # proxy.golang.org sometimes drops a module download partway through.
@@ -17,13 +17,12 @@ WORKDIR /src
 # download layer.
 COPY go.mod go.sum ./
 # go.mod replaces the `kubernetes` module with ../kubernetes and
-# observatory-operator with ../observatory-operator, and the modules of
-# plate-solver and sky with their directories in ../celestial. The build
-# contexts `kubernetes`, `observatory`, `plate-solver`, and `sky` supply
-# those directories, copied to the same relative paths from /src.
+# observatory-operator with ../observatory-operator, and the module of
+# sky with its directory in ../celestial. The build contexts `kubernetes`,
+# `observatory`, and `sky` supply those directories, copied to the same
+# relative paths from /src.
 COPY --from=kubernetes go.mod go.sum /kubernetes/
 COPY --from=observatory go.mod go.sum /observatory-operator/
-COPY --from=plate-solver go.mod go.sum /celestial/plate-solver/
 COPY --from=sky go.mod go.sum /celestial/sky/
 RUN go mod download
 COPY --from=kubernetes . /kubernetes/
@@ -34,7 +33,6 @@ COPY --from=observatory deadpeer/*.go /observatory-operator/deadpeer/
 COPY --from=observatory indi/*.go /observatory-operator/indi/
 COPY --from=observatory phd2/*.go /observatory-operator/phd2/
 COPY --from=observatory observatory/*.go /observatory-operator/observatory/
-COPY --from=plate-solver client/*.go /celestial/plate-solver/client/
 COPY --from=sky client/*.go /celestial/sky/client/
 # The operator's own package and the component's other packages.
 COPY *.go ./

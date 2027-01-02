@@ -1,0 +1,52 @@
+# Answers the operator's questions about frames, in two pods that each have
+# plate-solver beside them: which frames are in an outbox, which stars a frame
+# has, and where a list of stars points.
+[package]
+name = "frames"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "frames"
+path = "src/lib.rs"
+
+[[bin]]
+name = "frames"
+path = "src/main.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+plate-solver-questions = { path = "../../celestial/plate-solver/questions", features = ["client"] }
+
+# hyper serves HTTP/1.1, and tokio runs its connections on one thread.
+http-body-util = "=0.1.5"
+hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio"] }
+tokio = { version = "=1.55.0", default-features = false, features = ["macros", "net", "rt", "signal", "time"] }
+
+# The kernel opens a directory of the outbox without following a link, and says
+# how much space is free. std has no call for either.
+rustix = { version = "=1.1.7", default-features = false, features = ["fs", "std"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+
+[dev-dependencies]
+rustix = { version = "=1.1.7", default-features = false, features = ["process", "std"] }
+tempfile = "=3.27.0"
+tokio = { version = "=1.55.0", default-features = false, features = ["io-util", "test-util"] }
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"
+
+# The program waits nearly all of its time, so it is built for its size.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

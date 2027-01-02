@@ -134,6 +134,7 @@ group "default" {
     "observatory-operator-cli",
     "plate-solver",
     "astrophotography-operator",
+    "astrophotography-operator-frames",
     "audio-operator",
     "audio-operator-cli",
     "bluetooth-operator",
@@ -712,7 +713,6 @@ target "astrophotography-operator" {
     "kubernetes" = "kubernetes"
     "notices" = "notices"
     "observatory" = "observatory-operator"
-    "plate-solver" = "celestial/plate-solver"
     "sky" = "celestial/sky"
   }
   args = {
@@ -721,6 +721,25 @@ target "astrophotography-operator" {
   tags       = ["ghcr.io/liken-sh/astrophotography-operator:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/astrophotography-operator:buildcache"]
   cache-to   = CACHE_WRITE == "astrophotography-operator" ? ["type=registry,ref=ghcr.io/liken-sh/astrophotography-operator:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "astrophotography-operator-frames" {
+  description = "The program of astrophotography-operator's outbox and solver pods, which lists the frames of an outbox and asks plate-solver about them."
+  context    = "astrophotography-operator"
+  dockerfile = "Dockerfile.frames"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "notices" = "notices"
+    "plate-solver" = "celestial/plate-solver"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
+    "toolchains" = "toolchains"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/astrophotography-operator-frames:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/astrophotography-operator-frames:buildcache"]
+  cache-to   = CACHE_WRITE == "astrophotography-operator-frames" ? ["type=registry,ref=ghcr.io/liken-sh/astrophotography-operator-frames:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "audio-operator" {

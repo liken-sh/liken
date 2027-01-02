@@ -36,7 +36,7 @@ positions. Solving reads only that list, and the catalog.
 [`plate-solver`](https://github.com/liken-sh/liken/tree/main/celestial/plate-solver)
 does both steps. It is a small server around `celestial-solver`, Greg
 Aker's plate solver. The operator runs it as a sidecar in two kinds of
-pod, beside the operator's own program, which serves the pod's HTTP API:
+pod, beside a program of this operator that serves the pod's HTTP API:
 
 * An outbox pod for each reservation. Its
   `Deployment` and `Service` are named `<reservation>-outbox`,
@@ -62,8 +62,8 @@ An outbox pod runs while its reservation's phase is `Activating` or
 `Ready` and the reservation's session has an outbox. The operator
 deletes it when the reservation ends, fails, or gets another
 holder. When the outbox pod cannot start, such as when the outbox
-claim's access mode is `ReadWriteOncePod` or the node can't pull the
-image of `plate-solver`, the reservation gets the `Warning`
+claim's access mode is `ReadWriteOncePod` or the node can't pull an
+image of the pod, the reservation gets the `Warning`
 `AstrophotographyOutboxPending` with the reason. The operator doesn't
 slew to a target until the outbox pod answers.
 

@@ -24,7 +24,7 @@ const (
 	labCatalogImage = "ghcr.io/liken-sh/star-catalog-standard:test"
 )
 
-var testImages = podImages{operator: "ghcr.io/liken-sh/astrophotography-operator:test", plateSolver: "ghcr.io/liken-sh/plate-solver:test"}
+var testImages = podImages{frames: "ghcr.io/liken-sh/astrophotography-operator-frames:test", plateSolver: "ghcr.io/liken-sh/plate-solver:test"}
 
 type operatorWorld struct {
 	api   *fakeAPI

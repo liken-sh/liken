@@ -1,7 +1,8 @@
 # 112, Go for the operators and Rust for their programs
 
-Proposed on 2027-01-02. Partly built: the plans in the table below say which programs have moved. [Root plan 111](completed/111-the-studio-in-rust.md) gave
-each language one job in the studio. This plan does the same for the rest of `liken`.
+Proposed on 2027-01-02. Partly built: the plans in the table below say which programs have moved. [Root
+plan 111](completed/111-the-studio-in-rust.md) gave each language one job in the studio. This plan
+does the same for the rest of `liken`.
 
 ## The problem
 
@@ -29,7 +30,7 @@ and the studio's programs are in Rust already. So what both sides need, such as 
 | `library-operator` | The scan and each fact, the reporter, the recorder of progress, `jellyfin`, the workers | [126](../library-operator/plans/126-the-library-programs-in-rust.md) |
 | `audio-operator` | The wrappers of PipeWire and WirePlumber, the realtime hook, the capture server | [21](../audio-operator/plans/completed/21-the-sound-programs-in-rust.md) |
 | `display-operator` | The wrapper of weston, the capture server | [33](../display-operator/plans/completed/33-the-screen-programs-in-rust.md) |
-| `astrophotography-operator` | `solver`, and `worker` as `outbox` | [15](../astrophotography-operator/plans/15-the-solver-and-the-outbox-in-rust.md) |
+| `astrophotography-operator` | `solver`, and `worker` as `outbox` | [15](../astrophotography-operator/plans/completed/15-the-solver-and-the-outbox-in-rust.md) |
 
 Each program does what the Go program did. The Go program is the reference, also where another way
 would be better, and its code goes away in the commit that brings the Rust one. No layer for

@@ -35,7 +35,7 @@ func TestAReservationGetsItsOutboxPod(t *testing.T) {
 			name      string
 			got, want any
 		}{
-			{"image", pod.Containers[0].Image, testImages.operator},
+			{"image", pod.Containers[0].Image, testImages.frames},
 			{"args", strings.Join(pod.Containers[0].Args, " "), "outbox --plate-solver /run/plate-solver/plate-solver.sock"},
 			{"sidecar", sidecar.Name + " " + sidecar.RestartPolicy, "plate-solver Always"},
 			{"sidecar image", sidecar.Image, testImages.plateSolver},
@@ -180,11 +180,11 @@ func TestAReservationWithALongNameGetsNoOutboxPod(t *testing.T) {
 
 func TestNoOutboxPodIsCreatedWithoutAnImage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		w := startWorkloads(t, func(o *operator) { o.images = podImages{} })
+		w := startWorkloads(t, withoutImages)
 		w.api.put(reservationsPath, reservationObject("tonight", "Ready", "frames"))
 		settle()
-		if writes := w.api.writes(deploymentsPath); len(writes) != 0 || !strings.Contains(w.logs.String(), errNoImages.Error()) {
-			t.Errorf("writes %q, want none, and the log %q, want %q", writes, w.logs.String(), errNoImages.Error())
+		if writes := w.api.writes(deploymentsPath); len(writes) != 0 || !strings.Contains(w.logs.String(), framesImageVariable) {
+			t.Errorf("writes %q, want none, and the log %q, want the variable %s", writes, w.logs.String(), framesImageVariable)
 		}
 	})
 }

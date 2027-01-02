@@ -1,9 +1,11 @@
 # Working on plate-solver
 
-`plate-solver` is a Rust server with a Go client. [README.md](README.md)
-documents each question, and it is the one description of the API. A change
-to a field changes the README, `src/stars.rs` or `src/solve.rs`, and
-`client/questions.go` in the same commit.
+`plate-solver` is a Rust server. [README.md](README.md) documents each
+question, and it is the one description of the API. The crate `questions/`
+has the types of the questions and answers, which the server and the
+programs that ask it link, and a client for those programs. A change to a
+field changes the README and that crate in the same commit, and runs the
+tests of `astrophotography-operator/frames`, which links it.
 
 ## Design
 
@@ -33,8 +35,9 @@ detector or the solver, measure it on real survey plates, as
 [the design](plans/00-design.md) describes, and on plates that you didn't
 tune it on.
 
-`client/clienttest/answers/` has the default answers of the Go fake.
-`make answers` writes them again. Read the diff before you commit it.
+`tests/answers/` has a question of each kind and the answer that the server
+gave. A change to the calculations that moves an answer fails a test. `make
+answers` writes the answers again. Read the diff before you commit it.
 
 ## The celestial crates
 

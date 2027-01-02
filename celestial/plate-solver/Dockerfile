@@ -25,14 +25,17 @@ ENV RUSTFLAGS="-C target-feature=+crt-static"
 # Cargo.lock needs a change. rust-toolchain.toml stays out, because rustup
 # would download the components that only the tests need.
 COPY Cargo.toml Cargo.lock ./
-RUN mkdir src \
+COPY questions/Cargo.toml questions/
+RUN mkdir src questions/src \
     && echo 'fn main() {}' > src/main.rs \
-    && : > src/lib.rs
+    && : > src/lib.rs \
+    && : > questions/src/lib.rs
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     export CARGO_BUILD_TARGET="$(rustc --print host-tuple)" \
     && cargo auditable build --release --locked
 
+COPY questions/src/ questions/src/
 COPY src/ src/
 COPY static-libc.sh /
 COPY --from=notices cargo.sh /
@@ -42,7 +45,7 @@ COPY --from=notices cargo.sh /
 # mount exists only during the RUN that mounts it.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    touch src/main.rs src/lib.rs \
+    touch src/main.rs src/lib.rs questions/src/lib.rs \
     && export CARGO_BUILD_TARGET="$(rustc --print host-tuple)" \
     && cargo auditable build --release --locked \
     && cp "target/$CARGO_BUILD_TARGET/release/plate-solver" /plate-solver \

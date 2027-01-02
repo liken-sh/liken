@@ -9,6 +9,7 @@ use std::time::Duration;
 use plate_solver::server::{self, Server};
 use plate_solver::worker::{self, QUESTIONS, Sources, Workers};
 use plate_solver::{catalog, socket};
+use plate_solver_questions::ready;
 use tokio::signal::unix::{SignalKind, signal};
 
 const USAGE: &str = "usage: plate-solver [ready] [--socket PATH] [--frames DIRECTORY]
@@ -110,8 +111,10 @@ fn serve(given: Arguments) -> Result<(), Error> {
     let listener = socket::listen(&path).map_err(|error| format!("{}: {error}", path.display()))?;
     eprintln!("plate-solver: listening on {}", path.display());
     let server = Server {
-        frames: given.sources.frames.is_some(),
-        catalog,
+        ready: ready::Answer {
+            frames: given.sources.frames.is_some(),
+            catalog,
+        },
         workers: Workers::new(given.sources, given.limit),
     };
     // The socket stays when the server ends. By then the next server can

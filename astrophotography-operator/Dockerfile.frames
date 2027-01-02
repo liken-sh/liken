@@ -1,0 +1,68 @@
+# The image of the outbox pods and the solver pods: one static program and its
+# license notices. It isn't in the operator's image, which is much larger, because
+# a solver pod can run on a machine that needs nothing else of the operator.
+
+FROM rust AS build
+WORKDIR /src
+
+# cargo-auditable records the crate graph in the binary's `.dep-v0` section, so
+# syft and Trivy list the crates of the image.
+COPY --from=toolchains pin.sh /toolchains/
+COPY --from=toolchains cargo-auditable/fetch.sh /toolchains/cargo-auditable/
+RUN bash /toolchains/cargo-auditable/fetch.sh /usr/local/cargo/bin
+
+# crt-static links glibc into the program, from the static library that the rust
+# image has, so the image needs no loader and no library. glibc looks up host names
+# and users through libraries that it loads at runtime, and the program looks up
+# neither.
+#
+# CARGO_BUILD_TARGET names the machine that builds. With a target named, cargo
+# leaves the flag out of the build scripts and the procedural macros, which it
+# loads as shared libraries.
+ENV RUSTFLAGS="-C target-feature=+crt-static"
+
+# The manifests and empty sources come first, so a source edit reuses the layer
+# with the compiled dependencies. --locked fails the build when Cargo.lock needs a
+# change. rust-toolchain.toml stays out, because rustup would download the
+# components that only the tests need.
+#
+# The crate of plate-solver's questions is at the path that Cargo.toml has for it,
+# which from /src/frames is /celestial.
+COPY frames/Cargo.toml frames/Cargo.lock frames/
+COPY --from=plate-solver questions/Cargo.toml /celestial/plate-solver/questions/
+RUN mkdir frames/src /celestial/plate-solver/questions/src \
+    && echo 'fn main() {}' > frames/src/main.rs \
+    && : > frames/src/lib.rs \
+    && : > /celestial/plate-solver/questions/src/lib.rs
+WORKDIR /src/frames
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    export CARGO_BUILD_TARGET="$(rustc --print host-tuple)" \
+    && cargo auditable build --release --locked
+
+COPY --from=plate-solver questions/src/ /celestial/plate-solver/questions/src/
+COPY frames/src/ src/
+COPY frames/static-libc.sh /
+COPY --from=notices cargo.sh /
+# touch makes the sources newer than the empty ones, so cargo compiles them again.
+# cargo.sh copies the license files of the standard library and of each linked
+# crate. It runs in the same RUN as the build because a cache mount exists only
+# during the RUN that mounts it.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    touch src/main.rs src/lib.rs /celestial/plate-solver/questions/src/lib.rs \
+    && export CARGO_BUILD_TARGET="$(rustc --print host-tuple)" \
+    && cargo auditable build --release --locked \
+    && cp "target/$CARGO_BUILD_TARGET/release/frames" /frames \
+    && sh /cargo.sh /notices \
+    && sh /static-libc.sh /notices
+
+FROM scratch
+COPY --from=build /frames /frames
+COPY --from=build /notices /
+# The operator sets the user of each pod that runs the image, and `docker run` uses
+# this one.
+USER 65534:65534
+# Fails the build when the program needs a file that the image doesn't have.
+RUN ["/frames", "--help"]
+ENTRYPOINT ["/frames"]

@@ -1,7 +1,7 @@
-//! Checks the default answers of the Go fake in client/clienttest/. Each
-//! file in answers/ has a question and its answer, and the server has to
-//! give exactly that answer. `make answers` writes the files again after a
-//! change to the calculations.
+//! Checks that the server still gives the saved answers. Each file in
+//! answers/ has a question and its answer, and the server has to give exactly
+//! that answer. `make answers` writes the files again after a change to the
+//! calculations.
 //!
 //! The frame and the catalog are synthetic, and this file draws both.
 
@@ -10,15 +10,15 @@ mod field;
 use field::frame::Frame;
 use field::{CAMERA, Camera};
 use plate_solver::catalog;
-use plate_solver::server::Ready;
 use plate_solver::worker::Sources;
+use plate_solver_questions::ready;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
 /// Asserts that a file has this question and answer, or writes it.
 fn check(name: &str, question: &Value, answer: &Value) {
     let root = env!("CARGO_MANIFEST_DIR");
-    let path = format!("{root}/client/clienttest/answers/{name}.json");
+    let path = format!("{root}/tests/answers/{name}.json");
     let file = json!({"question": question, "answer": answer});
     if std::env::var_os("PLATE_SOLVER_WRITE_ANSWERS").is_some() {
         std::fs::write(&path, format!("{file:#}\n")).unwrap();
@@ -30,7 +30,7 @@ fn check(name: &str, question: &Value, answer: &Value) {
 }
 
 #[test]
-fn the_fake_gives_the_answers_of_the_server() {
+fn the_server_gives_the_saved_answers() {
     let directory = TempDir::new().unwrap();
     let at = |name: &str| directory.path().join(name);
     let camera = Camera {
@@ -67,9 +67,9 @@ fn the_fake_gives_the_answers_of_the_server() {
     let catalog = Some(catalog::describe(
         &catalog::open(&at("catalog.bin")).unwrap(),
     ));
-    let ready = Ready {
+    let ready = ready::Answer {
         frames: true,
-        catalog: &catalog,
+        catalog,
     };
     check("ready", &Value::Null, &serde_json::to_value(ready).unwrap());
 }

@@ -1,42 +1,84 @@
 package outbox
 
-// The operator and the outbox pod are the same binary, but during a rollout
-// an old outbox pod can run beside a new operator. These tests pin the JSON
-// form of each message so that a change to it fails here.
+// The program that serves this API is in frames/, and is written in Rust. Its
+// tests give each request of testdata/answers.json and check the answer. These
+// tests read the same file with the types of the operator.
 
 import (
 	"encoding/json"
+	"os"
+	"reflect"
 	"testing"
-
-	platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
 )
 
-func TestTheWireFormOfEachMessage(t *testing.T) {
-	width := 2.7
-	cases := []struct {
-		name    string
-		message any
-		want    string
-	}{
-		{"an extraction of a centering frame",
-			ExtractRequest{Frame: "east-main/east-tonight/_centering/0199d3a0-0000-7000-8000-000000000001.fits"},
-			`{"frame":"east-main/east-tonight/_centering/0199d3a0-0000-7000-8000-000000000001.fits"}`},
-		{"the stars of a frame",
-			ExtractResponse{Width: 1280, Height: 1024, Found: 212, Stars: []platesolver.Star{{X: 1.5, Y: 2, Flux: 300}}, MedianFWHM: &width},
-			`{"width":1280,"height":1024,"found":212,"stars":[{"x":1.5,"y":2,"flux":300}],"medianFWHM":2.7}`},
-		{"a frame whose stars have no width",
-			ExtractResponse{Width: 1280, Height: 1024, Stars: []platesolver.Star{}},
-			`{"width":1280,"height":1024,"found":0,"stars":[]}`},
-		{"the outbox",
-			ContentsResponse{FreeBytes: 1073741824, Frames: []string{"east-main/east-tonight/m42/M42_0001.fits"}},
-			`{"freeBytes":1073741824,"frames":["east-main/east-tonight/m42/M42_0001.fits"]}`},
+type recorded struct {
+	Name    string `json:"name"`
+	Request struct {
+		Path string          `json:"path"`
+		JSON json.RawMessage `json:"json"`
+	} `json:"request"`
+	Answer struct {
+		Status int             `json:"status"`
+		JSON   json.RawMessage `json:"json"`
+	} `json:"answer"`
+}
+
+func fromFile[T any](t *testing.T, name string) T {
+	t.Helper()
+	raw, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			raw, err := json.Marshal(c.message)
-			if err != nil || string(raw) != c.want {
-				t.Errorf("the message encodes as\n%s, %v\nwant\n%s", raw, err, c.want)
+	var value T
+	if err := json.Unmarshal(raw, &value); err != nil {
+		t.Fatal(err)
+	}
+	return value
+}
+
+// sameFields reads JSON into message, writes the message again, and fails when
+// a field is lost or added.
+func sameFields(t *testing.T, raw json.RawMessage, message any) {
+	t.Helper()
+	if err := json.Unmarshal(raw, message); err != nil {
+		t.Fatal(err)
+	}
+	again, err := json.Marshal(message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want any
+	if err := json.Unmarshal(again, &got); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("the message is written as\n%s\nwant\n%s", again, raw)
+	}
+}
+
+func TestTheOperatorReadsAndWritesTheMessagesOfTheOutboxPod(t *testing.T) {
+	messages := map[string]func() any{
+		PathExtract: func() any { return &ExtractResponse{} },
+		PathOutbox:  func() any { return &ContentsResponse{} },
+	}
+	read := 0
+	for _, c := range fromFile[[]recorded](t, "testdata/answers.json") {
+		message, known := messages[c.Request.Path]
+		if c.Answer.Status != 200 || !known {
+			continue
+		}
+		t.Run(c.Name, func(t *testing.T) {
+			sameFields(t, c.Answer.JSON, message())
+			if c.Request.JSON != nil {
+				sameFields(t, c.Request.JSON, &ExtractRequest{})
 			}
 		})
+		read++
+	}
+	if read < 6 {
+		t.Errorf("%d answers with a message, want 6 or more", read)
 	}
 }

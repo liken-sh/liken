@@ -13,10 +13,10 @@ use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::server::graceful::GracefulShutdown;
+use plate_solver_questions::ready;
 use serde::Serialize;
 use tokio::net::UnixListener;
 
-use crate::catalog::Description;
 use crate::failure::{Failure, short};
 use crate::worker::{QUESTIONS, Workers};
 
@@ -36,18 +36,9 @@ const LONGEST_STOP: Duration = Duration::from_secs(10);
 
 /// What the server answers with.
 pub struct Server {
-    /// Whether the server has a directory of frames.
-    pub frames: bool,
-    pub catalog: Option<Description>,
+    /// The answer to `GET /ready`.
+    pub ready: ready::Answer,
     pub workers: Workers,
-}
-
-/// The answer to `GET /ready`.
-#[derive(Serialize)]
-pub struct Ready<'a> {
-    pub frames: bool,
-    /// Null without a catalog.
-    pub catalog: &'a Option<Description>,
 }
 
 /// Serves every connection to the listener until `stop` ends, and then
@@ -114,8 +105,7 @@ async fn answer(server: &Server, request: Request<Incoming>) -> Response<Full<By
         return refused;
     }
     if name == "ready" {
-        let (frames, catalog) = (server.frames, &server.catalog);
-        return json(&Ready { frames, catalog });
+        return json(&server.ready);
     }
     if !QUESTIONS.contains(&name.as_str()) {
         return line(StatusCode::NOT_FOUND, "there is no such question");

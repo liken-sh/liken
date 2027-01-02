@@ -3,8 +3,8 @@ package main
 // Each Reservation gets an outbox pod: a Deployment with one pod and a
 // Service, both named <Reservation>-outbox, in the
 // Reservation's namespace and owned by it. The pod mounts the outbox
-// claim at /outbox and runs this binary in its outbox mode, beside
-// plate-solver, which finds the stars of a frame. A local-path outbox is
+// claim at /outbox and runs the program of frames/ beside plate-solver,
+// which finds the stars of a frame. A local-path outbox is
 // bound to the node where the camera is attached, so the scheduler starts
 // the outbox pod on that node, and the frames never cross the network.
 //
@@ -78,8 +78,8 @@ func (o *operator) outboxPass(_ context.Context, loop *outboxLoop) error {
 			continue
 		}
 		wanted[r.Metadata.Namespace+"/"+name] = true
-		if o.images == (podImages{}) {
-			errs = append(errs, errNoImages)
+		if o.imagesFault != nil {
+			errs = append(errs, o.imagesFault)
 			continue
 		}
 		if err := o.ensure(outboxWorkload(&r, claim, o.images)); err != nil {
@@ -151,7 +151,7 @@ func outboxWorkload(r *observatory.Reservation, claim string, images podImages) 
 	owners := owner(observatory.APIVersion, observatory.ReservationKind.Name, r.Metadata.Name, r.Metadata.UID)
 	extract := container{
 		Name:            "outbox",
-		Image:           images.operator,
+		Image:           images.frames,
 		Args:            []string{"outbox", "--plate-solver", plateSolverSocket},
 		Ports:           []containerPort{{Name: "http", ContainerPort: outbox.Port}},
 		SecurityContext: restricted(),
@@ -160,7 +160,7 @@ func outboxWorkload(r *observatory.Reservation, claim string, images podImages) 
 			plateSolverMount,
 		},
 		ReadinessProbe: &probe{HTTPGet: &httpGet{Path: outbox.PathOutbox, Port: "http"}, PeriodSeconds: 10},
-		Resources:      &resources{Requests: map[string]string{"cpu": "50m", "memory": "32Mi"}},
+		Resources:      &resources{Requests: map[string]string{"cpu": "50m", "memory": "4Mi"}},
 	}
 	d := &deployment{
 		APIVersion: "apps/v1", Kind: "Deployment",

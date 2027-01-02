@@ -7,10 +7,10 @@ license = "MIT"
 # The operator imports observatory-operator's INDI client, PHD2 client,
 # and resource types, and a test compares `Target`'s spec.fitsKeywords
 # with the same field of observatory-operator's `Observatory` CRD, so a
-# change there runs these tests again. It also imports the clients of sky
-# and plate-solver, and runs their images as sidecars: deploy/ has sky,
-# and the operator puts plate-solver into the pods that it creates. The Go
-# builder image comes from toolchains.
+# change there runs these tests again. It also imports the client of sky,
+# and frames/ links the client of plate-solver. Both images run as sidecars:
+# deploy/ has sky, and the operator puts plate-solver into the pods that it
+# creates. The Go and Rust builder images come from toolchains.
 [depends]
 components = ["kubernetes", "notices", "observatory-operator", "plate-solver", "sky", "toolchains"]
 
@@ -24,6 +24,16 @@ run = "make test-go"
 timeout = 15
 coverage = ["coverage.out"]
 
+# cargo fmt, clippy, and the tests of the program of the outbox and solver pods,
+# with their coverage floor. The tests read the answers that the operator's tests
+# read.
+[[jobs]]
+name = "rust-frames"
+toolchain = "rust"
+dir = "frames"
+run = "make test"
+coverage = ["coverage-frames.xml"]
+
 # Checks the manual's links and the generated skills, and builds the
 # site.
 [[jobs]]
@@ -32,12 +42,12 @@ toolchain = "hugo"
 module = "docs"
 run = "make test-docs"
 
-# make test-go already runs gofmt, go vet, and go mod tidy, so the prek
-# job skips those hooks.
+# The go job already runs gofmt, go vet, and go mod tidy, and the rust-frames job
+# runs cargo fmt, so the prek job skips those hooks.
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-skip = ["gofmt", "go-vet", "go-mod-tidy"]
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt"]
 
 [outputs]
 deploy = "deploy"
@@ -50,4 +60,13 @@ deploy = "deploy"
 name = "astrophotography-operator"
 description = "astrophotography-operator, which takes the pictures you ask for on a telescope that observatory-operator runs."
 file = "Dockerfile"
-contexts = { kubernetes = "kubernetes", notices = "notices", observatory = "observatory-operator", plate-solver = "celestial/plate-solver", sky = "celestial/sky" }
+contexts = { kubernetes = "kubernetes", notices = "notices", observatory = "observatory-operator", sky = "celestial/sky" }
+
+# The operator runs this image in each outbox pod and each solver pod. It makes the
+# name from its own image, with the suffix -frames and the same tag.
+[[outputs.images]]
+name = "astrophotography-operator-frames"
+description = "The program of astrophotography-operator's outbox and solver pods, which lists the frames of an outbox and asks plate-solver about them."
+file = "Dockerfile.frames"
+contexts = { notices = "notices", plate-solver = "celestial/plate-solver", toolchains = "toolchains" }
+smoke = "astrophotography-operator/smoke/frames.sh"

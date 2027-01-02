@@ -1,8 +1,8 @@
 package main
 
 // The workload of a Solver: a one-replica Deployment and a Service in
-// the Solver's namespace. The pod runs this binary in its solver mode,
-// beside plate-solver with the star catalog.
+// the Solver's namespace. The pod runs the program of frames/ beside
+// plate-solver, which has the star catalog.
 
 import (
 	"path"
@@ -33,7 +33,7 @@ func solverWorkload(s *astrophotography.Solver, images podImages) workload {
 	owners := owner(astrophotography.APIVersion, astrophotography.SolverKind.Name, s.Metadata.Name, s.Metadata.UID)
 	serve := container{
 		Name:            "solver",
-		Image:           images.operator,
+		Image:           images.frames,
 		Args:            []string{"solver", "--plate-solver", plateSolverSocket},
 		Ports:           []containerPort{{Name: "http", ContainerPort: solver.Port}},
 		SecurityContext: restricted(),
@@ -41,7 +41,7 @@ func solverWorkload(s *astrophotography.Solver, images podImages) workload {
 		// The response needs an answer of plate-solver, so a ready pod has
 		// its catalog open.
 		ReadinessProbe: &probe{HTTPGet: &httpGet{Path: solver.PathCatalog, Port: "http"}, PeriodSeconds: 10, TimeoutSeconds: 5},
-		Resources:      &resources{Requests: map[string]string{"cpu": "10m", "memory": "32Mi"}},
+		Resources:      &resources{Requests: map[string]string{"cpu": "10m", "memory": "4Mi"}},
 	}
 	d := &deployment{
 		APIVersion: "apps/v1", Kind: "Deployment",

@@ -15,7 +15,6 @@ import (
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
 	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
-	platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
@@ -32,7 +31,7 @@ func m42Position() coordinates.Position {
 func northOf(p coordinates.Position, arcseconds float64) solver.SolveResponse {
 	return solver.SolveResponse{
 		Solved: true, Center: &coordinates.Position{RA: p.RA, Dec: p.Dec + arcseconds/3600},
-		Scale: 2.2345, Rotation: 180, Parity: platesolver.Negative,
+		Scale: 2.2345, Rotation: 180, Parity: solver.Negative,
 	}
 }
 

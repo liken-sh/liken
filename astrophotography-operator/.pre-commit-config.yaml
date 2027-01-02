@@ -40,3 +40,9 @@ repos:
         language: system
         files: \.go$|^go\.(mod|sum)$
         pass_filenames: false
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: bash -c 'cd frames && cargo fmt --check'
+        language: system
+        files: ^frames/.*\.rs$|^frames/rust-toolchain\.toml$
+        pass_filenames: false

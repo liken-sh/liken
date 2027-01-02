@@ -6,7 +6,7 @@ use celestial_core::math::angular_separation;
 use celestial_solver::fit_wcs::solution::WcsSolution;
 use celestial_solver::match_field::StarPair;
 use celestial_solver::solve::SolveResult;
-use serde::{Deserialize, Serialize};
+pub use plate_solver_questions::solve::{Parity, Solution};
 
 use crate::failure::Failure;
 use crate::rounding::rounded;
@@ -52,40 +52,6 @@ const MOST_RESIDUAL_FAR: f64 = 0.6;
 /// straight fit to a parabola are r, the fit is off by about r · d² at the
 /// distance d, in the unit of `FARTHEST`.
 const MOST_BEND: f64 = 4.0;
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Solution {
-    /// The center of the frame, ICRS.
-    pub ra_degrees: f64,
-    pub dec_degrees: f64,
-    /// The plate scale, in arcseconds per pixel.
-    pub scale: f64,
-    /// The direction of the frame's y axis on the sky, from 0 up to 360: 0
-    /// is north, and 90 is east. It is astrometry.net's orientation.
-    pub rotation_degrees: f64,
-    pub parity: Parity,
-    /// How many stars of the list the solution places on a star of the
-    /// catalog.
-    pub matched: usize,
-    /// The natural logarithm of how much better a real match explains the
-    /// stars than chance does. The least that `celestial-solver` accepts is
-    /// 20.7, or a billion to one.
-    pub log_odds: f64,
-}
-
-/// Which way around the frame shows the sky, by the names of
-/// astrometry.net. The x axis is along a row of the file, and the y axis
-/// goes from the first row to the last.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Parity {
-    /// With the y axis up, the frame shows the sky as the eye does: east is
-    /// 90 degrees to the left of north.
-    Positive,
-    /// With the y axis up, the frame is a mirror image of the sky.
-    Negative,
-}
 
 /// What a match is.
 pub enum Verdict {

@@ -6,7 +6,6 @@ package main
 // this file finds the reason there.
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
@@ -15,10 +14,6 @@ import (
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
-
-// errNoImages is the Ready message when imagesOf in images.go failed at
-// start. The operator's log has that error.
-var errNoImages = errors.New("the operator has no image for the solver's pod, and its log has the reason")
 
 type solverReport struct {
 	// image is the Solver's spec.catalog.image.

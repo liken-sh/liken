@@ -4,10 +4,9 @@
 // namespace, and the Reservations of the observatory.liken.sh group
 // that name it as their holder.
 //
-// One binary serves every program of the component, and its first
-// argument selects the program. With no argument it runs the operator.
-// promote runs the container of a promotion Job, and modes.go lists the
-// modes of the operator's other pods: the solver and the outbox.
+// With no argument the binary runs the operator, and with the argument
+// promote it runs the container of a promotion Job. The program of the
+// solver pods and the outbox pods is in frames/, with an image of its own.
 package main
 
 import (
@@ -42,19 +41,8 @@ func main() {
 		os.Exit(promote.Main(os.Args[2:], os.Stderr))
 	}
 	if len(os.Args) > 1 {
-		run, known := modes[os.Args[1]]
-		if !known {
-			fmt.Fprintf(os.Stderr, "%s: %q is not a mode, and the operator runs when no argument is given\n", managedBy, os.Args[1])
-			os.Exit(2)
-		}
-		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
-		err := run(ctx, os.Args[2:], os.Stderr)
-		stop()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "%s %s: %v\n", managedBy, os.Args[1], err)
-			os.Exit(1)
-		}
-		return
+		fmt.Fprintf(os.Stderr, "%s: %q is not promote, and the operator runs when no argument is given\n", managedBy, os.Args[1])
+		os.Exit(2)
 	}
 	if err := operate(); err != nil {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", managedBy, err)

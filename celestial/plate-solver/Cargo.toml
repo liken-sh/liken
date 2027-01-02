@@ -18,6 +18,9 @@ name = "plate-solver"
 path = "src/main.rs"
 
 [dependencies]
+# The types of the questions and answers, which the programs that ask link too.
+plate-solver-questions = { path = "questions" }
+
 # The detector and the solver, from a fork synced with upstream main until
 # a release includes the changes in plans/00-design.md. Give every celestial
 # crate the same `rev`, including the crates that sky uses.
@@ -55,9 +58,8 @@ tokio = { version = "=1.55.0", default-features = false, features = ["io-util", 
 celestial-catalog = { git = "https://github.com/chrisguidry/celestial", rev = "c778119d8abf539dcab0f2daded4065e2b4d2f00", features = ["test-support"] }
 tempfile = "=3.27.0"
 
-# The crate is its own workspace, so cargo doesn't look for one in a
-# directory above it.
 [workspace]
+members = ["questions"]
 resolver = "3"
 
 # The profile sets no `strip`, so the release binary keeps its

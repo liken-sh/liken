@@ -138,10 +138,12 @@ When `plate-solver` never started, the outbox pod doesn't start either, and
 the operator takes no frame at all. The reservation gets the `Warning`
 `AstrophotographyOutboxPending` with the reason. The target gets
 `Imaging` `False` with the reason `OutboxNotReady`, and the mount doesn't
-slew to it. The night goes on by itself when the outbox pod answers. If the pod waits with `ImagePullBackOff`, correct the tag of
-`ghcr.io/liken-sh/plate-solver` in your `kustomization.yaml`. [Install
-the operator](https://liken.sh/astrophotography/docs/guides/install/#apply-the-manifests) says which one
-to use.
+slew to it. The night goes on by itself when the outbox pod answers. If
+the pod waits with `ImagePullBackOff`, its `Event`s name the image. For
+`ghcr.io/liken-sh/plate-solver`, correct the tag in your
+`kustomization.yaml`. `ghcr.io/liken-sh/astrophotography-operator-frames`
+has the tag of the operator. [Install the
+operator](https://liken.sh/astrophotography/docs/guides/install/#apply-the-manifests) says more about both.
 
 ## Run a released target again
 

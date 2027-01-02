@@ -78,8 +78,8 @@ func (o *operator) reconcileSolver(ctx context.Context, loop *solverLoop, s *ast
 		// The pod of such a Solver could only be one of an older operator,
 		// which has no use without the operator that it belongs to.
 		failed = o.remove(s.Metadata.Namespace, name)
-	case o.images == (podImages{}):
-		failed = errNoImages
+	case o.imagesFault != nil:
+		failed = o.imagesFault
 	default:
 		failed = o.ensure(solverWorkload(s, o.images))
 	}
