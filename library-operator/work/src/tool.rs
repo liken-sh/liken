@@ -117,7 +117,13 @@ mod tests {
         ] {
             let failed = run(script, LONG).unwrap_err();
 
-            assert_eq!((&*failed.reason, &*failed.error), (reason, error));
+            // A machine that gives its cores to a program adds this, whatever
+            // the limit of the shell says.
+            let text = |said: &str| said.replace(" (core dumped)", "");
+            assert_eq!(
+                (&*text(&failed.reason), &*text(&failed.error)),
+                (reason, error)
+            );
         }
     }
 
