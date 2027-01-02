@@ -73,6 +73,10 @@ Kubernetes project maintains.
 - **`events/eventstest`** fakes the core/v1 events collection, and
   **`election/electiontest`** fakes the `Lease` of an election.
 
+One directory has a Rust crate and no Go package:
+
+- **`metricsport`** serves the metrics and the probes of a small server.
+
 Read the package documentation for details. Root plan 78 explains
 when to use conditions, `Event`s, and logs. Follow the `operators`
 skill when you implement a watch.

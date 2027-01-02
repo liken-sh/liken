@@ -1,0 +1,24 @@
+# The plain port of a small server in Rust: its metrics for Prometheus, with those of
+# the process, and the probes of the kubelet.
+[package]
+name = "metricsport"
+version = "0.1.0"
+edition = "2024"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+http-body-util = "=0.1.5"
+hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio"] }
+rustix = { version = "=1.1.7", default-features = false, features = ["param", "process", "std"] }
+tokio = { version = "=1.55.0", default-features = false, features = ["net", "rt", "time"] }
+
+[dev-dependencies]
+tokio = { version = "=1.55.0", default-features = false, features = ["io-util", "macros"] }
+
+# The crate is its own workspace, so cargo doesn't look for one in a
+# directory above it.
+[workspace]
+resolver = "3"

@@ -47,6 +47,7 @@ inside an operator's directory would release that operator with each change to t
 | `evdev/` | Opens an input device and reads its events | `remote`, and `control` of `recording-operator` |
 | `progress-clock/` | The version of a position, and the order of two versions | `command`, the media browser, the recorder of progress |
 | `kubernetes/podtls/` | Serves TLS with the files that the kubelet writes into a pod | Both capture servers |
+| `kubernetes/metricsport/` | Serves the metrics and the probes of a small server | Both capture servers |
 
 `mqtt-client` is designed in `media-operator` plan 55, and `podtls` in `display-operator` plan 33.
 `podtls` stays beside the Go package of the same name, because both follow the same rules.

@@ -16,8 +16,17 @@ reads = [
   "progress-clock/testdata/versions.json",
 ]
 
+# cargo fmt, clippy, and the tests of the crate for the metrics and the
+# probes of a small server, with their coverage floor.
+[[jobs]]
+name = "rust-metricsport"
+toolchain = "rust"
+dir = "metricsport"
+run = "make test"
+coverage = ["coverage-metricsport.xml"]
+
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-# `make test` in the `go` job already runs these three checks.
-skip = ["gofmt", "go-vet", "go-mod-tidy"]
+# The go job and the rust jobs already run these checks.
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-metricsport"]

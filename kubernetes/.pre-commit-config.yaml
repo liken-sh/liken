@@ -31,3 +31,9 @@ repos:
         language: system
         files: \.go$|^go\.(mod|sum)$
         pass_filenames: false
+      - id: cargo-fmt-metricsport
+        name: cargo fmt (metricsport)
+        entry: bash -c 'cd metricsport && cargo fmt --check'
+        language: system
+        files: ^metricsport/.*\.rs$|^metricsport/rust-toolchain\.toml$
+        pass_filenames: false

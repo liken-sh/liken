@@ -1980,6 +1980,12 @@ jobs:
           path: kubernetes
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['kubernetes'].check && contains(fromJSON(needs.plan.outputs.components)['kubernetes'].jobs, 'rust-metricsport') }}
+        with:
+          name: coverage-kubernetes-rust-metricsport
+          path: kubernetes
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['sky'].check && contains(fromJSON(needs.plan.outputs.components)['sky'].jobs, 'rust') }}
         with:
           name: coverage-sky-rust

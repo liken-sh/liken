@@ -1,2 +1,4 @@
 coverage.out
+coverage-metricsport.xml
 coverage.html
+target/

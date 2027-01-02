@@ -1,7 +1,8 @@
 # Working on kubernetes
 
 `kubernetes/` is the Go module `github.com/liken-sh/liken/kubernetes`,
-which the operators import. `README.md` describes its packages.
+which the operators import, with Rust crates for the programs that the
+operators run. `README.md` describes both.
 
 ## How it runs
 
