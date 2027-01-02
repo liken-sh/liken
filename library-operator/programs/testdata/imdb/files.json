@@ -1,0 +1,102 @@
+[
+  {
+    "name": "whole",
+    "file": "H4sIAAAAAAAA/wAdAOL/dGNvbnN0CXZhbHVlCnR0MQk3LjkKdHQyCTYuNAoDAJK6GJodAAAA",
+    "first": [
+      "tt1",
+      "tt2"
+    ],
+    "failed": false
+  },
+  {
+    "name": "two members",
+    "file": "H4sIAAAAAAAA/wAdAOL/dGNvbnN0CXZhbHVlCnR0MQk3LjkKdHQyCTYuNAoDAJK6GJodAAAAH4sIAAAAAAAA/wAIAPf/dHQzCTUuMAoDAN0fVBAIAAAA",
+    "first": [
+      "tt1",
+      "tt2",
+      "tt3"
+    ],
+    "failed": false
+  },
+  {
+    "name": "an empty member",
+    "file": "H4sIAAAAAAAA/wAdAOL/dGNvbnN0CXZhbHVlCnR0MQk3LjkKdHQyCTYuNAoDAJK6GJodAAAAH4sIAAAAAAAA/wMAAAAAAAAAAAA=",
+    "first": [
+      "tt1",
+      "tt2"
+    ],
+    "failed": false
+  },
+  {
+    "name": "zeros after the end",
+    "file": "H4sIAAAAAAAA/wAdAOL/dGNvbnN0CXZhbHVlCnR0MQk3LjkKdHQyCTYuNAoDAJK6GJodAAAAAAAA",
+    "first": [],
+    "failed": true
+  },
+  {
+    "name": "text after the end",
+    "file": "H4sIAAAAAAAA/wAdAOL/dGNvbnN0CXZhbHVlCnR0MQk3LjkKdHQyCTYuNAoDAJK6GJodAAAAPGh0bWw+",
+    "first": [],
+    "failed": true
+  },
+  {
+    "name": "one byte after the end",
+    "file": "H4sIAAAAAAAA/wAdAOL/dGNvbnN0CXZhbHVlCnR0MQk3LjkKdHQyCTYuNAoDAJK6GJodAAAAHw==",
+    "first": [],
+    "failed": true
+  },
+  {
+    "name": "half of the next header",
+    "file": "H4sIAAAAAAAA/wAdAOL/dGNvbnN0CXZhbHVlCnR0MQk3LjkKdHQyCTYuNAoDAJK6GJodAAAAH4sIAAA=",
+    "first": [],
+    "failed": true
+  },
+  {
+    "name": "no last byte",
+    "file": "H4sIAAAAAAAA/wAdAOL/dGNvbnN0CXZhbHVlCnR0MQk3LjkKdHQyCTYuNAoDAJK6GJodAAA=",
+    "first": [],
+    "failed": true
+  },
+  {
+    "name": "no checksum",
+    "file": "H4sIAAAAAAAA/wAdAOL/dGNvbnN0CXZhbHVlCnR0MQk3LjkKdHQyCTYuNAoDAA==",
+    "first": [],
+    "failed": true
+  },
+  {
+    "name": "half",
+    "file": "H4sIAAAAAAAA/wAdAOL/dGNvbnN0CXZhbHVl",
+    "first": [],
+    "failed": true
+  },
+  {
+    "name": "a header alone",
+    "file": "H4sIAAAAAAAA/w==",
+    "first": [],
+    "failed": true
+  },
+  {
+    "name": "another checksum",
+    "file": "H4sIAAAAAAAA/wAdAOL/dGNvbnN0CXZhbHVlCnR0MQk3LjkKdHQyCTYuNAoDAJK6GZodAAAA",
+    "first": [],
+    "failed": true
+  },
+  {
+    "name": "another length",
+    "file": "H4sIAAAAAAAA/wAdAOL/dGNvbnN0CXZhbHVlCnR0MQk3LjkKdHQyCTYuNAoDAJK6GJodAAAB",
+    "first": [],
+    "failed": true
+  },
+  {
+    "name": "nothing",
+    "file": "",
+    "first": [],
+    "failed": true
+  },
+  {
+    "name": "text",
+    "file": "dGNvbnN0CXZhbHVlCg==",
+    "first": [],
+    "failed": true
+  }
+]

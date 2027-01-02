@@ -1,0 +1,217 @@
+[
+  {
+    "rows": "",
+    "names": {
+      "nm1": "Nora Vance",
+      "nm2": "Ada Ferris",
+      "nm3": "Ilse Marr",
+      "nm4": ""
+    },
+    "cast": [],
+    "directors": [],
+    "writers": []
+  },
+  {
+    "rows": "tt1\t1\tnm1\tactress\t\\N\t[\"Captain Vance\"]\n",
+    "names": {
+      "nm1": "Nora Vance",
+      "nm2": "Ada Ferris",
+      "nm3": "Ilse Marr",
+      "nm4": ""
+    },
+    "cast": [
+      {
+        "name": "Nora Vance",
+        "role": "Captain Vance",
+        "imdb": "nm1"
+      }
+    ],
+    "directors": [],
+    "writers": []
+  },
+  {
+    "rows": "tt1\t1\tnm1\tactress\t\\N\t[\"Keeper\",\"Narrator\"]\ntt1\t2\tnm2\tactor\t\\N\t\\N\n",
+    "names": {
+      "nm1": "Nora Vance",
+      "nm2": "Ada Ferris",
+      "nm3": "Ilse Marr",
+      "nm4": ""
+    },
+    "cast": [
+      {
+        "name": "Nora Vance",
+        "role": "Keeper / Narrator",
+        "imdb": "nm1"
+      },
+      {
+        "name": "Ada Ferris",
+        "role": "",
+        "imdb": "nm2"
+      }
+    ],
+    "directors": [],
+    "writers": []
+  },
+  {
+    "rows": "tt1\t10\tnm1\tactor\t\\N\t[]\ntt1\t9\tnm2\tself\t\\N\t[\"Self\"]\n",
+    "names": {
+      "nm1": "Nora Vance",
+      "nm2": "Ada Ferris",
+      "nm3": "Ilse Marr",
+      "nm4": ""
+    },
+    "cast": [
+      {
+        "name": "Ada Ferris",
+        "role": "Self",
+        "imdb": "nm2"
+      },
+      {
+        "name": "Nora Vance",
+        "role": "",
+        "imdb": "nm1"
+      }
+    ],
+    "directors": [],
+    "writers": []
+  },
+  {
+    "rows": "tt1\tx\tnm1\tactor\t\\N\t[\" \",\"A\",\"\"]\ntt1\t-1\tnm2\tactor\t\\N\t\"A\"\ntt1\t\\N\tnm3\tactor\t\\N\t[1]\n",
+    "names": {
+      "nm1": "Nora Vance",
+      "nm2": "Ada Ferris",
+      "nm3": "Ilse Marr",
+      "nm4": ""
+    },
+    "cast": [
+      {
+        "name": "Ada Ferris",
+        "role": "",
+        "imdb": "nm2"
+      },
+      {
+        "name": "Nora Vance",
+        "role": "A",
+        "imdb": "nm1"
+      },
+      {
+        "name": "Ilse Marr",
+        "role": "",
+        "imdb": "nm3"
+      }
+    ],
+    "directors": [],
+    "writers": []
+  },
+  {
+    "rows": "tt1\t1\tnm1\tactor\t\\N\t[\"One\"]\ntt1\t2\tnm1\tactor\t\\N\t[\"Two\"]\ntt1\t3\tnm1\tdirector\t\\N\t\\N\ntt1\t4\tnm1\twriter\t\\N\t\\N\ntt1\t5\tnm1\twriter\t\\N\t\\N\n",
+    "names": {
+      "nm1": "Nora Vance",
+      "nm2": "Ada Ferris",
+      "nm3": "Ilse Marr",
+      "nm4": ""
+    },
+    "cast": [
+      {
+        "name": "Nora Vance",
+        "role": "One",
+        "imdb": "nm1"
+      }
+    ],
+    "directors": [
+      {
+        "name": "Nora Vance",
+        "role": "",
+        "imdb": "nm1"
+      }
+    ],
+    "writers": [
+      {
+        "name": "Nora Vance",
+        "role": "",
+        "imdb": "nm1"
+      }
+    ]
+  },
+  {
+    "rows": "tt1\t1\tnm4\tactor\t\\N\t\\N\ntt1\t2\tnm9\tdirector\t\\N\t\\N\ntt1\t3\tnm3\tdirector\t\\N\t\\N\n",
+    "names": {
+      "nm1": "Nora Vance",
+      "nm2": "Ada Ferris",
+      "nm3": "Ilse Marr",
+      "nm4": ""
+    },
+    "cast": [],
+    "directors": [
+      {
+        "name": "Ilse Marr",
+        "role": "",
+        "imdb": "nm3"
+      }
+    ],
+    "writers": []
+  },
+  {
+    "rows": "tt1\t1\tnm1\tproducer\t\\N\t\\N\ntt1\t2\tnm2\tarchive_footage\t\\N\t[\"Self\"]\ntt1\t3\tnm3\tActor\t\\N\t\\N\n",
+    "names": {
+      "nm1": "Nora Vance",
+      "nm2": "Ada Ferris",
+      "nm3": "Ilse Marr",
+      "nm4": ""
+    },
+    "cast": [],
+    "directors": [],
+    "writers": []
+  },
+  {
+    "rows": "tt1\t2\tnm1\tactor\t\\N\t[\"a \\\"b\\\" \\u00e9\"]\ntt1\t2\tnm2\tactor\t\\N\t[\"A\"] x\ntt1\t2\tnm3\tactor\t\\N\t[null,\"B\"]\n",
+    "names": {
+      "nm1": "Nora Vance",
+      "nm2": "Ada Ferris",
+      "nm3": "Ilse Marr",
+      "nm4": ""
+    },
+    "cast": [
+      {
+        "name": "Nora Vance",
+        "role": "a \"b\" é",
+        "imdb": "nm1"
+      },
+      {
+        "name": "Ada Ferris",
+        "role": "",
+        "imdb": "nm2"
+      },
+      {
+        "name": "Ilse Marr",
+        "role": "B",
+        "imdb": "nm3"
+      }
+    ],
+    "directors": [],
+    "writers": []
+  },
+  {
+    "rows": "tt1\t1\tnm1\n tt1\t1\tnm1\tactor\ntt1\t+3\tnm2\tactor\ntt1\t 2\tnm3\tactor\n",
+    "names": {
+      "nm1": "Nora Vance",
+      "nm2": "Ada Ferris",
+      "nm3": "Ilse Marr",
+      "nm4": ""
+    },
+    "cast": [
+      {
+        "name": "Ilse Marr",
+        "role": "",
+        "imdb": "nm3"
+      },
+      {
+        "name": "Ada Ferris",
+        "role": "",
+        "imdb": "nm2"
+      }
+    ],
+    "directors": [],
+    "writers": []
+  }
+]

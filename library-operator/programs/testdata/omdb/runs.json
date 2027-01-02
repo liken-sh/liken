@@ -1,0 +1,212 @@
+[
+  {
+    "asks": [
+      [
+        "overview",
+        "tt1"
+      ],
+      [
+        "certification",
+        "tt1"
+      ],
+      [
+        "credits",
+        "tt1"
+      ],
+      [
+        "rating.imdb",
+        " tt1 "
+      ],
+      [
+        "rating.metacritic",
+        "tt1"
+      ],
+      [
+        "overview",
+        ""
+      ],
+      [
+        "overview",
+        "tt 2&i=3"
+      ]
+    ],
+    "answers": [
+      {
+        "status": 200,
+        "body": "{\"Plot\":\"x\",\"Rated\":\"PG\",\"imdbRating\":\"7.9\",\"Response\":\"True\"}"
+      },
+      {
+        "status": 200,
+        "body": "{\"Plot\":\"x\",\"Rated\":\"PG\",\"imdbRating\":\"7.9\",\"Response\":\"True\"}"
+      }
+    ],
+    "requests": [
+      "/?apikey=KEY&i=tt1&plot=full",
+      "/?apikey=KEY&i=tt+2%26i%3D3&plot=full"
+    ],
+    "results": [
+      "found",
+      "found",
+      "nothing",
+      "found",
+      "nothing",
+      "nothing",
+      "found"
+    ]
+  },
+  {
+    "asks": [
+      [
+        "overview",
+        "tt1"
+      ],
+      [
+        "certification",
+        "tt1"
+      ],
+      [
+        "overview",
+        "tt2"
+      ]
+    ],
+    "answers": [
+      {
+        "status": 200,
+        "body": "{\"Response\":\"False\",\"Error\":\"Incorrect IMDb ID.\"}"
+      },
+      {
+        "status": 200,
+        "body": "{\"Plot\":\"x\",\"Rated\":\"PG\",\"imdbRating\":\"7.9\",\"Response\":\"True\"}"
+      }
+    ],
+    "requests": [
+      "/?apikey=KEY&i=tt1&plot=full",
+      "/?apikey=KEY&i=tt2&plot=full"
+    ],
+    "results": [
+      "nothing",
+      "nothing",
+      "found"
+    ]
+  },
+  {
+    "asks": [
+      [
+        "overview",
+        "tt1"
+      ],
+      [
+        "overview",
+        "tt2"
+      ],
+      [
+        "certification",
+        "tt1"
+      ]
+    ],
+    "answers": [
+      {
+        "status": 401,
+        "body": "{\"Response\":\"False\",\"Error\":\"Request limit reached!\"}"
+      }
+    ],
+    "requests": [
+      "/?apikey=KEY&i=tt1&plot=full"
+    ],
+    "results": [
+      "spent",
+      "nothing",
+      "nothing"
+    ]
+  },
+  {
+    "asks": [
+      [
+        "overview",
+        "tt1"
+      ],
+      [
+        "overview",
+        "tt2"
+      ],
+      [
+        "overview",
+        "tt3"
+      ]
+    ],
+    "answers": [
+      {
+        "status": 401,
+        "body": "{\"Response\":\"False\",\"Error\":\"Invalid API key!\"}"
+      },
+      {
+        "status": 200,
+        "body": "{\"Plot\":\"x\",\"Rated\":\"PG\",\"imdbRating\":\"7.9\",\"Response\":\"True\"}"
+      },
+      {
+        "status": 401,
+        "body": "{\"Error\":\"Invalid API key!\"}"
+      }
+    ],
+    "requests": [
+      "/?apikey=KEY&i=tt1&plot=full",
+      "/?apikey=KEY&i=tt2&plot=full",
+      "/?apikey=KEY&i=tt3&plot=full"
+    ],
+    "results": [
+      "error",
+      "found",
+      "spent"
+    ]
+  },
+  {
+    "asks": [
+      [
+        "overview",
+        "tt1"
+      ],
+      [
+        "overview",
+        "tt1"
+      ],
+      [
+        "overview",
+        "tt1"
+      ],
+      [
+        "overview",
+        "tt1"
+      ]
+    ],
+    "answers": [
+      {
+        "status": 500,
+        "body": "down"
+      },
+      {
+        "status": 404,
+        "body": ""
+      },
+      {
+        "status": 200,
+        "body": "<html>"
+      },
+      {
+        "status": 200,
+        "body": "{\"Plot\":\"x\",\"Rated\":\"PG\",\"imdbRating\":\"7.9\",\"Response\":\"True\"}"
+      }
+    ],
+    "requests": [
+      "/?apikey=KEY&i=tt1&plot=full",
+      "/?apikey=KEY&i=tt1&plot=full",
+      "/?apikey=KEY&i=tt1&plot=full",
+      "/?apikey=KEY&i=tt1&plot=full"
+    ],
+    "results": [
+      "error",
+      "error",
+      "error",
+      "found"
+    ]
+  }
+]

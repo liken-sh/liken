@@ -3,8 +3,15 @@
 
 mod access;
 mod answer;
+pub mod credited;
+pub mod dates;
+pub mod imdb;
 pub mod introdb;
+pub mod omdb;
 pub mod theintrodb;
+pub mod tmdb;
+pub mod tvmaze;
+pub mod wikidata;
 
 pub use access::{Access, Account, Block, NeedsKey, accounts};
 

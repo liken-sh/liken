@@ -143,7 +143,11 @@ impl Work {
 
     /// The ids or the paths that a fact has to work on, in the order of its query.
     pub fn gap(&self, fact: Fact) -> Result<Vec<String>, String> {
-        self.gap_with(fact, None)
+        let own = match fact {
+            Fact::RatingImdb => Some(super::imdb::gap_scope(&self.environment, self.clock.now())),
+            _ => None,
+        };
+        self.gap_with(fact, own)
     }
 
     /// The gap with other values for the last parameters of its query, which are a fact's own.

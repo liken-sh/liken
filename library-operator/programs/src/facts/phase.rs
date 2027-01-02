@@ -120,7 +120,9 @@ impl Phase {
             "the catalog was complete after {} s",
             took.as_secs()
         ));
+        let all: Vec<Fact> = facts.iter().map(|run| run.fact).collect();
         let Some(board) = &self.board else {
+            super::imdb::start_reads(work, &all);
             return pass(work, facts);
         };
         if self.needs.iter().any(|need| need == SCAN_PHASE) && !walked(board, work)? {
@@ -130,6 +132,8 @@ impl Phase {
             ));
             return Ok(());
         }
+        // They run beside the facts, so a large file delays no other value.
+        super::imdb::start_reads(work, &all);
         self.passes(work, board, facts)
     }
 

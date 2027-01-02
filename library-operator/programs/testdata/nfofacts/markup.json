@@ -1,0 +1,178 @@
+[
+  [
+    "",
+    ""
+  ],
+  [
+    "One line.",
+    "One line."
+  ],
+  [
+    "<p>The <b>last</b> boat.</p><p>It&#39;s late.</p>",
+    "The last boat.\n\nIt's late."
+  ],
+  [
+    "One<br>Two<br/>Three<br />Four<BR>Five",
+    "One\n\nTwo\n\nThree\n\nFourFive"
+  ],
+  [
+    " <p> </p> \n<p>Left</p>\n\n<p>Right</p> ",
+    "Left\n\nRight"
+  ],
+  [
+    "a < b and c > d",
+    "a  d"
+  ],
+  [
+    "a <b",
+    "a <b"
+  ],
+  [
+    "<<p>>",
+    ">"
+  ],
+  [
+    "<p\nclass='x'>Across</p>",
+    "Across"
+  ],
+  [
+    "Salt &amp; Smoke",
+    "Salt & Smoke"
+  ],
+  [
+    "Salt &amp Smoke",
+    "Salt & Smoke"
+  ],
+  [
+    "Salt &ampere",
+    "Salt &ere"
+  ],
+  [
+    "&lt;b&gt;",
+    "<b>"
+  ],
+  [
+    "&nbsp;Caf&eacute;&nbsp;",
+    "Café"
+  ],
+  [
+    "&notit; &notin; &no",
+    "¬it; ∉ &no"
+  ],
+  [
+    "&NotEqualTilde; &bne;",
+    "≂̸ =⃥"
+  ],
+  [
+    "&unknown; &unknown &",
+    "&unknown; &unknown &"
+  ],
+  [
+    "&;",
+    "&;"
+  ],
+  [
+    "&#;",
+    "&#;"
+  ],
+  [
+    "&#x;",
+    "�"
+  ],
+  [
+    "&#xZ",
+    "&#xZ"
+  ],
+  [
+    "&#5",
+    "&#5"
+  ],
+  [
+    "&#5;",
+    "\u0005"
+  ],
+  [
+    "&#5 x",
+    "&#5 x"
+  ],
+  [
+    "&#65",
+    "A"
+  ],
+  [
+    "&#65x",
+    "Ax"
+  ],
+  [
+    "&#x41;&#X4a;",
+    "AJ"
+  ],
+  [
+    "&#x4a",
+    "J"
+  ],
+  [
+    "&#xa x",
+    "x"
+  ],
+  [
+    "&#0;",
+    "�"
+  ],
+  [
+    "&#xD800;",
+    "�"
+  ],
+  [
+    "&#x110000;",
+    "�"
+  ],
+  [
+    "&#128;&#150;&#x9f;",
+    "€–Ÿ"
+  ],
+  [
+    "&#8217;",
+    "’"
+  ],
+  [
+    "&amp;amp;",
+    "&amp;"
+  ],
+  [
+    "&copy2027",
+    "©2027"
+  ],
+  [
+    "&CounterClockwiseContourIntegral;",
+    "∳"
+  ],
+  [
+    "&hellip;&mdash;",
+    "…—"
+  ],
+  [
+    "é&é;",
+    "é&é;"
+  ],
+  [
+    "&Aacutex",
+    "Áx"
+  ],
+  [
+    "&a",
+    "&a"
+  ],
+  [
+    "&#",
+    "&#"
+  ],
+  [
+    "&#x",
+    "&#x"
+  ],
+  [
+    "&#xé;",
+    "&#xé;"
+  ]
+]

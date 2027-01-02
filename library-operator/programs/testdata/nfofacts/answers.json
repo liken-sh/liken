@@ -1,0 +1,1656 @@
+[
+  {
+    "block": "tvmaze",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": null,
+    "requests": [],
+    "result": "nothing"
+  },
+  {
+    "block": "tvmaze",
+    "kind": "series",
+    "fact": "overview",
+    "ids": {
+      "tmdb": "42"
+    },
+    "replies": null,
+    "requests": [],
+    "result": "nothing"
+  },
+  {
+    "block": "tvmaze",
+    "kind": "series",
+    "fact": "tagline",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": null,
+    "requests": [],
+    "result": "unserved"
+  },
+  {
+    "block": "tvmaze",
+    "kind": "series",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": null,
+    "requests": [
+      "/lookup/shows?imdb=tt1",
+      "/lookup/shows?thetvdb=7"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "tvmaze",
+    "kind": "series",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/lookup/shows?imdb=tt1": {
+        "status": 200,
+        "body": "{\"id\":5,\"name\":\"Long Survey\",\"premiered\":\" 1999-01-02 \",\"genres\":[\"Drama\",\"Ice\"],\"runtime\":0,\"averageRuntime\":47,\"summary\":\"<p>One &amp; <b>two</b>.</p><p>Three.</p>\",\"network\":{\"name\":\" \"},\"webChannel\":{\"name\":\"Stream Nine\"}}"
+      },
+      "/shows/5/crew": {
+        "status": 200,
+        "body": "[{\"type\":\"Creator\",\"person\":{\"name\":\" Ilse Marr \"}},{\"type\":\"Developer\",\"person\":{\"name\":\"Tom Reeve\"}},{\"type\":\"Creator\",\"person\":{\"name\":\"Ilse Marr\"}},{\"type\":\"Creator\",\"person\":{\"name\":\"\"}}]"
+      }
+    },
+    "requests": [
+      "/lookup/shows?imdb=tt1",
+      "/shows/5/crew"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "plot": "One & two.\n\nThree.",
+      "genres": [
+        "Drama",
+        "Ice"
+      ],
+      "studios": [
+        "Stream Nine"
+      ],
+      "creators": [
+        "Ilse Marr"
+      ],
+      "premiered": "1999-01-02",
+      "runtime": 47
+    }
+  },
+  {
+    "block": "tvmaze",
+    "kind": "series",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/lookup/shows?thetvdb=7": {
+        "status": 200,
+        "body": "{\"id\":6,\"runtime\":30,\"averageRuntime\":47,\"network\":{\"name\":\"Nine\"}}"
+      },
+      "/shows/6/crew": {
+        "status": 200,
+        "body": "[]"
+      }
+    },
+    "requests": [
+      "/lookup/shows?imdb=tt1",
+      "/lookup/shows?thetvdb=7",
+      "/shows/6/crew"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "studios": [
+        "Nine"
+      ],
+      "runtime": 30
+    }
+  },
+  {
+    "block": "tvmaze",
+    "kind": "series",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/lookup/shows?imdb=tt1": {
+        "status": 200,
+        "body": "{\"id\":6}"
+      },
+      "/shows/6/crew": {
+        "status": 200,
+        "body": "[]"
+      }
+    },
+    "requests": [
+      "/lookup/shows?imdb=tt1",
+      "/shows/6/crew"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "tvmaze",
+    "kind": "series",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/lookup/shows?imdb=tt1": {
+        "status": 200,
+        "body": "{\"id\":5,\"name\":\"Long Survey\",\"premiered\":\" 1999-01-02 \",\"genres\":[\"Drama\",\"Ice\"],\"runtime\":0,\"averageRuntime\":47,\"summary\":\"<p>One &amp; <b>two</b>.</p><p>Three.</p>\",\"network\":{\"name\":\" \"},\"webChannel\":{\"name\":\"Stream Nine\"}}"
+      },
+      "/shows/5/crew": {
+        "status": 500,
+        "body": "down"
+      }
+    },
+    "requests": [
+      "/lookup/shows?imdb=tt1",
+      "/shows/5/crew"
+    ],
+    "result": "error"
+  },
+  {
+    "block": "tvmaze",
+    "kind": "series",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/lookup/shows?imdb=tt1": {
+        "status": 500,
+        "body": "down"
+      }
+    },
+    "requests": [
+      "/lookup/shows?imdb=tt1"
+    ],
+    "result": "error"
+  },
+  {
+    "block": "tvmaze",
+    "kind": "series",
+    "fact": "credits",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/lookup/shows?imdb=tt1": {
+        "status": 200,
+        "body": "{\"id\":5,\"name\":\"Long Survey\",\"premiered\":\" 1999-01-02 \",\"genres\":[\"Drama\",\"Ice\"],\"runtime\":0,\"averageRuntime\":47,\"summary\":\"<p>One &amp; <b>two</b>.</p><p>Three.</p>\",\"network\":{\"name\":\" \"},\"webChannel\":{\"name\":\"Stream Nine\"}}"
+      },
+      "/shows/5/cast": {
+        "status": 200,
+        "body": "[{\"person\":{\"name\":\" Nora Vance \",\"image\":{\"original\":\" http://x/a.jpg \"}},\"character\":{\"name\":\" Keeper \"}},{\"person\":{\"name\":\"Ada Ferris\",\"image\":null},\"character\":null},{\"person\":{\"name\":\"\"}}]"
+      }
+    },
+    "requests": [
+      "/lookup/shows?imdb=tt1",
+      "/shows/5/cast"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "cast": [
+        {
+          "name": "Nora Vance",
+          "role": "Keeper",
+          "thumb": "http://x/a.jpg"
+        },
+        {
+          "name": "Ada Ferris"
+        },
+        {
+          "name": ""
+        }
+      ]
+    }
+  },
+  {
+    "block": "tvmaze",
+    "kind": "series",
+    "fact": "credits",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/lookup/shows?imdb=tt1": {
+        "status": 200,
+        "body": "{\"id\":5,\"name\":\"Long Survey\",\"premiered\":\" 1999-01-02 \",\"genres\":[\"Drama\",\"Ice\"],\"runtime\":0,\"averageRuntime\":47,\"summary\":\"<p>One &amp; <b>two</b>.</p><p>Three.</p>\",\"network\":{\"name\":\" \"},\"webChannel\":{\"name\":\"Stream Nine\"}}"
+      },
+      "/shows/5/cast": {
+        "status": 200,
+        "body": "[]"
+      }
+    },
+    "requests": [
+      "/lookup/shows?imdb=tt1",
+      "/shows/5/cast"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {},
+    "replies": null,
+    "requests": [],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "tmdb": "x"
+    },
+    "replies": null,
+    "requests": [],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "tmdb": "0"
+    },
+    "replies": null,
+    "requests": [],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "tmdb": " 42"
+    },
+    "replies": null,
+    "requests": [],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "imdb": "tt1"
+    },
+    "replies": null,
+    "requests": [],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": null,
+    "requests": [
+      "/3/movie/42"
+    ],
+    "result": "error"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 200,
+        "body": "{\"overview\":\" A keeper.\\nTwice. \",\"tagline\":\"Ice\\u0000 &\\n  sea \",\"genres\":[{\"name\":\"Drama\"},{\"name\":\" \"}],\"production_companies\":[{\"name\":\"Harbour Pictures \"}],\"networks\":[{\"name\":\"No\"}],\"release_date\":\" 2011-05-06\",\"runtime\":101,\"vote_average\":7.25,\"vote_count\":12}"
+      },
+      "/3/movie/42/credits": {
+        "status": 200,
+        "body": "{\"cast\":[{\"id\":2,\"name\":\"Ada Ferris\",\"character\":\"\",\"order\":1,\"profile_path\":\"\",\"roles\":[{\"character\":\"Pilot\"},{\"character\":\"No\"}]},{\"id\":1,\"name\":\" Nora Vance \",\"character\":\" Keeper \",\"order\":0,\"profile_path\":\"/a.jpg\"}],\"crew\":[{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Director\",\"department\":\"Directing\"},{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Screenplay\",\"department\":\"Writing\"},{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "{\"results\":[{\"iso_3166_1\":\"GB\",\"release_dates\":[{\"certification\":\"15\"}]},{\"iso_3166_1\":\"US\",\"release_dates\":[{\"certification\":\" \"},{\"certification\":\" PG-13 \"}]}]}"
+      }
+    },
+    "requests": [
+      "/3/movie/42"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "plot": "A keeper.\nTwice.",
+      "genres": [
+        "Drama"
+      ],
+      "studios": [
+        "Harbour Pictures"
+      ],
+      "premiered": "2011-05-06",
+      "runtime": 101
+    }
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 200,
+        "body": "{\"runtime\":-5}"
+      },
+      "/3/movie/42/credits": {
+        "status": 200,
+        "body": "{\"cast\":[],\"crew\":[{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "{\"results\":[]}"
+      }
+    },
+    "requests": [
+      "/3/movie/42"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 503,
+        "body": "down"
+      },
+      "/3/movie/42/credits": {
+        "status": 503,
+        "body": "down"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "not json"
+      }
+    },
+    "requests": [
+      "/3/movie/42"
+    ],
+    "result": "error"
+  },
+  {
+    "block": "tmdb",
+    "kind": "series",
+    "fact": "overview",
+    "ids": {
+      "tmdb": "42"
+    },
+    "replies": {
+      "/3/tv/42": {
+        "status": 200,
+        "body": "{\"overview\":\"\",\"tagline\":\" \",\"networks\":[{\"name\":\"Nine\"}],\"created_by\":[{\"name\":\"Ilse Marr\"},{\"name\":\"\"}],\"first_air_date\":\"1999-01-02\",\"episode_run_time\":[44,50],\"vote_average\":0,\"vote_count\":3}"
+      },
+      "/3/tv/42/aggregate_credits": {
+        "status": 200,
+        "body": "{\"cast\":[{\"id\":2,\"name\":\"Ada Ferris\",\"character\":\"\",\"order\":1,\"profile_path\":\"\",\"roles\":[{\"character\":\"Pilot\"},{\"character\":\"No\"}]},{\"id\":1,\"name\":\" Nora Vance \",\"character\":\" Keeper \",\"order\":0,\"profile_path\":\"/a.jpg\"}],\"crew\":[{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Director\",\"department\":\"Directing\"},{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Screenplay\",\"department\":\"Writing\"},{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/tv/42/content_ratings": {
+        "status": 200,
+        "body": "{\"results\":[{\"iso_3166_1\":\"US\",\"rating\":\"TV-14\"}]}"
+      }
+    },
+    "requests": [
+      "/3/tv/42"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "studios": [
+        "Nine"
+      ],
+      "creators": [
+        "Ilse Marr"
+      ],
+      "premiered": "1999-01-02",
+      "runtime": 44
+    }
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "tagline",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": null,
+    "requests": [
+      "/3/movie/42"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "tagline",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 200,
+        "body": "{\"overview\":\" A keeper.\\nTwice. \",\"tagline\":\"Ice\\u0000 &\\n  sea \",\"genres\":[{\"name\":\"Drama\"},{\"name\":\" \"}],\"production_companies\":[{\"name\":\"Harbour Pictures \"}],\"networks\":[{\"name\":\"No\"}],\"release_date\":\" 2011-05-06\",\"runtime\":101,\"vote_average\":7.25,\"vote_count\":12}"
+      },
+      "/3/movie/42/credits": {
+        "status": 200,
+        "body": "{\"cast\":[{\"id\":2,\"name\":\"Ada Ferris\",\"character\":\"\",\"order\":1,\"profile_path\":\"\",\"roles\":[{\"character\":\"Pilot\"},{\"character\":\"No\"}]},{\"id\":1,\"name\":\" Nora Vance \",\"character\":\" Keeper \",\"order\":0,\"profile_path\":\"/a.jpg\"}],\"crew\":[{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Director\",\"department\":\"Directing\"},{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Screenplay\",\"department\":\"Writing\"},{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "{\"results\":[{\"iso_3166_1\":\"GB\",\"release_dates\":[{\"certification\":\"15\"}]},{\"iso_3166_1\":\"US\",\"release_dates\":[{\"certification\":\" \"},{\"certification\":\" PG-13 \"}]}]}"
+      }
+    },
+    "requests": [
+      "/3/movie/42"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "tagline": "Ice & sea"
+    }
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "tagline",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 200,
+        "body": "{\"runtime\":-5}"
+      },
+      "/3/movie/42/credits": {
+        "status": 200,
+        "body": "{\"cast\":[],\"crew\":[{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "{\"results\":[]}"
+      }
+    },
+    "requests": [
+      "/3/movie/42"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "tagline",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 503,
+        "body": "down"
+      },
+      "/3/movie/42/credits": {
+        "status": 503,
+        "body": "down"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "not json"
+      }
+    },
+    "requests": [
+      "/3/movie/42"
+    ],
+    "result": "error"
+  },
+  {
+    "block": "tmdb",
+    "kind": "series",
+    "fact": "tagline",
+    "ids": {
+      "tmdb": "42"
+    },
+    "replies": {
+      "/3/tv/42": {
+        "status": 200,
+        "body": "{\"overview\":\"\",\"tagline\":\" \",\"networks\":[{\"name\":\"Nine\"}],\"created_by\":[{\"name\":\"Ilse Marr\"},{\"name\":\"\"}],\"first_air_date\":\"1999-01-02\",\"episode_run_time\":[44,50],\"vote_average\":0,\"vote_count\":3}"
+      },
+      "/3/tv/42/aggregate_credits": {
+        "status": 200,
+        "body": "{\"cast\":[{\"id\":2,\"name\":\"Ada Ferris\",\"character\":\"\",\"order\":1,\"profile_path\":\"\",\"roles\":[{\"character\":\"Pilot\"},{\"character\":\"No\"}]},{\"id\":1,\"name\":\" Nora Vance \",\"character\":\" Keeper \",\"order\":0,\"profile_path\":\"/a.jpg\"}],\"crew\":[{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Director\",\"department\":\"Directing\"},{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Screenplay\",\"department\":\"Writing\"},{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/tv/42/content_ratings": {
+        "status": 200,
+        "body": "{\"results\":[{\"iso_3166_1\":\"US\",\"rating\":\"TV-14\"}]}"
+      }
+    },
+    "requests": [
+      "/3/tv/42"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "certification",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": null,
+    "requests": [
+      "/3/movie/42/release_dates"
+    ],
+    "result": "error"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "certification",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 200,
+        "body": "{\"overview\":\" A keeper.\\nTwice. \",\"tagline\":\"Ice\\u0000 &\\n  sea \",\"genres\":[{\"name\":\"Drama\"},{\"name\":\" \"}],\"production_companies\":[{\"name\":\"Harbour Pictures \"}],\"networks\":[{\"name\":\"No\"}],\"release_date\":\" 2011-05-06\",\"runtime\":101,\"vote_average\":7.25,\"vote_count\":12}"
+      },
+      "/3/movie/42/credits": {
+        "status": 200,
+        "body": "{\"cast\":[{\"id\":2,\"name\":\"Ada Ferris\",\"character\":\"\",\"order\":1,\"profile_path\":\"\",\"roles\":[{\"character\":\"Pilot\"},{\"character\":\"No\"}]},{\"id\":1,\"name\":\" Nora Vance \",\"character\":\" Keeper \",\"order\":0,\"profile_path\":\"/a.jpg\"}],\"crew\":[{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Director\",\"department\":\"Directing\"},{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Screenplay\",\"department\":\"Writing\"},{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "{\"results\":[{\"iso_3166_1\":\"GB\",\"release_dates\":[{\"certification\":\"15\"}]},{\"iso_3166_1\":\"US\",\"release_dates\":[{\"certification\":\" \"},{\"certification\":\" PG-13 \"}]}]}"
+      }
+    },
+    "requests": [
+      "/3/movie/42/release_dates"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "certification": "PG-13"
+    }
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "certification",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 200,
+        "body": "{\"runtime\":-5}"
+      },
+      "/3/movie/42/credits": {
+        "status": 200,
+        "body": "{\"cast\":[],\"crew\":[{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "{\"results\":[]}"
+      }
+    },
+    "requests": [
+      "/3/movie/42/release_dates"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "certification",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 503,
+        "body": "down"
+      },
+      "/3/movie/42/credits": {
+        "status": 503,
+        "body": "down"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "not json"
+      }
+    },
+    "requests": [
+      "/3/movie/42/release_dates"
+    ],
+    "result": "error"
+  },
+  {
+    "block": "tmdb",
+    "kind": "series",
+    "fact": "certification",
+    "ids": {
+      "tmdb": "42"
+    },
+    "replies": {
+      "/3/tv/42": {
+        "status": 200,
+        "body": "{\"overview\":\"\",\"tagline\":\" \",\"networks\":[{\"name\":\"Nine\"}],\"created_by\":[{\"name\":\"Ilse Marr\"},{\"name\":\"\"}],\"first_air_date\":\"1999-01-02\",\"episode_run_time\":[44,50],\"vote_average\":0,\"vote_count\":3}"
+      },
+      "/3/tv/42/aggregate_credits": {
+        "status": 200,
+        "body": "{\"cast\":[{\"id\":2,\"name\":\"Ada Ferris\",\"character\":\"\",\"order\":1,\"profile_path\":\"\",\"roles\":[{\"character\":\"Pilot\"},{\"character\":\"No\"}]},{\"id\":1,\"name\":\" Nora Vance \",\"character\":\" Keeper \",\"order\":0,\"profile_path\":\"/a.jpg\"}],\"crew\":[{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Director\",\"department\":\"Directing\"},{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Screenplay\",\"department\":\"Writing\"},{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/tv/42/content_ratings": {
+        "status": 200,
+        "body": "{\"results\":[{\"iso_3166_1\":\"US\",\"rating\":\"TV-14\"}]}"
+      }
+    },
+    "requests": [
+      "/3/tv/42/content_ratings"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "certification": "TV-14"
+    }
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "rating.tmdb",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": null,
+    "requests": [
+      "/3/movie/42"
+    ],
+    "result": "error"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "rating.tmdb",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 200,
+        "body": "{\"overview\":\" A keeper.\\nTwice. \",\"tagline\":\"Ice\\u0000 &\\n  sea \",\"genres\":[{\"name\":\"Drama\"},{\"name\":\" \"}],\"production_companies\":[{\"name\":\"Harbour Pictures \"}],\"networks\":[{\"name\":\"No\"}],\"release_date\":\" 2011-05-06\",\"runtime\":101,\"vote_average\":7.25,\"vote_count\":12}"
+      },
+      "/3/movie/42/credits": {
+        "status": 200,
+        "body": "{\"cast\":[{\"id\":2,\"name\":\"Ada Ferris\",\"character\":\"\",\"order\":1,\"profile_path\":\"\",\"roles\":[{\"character\":\"Pilot\"},{\"character\":\"No\"}]},{\"id\":1,\"name\":\" Nora Vance \",\"character\":\" Keeper \",\"order\":0,\"profile_path\":\"/a.jpg\"}],\"crew\":[{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Director\",\"department\":\"Directing\"},{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Screenplay\",\"department\":\"Writing\"},{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "{\"results\":[{\"iso_3166_1\":\"GB\",\"release_dates\":[{\"certification\":\"15\"}]},{\"iso_3166_1\":\"US\",\"release_dates\":[{\"certification\":\" \"},{\"certification\":\" PG-13 \"}]}]}"
+      }
+    },
+    "requests": [
+      "/3/movie/42"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "rating": 7.25,
+      "votes": 12
+    }
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "rating.tmdb",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 200,
+        "body": "{\"runtime\":-5}"
+      },
+      "/3/movie/42/credits": {
+        "status": 200,
+        "body": "{\"cast\":[],\"crew\":[{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "{\"results\":[]}"
+      }
+    },
+    "requests": [
+      "/3/movie/42"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "rating.tmdb",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 503,
+        "body": "down"
+      },
+      "/3/movie/42/credits": {
+        "status": 503,
+        "body": "down"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "not json"
+      }
+    },
+    "requests": [
+      "/3/movie/42"
+    ],
+    "result": "error"
+  },
+  {
+    "block": "tmdb",
+    "kind": "series",
+    "fact": "rating.tmdb",
+    "ids": {
+      "tmdb": "42"
+    },
+    "replies": {
+      "/3/tv/42": {
+        "status": 200,
+        "body": "{\"overview\":\"\",\"tagline\":\" \",\"networks\":[{\"name\":\"Nine\"}],\"created_by\":[{\"name\":\"Ilse Marr\"},{\"name\":\"\"}],\"first_air_date\":\"1999-01-02\",\"episode_run_time\":[44,50],\"vote_average\":0,\"vote_count\":3}"
+      },
+      "/3/tv/42/aggregate_credits": {
+        "status": 200,
+        "body": "{\"cast\":[{\"id\":2,\"name\":\"Ada Ferris\",\"character\":\"\",\"order\":1,\"profile_path\":\"\",\"roles\":[{\"character\":\"Pilot\"},{\"character\":\"No\"}]},{\"id\":1,\"name\":\" Nora Vance \",\"character\":\" Keeper \",\"order\":0,\"profile_path\":\"/a.jpg\"}],\"crew\":[{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Director\",\"department\":\"Directing\"},{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Screenplay\",\"department\":\"Writing\"},{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/tv/42/content_ratings": {
+        "status": 200,
+        "body": "{\"results\":[{\"iso_3166_1\":\"US\",\"rating\":\"TV-14\"}]}"
+      }
+    },
+    "requests": [
+      "/3/tv/42"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "rating.imdb",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": null,
+    "requests": [],
+    "result": "unserved"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "rating.imdb",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 200,
+        "body": "{\"overview\":\" A keeper.\\nTwice. \",\"tagline\":\"Ice\\u0000 &\\n  sea \",\"genres\":[{\"name\":\"Drama\"},{\"name\":\" \"}],\"production_companies\":[{\"name\":\"Harbour Pictures \"}],\"networks\":[{\"name\":\"No\"}],\"release_date\":\" 2011-05-06\",\"runtime\":101,\"vote_average\":7.25,\"vote_count\":12}"
+      },
+      "/3/movie/42/credits": {
+        "status": 200,
+        "body": "{\"cast\":[{\"id\":2,\"name\":\"Ada Ferris\",\"character\":\"\",\"order\":1,\"profile_path\":\"\",\"roles\":[{\"character\":\"Pilot\"},{\"character\":\"No\"}]},{\"id\":1,\"name\":\" Nora Vance \",\"character\":\" Keeper \",\"order\":0,\"profile_path\":\"/a.jpg\"}],\"crew\":[{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Director\",\"department\":\"Directing\"},{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Screenplay\",\"department\":\"Writing\"},{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "{\"results\":[{\"iso_3166_1\":\"GB\",\"release_dates\":[{\"certification\":\"15\"}]},{\"iso_3166_1\":\"US\",\"release_dates\":[{\"certification\":\" \"},{\"certification\":\" PG-13 \"}]}]}"
+      }
+    },
+    "requests": [],
+    "result": "unserved"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "rating.imdb",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 200,
+        "body": "{\"runtime\":-5}"
+      },
+      "/3/movie/42/credits": {
+        "status": 200,
+        "body": "{\"cast\":[],\"crew\":[{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "{\"results\":[]}"
+      }
+    },
+    "requests": [],
+    "result": "unserved"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "rating.imdb",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 503,
+        "body": "down"
+      },
+      "/3/movie/42/credits": {
+        "status": 503,
+        "body": "down"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "not json"
+      }
+    },
+    "requests": [],
+    "result": "unserved"
+  },
+  {
+    "block": "tmdb",
+    "kind": "series",
+    "fact": "rating.imdb",
+    "ids": {
+      "tmdb": "42"
+    },
+    "replies": {
+      "/3/tv/42": {
+        "status": 200,
+        "body": "{\"overview\":\"\",\"tagline\":\" \",\"networks\":[{\"name\":\"Nine\"}],\"created_by\":[{\"name\":\"Ilse Marr\"},{\"name\":\"\"}],\"first_air_date\":\"1999-01-02\",\"episode_run_time\":[44,50],\"vote_average\":0,\"vote_count\":3}"
+      },
+      "/3/tv/42/aggregate_credits": {
+        "status": 200,
+        "body": "{\"cast\":[{\"id\":2,\"name\":\"Ada Ferris\",\"character\":\"\",\"order\":1,\"profile_path\":\"\",\"roles\":[{\"character\":\"Pilot\"},{\"character\":\"No\"}]},{\"id\":1,\"name\":\" Nora Vance \",\"character\":\" Keeper \",\"order\":0,\"profile_path\":\"/a.jpg\"}],\"crew\":[{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Director\",\"department\":\"Directing\"},{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Screenplay\",\"department\":\"Writing\"},{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/tv/42/content_ratings": {
+        "status": 200,
+        "body": "{\"results\":[{\"iso_3166_1\":\"US\",\"rating\":\"TV-14\"}]}"
+      }
+    },
+    "requests": [],
+    "result": "unserved"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "credits",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": null,
+    "requests": [
+      "/3/movie/42/credits"
+    ],
+    "result": "error"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "credits",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 200,
+        "body": "{\"overview\":\" A keeper.\\nTwice. \",\"tagline\":\"Ice\\u0000 &\\n  sea \",\"genres\":[{\"name\":\"Drama\"},{\"name\":\" \"}],\"production_companies\":[{\"name\":\"Harbour Pictures \"}],\"networks\":[{\"name\":\"No\"}],\"release_date\":\" 2011-05-06\",\"runtime\":101,\"vote_average\":7.25,\"vote_count\":12}"
+      },
+      "/3/movie/42/credits": {
+        "status": 200,
+        "body": "{\"cast\":[{\"id\":2,\"name\":\"Ada Ferris\",\"character\":\"\",\"order\":1,\"profile_path\":\"\",\"roles\":[{\"character\":\"Pilot\"},{\"character\":\"No\"}]},{\"id\":1,\"name\":\" Nora Vance \",\"character\":\" Keeper \",\"order\":0,\"profile_path\":\"/a.jpg\"}],\"crew\":[{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Director\",\"department\":\"Directing\"},{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Screenplay\",\"department\":\"Writing\"},{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "{\"results\":[{\"iso_3166_1\":\"GB\",\"release_dates\":[{\"certification\":\"15\"}]},{\"iso_3166_1\":\"US\",\"release_dates\":[{\"certification\":\" \"},{\"certification\":\" PG-13 \"}]}]}"
+      }
+    },
+    "requests": [
+      "/3/movie/42/credits"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "cast": [
+        {
+          "name": "Nora Vance",
+          "role": "Keeper",
+          "thumb": "https://image.tmdb.org/t/p/original/a.jpg",
+          "ids": {
+            "tmdb": "1"
+          }
+        },
+        {
+          "name": "Ada Ferris",
+          "role": "Pilot",
+          "ids": {
+            "tmdb": "2"
+          }
+        }
+      ],
+      "directors": [
+        {
+          "name": "Ilse Marr",
+          "ids": {
+            "tmdb": "3"
+          }
+        }
+      ],
+      "writers": [
+        {
+          "name": "Ilse Marr",
+          "ids": {
+            "tmdb": "3"
+          }
+        }
+      ]
+    },
+    "billing": [
+      {
+        "Name": "Ada Ferris",
+        "Department": "Acting",
+        "Job": "Actor"
+      },
+      {
+        "Name": "Nora Vance",
+        "Department": "Acting",
+        "Job": "Actor"
+      },
+      {
+        "Name": "Ilse Marr",
+        "Department": "Directing",
+        "Job": "Director"
+      },
+      {
+        "Name": "Ilse Marr",
+        "Department": "Writing",
+        "Job": "Screenplay"
+      },
+      {
+        "Name": "Tom Reeve",
+        "Department": "Production",
+        "Job": "Producer"
+      }
+    ]
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "credits",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 200,
+        "body": "{\"runtime\":-5}"
+      },
+      "/3/movie/42/credits": {
+        "status": 200,
+        "body": "{\"cast\":[],\"crew\":[{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "{\"results\":[]}"
+      }
+    },
+    "requests": [
+      "/3/movie/42/credits"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "tmdb",
+    "kind": "movies",
+    "fact": "credits",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/3/movie/42": {
+        "status": 503,
+        "body": "down"
+      },
+      "/3/movie/42/credits": {
+        "status": 503,
+        "body": "down"
+      },
+      "/3/movie/42/release_dates": {
+        "status": 200,
+        "body": "not json"
+      }
+    },
+    "requests": [
+      "/3/movie/42/credits"
+    ],
+    "result": "error"
+  },
+  {
+    "block": "tmdb",
+    "kind": "series",
+    "fact": "credits",
+    "ids": {
+      "tmdb": "42"
+    },
+    "replies": {
+      "/3/tv/42": {
+        "status": 200,
+        "body": "{\"overview\":\"\",\"tagline\":\" \",\"networks\":[{\"name\":\"Nine\"}],\"created_by\":[{\"name\":\"Ilse Marr\"},{\"name\":\"\"}],\"first_air_date\":\"1999-01-02\",\"episode_run_time\":[44,50],\"vote_average\":0,\"vote_count\":3}"
+      },
+      "/3/tv/42/aggregate_credits": {
+        "status": 200,
+        "body": "{\"cast\":[{\"id\":2,\"name\":\"Ada Ferris\",\"character\":\"\",\"order\":1,\"profile_path\":\"\",\"roles\":[{\"character\":\"Pilot\"},{\"character\":\"No\"}]},{\"id\":1,\"name\":\" Nora Vance \",\"character\":\" Keeper \",\"order\":0,\"profile_path\":\"/a.jpg\"}],\"crew\":[{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Director\",\"department\":\"Directing\"},{\"id\":3,\"name\":\"Ilse Marr\",\"job\":\"Screenplay\",\"department\":\"Writing\"},{\"id\":4,\"name\":\"Tom Reeve\",\"job\":\"Producer\",\"department\":\"Production\"}]}"
+      },
+      "/3/tv/42/content_ratings": {
+        "status": 200,
+        "body": "{\"results\":[{\"iso_3166_1\":\"US\",\"rating\":\"TV-14\"}]}"
+      }
+    },
+    "requests": [
+      "/3/tv/42/aggregate_credits"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "cast": [
+        {
+          "name": "Nora Vance",
+          "role": "Keeper",
+          "thumb": "https://image.tmdb.org/t/p/original/a.jpg",
+          "ids": {
+            "tmdb": "1"
+          }
+        },
+        {
+          "name": "Ada Ferris",
+          "role": "Pilot",
+          "ids": {
+            "tmdb": "2"
+          }
+        }
+      ],
+      "directors": [
+        {
+          "name": "Ilse Marr",
+          "ids": {
+            "tmdb": "3"
+          }
+        }
+      ],
+      "writers": [
+        {
+          "name": "Ilse Marr",
+          "ids": {
+            "tmdb": "3"
+          }
+        }
+      ]
+    },
+    "billing": [
+      {
+        "Name": "Ada Ferris",
+        "Department": "Acting",
+        "Job": "Actor"
+      },
+      {
+        "Name": "Nora Vance",
+        "Department": "Acting",
+        "Job": "Actor"
+      },
+      {
+        "Name": "Ilse Marr",
+        "Department": "Directing",
+        "Job": "Director"
+      },
+      {
+        "Name": "Ilse Marr",
+        "Department": "Writing",
+        "Job": "Screenplay"
+      },
+      {
+        "Name": "Tom Reeve",
+        "Department": "Production",
+        "Job": "Producer"
+      }
+    ]
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Response\":\"False\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Plot\":\"N/A\",\"Response\":\"True\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Plot\":\" A keeper. \",\"Genre\":\"Drama, Ice\",\"Released\":\"06 May 2011\",\"Runtime\":\"101 min\",\"Rated\":\"Unrated\",\"imdbRating\":\"7.1\",\"imdbVotes\":\"1,234\",\"Metascore\":\"66\",\"Ratings\":[{\"Source\":\"Rotten Tomatoes\",\"Value\":\"91%\"}],\"Response\":\"True\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "plot": "A keeper.",
+      "genres": [
+        "Drama",
+        "Ice"
+      ],
+      "premiered": "2011-05-06",
+      "runtime": 101
+    }
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "tagline",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Response\":\"False\"}"
+      }
+    },
+    "requests": [],
+    "result": "unserved"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "tagline",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Plot\":\"N/A\",\"Response\":\"True\"}"
+      }
+    },
+    "requests": [],
+    "result": "unserved"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "tagline",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Plot\":\" A keeper. \",\"Genre\":\"Drama, Ice\",\"Released\":\"06 May 2011\",\"Runtime\":\"101 min\",\"Rated\":\"Unrated\",\"imdbRating\":\"7.1\",\"imdbVotes\":\"1,234\",\"Metascore\":\"66\",\"Ratings\":[{\"Source\":\"Rotten Tomatoes\",\"Value\":\"91%\"}],\"Response\":\"True\"}"
+      }
+    },
+    "requests": [],
+    "result": "unserved"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "certification",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Response\":\"False\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "certification",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Plot\":\"N/A\",\"Response\":\"True\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "certification",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Plot\":\" A keeper. \",\"Genre\":\"Drama, Ice\",\"Released\":\"06 May 2011\",\"Runtime\":\"101 min\",\"Rated\":\"Unrated\",\"imdbRating\":\"7.1\",\"imdbVotes\":\"1,234\",\"Metascore\":\"66\",\"Ratings\":[{\"Source\":\"Rotten Tomatoes\",\"Value\":\"91%\"}],\"Response\":\"True\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "certification": "NR"
+    }
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "rating.imdb",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Response\":\"False\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "rating.imdb",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Plot\":\"N/A\",\"Response\":\"True\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "rating.imdb",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Plot\":\" A keeper. \",\"Genre\":\"Drama, Ice\",\"Released\":\"06 May 2011\",\"Runtime\":\"101 min\",\"Rated\":\"Unrated\",\"imdbRating\":\"7.1\",\"imdbVotes\":\"1,234\",\"Metascore\":\"66\",\"Ratings\":[{\"Source\":\"Rotten Tomatoes\",\"Value\":\"91%\"}],\"Response\":\"True\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "rating": 7.1,
+      "votes": 1234
+    }
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "rating.rottentomatoes",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Response\":\"False\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "rating.rottentomatoes",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Plot\":\"N/A\",\"Response\":\"True\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "rating.rottentomatoes",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Plot\":\" A keeper. \",\"Genre\":\"Drama, Ice\",\"Released\":\"06 May 2011\",\"Runtime\":\"101 min\",\"Rated\":\"Unrated\",\"imdbRating\":\"7.1\",\"imdbVotes\":\"1,234\",\"Metascore\":\"66\",\"Ratings\":[{\"Source\":\"Rotten Tomatoes\",\"Value\":\"91%\"}],\"Response\":\"True\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "rating": 91
+    }
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "rating.metacritic",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Response\":\"False\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "rating.metacritic",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Plot\":\"N/A\",\"Response\":\"True\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "nothing"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "rating.metacritic",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 200,
+        "body": "{\"Plot\":\" A keeper. \",\"Genre\":\"Drama, Ice\",\"Released\":\"06 May 2011\",\"Runtime\":\"101 min\",\"Rated\":\"Unrated\",\"imdbRating\":\"7.1\",\"imdbVotes\":\"1,234\",\"Metascore\":\"66\",\"Ratings\":[{\"Source\":\"Rotten Tomatoes\",\"Value\":\"91%\"}],\"Response\":\"True\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "found",
+    "answer": {
+      "block": "",
+      "rating": 66
+    }
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "tmdb": "42"
+    },
+    "replies": null,
+    "requests": [],
+    "result": "nothing"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 401,
+        "body": "{\"Error\":\"Request limit reached!\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "spent"
+  },
+  {
+    "block": "omdb",
+    "kind": "movies",
+    "fact": "overview",
+    "ids": {
+      "imdb": " tt1 ",
+      "tmdb": "42",
+      "tvdb": "7"
+    },
+    "replies": {
+      "/?i=tt1&plot=full": {
+        "status": 401,
+        "body": "{\"Error\":\"Invalid API key!\"}"
+      }
+    },
+    "requests": [
+      "/?i=tt1&plot=full"
+    ],
+    "result": "error"
+  }
+]

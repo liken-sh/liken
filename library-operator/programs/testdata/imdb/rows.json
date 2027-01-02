@@ -1,0 +1,454 @@
+[
+  {
+    "parts": null,
+    "rows": [],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "\n",
+        "times": 1
+      }
+    ],
+    "rows": [],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "tconst\tvalue",
+        "times": 1
+      }
+    ],
+    "rows": [],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "tconst\tvalue\n",
+        "times": 1
+      }
+    ],
+    "rows": [],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "tconst\tvalue\ntt1\t7.9\n",
+        "times": 1
+      }
+    ],
+    "rows": [
+      [
+        "tt1",
+        "7.9"
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "tconst\tvalue\ntt1\t7.9",
+        "times": 1
+      }
+    ],
+    "rows": [
+      [
+        "tt1",
+        "7.9"
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "tconst\tvalue\r\ntt1\t7.9\r\n",
+        "times": 1
+      }
+    ],
+    "rows": [
+      [
+        "tt1",
+        "7.9"
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "tconst\n\ntt1\t\\N\t\t\n\t\n",
+        "times": 1
+      }
+    ],
+    "rows": [
+      [
+        ""
+      ],
+      [
+        "tt1",
+        "",
+        "",
+        ""
+      ],
+      [
+        "",
+        ""
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "tconst\ntt1\t\r\r\n",
+        "times": 1
+      }
+    ],
+    "rows": [
+      [
+        "tt1",
+        ""
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "tconst\ntt1\ta\rb\n",
+        "times": 1
+      }
+    ],
+    "rows": [
+      [
+        "tt1",
+        "a\rb"
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "tconst\ntt1\t\\n\t\\N \tx\\N\n",
+        "times": 1
+      }
+    ],
+    "rows": [
+      [
+        "tt1",
+        "\\n",
+        "\\N ",
+        "x\\N"
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "tconst\ntt1\tPort d'hiver é 東京\n",
+        "times": 1
+      }
+    ],
+    "rows": [
+      [
+        "tt1",
+        "Port d'hiver é 東京"
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "h\n",
+        "times": 1
+      },
+      {
+        "text": "tt1\tx\n",
+        "times": 20000
+      }
+    ],
+    "rows": [
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "tt1",
+        "x"
+      ],
+      [
+        "and more"
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "h\ntt1\t",
+        "times": 1
+      },
+      {
+        "text": "a",
+        "times": 65531
+      },
+      {
+        "text": "\ntt2\tb\n",
+        "times": 1
+      }
+    ],
+    "rows": [
+      [
+        "tt1",
+        "65531 bytes"
+      ],
+      [
+        "tt2",
+        "b"
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "h\ntt1\t",
+        "times": 1
+      },
+      {
+        "text": "a",
+        "times": 65532
+      },
+      {
+        "text": "\ntt2\tb\n",
+        "times": 1
+      }
+    ],
+    "rows": [
+      [
+        "tt1",
+        "65532 bytes"
+      ],
+      [
+        "tt2",
+        "b"
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "h\ntt1\t",
+        "times": 1
+      },
+      {
+        "text": "a",
+        "times": 300000
+      },
+      {
+        "text": "\tend\ntt2\tb",
+        "times": 1
+      }
+    ],
+    "rows": [
+      [
+        "tt1",
+        "300000 bytes",
+        "end"
+      ],
+      [
+        "tt2",
+        "b"
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "h\ntt1\t",
+        "times": 1
+      },
+      {
+        "text": "a",
+        "times": 1048571
+      },
+      {
+        "text": "\ntt2\tb\n",
+        "times": 1
+      }
+    ],
+    "rows": [
+      [
+        "tt1",
+        "1048571 bytes"
+      ],
+      [
+        "tt2",
+        "b"
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "h\ntt1\t",
+        "times": 1
+      },
+      {
+        "text": "a",
+        "times": 1048572
+      },
+      {
+        "text": "\ntt2\tb\n",
+        "times": 1
+      }
+    ],
+    "rows": [],
+    "failed": true
+  },
+  {
+    "parts": [
+      {
+        "text": "h\ntt1\t",
+        "times": 1
+      },
+      {
+        "text": "a",
+        "times": 1048571
+      }
+    ],
+    "rows": [
+      [
+        "tt1",
+        "1048571 bytes"
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "h\ntt1\t",
+        "times": 1
+      },
+      {
+        "text": "a",
+        "times": 1048572
+      }
+    ],
+    "rows": [],
+    "failed": true
+  },
+  {
+    "parts": [
+      {
+        "text": "h",
+        "times": 1048575
+      },
+      {
+        "text": "\ntt1\n",
+        "times": 1
+      }
+    ],
+    "rows": [
+      [
+        "tt1"
+      ]
+    ],
+    "failed": false
+  },
+  {
+    "parts": [
+      {
+        "text": "h",
+        "times": 1048576
+      },
+      {
+        "text": "\ntt1\n",
+        "times": 1
+      }
+    ],
+    "rows": [],
+    "failed": true
+  }
+]

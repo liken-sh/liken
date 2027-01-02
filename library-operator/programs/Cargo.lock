@@ -564,6 +564,7 @@ dependencies = [
  "hyper-util",
  "jiff",
  "libc",
+ "memchr",
  "mqtt-client",
  "nfo",
  "progress",

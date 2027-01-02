@@ -8,3 +8,19 @@ pub(super) fn or_default<'de, D: Deserializer<'de>, T: Deserialize<'de> + Defaul
 ) -> Result<T, D::Error> {
     Option::deserialize(from).map(Option::unwrap_or_default)
 }
+
+/// A name of a provider's list.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Named {
+    #[serde(deserialize_with = "or_default")]
+    pub name: String,
+}
+
+pub(super) fn names_of(held: &[Named]) -> Vec<String> {
+    held.iter()
+        .map(|one| one.name.trim())
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
+}

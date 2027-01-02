@@ -19,8 +19,9 @@ unsafe_code = "deny"
 [dependencies]
 # The environment, the clock, the end, and the log of a program.
 container = { path = "../container" }
-# The blocks of a subtitle track that are compressed.
-flate2 = "=1.1.11"
+# The datasets of IMDb, which are gzip files of hundreds of megabytes, and the blocks of a subtitle
+# track that are compressed. zlib-rs reads them fastest.
+flate2 = { version = "=1.1.11", default-features = false, features = ["zlib-rs"] }
 # The server that Jellyfin posts its events to.
 http-body-util = "=0.1.5"
 hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }
@@ -29,6 +30,7 @@ hyper-util = { version = "=0.1.22", default-features = false, features = ["http1
 jiff = { version = "=1.1.1", default-features = false, features = ["std"] }
 # mallopt, which main.rs calls once.
 libc = "=0.2.192"
+memchr = "=2.8.4"
 mqtt-client = { path = "../../mqtt-client" }
 nfo = { path = "../nfo" }
 progress = { path = "../progress" }
