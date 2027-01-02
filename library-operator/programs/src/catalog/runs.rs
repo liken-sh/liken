@@ -1,6 +1,7 @@
 //! What the Jobs of a library leave about themselves: the last run of each worker, and its counts.
 
-use super::table::{Row, Stored, Table};
+use super::Catalog;
+use super::table::{Row, Statement, Stored, Table};
 use crate::cells;
 
 pub static RUNS: Table = Table::new(
@@ -89,5 +90,18 @@ impl Stored for TallyRow {
                 self.value,
             ],
         )
+    }
+}
+
+impl Catalog {
+    /// Deletes the counts of the runs of one worker that began before this time.
+    pub fn sweep_tallies(&self, library: &str, worker: &str, before: i64) -> Result<(), String> {
+        let sweep = Statement::new(
+            "DELETE FROM tallies WHERE library = ? AND worker = ? AND started < ?",
+            cells![library.to_owned(), worker.to_owned(), before],
+        );
+        self.apply(&[sweep])
+            .map(drop)
+            .map_err(|error| error.to_string())
     }
 }

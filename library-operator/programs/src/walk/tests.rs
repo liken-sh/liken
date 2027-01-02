@@ -14,11 +14,11 @@ use crate::log::Log;
 const SCHEMA: &str = include_str!("../../../testdata/databases/catalog.sql");
 
 /// The files of two libraries, and an empty catalog.
-struct Volume {
-    root: tempfile::TempDir,
-    _database: Database,
-    catalog: Catalog,
-    ending: Ending,
+pub(crate) struct Volume {
+    pub(crate) root: tempfile::TempDir,
+    pub(crate) database: Database,
+    pub(crate) catalog: Catalog,
+    pub(crate) ending: Ending,
     _end: EndNow,
 }
 
@@ -35,7 +35,7 @@ fn set_times(path: &Path) {
 }
 
 impl Volume {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
         let text = include_str!("../../testdata/walk/volume.txtar");
         for file in text.trim_start_matches("-- ").split("\n-- ") {
@@ -51,14 +51,14 @@ impl Volume {
         let catalog = Catalog::open(database.dir(), Some(&marks), &ending).unwrap();
         Self {
             root,
-            _database: database,
+            database,
             catalog,
             ending,
             _end: end,
         }
     }
 
-    fn folders(&self, library: &str) -> Folders {
+    pub(crate) fn folders(&self, library: &str) -> Folders {
         let subgenre = |theme: &str, name: &str| Subgenre {
             theme: theme.to_owned(),
             name: name.to_owned(),
@@ -67,10 +67,10 @@ impl Volume {
         Folders {
             root: self.root.path().join("volume").join(library),
             library: format!("house/{library}"),
-            kind: if library == "shows" {
-                Kind::Series
-            } else {
-                Kind::Movies
+            kind: match library {
+                "shows" => Kind::Series,
+                "franchises" => Kind::Franchises,
+                _ => Kind::Movies,
             },
             ignore: BTreeSet::from(["Extras".to_owned()]),
             dialogue_languages: vec!["en".to_owned(), "de".to_owned()],
@@ -101,7 +101,7 @@ impl Volume {
     }
 
     /// Every row of a table, in one order, with the JSON of a column by its value.
-    fn rows(&self, table: &str) -> Vec<Value> {
+    pub(crate) fn rows(&self, table: &str) -> Vec<Value> {
         let rows = self.catalog.read(|connection| {
             let mut select = connection.prepare(&format!("SELECT * FROM {table}"))?;
             let names: Vec<String> = select.column_names().map(str::to_owned).collect();

@@ -29,7 +29,7 @@ use std::time::SystemTime;
 
 use volume::Kind;
 
-pub use full::{Walked, full};
+pub use full::{Walked, full, full_of_franchises};
 pub use rescan::{Rescanned, rescan};
 pub use rows::{Reopened, Replaced, Rows};
 
@@ -151,4 +151,4 @@ pub fn on_the_volume(root: &Path, path: &str) -> Option<PathBuf> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

@@ -77,8 +77,9 @@ a plan here and name the component that implements it.
   pods run the Go program until their modes are there (root plan 112 and plan
   126). `src/modes.rs` lists the modes,
   `src/catalog/` holds the tables, the keys of an item, and the gaps of the
-  facts, and `src/walk/` reads the folders of a library into rows. The
-  `record_*_test.go` files write what the Go program answers into
+  facts, `src/walk/` reads the folders of a library into rows, and
+  `src/scan.rs` is the first container of a library `Job`, which runs the walk.
+  The `record_*_test.go` files write what the Go program answers into
   `programs/testdata/`, and the tests of both read it, so change both together.
   `testdata/walk/volume.txtar` is a small volume with the files that are hard to
   read, and `rows.json` beside it has every row that they become.

@@ -14,6 +14,7 @@ use super::{file_of, folders};
 use crate::clock::Clock;
 use crate::http::{Request, Transport};
 use crate::log::Log;
+use crate::opaque::opaque_path;
 use crate::walk::listing::is_file;
 
 const FACT: &str = "art";
@@ -68,6 +69,7 @@ pub fn fetch_art(
         let ledger = match read_ledger(&folder, FACT) {
             Ok(ledger) => ledger,
             Err(error) => {
+                let name = opaque_path("", &name);
                 log.line(&format!("could not read the art ledger of {name}: {error}"));
                 continue;
             }
@@ -99,7 +101,7 @@ impl Fetch<'_> {
         if held.is_some() && entry.is_none_or(|item| item.source == link) {
             return false;
         }
-        let name = self.name;
+        let name = opaque_path("", self.name);
         let (picture, end) = match self.picture(link) {
             Ok(picture) => picture,
             Err(why) => {

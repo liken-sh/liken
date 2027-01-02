@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use volume::orphans::Orphan;
 
+use super::franchises::Franchises;
 use crate::catalog::fact::Fact;
 use crate::catalog::files::{
     DialogueRow, FileRow, MarkRow, StreamRow, replace_marks, replace_streams,
@@ -99,6 +100,21 @@ impl Reopened {
     }
 }
 
+impl From<Franchises> for Rows {
+    fn from(read: Franchises) -> Self {
+        Self {
+            titles: read.franchises.len(),
+            franchises: read.franchises,
+            franchise_members: read.members,
+            franchise_runs: read.runs,
+            read_error: !read.unread.is_empty(),
+            unread: read.unread,
+            unidentified: read.unidentified,
+            ..Self::default()
+        }
+    }
+}
+
 impl Rows {
     /// What is left of a folder that could not be read.
     pub(super) fn unread(folder: &Path, why: String) -> Self {
@@ -111,7 +127,7 @@ impl Rows {
 
     /// The items, which the batches of the walk are counted in.
     pub fn items(&self) -> usize {
-        self.movies.len() + self.series.len() + self.episodes.len()
+        self.movies.len() + self.series.len() + self.episodes.len() + self.franchises.len()
     }
 
     /// Takes the rows of another folder. What is no row stays with the other one.

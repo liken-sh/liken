@@ -17,6 +17,7 @@ pub mod providers;
 #[cfg(test)]
 mod recorded;
 pub mod report;
+pub mod scan;
 pub mod subtitles;
 pub mod themes;
 pub mod walk;

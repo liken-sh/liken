@@ -1,13 +1,14 @@
 //! The walk of a whole library: it writes a row for everything on the volume, and then deletes every
 //! row that it did not write.
 
+use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
 
 use volume::names::CONTRIBUTORS;
 
 use super::pool::read_all;
 use super::sets::Sets;
-use super::{Folders, Reopened, Rows};
+use super::{Folders, Reopened, Rows, franchises};
 use crate::catalog::Catalog;
 use crate::catalog::marks;
 use crate::ending::Ending;
@@ -37,7 +38,10 @@ struct Walk<'a> {
     catalog: &'a Catalog,
     folders: &'a Folders,
     log: &'a Log,
+    started: Instant,
     epoch: i64,
+    /// How many items the catalog had before.
+    before: i64,
     waiting: Rows,
     sets: Sets,
     items: usize,
@@ -47,7 +51,32 @@ struct Walk<'a> {
     found: Rows,
 }
 
-impl Walk<'_> {
+impl<'a> Walk<'a> {
+    fn begin(catalog: &'a Catalog, folders: &'a Folders, log: &'a Log) -> Result<Self, String> {
+        let started = Instant::now();
+        let epoch = marks::time_of(SystemTime::now());
+        catalog
+            .marks()?
+            .begin(epoch)
+            .map_err(|error| failed("ensure the seen table", &error))?;
+        let before = items_in(catalog, &folders.library)
+            .map_err(|error| failed("count the catalog before the walk", &error))?;
+        Ok(Self {
+            catalog,
+            folders,
+            log,
+            started,
+            epoch,
+            before,
+            waiting: Rows::default(),
+            sets: Sets::default(),
+            items: 0,
+            names: Vec::new(),
+            unidentified: 0,
+            found: Rows::default(),
+        })
+    }
+
     /// Takes the rows of one folder, and writes those that wait once there are enough.
     fn take(&mut self, mut rows: Rows) -> Result<(), String> {
         for (folder, why) in rows.unread.drain(..) {
@@ -82,12 +111,58 @@ impl Walk<'_> {
         rows.write(self.catalog, &self.folders.library, self.epoch)
             .map_err(|error| failed("write a walk batch", &error))
     }
+
+    /// Writes what is left, and deletes the rows that the walk did not find.
+    fn end(mut self) -> Result<Walked, String> {
+        let (catalog, folders, log) = (self.catalog, self.folders, self.log);
+        self.write()?;
+        if self.found.not_text > 0 {
+            log.line(&format!(
+                "left out {} files and folders, because their names are not UTF-8",
+                self.found.not_text
+            ));
+        }
+        if let Some(why) = incomplete(self.found.read_error, self.items, self.before) {
+            log.line(&format!("incomplete walk: {why}, keeping the last counts"));
+            return Err(INCOMPLETE.to_owned());
+        }
+        self.waiting.sets = self.sets.rows();
+        self.write()?;
+
+        self.found.reopened.log(log);
+        let removed = match catalog.prune(&folders.library, self.epoch) {
+            Ok(removed) => Some(removed),
+            Err(error) => {
+                // The next walk deletes the rows.
+                log.line(&format!("full walk could not prune the catalog: {error}"));
+                None
+            }
+        };
+        log.line(&complete(
+            catalog,
+            folders,
+            self.found.titles,
+            self.unidentified,
+            removed,
+            self.started.elapsed(),
+        ));
+        if let Some(line) = without_identity(folders, &self.names, self.unidentified) {
+            log.line(&line);
+        }
+        Ok(Walked {
+            removed,
+            unidentified: self.unidentified,
+            found: self.found,
+        })
+    }
 }
 
 /// The message of a step of the walk that failed.
 fn failed(step: &str, error: &str) -> String {
     format!("could not {step}: {error}")
 }
+
+const INCOMPLETE: &str = "the walk did not read the whole volume";
 
 /// Walks a library. An error leaves every row in the catalog that the walk did not find, and so does
 /// a walk that could not read the whole volume, because a share that is not mounted looks empty.
@@ -97,16 +172,9 @@ pub fn full(
     ending: &Ending,
     log: &Log,
 ) -> Result<Walked, String> {
-    let walked = walk(catalog, folders, ending, log);
-    if let Err(error) = &walked
-        && error != INCOMPLETE
-    {
-        log.line(&format!("full walk {error}"));
-    }
-    walked
+    log.line(&format!("walking {}", folders.root.display()));
+    logged(log, walk(catalog, folders, ending, log))
 }
-
-const INCOMPLETE: &str = "the walk did not read the whole volume";
 
 fn walk(
     catalog: &Catalog,
@@ -114,28 +182,7 @@ fn walk(
     ending: &Ending,
     log: &Log,
 ) -> Result<Walked, String> {
-    let started = Instant::now();
-    log.line(&format!("walking {}", folders.root.display()));
-    let epoch = marks::time_of(SystemTime::now());
-    catalog
-        .marks()?
-        .begin(epoch)
-        .map_err(|error| failed("ensure the seen table", &error))?;
-    let before = items_in(catalog, &folders.library)
-        .map_err(|error| failed("count the catalog before the walk", &error))?;
-
-    let mut walk = Walk {
-        catalog,
-        folders,
-        log,
-        epoch,
-        waiting: Rows::default(),
-        sets: Sets::default(),
-        items: 0,
-        names: Vec::new(),
-        unidentified: 0,
-        found: Rows::default(),
-    };
+    let mut walk = Walk::begin(catalog, folders, log)?;
     read_all(
         folders.root.clone(),
         ending,
@@ -143,59 +190,38 @@ fn walk(
         |rows| walk.take(rows),
     )?;
     walk.take(folders.people_ledger())?;
-    let people = folders.root.join(CONTRIBUTORS);
     read_all(
-        people,
+        folders.root.join(CONTRIBUTORS),
         ending,
         |folder| folders.read_people(folder),
         |rows| walk.take(rows),
     )?;
-    walk.write()?;
+    walk.end()
+}
 
-    if walk.found.not_text > 0 {
-        log.line(&format!(
-            "left out {} files and folders, because their names are not UTF-8",
-            walk.found.not_text
-        ));
-    }
-    if let Some(why) = incomplete(walk.found.read_error, walk.items, before) {
-        log.line(&format!("incomplete walk: {why}, keeping the last counts"));
-        return Err(INCOMPLETE.to_owned());
-    }
-    walk.waiting.sets = walk.sets.rows();
-    walk.write()?;
-
-    walk.found.reopened.log(log);
-    let removed = match catalog.prune(&folders.library, epoch) {
-        Ok(removed) => Some(removed),
-        Err(error) => {
-            // The next walk deletes the rows.
-            log.line(&format!("full walk could not prune the catalog: {error}"));
-            None
-        }
+/// Walks a repository of franchises, whose pictures are on the volume `art`, with the same rule for
+/// what it could not read.
+pub fn full_of_franchises(
+    catalog: &Catalog,
+    folders: &Folders,
+    art: &Path,
+    log: &Log,
+) -> Result<Walked, String> {
+    let walk = || {
+        let mut walk = Walk::begin(catalog, folders, log)?;
+        walk.take(franchises::read(&folders.root, art).into())?;
+        walk.end()
     };
-    let Walk {
-        names,
-        unidentified,
-        found,
-        ..
-    } = walk;
-    log.line(&complete(
-        catalog,
-        folders,
-        found.titles,
-        unidentified,
-        removed,
-        started.elapsed(),
-    ));
-    if let Some(line) = without_identity(folders, &names, unidentified) {
-        log.line(&line);
+    logged(log, walk())
+}
+
+fn logged(log: &Log, walked: Result<Walked, String>) -> Result<Walked, String> {
+    if let Err(error) = &walked
+        && error != INCOMPLETE
+    {
+        log.line(&format!("full walk {error}"));
     }
-    Ok(Walked {
-        removed,
-        unidentified,
-        found,
-    })
+    walked
 }
 
 /// How many items of a library the catalog has.
