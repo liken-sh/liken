@@ -343,13 +343,15 @@ fn sent(name: &str, from: &[&str], to: &[&str]) -> Press {
     Press {
         name: name.into(),
         work: (FILMS.into(), FILM.into()),
-        player: "den".into(),
-        at: 5,
-        act: Act::Recommend {
-            kind: Kind::Movie,
-            from: names(from),
-            to: names(to),
-            aliases: [("tmdb".to_string(), "7001".to_string())].into(),
+        message: ::progress::Press {
+            act: Act::Recommend {
+                kind: Kind::Movie,
+                from: names(from),
+                to: names(to),
+                aliases: [("tmdb".to_string(), "7001".to_string())].into(),
+            },
+            player: "den".into(),
+            at: 5,
         },
     }
 }
@@ -380,10 +382,8 @@ fn a_withdraw_is_recorded_once_no_row_of_it_stands() {
         (vec![pair("two", "ada", "bo")], false),
     ];
     for (rows, expected) in cases {
-        let press = Press {
-            act: Act::Withdraw { rows: rows.clone() },
-            ..sent("three", &[], &[])
-        };
+        let mut press = sent("three", &[], &[]);
+        press.message.act = Act::Withdraw { rows: rows.clone() };
         assert_eq!(source.recorded(&press), expected, "{rows:?}");
     }
     assert!(source.recorded(&sent("one", &["ada"], &["bo"])));

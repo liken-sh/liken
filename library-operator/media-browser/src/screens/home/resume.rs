@@ -76,7 +76,8 @@ pub fn cards(source: &mut dyn Source, people: &[String]) -> Vec<Card> {
         };
         let mut slot = leaf.slot.clone();
         slot.progress = offer.progress;
-        let order = arrived.map_or_else(|| offer.standing.order(), |at| (Version::legacy(at), ""));
+        let order =
+            arrived.map_or_else(|| offer.standing.order(), |at| (Version::of_second(at), ""));
         fold(
             &mut cards,
             slot,

@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 use media_screen::{Moment, Refused, Waker};
+use serde_json::{Value, json};
 
 use super::*;
 use crate::catalog::Pair;
@@ -38,14 +39,16 @@ fn press(name: &str, act: Act) -> Press {
     Press {
         name: name.into(),
         work: ("test/films".into(), "movie:tmdb:2101".into()),
-        player: "den".into(),
-        at: 1_766_500_000,
-        act,
+        message: progress::Press {
+            act,
+            player: "den".into(),
+            at: 1_766_500_000,
+        },
     }
 }
 
 fn message(press: &Press) -> Value {
-    serde_json::from_slice(&payload(press)).unwrap()
+    serde_json::from_slice(&press.message.payload()).unwrap()
 }
 
 #[test]

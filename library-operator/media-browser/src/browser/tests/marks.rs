@@ -3,9 +3,9 @@
 // press.
 
 use super::*;
-use crate::catalog::progress::Version;
 use crate::screens::TitleMark;
 use crate::screens::movie::watch::Mark;
+use progress_clock::Version;
 
 // The branch the operator names on a screen pod for the namespace's plays,
 // and the second every mark of these cases is pressed at.
@@ -104,7 +104,7 @@ fn mark_watched_on_a_films_page_publishes_a_retained_mark_for_the_room() {
 fn a_restarted_screen_marks_after_the_last_press_in_the_store() {
     let (mut browser, bus) = marking();
     let last = Version {
-        millis: Version::now() + 60_000,
+        millis: progress_clock::now() + 60_000,
         counter: 3,
         origin: u128::MAX,
     };
@@ -226,11 +226,7 @@ fn a_browser_the_operator_named_no_branch_for_sends_no_mark() {
 #[test]
 fn a_mark_follows_the_clock_that_came_with_idle() {
     let (mut browser, bus) = marking();
-    let clock = format!(
-        "{:016x}{:040x}",
-        crate::catalog::progress::Version::now() + 120000,
-        1
-    );
+    let clock = format!("{:016x}{:040x}", progress_clock::now() + 120000, 1);
     browser.receive(Moment::Clock(clock.clone()));
     browser.receive(Moment::Status(Status::default()));
     browser.key("enter");

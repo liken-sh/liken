@@ -34,7 +34,7 @@ pub(super) struct Shared {
     // change that can be of any play: another copy of the store, or a file
     // that could not be read. The browser then reads every progress it draws.
     pub progressed: AtomicBool,
-    pub observed: Mutex<crate::catalog::progress::Version>,
+    pub observed: Mutex<progress_clock::Version>,
     // The plays the progress store named since the browser last asked,
     // each with the people a delete on `play_people` took off it.
     pub touched: Mutex<BTreeMap<String, BTreeSet<String>>>,

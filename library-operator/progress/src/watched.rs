@@ -64,10 +64,8 @@ mod tests {
 
     #[test]
     fn each_shared_case_is_as_the_go_rule_says() {
-        let cases: Vec<Case> = serde_json::from_str(include_str!(
-            "../../media-browser/src/catalog/progress/watched.json"
-        ))
-        .unwrap();
+        let cases: Vec<Case> =
+            serde_json::from_str(include_str!("../testdata/watched.json")).unwrap();
         assert!(!cases.is_empty());
         for case in cases {
             let found = watched(case.position, case.duration, &case.credits);

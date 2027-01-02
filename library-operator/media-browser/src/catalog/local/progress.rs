@@ -248,14 +248,14 @@ pub fn seen_of(
 }
 
 fn read(connection: &Connection, sql: &str, params: &[&dyn ToSql]) -> rusqlite::Result<Vec<Seen>> {
-    let now = Version::now();
+    let now = progress_clock::now();
     let rows = collect(connection, sql, params, |row| {
         // Only an empty version identifies a legacy observation. A bad
         // version must never get a new order from the time of delivery.
         let wire: String = row.get(17)?;
         let version = Version::parse(&wire);
         let progress = progress(row, 6, version)?;
-        if (!wire.is_empty() && version.is_none()) || !progress.order().0.plausible(now) {
+        if (!wire.is_empty() && version.is_none()) || !progress.order().0.is_acceptable(now) {
             return Ok(Vec::new());
         }
         let people: String = row.get(14)?;

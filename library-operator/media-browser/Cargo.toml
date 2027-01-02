@@ -87,6 +87,13 @@ flate2 = "=1.1.11"
 # the two crates is a workspace of its own at the top of the repository, and
 # states its dependency versions in its own Cargo.toml.
 media-screen = { path = "../../media-screen" }
+# progress is what the browser, the recorder, and the jellyfin role say to
+# each other about what people watched: the mark and the recommendation that
+# this browser publishes, and the rule for a work that somebody finished.
+# progress-clock is the order of the positions that they write. Each is a
+# workspace of its own.
+progress = { path = "../progress" }
+progress-clock = { path = "../../progress-clock" }
 # The search fold decomposes every string (NFD) and drops the combining
 # marks, so "Brévelle" answers to "brevelle".
 unicode-normalization = "=0.1.26"

@@ -559,7 +559,7 @@ fn collect<T>(
 }
 
 impl Source for LocalCatalog {
-    fn observed_position(&self) -> crate::catalog::progress::Version {
+    fn observed_position(&self) -> progress_clock::Version {
         *self.shared.observed.lock().unwrap()
     }
 

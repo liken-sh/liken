@@ -142,23 +142,23 @@ fn recommend(name: &str, from: &[&str], to: &[&str]) -> Press {
     Press {
         name: name.into(),
         work: ("test/films".into(), "movie:tmdb:1".into()),
-        player: "den".into(),
-        at: 1,
-        act: Act::Recommend {
-            kind: Kind::Movie,
-            from: names(from),
-            to: names(to),
-            aliases: BTreeMap::new(),
+        message: progress::Press {
+            act: Act::Recommend {
+                kind: Kind::Movie,
+                from: names(from),
+                to: names(to),
+                aliases: BTreeMap::new(),
+            },
+            player: "den".into(),
+            at: 1,
         },
     }
 }
 
 fn withdraw(name: &str, rows: Vec<Pair>) -> Press {
-    Press {
-        name: name.into(),
-        act: Act::Withdraw { rows },
-        ..recommend(name, &[], &[])
-    }
+    let mut press = recommend(name, &[], &[]);
+    press.message.act = Act::Withdraw { rows };
+    press
 }
 
 fn people(answer: &Recommendations) -> Vec<&str> {
@@ -189,7 +189,7 @@ fn a_held_withdraw_takes_back_a_row_of_the_store_and_one_of_a_held_press() {
         recipient: "cy".into(),
     };
     let one = recommend("one", &["bo"], &["cy", "di"]);
-    let mut rows = one.pairs();
+    let mut rows = one.message.pairs(&one.name);
     let di = rows.pop().unwrap();
     let answer = Recommendations {
         by: names(&["xan"]),

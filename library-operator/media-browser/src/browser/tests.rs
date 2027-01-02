@@ -112,7 +112,7 @@ struct Fake {
     woken: bool,
     calls: Vec<&'static str>,
     // The newest position this source has read from the store.
-    observed: crate::catalog::progress::Version,
+    observed: progress_clock::Version,
     // The play list this source answers, and the last choice it was asked
     // to resolve.
     items: Vec<PlayItem>,
@@ -406,7 +406,7 @@ impl Source for Fake {
         std::mem::take(&mut self.counted)
     }
 
-    fn observed_position(&self) -> crate::catalog::progress::Version {
+    fn observed_position(&self) -> progress_clock::Version {
         self.observed
     }
 

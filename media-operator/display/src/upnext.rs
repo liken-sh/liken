@@ -58,8 +58,7 @@ pub(crate) const CHIP_R: f32 = (CHIP_H + 2.0 * CHIP_PAD_Y) / 2.0;
 ///
 /// A viewer who takes the offer stops this work, so the card must not
 /// rise before the work counts as watched. The watched rule, in
-/// `progress/src/watched.rs` of `library-operator` and in
-/// `media-browser/src/catalog/progress/watched.rs`, counts a work as
+/// `progress/src/watched.rs` of `library-operator`, counts a work as
 /// watched when 5% or 300 seconds remain, whichever is less. Both
 /// amounts here are smaller than that rule's.
 const RISE_PERCENT: f64 = 4.0;
@@ -872,9 +871,9 @@ mod tests {
         }
     }
 
-    /// The watched rule from `progress/src/watched.rs` in `library-operator` and
-    /// `media-browser/src/catalog/progress/watched.rs`: a work counts as
-    /// watched when 5% of it or five minutes remain, whichever is less.
+    /// The watched rule from `progress/src/watched.rs` in `library-operator`: a
+    /// work counts as watched when 5% of it or five minutes remain, whichever
+    /// is less.
     fn watched_line(duration: f64) -> f64 {
         duration - (duration * 0.05).min(300.0)
     }

@@ -922,10 +922,10 @@ impl<S: Source, A: Art> Browser<S, A> {
             ));
             return true;
         }
-        let clock = match self.position_clock.issue(
-            crate::catalog::progress::Version::now(),
-            self.source.observed_position(),
-        ) {
+        let clock = match self
+            .position_clock
+            .issue(progress_clock::now(), self.source.observed_position())
+        {
             Ok(clock) => clock,
             Err(error) => {
                 self.log.line(format!("cannot start playback: {error}"));

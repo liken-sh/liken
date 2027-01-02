@@ -202,7 +202,7 @@ pub fn recorded(connection: &Connection, press: &Press) -> rusqlite::Result<bool
     let mut parent = connection.prepare_cached(
         "SELECT EXISTS (SELECT 1 FROM progress.recommendations WHERE recommendation = ?1)",
     )?;
-    let Act::Withdraw { rows } = &press.act else {
+    let Act::Withdraw { rows } = &press.message.act else {
         return parent.query_row([&press.name], |row| row.get(0));
     };
     let mut pair = connection.prepare_cached(

@@ -6,6 +6,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+// What the browser and the recorder say about a recommendation.
+pub use progress::recommendation::{Act, Kind, Pair};
+
 use super::{Reach, SeriesReach, Work};
 
 /// The people a read of recommendations is made for: who is at the screen,
@@ -39,35 +42,6 @@ impl Room {
             .cloned()
             .collect()
     }
-}
-
-/// Which of the two kinds of work a recommendation names. TMDb numbers
-/// films and series apart, so the aliases alone do not say it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Kind {
-    Movie,
-    Series,
-}
-
-impl Kind {
-    /// The word the store and the bus carry, which the catalog's aliases
-    /// start with.
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Movie => "movie",
-            Self::Series => "series",
-        }
-    }
-}
-
-/// One row of the store: who recommended the work to whom, in which press.
-/// A withdraw names each row it takes back.
-#[derive(Debug, Clone, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Pair {
-    /// The name of the press that made it.
-    pub recommendation: String,
-    pub recommender: String,
-    pub recipient: String,
 }
 
 /// One person this audience recommended a title to, with every row that says
@@ -229,44 +203,8 @@ pub struct Press {
     /// The work's library and id in this catalog. The message does not carry
     /// them, because the store names a work by its aliases.
     pub work: Work,
-    /// The `Player` whose screen the person pressed on.
-    pub player: String,
-    /// The Unix second of the press.
-    pub at: i64,
-    pub act: Act,
-}
-
-/// What a press does.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Act {
-    Recommend {
-        kind: Kind,
-        from: Vec<String>,
-        to: Vec<String>,
-        aliases: BTreeMap<String, String>,
-    },
-    Withdraw {
-        rows: Vec<Pair>,
-    },
-}
-
-impl Press {
-    /// The rows a recommendation writes. One that would name a person twice
-    /// is not a recommendation.
-    pub fn pairs(&self) -> Vec<Pair> {
-        let Act::Recommend { from, to, .. } = &self.act else {
-            return Vec::new();
-        };
-        from.iter()
-            .flat_map(|recommender| to.iter().map(move |recipient| (recommender, recipient)))
-            .filter(|(recommender, recipient)| recommender != recipient)
-            .map(|(recommender, recipient)| Pair {
-                recommendation: self.name.clone(),
-                recommender: recommender.clone(),
-                recipient: recipient.clone(),
-            })
-            .collect()
-    }
+    /// What the browser publishes about it.
+    pub message: progress::Press,
 }
 
 /// The answer of a page with the presses the store does not have yet, so a
@@ -288,7 +226,7 @@ pub fn over(
     }
     let withdrawn: BTreeSet<&Pair> = ours
         .iter()
-        .filter_map(|press| match &press.act {
+        .filter_map(|press| match &press.message.act {
             Act::Withdraw { rows } => Some(rows),
             Act::Recommend { .. } => None,
         })
@@ -298,7 +236,10 @@ pub fn over(
         .to
         .into_iter()
         .flat_map(|given| given.pairs)
-        .chain(ours.iter().flat_map(|press| press.pairs()))
+        .chain(
+            ours.iter()
+                .flat_map(|press| press.message.pairs(&press.name)),
+        )
         .filter(|pair| !withdrawn.contains(pair) && gave(room, pair));
     answer.to = given(pairs);
     answer

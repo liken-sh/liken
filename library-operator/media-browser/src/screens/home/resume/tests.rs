@@ -57,21 +57,21 @@ fn two_offers_of_one_leaf_are_one_card_with_both_reasons_and_the_newer_time() {
         film("one"),
         set("The Set"),
         10,
-        (Version::legacy(10), ""),
+        (Version::of_second(10), ""),
     );
     fold(
         &mut cards,
         film("one"),
         Reason::Series("A Show".into()),
         30,
-        (Version::legacy(30), ""),
+        (Version::of_second(30), ""),
     );
     fold(
         &mut cards,
         film("two"),
         set("The Set"),
         20,
-        (Version::legacy(20), ""),
+        (Version::of_second(20), ""),
     );
     for card in &mut cards {
         reason::stacked(&mut card.reasons);
@@ -94,7 +94,7 @@ fn a_thread_that_resumes_a_leaf_puts_its_position_on_the_card() {
         film("one"),
         set("The Set"),
         10,
-        (Version::legacy(10), ""),
+        (Version::of_second(10), ""),
     );
     let mut resumed = film("one");
     resumed.progress = Some(Played {
@@ -108,7 +108,7 @@ fn a_thread_that_resumes_a_leaf_puts_its_position_on_the_card() {
             series: String::new(),
         },
         5,
-        (Version::legacy(5), ""),
+        (Version::of_second(5), ""),
     );
 
     assert_eq!(cards.len(), 1);
@@ -127,7 +127,7 @@ fn one_id_in_two_libraries_is_two_cards() {
         film("one"),
         set("The Set"),
         10,
-        (Version::legacy(10), ""),
+        (Version::of_second(10), ""),
     );
     let mut other = film("one");
     other.library = "screening/shorts".into();
@@ -136,7 +136,7 @@ fn one_id_in_two_libraries_is_two_cards() {
         other,
         set("The Set"),
         10,
-        (Version::legacy(10), ""),
+        (Version::of_second(10), ""),
     );
 
     assert_eq!(cards.len(), 2);

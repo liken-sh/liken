@@ -1252,6 +1252,8 @@ target "library-operator-media-browser" {
     "media-screen" = "media-screen"
     "mqtt-client" = "mqtt-client"
     "notices" = "notices"
+    "progress" = "library-operator/progress"
+    "progress-clock" = "progress-clock"
     "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
     "toolchains" = "toolchains"
     "vulkan" = PUBLISHED_VULKAN != "" ? "docker-image://${PUBLISHED_VULKAN}" : "target:vulkan"

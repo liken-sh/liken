@@ -1,8 +1,7 @@
 // The totals of a store, as library-operator publishes them: how many rows
-// each table of the main copy has. `library-operator`'s `copytotals.go`
-// holds the same shape.
+// each table of the main copy has.
 
-use serde_json::Value;
+use progress::{Message, Totals};
 
 use crate::catalog::copy::{Rows, Store};
 
@@ -40,21 +39,9 @@ pub fn rows(payload: &[u8]) -> Result<Option<Rows>, String> {
     if payload.is_empty() {
         return Ok(None);
     }
-    let message: Value = serde_json::from_slice(payload).map_err(|error| error.to_string())?;
-    let tables = message
-        .get("tables")
-        .and_then(Value::as_object)
-        .ok_or("the message has no tables")?;
-    tables
-        .iter()
-        .map(|(table, rows)| {
-            let rows = rows
-                .as_u64()
-                .ok_or_else(|| format!("the rows of {table} are not a count"))?;
-            Ok((table.clone(), rows))
-        })
-        .collect::<Result<Rows, String>>()
-        .map(Some)
+    Totals::read(payload)
+        .map(|totals| Some(totals.tables))
+        .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

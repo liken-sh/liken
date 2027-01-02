@@ -6,51 +6,34 @@
 // reads from the store put the next press after the earlier ones. The
 // order can be wrong only if the wall clock is still behind the last
 // press and the store does not have that press yet.
-use std::fs::File;
-use std::io::{self, Read};
+use std::io;
 
-use crate::catalog::progress::Version;
+use progress_clock::Version;
 
 #[derive(Default)]
-pub(super) struct Clock {
-    last: Version,
-    origin: Option<u128>,
-}
+pub(super) struct Clock(progress_clock::Clock);
 
 impl Clock {
     pub(super) fn observe(&mut self, value: &str) -> io::Result<()> {
-        let version = Version::parse(value)
-            .filter(|v| v.plausible(Version::now()))
+        let version = Version::accept(value, progress_clock::now())
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid progress clock"))?;
-        self.last = self.last.max(version);
+        self.0.observe(version);
         Ok(())
     }
 
+    // The version of a press at `now`, after `seen` too. It gives none, and
+    // stays as it was, when what it has seen is too far ahead of `now`.
     pub(super) fn issue(&mut self, now: u64, seen: Version) -> io::Result<String> {
-        let last = self.last.max(seen);
-        if self.origin.is_none() {
-            let mut bytes = [0; 16];
-            File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-            self.origin = Some(u128::from_be_bytes(bytes));
-        }
-        let (millis, counter) = if now > last.millis {
-            (now, 0)
-        } else {
-            let (counter, carry) = last.counter.overflowing_add(1);
-            (last.millis + u64::from(carry), counter)
-        };
-        let version = Version {
-            millis,
-            counter,
-            origin: self.origin.unwrap(),
-        };
-        if !version.plausible(now) {
+        let mut clock = self.0.clone();
+        clock.observe(seen);
+        let version = clock.next(now)?;
+        if !version.is_acceptable(now) {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "progress clock too far ahead",
             ));
         }
-        self.last = version;
+        self.0 = clock;
         Ok(version.to_string())
     }
 }
@@ -90,12 +73,28 @@ mod tests {
     }
 
     #[test]
+    fn a_press_far_ahead_of_this_clock_gets_no_version_and_moves_nothing() {
+        let mut clock = Clock::default();
+        let ahead = Version {
+            millis: 300_002,
+            ..Version::default()
+        };
+        assert!(clock.issue(1, ahead).is_err());
+        let next = clock.issue(1, Version::default()).unwrap();
+        assert_eq!(&next[..24], "000000000000000100000000");
+    }
+
+    #[test]
     fn invalid_clocks_cannot_move_the_next_press_into_the_future() {
         let mut clock = Clock::default();
         assert!(clock.observe("bad").is_err());
         assert!(
             clock
-                .observe(&format!("{:016x}{:040x}", Version::now() + 600_000, 1))
+                .observe(&format!(
+                    "{:016x}{:040x}",
+                    progress_clock::now() + 600_000,
+                    1
+                ))
                 .is_err()
         );
         assert!(clock.observe(&"f".repeat(56)).is_err());

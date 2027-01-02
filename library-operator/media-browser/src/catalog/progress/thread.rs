@@ -97,12 +97,12 @@ mod tests {
         let mut rows = plays(&[(0, "AB", 1, false), (0, "AB", 1, false)], "AB");
         rows[0].progress.play = "z".into();
         rows[1].progress.play = "a".into();
-        rows[0].progress.version = Some(crate::catalog::progress::Version {
+        rows[0].progress.version = Some(progress_clock::Version {
             millis: 1000,
             counter: 1,
             origin: 1,
         });
-        rows[1].progress.version = Some(crate::catalog::progress::Version {
+        rows[1].progress.version = Some(progress_clock::Version {
             millis: 1000,
             counter: 2,
             origin: 1,

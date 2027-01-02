@@ -152,10 +152,10 @@ impl<S: Source, A: Art> Browser<S, A> {
             ));
             return None;
         }
-        let version = match self.position_clock.issue(
-            crate::catalog::progress::Version::now(),
-            self.source.observed_position(),
-        ) {
+        let version = match self
+            .position_clock
+            .issue(progress_clock::now(), self.source.observed_position())
+        {
             Ok(version) => version,
             Err(error) => {
                 self.log.line(format!(

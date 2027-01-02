@@ -90,11 +90,19 @@ fn shaped_width(content: &str, face: Typeface) -> f32 {
     shaped(content, face, f32::INFINITY).min_width()
 }
 
+// How many paragraphs the shaper set for the test on this thread.
+#[cfg(test)]
+thread_local! {
+    static SHAPED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 // The content as the shaper sets it in lines this wide.
 fn shaped(content: &str, face: Typeface, width: f32) -> iced_wgpu::graphics::text::Paragraph {
     use iced_winit::core::text::{Paragraph, Text, Wrapping};
     static FACES: std::sync::Once = std::sync::Once::new();
     FACES.call_once(font::load);
+    #[cfg(test)]
+    SHAPED.set(SHAPED.get() + 1);
     Paragraph::with_text(Text {
         content,
         bounds: iced_winit::core::Size::new(width, f32::INFINITY),
@@ -699,9 +707,7 @@ mod tests {
     }
 
     // One facts line and one plot, the two strings a title's page measures
-    // on every frame. The test repeats the frame's measurements a hundred
-    // times, so the shaper's cost stands well above the noise of a test
-    // machine and a cache that answers them runs well under the ceiling.
+    // on every frame.
     const FACTS: &str = "Science Fiction, Thriller, Adventure · 2027 · 1h 42m · PG-13";
     const PLOT: &str = "A young woman insists that her father is trapped somewhere below the \
                         old house on the hill and that the doctor who runs the hospital knows \
@@ -711,23 +717,18 @@ mod tests {
 
     #[test]
     fn a_frame_that_measures_the_same_text_again_answers_from_the_cache() {
-        // Load the faces and shape the strings once before the clock starts.
-        let _ = measured(FACTS, Typeface::regular(look::FACTS));
-        let _ = sentences(PLOT, Typeface::regular(look::TAGLINE), 700.0, 2);
+        let frame = || {
+            (
+                measured(FACTS, Typeface::regular(look::FACTS)),
+                measured_cut(FACTS, Typeface::regular(look::FACTS), 420.0),
+                sentences(PLOT, Typeface::regular(look::TAGLINE), 700.0, 2),
+            )
+        };
+        let first = frame();
+        let shaped = SHAPED.get();
 
-        let started = std::time::Instant::now();
-        let (mut widths, mut cut, mut shown) = (0.0_f32, 0_usize, 0_usize);
-        for _ in 0..100 {
-            widths += measured(FACTS, Typeface::regular(look::FACTS));
-            cut += measured_cut(FACTS, Typeface::regular(look::FACTS), 420.0).len();
-            shown += sentences(PLOT, Typeface::regular(look::TAGLINE), 700.0, 2).len();
-        }
-        let elapsed = started.elapsed();
-
-        assert!(widths > 0.0 && cut > 0 && shown > 0);
-        assert!(
-            elapsed < std::time::Duration::from_millis(250),
-            "100 frames measured in {elapsed:?}"
-        );
+        assert!(shaped > 0);
+        assert_eq!(frame(), first);
+        assert_eq!(SHAPED.get(), shaped);
     }
 }

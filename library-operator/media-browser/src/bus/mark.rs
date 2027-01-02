@@ -1,8 +1,7 @@
 // The mark a person sets on one title for everyone at the screen:
 // watched, or cleared. The browser writes it and never reads it back. The
 // progress role records it as one row of the progress store, and the
-// jellyfin role sends it on to Jellyfin. `mark.rs` of the
-// crate `progress` holds the same shape as `Mark`.
+// jellyfin role sends it on to Jellyfin.
 //
 // Each mark is one topic, named after the `Player` and the version of the
 // press, and it is retained. The person pressed once and nothing repeats
@@ -12,36 +11,14 @@
 
 use std::collections::BTreeMap;
 
-use serde_json::{Map, Value};
+use progress::{Mark, Message, mark};
 
 use crate::catalog::Identity;
 
 /// Which of the two marks a person set. Each is a position: watched is the
 /// end of the work, and cleared is 0, which the thread rule reads as not
 /// started.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TitleMark {
-    Watched,
-    Cleared,
-}
-
-impl TitleMark {
-    /// The word the message carries in `mark`, which the log lines use too.
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Watched => "watched",
-            Self::Cleared => "cleared",
-        }
-    }
-
-    /// The position the mark writes for a work of this duration.
-    pub fn position(self, duration: i64) -> i64 {
-        match self {
-            Self::Watched => duration,
-            Self::Cleared => 0,
-        }
-    }
-}
+pub use progress::mark::Kind as TitleMark;
 
 /// Each press needs its own retained topic, including two presses in the
 /// same second and the first press after the browser restarts.
@@ -67,35 +44,20 @@ pub fn payload(
     at: i64,
     version: &str,
 ) -> Vec<u8> {
-    let mut message = Map::new();
-    message.insert("mark".into(), Value::from(mark.word()));
-    message.insert("player".into(), Value::from(player));
-    message.insert(
-        "people".into(),
-        Value::Array(
-            people
-                .iter()
-                .map(|name| Value::from(name.as_str()))
-                .collect(),
-        ),
-    );
-    message.insert(
-        "aliases".into(),
-        Value::Object(
-            identity
-                .aliases
-                .iter()
-                .map(|(provider, id)| (provider.clone(), Value::from(id.as_str())))
-                .collect(),
-        ),
-    );
-    message.insert("season".into(), Value::from(identity.season));
-    message.insert("episode".into(), Value::from(identity.episode));
-    message.insert("position".into(), Value::from(mark.position(duration)));
-    message.insert("duration".into(), Value::from(duration));
-    message.insert("positionVersion".into(), Value::from(version));
-    message.insert("at".into(), Value::from(at));
-    Value::Object(message).to_string().into_bytes()
+    Mark {
+        position_version: version.to_string(),
+        mark,
+        player: player.to_string(),
+        people: people.to_vec(),
+        aliases: identity.aliases.clone(),
+        season: identity.season,
+        episode: identity.episode,
+        position: mark.position(duration),
+        duration,
+        at,
+        episodes: Vec::new(),
+    }
+    .payload()
 }
 
 /// One episode of a mark that names several: its numbers, the duration the
@@ -127,33 +89,33 @@ pub fn list_payload(
     at: i64,
     version: &str,
 ) -> Vec<u8> {
-    let listed = episodes
-        .iter()
-        .map(|episode| {
-            serde_json::json!({
-                "mark": episode.mark.word(),
-                "season": episode.season,
-                "episode": episode.episode,
-                "position": episode.mark.position(episode.duration),
-                "duration": episode.duration,
-            })
-        })
-        .collect::<Vec<_>>();
-    serde_json::json!({
-        "mark": TitleMark::Watched.word(),
-        "player": player,
-        "people": people,
-        "aliases": aliases,
-        "episodes": listed,
-        "at": at,
-        "positionVersion": version,
-    })
-    .to_string()
-    .into_bytes()
+    let listed = episodes.iter().map(|episode| mark::Episode {
+        mark: Some(episode.mark),
+        season: episode.season,
+        episode: episode.episode,
+        position: episode.mark.position(episode.duration),
+        duration: episode.duration,
+    });
+    Mark {
+        position_version: version.to_string(),
+        mark: TitleMark::Watched,
+        player: player.to_string(),
+        people: people.to_vec(),
+        aliases: aliases.clone(),
+        season: 0,
+        episode: 0,
+        position: 0,
+        duration: 0,
+        at,
+        episodes: listed.collect(),
+    }
+    .payload()
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::Value;
+
     use super::*;
 
     #[test]

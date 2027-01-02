@@ -1,7 +1,8 @@
 # The media browser's image: the Rust client, and the Wayland and Vulkan
 # libraries it opens by name on a real machine. The build context is this
-# directory, and brand/, media-screen/, and mqtt-client/ arrive as named
-# build contexts for the path crates below. toolchains/ arrives as the
+# directory, and brand/, media-screen/, mqtt-client/, progress/, and
+# progress-clock/ arrive as named build contexts for the path crates below.
+# toolchains/ arrives as the
 # named build context toolchains, for the pinned cargo-auditable.
 
 FROM rust AS build
@@ -31,15 +32,23 @@ COPY --from=brand iced/Cargo.toml iced/Cargo.lock /brand/iced/
 COPY --from=media-screen Cargo.toml /media-screen/
 COPY --from=mqtt-client Cargo.toml /mqtt-client/
 
+# The browser shares progress and progress-clock with the recorder. They
+# arrive the same way.
+COPY --from=progress Cargo.toml /progress/
+COPY --from=progress-clock Cargo.toml /progress-clock/
+
 # A stub library and a stub binary for this crate, and stub libraries for
-# liken-iced, media-screen, and mqtt-client, give cargo something to compile the
+# the path crates, give cargo something to compile the
 # dependencies against. That build is the layer the image cache keeps.
 RUN mkdir -p src /brand/iced/src /media-screen/src /mqtt-client/src \
+        /progress/src /progress-clock/src \
     && echo 'fn main() {}' > src/main.rs \
     && : > src/lib.rs \
     && : > /brand/iced/src/lib.rs \
     && : > /media-screen/src/lib.rs \
-    && : > /mqtt-client/src/lib.rs
+    && : > /mqtt-client/src/lib.rs \
+    && : > /progress/src/lib.rs \
+    && : > /progress-clock/src/lib.rs
 
 # cargo-auditable records the crate graph of the build in the binary's
 # `.dep-v0` section, so syft and Trivy list the crates from the image.
@@ -68,6 +77,8 @@ COPY --from=brand liken.svg liken.css /brand/
 COPY --from=brand fonts/ /brand/fonts/
 COPY --from=media-screen src/ /media-screen/src/
 COPY --from=mqtt-client src/ /mqtt-client/src/
+COPY --from=progress src/ /progress/src/
+COPY --from=progress-clock src/ /progress-clock/src/
 
 # The release this build makes, for the `liken_build_info` gauge that
 # every process exports. The bake file at the top of the repository
@@ -83,7 +94,7 @@ COPY --from=mqtt-client src/ /mqtt-client/src/
 ARG VERSION=dev
 
 COPY --from=notices cargo.sh /
-# The touch marks the three crates' own sources newer than the stub build,
+# The touch marks this repository's own sources newer than the stub build,
 # so cargo compiles them again and leaves the dependencies as they are.
 # Then cargo.sh copies the license files of the standard library and of
 # each crate that the binary links, which notices/cargo.sh says the image
@@ -93,6 +104,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     touch src/main.rs src/lib.rs /brand/iced/src/*.rs \
         /media-screen/src/lib.rs /mqtt-client/src/lib.rs \
+        /progress/src/lib.rs /progress-clock/src/lib.rs \
     && MEDIA_BROWSER_VERSION="$VERSION" cargo auditable build --release --locked \
     && sh /cargo.sh /notices
 

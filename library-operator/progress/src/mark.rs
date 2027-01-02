@@ -117,7 +117,19 @@ fn no_word_is_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Kind>, D
     }
 }
 
-impl Message for Mark {}
+impl Message for Mark {
+    /// Leaves the numbers and the position out of a mark of several episodes,
+    /// because each episode has its own.
+    fn payload(&self) -> Vec<u8> {
+        let mut message = serde_json::to_value(self).unwrap_or_default();
+        if let (false, Some(fields)) = (self.episodes.is_empty(), message.as_object_mut()) {
+            for own in ["season", "episode", "position", "duration"] {
+                fields.remove(own);
+            }
+        }
+        message.to_string().into_bytes()
+    }
+}
 
 /// One row that a mark writes to the store: its name there, which mark it is,
 /// and the numbers and the position of the work.
@@ -195,6 +207,40 @@ impl Mark {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mark_of_several_episodes_has_no_number_or_position_of_its_own() {
+        let mark = Mark {
+            position_version: String::new(),
+            mark: Kind::Watched,
+            player: "den".into(),
+            people: vec!["ada".into()],
+            aliases: BTreeMap::from([("tvdb".into(), "8001".into())]),
+            season: 0,
+            episode: 0,
+            position: 0,
+            duration: 0,
+            at: 5,
+            episodes: vec![Episode {
+                mark: Some(Kind::Watched),
+                season: 1,
+                episode: 4,
+                position: 60,
+                duration: 60,
+            }],
+        };
+
+        let message: serde_json::Value = serde_json::from_slice(&mark.payload()).unwrap();
+
+        assert_eq!(
+            message,
+            serde_json::json!({
+                "mark": "watched", "player": "den", "people": ["ada"], "aliases": {"tvdb": "8001"}, "at": 5,
+                "episodes": [{"mark": "watched", "season": 1, "episode": 4, "position": 60, "duration": 60}],
+            })
+        );
+        assert_eq!(Mark::read(&mark.payload()), Ok(mark));
+    }
 
     #[test]
     fn a_mark_gives_the_position_of_its_kind() {

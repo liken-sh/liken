@@ -1,7 +1,6 @@
 // The recommendations a person sends from the page of a title. The browser
 // publishes each press retained on a topic of its own, and the progress role
-// writes it to the progress store. `recommendation.rs` of the crate
-// `progress` holds the same shape.
+// writes it to the progress store.
 //
 // The bus sends a press until the broker has it. But a broker without storage
 // loses what it retained when it restarts, and the progress role may not have
@@ -11,7 +10,7 @@
 // writes nothing twice.
 
 use media_screen::Bus;
-use serde_json::{Value, json};
+use progress::Message;
 
 use crate::catalog::recommend::{Act, Kind, Press, Room};
 use crate::catalog::{Selection, Source};
@@ -128,9 +127,11 @@ impl Presses {
             let press = Press {
                 name: format!("{word}-{}-{version}", self.player),
                 work: (choice.library.to_string(), choice.id.to_string()),
-                player: self.player.clone(),
-                at,
-                act,
+                message: progress::Press {
+                    act,
+                    player: self.player.clone(),
+                    at,
+                },
             };
             self.publish(bus, &press);
             self.held.push(press);
@@ -166,7 +167,7 @@ impl Presses {
     }
 
     fn publish(&self, bus: &dyn Bus, press: &Press) {
-        bus.record(&topic(&self.branch, &press.name), payload(press));
+        bus.record(&topic(&self.branch, &press.name), press.message.payload());
     }
 }
 
@@ -174,38 +175,6 @@ impl Presses {
 /// a first that no progress role has read.
 pub fn topic(branch: &str, name: &str) -> String {
     format!("{branch}/{name}")
-}
-
-/// The press as bytes.
-pub fn payload(press: &Press) -> Vec<u8> {
-    let mut message = match &press.act {
-        Act::Recommend {
-            kind,
-            from,
-            to,
-            aliases,
-        } => json!({
-            "act": "recommend",
-            "kind": kind.word(),
-            "from": from,
-            "to": to,
-            "aliases": aliases,
-        }),
-        Act::Withdraw { rows } => json!({
-            "act": "withdraw",
-            "rows": rows
-                .iter()
-                .map(|row| json!({
-                    "recommendation": row.recommendation,
-                    "recommender": row.recommender,
-                    "recipient": row.recipient,
-                }))
-                .collect::<Vec<Value>>(),
-        }),
-    };
-    message["player"] = json!(press.player);
-    message["at"] = json!(press.at);
-    message.to_string().into_bytes()
 }
 
 // The choice whose identity is the whole title. A series is named by the

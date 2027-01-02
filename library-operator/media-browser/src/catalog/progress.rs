@@ -8,15 +8,14 @@ pub mod parts;
 pub mod seen;
 pub mod thread;
 pub mod touched;
-mod version;
-pub mod watched;
-pub use version::Version;
 
+/// The rule for what is finished is the one that the jellyfin role marks with.
+pub use ::progress::watched::{Credits, watched as finished};
 pub use finish::{Finish, Origin};
 pub use parts::Place;
+pub use progress_clock::Version;
 pub use seen::{Reach, Seen, SeriesReach, SeriesReaches, Work};
 pub use touched::Touched;
-pub use watched::{Credits, finished};
 
 use super::draw::Date;
 
@@ -76,7 +75,7 @@ impl Progress {
     pub(crate) fn order(&self) -> (Version, &str) {
         (
             self.version
-                .unwrap_or_else(|| Version::legacy(self.recorded)),
+                .unwrap_or_else(|| Version::of_second(self.recorded)),
             &self.play,
         )
     }

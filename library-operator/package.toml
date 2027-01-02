@@ -51,10 +51,6 @@ timeout = 20
 env = { WLR_RENDERER = "pixman" }
 apt = ["cage", "wlr-randr", "mesa-vulkan-drivers", "libvulkan1", "libwayland-client0", "libxkbcommon0"]
 coverage = ["coverage-media-browser.xml"]
-# The browser marks the subtitle track a play will show with the rule
-# that media-operator's command sidecar applies. Both programs' tests read
-# the rule's cases from this one file, so a change to it runs both.
-reads = ["media-operator/testdata/subtitle-rule.json"]
 
 # `progress`, the messages and the rules about what people watched, which the
 # recorder and the media browser link.
@@ -185,7 +181,7 @@ name = "library-operator-media-browser"
 description = "The media browser, which shows a namespace's catalog on a Player's screen and starts playback, on the vulkan image."
 context = "media-browser"
 file = "media-browser/Dockerfile"
-contexts = { brand = "brand", media-screen = "media-screen", notices = "notices", toolchains = "toolchains" }
+contexts = { brand = "brand", media-screen = "media-screen", mqtt-client = "mqtt-client", notices = "notices", progress = "library-operator/progress", progress-clock = "progress-clock", toolchains = "toolchains" }
 smoke = "library-operator/smoke/library-operator-media-browser.sh"
 
 # The image of `appearances` builds on the ffmpeg base and pulls the face
