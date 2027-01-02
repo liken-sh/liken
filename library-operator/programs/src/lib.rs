@@ -12,6 +12,7 @@ pub mod modes;
 pub mod notes;
 pub mod phases;
 pub mod probe;
+pub mod progress;
 pub mod providers;
 #[cfg(test)]
 mod recorded;

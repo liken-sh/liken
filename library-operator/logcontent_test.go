@@ -216,21 +216,6 @@ func TestTheOperatorRepeatsAFailureWithItsPathsOpaque(t *testing.T) {
 	})
 }
 
-// The progress role names a Play by the hash of its name, because the API
-// server mints the name from the title's slug.
-func TestAProgressLineNamesThePlayByHash(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		logged := &bytes.Buffer{}
-		role := &progress{namespace: "house", log: logged}
-
-		role.recordStatus(t.Context(), "den-some-film-x7k2p", []byte("not json"))
-
-		wantOpaque(t, logged.String(),
-			[]string{"the status of the Play house/" + hashed("den-some-film-x7k2p") + " reads as no report: "},
-			[]string{"some-film"})
-	})
-}
-
 // A Play's API error names the Play in its request, and the line carries the
 // hash of that name.
 func TestAPlayErrorCarriesTheHashOfTheName(t *testing.T) {

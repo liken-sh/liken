@@ -1,8 +1,8 @@
 // The mark a person sets on one title for everyone at the screen:
 // watched, or cleared. The browser writes it and never reads it back. The
 // progress role records it as one row of the progress store, and the
-// jellyfin role sends it on to Jellyfin. `library-operator`'s
-// `progressbus.go` holds the same shape as `titleMark`.
+// jellyfin role sends it on to Jellyfin. `mark.rs` of the
+// crate `progress` holds the same shape as `Mark`.
 //
 // Each mark is one topic, named after the `Player` and the version of the
 // press, and it is retained. The person pressed once and nothing repeats

@@ -98,6 +98,12 @@ a plan here and name the component that implements it.
   and Jellyfin send, and each request, message, and log line that must
   follow, in order. The plays that it publishes are rows that nothing can
   make again, so a change of a topic or of a payload there needs a reason.
+- `programs/src/progress/` is the program of the recorder's pod. Nothing can
+  make the watch history again, so `programs/testdata/progress/` has sequences
+  of messages with the rows, the answers, the log lines, and the number of
+  edits that must follow each one. An edit that changes nothing still goes to
+  every node, which is why the number counts. `PROGRESS_SEQUENCES` names
+  another file for `cargo test progress::replay -- --ignored`.
 - `storefile.go` is a store in the SQLite file that `sqlite-operator` keeps
   on the machine. A writer gives each statement one text for all rows,
   because a statement is slow only the first time (`filewriter.go`).

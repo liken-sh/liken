@@ -779,10 +779,11 @@ type PlayStatus struct {
 	Duration string `json:"duration,omitempty"`
 }
 
-// The two phases that end a Play, which are media-operator's own
-// words. The operator publishes a Play's last status once it reads
-// one of them, and never again after that.
+// The phases of a Play, which are media-operator's own words. The operator
+// publishes a Play's last status once it reads one of the two that end a
+// Play, and never again after that.
 const (
+	playPhaseRunning  = "Running"
 	playPhaseFinished = "Finished"
 	playPhaseFailed   = "Failed"
 )

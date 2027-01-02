@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -238,9 +239,14 @@ func TestAReadOfTheFile(t *testing.T) {
 	if want := []any{"movie:tmdb:1", int64(0), nil, 0.5}; !slices.Equal(cells, want) {
 		t.Errorf("the cells are %#v, want %#v", cells, want)
 	}
-	if seen.unchanged() != made.unchanged() {
+	if !isAfter(seen, made) {
 		t.Errorf("the read saw %+v, want the state after %+v", seen, made)
 	}
+}
+
+// isAfter says whether this is the state of the copy that the write left.
+func isAfter(seen cursor, made writeMade) bool {
+	return strconv.FormatInt(seen.site, 10) == made.actor && seen.seq == made.version
 }
 
 func TestAReadEndsWithTheErrorOfItsCaller(t *testing.T) {
@@ -435,7 +441,7 @@ func TestACopyThatHasEverythingHasCaughtUp(t *testing.T) {
 
 	caughtUp, err := file.catchUp(t.Context())
 
-	if err != nil || caughtUp.unchanged() != made.unchanged() {
+	if err != nil || !isAfter(caughtUp, made) {
 		t.Errorf("caught up at %+v with %v, want the state after %+v", caughtUp, err, made)
 	}
 }

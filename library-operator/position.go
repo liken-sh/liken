@@ -1,10 +1,6 @@
 package main
 
-// The positions travel the bus as H:MM:SS and the store holds seconds,
-// so the two conversions are here.
-
 import (
-	"fmt"
 	"strconv"
 	"strings"
 )
@@ -30,13 +26,4 @@ func parsePosition(value string) (int, bool) {
 		seconds = seconds*60 + number
 	}
 	return seconds, true
-}
-
-// formatPosition writes seconds back as H:MM:SS, the shape every
-// position on the bus carries.
-func formatPosition(seconds int) string {
-	if seconds < 0 {
-		seconds = 0
-	}
-	return fmt.Sprintf("%d:%02d:%02d", seconds/3600, seconds/60%60, seconds%60)
 }

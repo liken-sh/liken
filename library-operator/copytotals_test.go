@@ -280,23 +280,3 @@ func TestTheTotalsFollowRowsThatAreDeleted(t *testing.T) {
 		}
 	})
 }
-
-// The progress role publishes the rows of its own store by the same rules.
-func TestTheProgressRolePublishesTheTotalsOfItsStore(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		role, broker, _ := servingProgress(t)
-		topic := progressTotalsTopic(defaultTopicBase, "house")
-		if empty := totalsOver(t, broker, topic, time.Minute); len(empty) != 0 {
-			t.Fatalf("the only copy of an empty store published %+v", empty)
-		}
-
-		role.onMessage(playAudienceTopic(defaultTopicBase, "house", "play-1"),
-			[]byte(`{"player":"den","people":["person-a","person-b"],"started":"2026-08-29T21:04:11Z"}`))
-		held := totalsOver(t, broker, topic, time.Minute)
-
-		if len(held) != 1 || held[0].Tables["plays"] != 1 || held[0].Tables["play_people"] != 2 ||
-			len(held[0].Tables) != len(progressTables) {
-			t.Errorf("totals = %+v, want one play of two people in %d tables", held, len(progressTables))
-		}
-	})
-}

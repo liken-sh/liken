@@ -5,8 +5,9 @@ package main
 // much of the catalog has arrived, and its metrics can show a copy that stalled
 // or that lacks rows.
 //
-// The reporter publishes them for the catalog, and the progress role for the
-// progress store, so one process writes each topic.
+// The reporter publishes them for the catalog. The recorder publishes those of
+// the progress store (programs/src/progress/totals.rs), so one process writes
+// each topic.
 
 import (
 	"bytes"

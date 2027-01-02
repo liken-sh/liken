@@ -153,28 +153,3 @@ func TestTheReadersOfTheCatalogTakeTheNumbersOfAFile(t *testing.T) {
 		})
 	}
 }
-
-// The recorder compares numbers of the row before it writes. An older
-// message must not win because the row's numbers read as 0.
-func TestTheRecorderComparesTheNumbersOfAFile(t *testing.T) {
-	inMemory, db := newSQLiteProgressStore(t)
-	store := &progressStore{copy: wholeNumbers{inMemory.copy}}
-	held := outsidePlay{Player: "jellyfin", Position: 900, Duration: 3600, At: testRecordedAt.Unix(), Ended: true}
-	if err := store.recordOutside(t.Context(), "outside-1", held); err != nil {
-		t.Fatal(err)
-	}
-
-	for _, late := range []outsidePlay{
-		{Player: "jellyfin", Position: 1800, Duration: 3600, At: held.At - 1},
-		{Player: "jellyfin", Position: 1800, Duration: 3600, At: held.At},
-		{Player: "jellyfin", Position: 600, Duration: 3600, At: held.At, Ended: true},
-	} {
-		if err := store.recordOutside(t.Context(), "outside-1", late); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	if row := heldPlay(t, db, "outside-1"); row.Position != 900 || row.Ended != held.At {
-		t.Errorf("row = %+v, want the position and the end it had", row)
-	}
-}

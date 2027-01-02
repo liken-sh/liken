@@ -17,6 +17,10 @@ import (
 
 const progressSchemaPath = "schema/progress.sql"
 
+// progressTables is every table of the store.
+var progressTables = []string{"plays", "play_people", "play_aliases",
+	"recommendations", "recommendation_aliases", "recommendation_people"}
+
 // newSQLiteProgress opens a database with the shipped progress schema.
 func newSQLiteProgress(t *testing.T) *sql.DB {
 	t.Helper()
@@ -41,7 +45,7 @@ func newSQLiteProgress(t *testing.T) *sql.DB {
 	return db
 }
 
-// The tables the store is made of, with the columns the progress role
+// The tables the store is made of, with the columns the recorder
 // writes and reads.
 func TestTheProgressSchemaHoldsItsTables(t *testing.T) {
 	db := newSQLiteProgress(t)

@@ -1,28 +1,11 @@
 package main
 
-// What these tests hold still: the topic one outside play travels on, the
-// kind the parser reads back off it, and the field names the payload carries.
+// What these tests hold still: what the operator reads from the name of a
+// topic. TestTheProgressMessagesAreTheSharedOnes has the names themselves.
 
-import (
-	"encoding/json"
-	"testing"
-)
+import "testing"
 
-// The topic of a play outside the cluster, which the jellyfin role publishes.
-func outsideTopic(play string) string {
-	return "liken/library/plays/house/" + play + "/outside"
-}
-
-func TestTheOutsideFilterTakesOnePartForThePlay(t *testing.T) {
-	want := "liken/library/plays/house/+/outside"
-	if got := playOutsideFilter(defaultTopicBase, "house"); got != want {
-		t.Errorf("filter = %q, want %q", got, want)
-	}
-}
-
-// The parser reads the topics that the helpers build, so the publishing side
-// and the reading side cannot drift apart. The jellyfin role builds the topic
-// of an outside play.
+// The parser reads the kind off the topic that the helper built.
 func TestParsePlayTopicNamesThePlayAndTheKind(t *testing.T) {
 	base := defaultTopicBase
 	cases := []struct {
@@ -34,11 +17,11 @@ func TestParsePlayTopicNamesThePlayAndTheKind(t *testing.T) {
 		ok        bool
 	}{
 		{
-			name:      "an outside topic",
-			topic:     outsideTopic("jellyfin-7-19"),
+			name:      "a recorded topic",
+			topic:     playRecordedTopic(base, "house", "play-2"),
 			namespace: "house",
-			play:      "jellyfin-7-19",
-			kind:      playOutsideKind,
+			play:      "play-2",
+			kind:      playRecordedKind,
 			ok:        true,
 		},
 		{
@@ -71,32 +54,6 @@ func TestParsePlayTopicNamesThePlayAndTheKind(t *testing.T) {
 	}
 }
 
-// The payload is the contract between the jellyfin role and the progress
-// role, so the field names are read here off the JSON both of them speak.
-func TestAnOutsidePlayReadsItsFields(t *testing.T) {
-	payload := []byte(`{"player":"jellyfin","people":["person-a"],` +
-		`"aliases":{"tmdb":"1101","imdb":"tt9001101"},"season":0,"episode":0,` +
-		`"position":4210,"duration":8160,"ended":false,"at":1757300000}`)
-
-	outside := outsidePlay{}
-	if err := json.Unmarshal(payload, &outside); err != nil {
-		t.Fatal(err)
-	}
-
-	if outside.Player != "jellyfin" || len(outside.People) != 1 || outside.People[0] != "person-a" {
-		t.Errorf("outside = %+v, want the player and the person", outside)
-	}
-	if outside.Aliases["tmdb"] != "1101" || outside.Aliases["imdb"] != "tt9001101" {
-		t.Errorf("aliases = %v, want the two provider ids", outside.Aliases)
-	}
-	if outside.Position != 4210 || outside.Duration != 8160 || outside.At != 1757300000 {
-		t.Errorf("outside = %+v, want the position, the duration, and the time", outside)
-	}
-	if outside.Ended {
-		t.Errorf("ended = %v, want a play still running", outside.Ended)
-	}
-}
-
 // A person is cluster-scoped, so a forget request names no namespace and an
 // answer names one.
 func TestParsePersonTopicNamesThePersonAndTheKind(t *testing.T) {
@@ -125,7 +82,7 @@ func TestParsePersonTopicNamesThePersonAndTheKind(t *testing.T) {
 			ok:        true,
 		},
 		{name: "a topic under another base", topic: "other/people/person-b/forget"},
-		{name: "a plays topic", topic: outsideTopic("play-1")},
+		{name: "a plays topic", topic: playFinalTopic(base, "house", "play-1")},
 		{name: "a people topic with a kind this operator does not read", topic: base + "/people/person-b/watched"},
 		{name: "an answer with no namespace", topic: base + "/people/person-b/forgotten"},
 		{name: "an empty person", topic: base + "/people//forget"},

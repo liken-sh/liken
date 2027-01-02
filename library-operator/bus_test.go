@@ -493,10 +493,6 @@ func TestEachClientConnectsWithItsRoleNamespaceAndName(t *testing.T) {
 			reporter, _ := newReporter(io.Discard)
 			return reporter.bus
 		}, "report/den-tv/left"},
-		{"the progress role", func() *Bus {
-			role, _ := newProgress(io.Discard)
-			return role.bus
-		}, "progress/den-tv/left"},
 		{"the operator", func() *Bus {
 			return newOperator(nil, images{}, testBrokerName, defaultTopicBase, "liken-system", "").bus
 		}, "operator/liken-system/library-operator"},
@@ -506,7 +502,6 @@ func TestEachClientConnectsWithItsRoleNamespaceAndName(t *testing.T) {
 			t.Setenv(libraryNamespaceVariable, "den-tv")
 			t.Setenv(catalogNameVariable, "left")
 			t.Setenv(catalogDatabaseVariable, testDatabase(t, catalogSchemaPath))
-			t.Setenv(progressDatabaseVariable, t.TempDir())
 			if got := c.build().clientID; got != c.want {
 				t.Errorf("the client identifier is %q, want %q", got, c.want)
 			}

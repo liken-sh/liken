@@ -73,7 +73,7 @@ func nodesOf(selector *LabelSelector) *Affinity {
 }
 
 // catalogNameVariable names the namespace's Catalog to each container that
-// serves it and connects to the broker: the reporter, the progress role,
+// serves it and connects to the broker: the reporter, the recorder,
 // and the Jellyfin role and backfill. Each one puts the name in its MQTT
 // client identifier (busClientID).
 const catalogNameVariable = "LIBRARY_CATALOG_NAME"

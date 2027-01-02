@@ -8,7 +8,6 @@ package main
 
 import (
 	"context"
-	"strconv"
 )
 
 // storeCopy is the one copy of a store that this container uses. No call has
@@ -115,15 +114,6 @@ func (w writeMade) and(next writeMade) writeMade {
 type cursor struct {
 	site int64
 	seq  int64
-}
-
-// unchanged is the name of a write that changed nothing because of what a
-// read at this cursor saw.
-func (c cursor) unchanged() writeMade {
-	if c == (cursor{}) {
-		return writeMade{}
-	}
-	return writeMade{actor: strconv.FormatInt(c.site, 10), after: c.seq, version: c.seq}
 }
 
 // storeRow names one row by its table and its primary key. The values of the

@@ -1,6 +1,6 @@
 # 126, The library programs in Rust
 
-Proposed on 2027-01-02. Partly built: the shared crates exist, the modes `jellyfin` and
+Proposed on 2027-01-02. Partly built: the shared crates exist, the modes `progress`, `jellyfin`, and
 `jellyfin-backfill` run in pods from the image `library-operator-programs`, and the workers of the
 heavy facts are programs of their own. This is the part of `library-operator` in [root plan
 112](../../plans/112-go-for-the-operators-and-rust-for-their-programs.md).

@@ -2,7 +2,8 @@ package main
 
 // recorderpod.go builds the recorder's pod, one for each Catalog. It is the only
 // writer of the namespace's watch history: it writes to the progress Database
-// what the bus says about each Play.
+// what the bus says about each Play. Its program is the mode progress of
+// programs/.
 //
 // The pod holds no Kubernetes credential. The operator is the only API
 // client, and everything the store records about a Play crosses the bus
@@ -20,6 +21,30 @@ import (
 
 const recorderContainer = "recorder"
 
+// The recorder needs 10 MiB while a film plays.
+const recorderMemoryRequest = "16Mi"
+
+// The mode of the program that records.
+const progressMode = "progress"
+
+const (
+	// The directory of the Database in the pod, and its name.
+	progressDatabaseVariable     = "LIBRARY_PROGRESS_DATABASE"
+	progressDatabaseNameVariable = "LIBRARY_PROGRESS_DATABASE_NAME"
+	// "true" while the claim of an earlier release's store is there. The
+	// recorder then records nothing until the Database has a play, because the
+	// watch history can be in that claim still.
+	progressWaitsVariable = "LIBRARY_PROGRESS_WAITS_FOR_IMPORT"
+)
+
+// progressStoreReport says on the bus that the recorder has the Database open,
+// and whether it waits for the watch history. The operator makes the Catalog's
+// Ready condition of it.
+type progressStoreReport struct {
+	Database       string `json:"database"`
+	WaitsForImport bool   `json:"waitsForImport"`
+}
+
 func recorderPodName(catalog string) string { return catalog + "-recorder" }
 
 // buildRecorderPod is a function of its arguments, as buildReporterPod is. waits
@@ -28,7 +53,7 @@ func buildRecorderPod(catalog *NamespaceCatalog, database storeDatabase, waits b
 	container := Container{
 		Name:    recorderContainer,
 		Image:   image,
-		Command: []string{podBinary, progressMode},
+		Command: []string{programsBinary, progressMode},
 		Env: []EnvVar{
 			{Name: libraryNamespaceVariable, Value: catalog.Metadata.Namespace},
 			{Name: catalogNameVariable, Value: catalog.Metadata.Name},
@@ -40,7 +65,7 @@ func buildRecorderPod(catalog *NamespaceCatalog, database storeDatabase, waits b
 		},
 		VolumeMounts: []VolumeMount{{Name: progressDatabaseVolumeName, MountPath: progressDatabaseMountPath}},
 		Resources: ResourceRequirements{
-			Requests: map[string]string{"cpu": scannerCPURequest, "memory": scannerMemoryRequest},
+			Requests: map[string]string{"cpu": scannerCPURequest, "memory": recorderMemoryRequest},
 			Limits:   map[string]string{"memory": scannerMemoryLimit},
 		},
 		SecurityContext: unprivileged(),
@@ -62,7 +87,7 @@ func (o *operator) standRecorder(ctx context.Context, catalog *NamespaceCatalog,
 	if err != nil {
 		return nil, err
 	}
-	return o.standPod(ctx, buildRecorderPod(catalog, databases.progress, waits, o.scannerImage,
+	return o.standPod(ctx, buildRecorderPod(catalog, databases.progress, waits, o.programsImage,
 		o.broker.address, o.topicBase, o.mediaTopicBase), now)
 }
 

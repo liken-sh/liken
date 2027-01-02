@@ -28,13 +28,3 @@ func TestSeveralWritesHaveOneName(t *testing.T) {
 		})
 	}
 }
-
-// A store whose reads have no cursor gives a write of nothing no name.
-func TestAReadNamesWhatTheCopyHeld(t *testing.T) {
-	if got, want := (cursor{site: 7, seq: 12}).unchanged(), (writeMade{actor: "7", after: 12, version: 12}); got != want {
-		t.Errorf("the name is %+v, want %+v", got, want)
-	}
-	if got := (cursor{}).unchanged(); got != (writeMade{}) {
-		t.Errorf("the name is %+v, want none", got)
-	}
-}

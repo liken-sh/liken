@@ -1393,7 +1393,7 @@ func readyReporter(catalog *NamespaceCatalog) *Pod {
 }
 
 func readyRecorder(catalog *NamespaceCatalog) *Pod {
-	return readyPod(buildRecorderPod(catalog, testDatabases(catalog).progress, false, testScannerImage, testBusAddress,
+	return readyPod(buildRecorderPod(catalog, testDatabases(catalog).progress, false, testProgramsImage, testBusAddress,
 		defaultTopicBase, defaultMediaTopicBase))
 }
 

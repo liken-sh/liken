@@ -62,7 +62,7 @@ func TestTheOldPodsGoOnceTheNewOnesRun(t *testing.T) {
 }
 
 func readyRecorderBesideAnOldClaim(catalog *NamespaceCatalog) *Pod {
-	return readyPod(buildRecorderPod(catalog, testDatabases(catalog).progress, true, testScannerImage, testBusAddress,
+	return readyPod(buildRecorderPod(catalog, testDatabases(catalog).progress, true, testProgramsImage, testBusAddress,
 		defaultTopicBase, defaultMediaTopicBase))
 }
 

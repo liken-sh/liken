@@ -1,33 +1,25 @@
 package main
 
-// The progress store is written by one process per namespace, the
-// progress role, and that process holds no
-// Kubernetes credential. The operator is the only API client. So every
-// fact that crosses between them crosses the bus, on the topics this
-// file names, and the two never share a type beyond the payloads here.
+// The messages about plays between the operator and the recorder, which
+// keeps the watch history of a namespace. The recorder is the mode progress of
+// programs/. It holds no Kubernetes credential, and the operator never opens
+// the store, so every fact that crosses between them crosses the bus. The crate
+// progress/ has the recorder's side, and the messages of the screens and of
+// Jellyfin that the operator does not read.
 //
 // The flow of one Play. The operator publishes the audience: who
 // watched, and the work's aliases. The playback pod's sidecar
 // publishes the position on media-operator's own status topic. The
-// progress role joins the two into rows and publishes what it
+// recorder joins the two into rows and publishes what it
 // recorded. When the Play ends, the operator publishes its final
-// status off the API, the progress role records it and marks the row
+// status off the API, the recorder records it and marks the row
 // ended, and the operator reads that mark to release the Play's
 // finalizer. Every one of these messages is retained, so a restart on
 // either side reads the current state back from the broker.
-//
-// The outside play is the one message in this file that is not retained. The
-// jellyfin role publishes it for a play that ran outside the cluster, and the
-// next post repeats the position.
-//
-// A mark is the one message a screen writes into this tree. A person at the
-// media browser marks a title watched or clears its progress, the browser
-// publishes the mark retained on a topic of its own, and the progress role
-// writes it as one row and clears it once the retention has run.
 
 import "strings"
 
-// The base of media-operator's topic tree, which the progress role
+// The base of media-operator's topic tree, which the recorder
 // reads for each Play's position. liken/media is media-operator's
 // default, and the variable moves it with that operator's own setting.
 const (
@@ -35,20 +27,10 @@ const (
 	defaultMediaTopicBase  = "liken/media"
 )
 
-// The kinds media-operator's playback sidecar publishes under a Play's
-// topic. They are that operator's names, from its plan 03, and this
-// operator reads them and writes none of them.
-const (
-	mediaStatusKind       = "status"
-	mediaAvailabilityKind = "availability"
-)
-
 // The kinds under a Play's topic and a person's topic in this
 // operator's tree.
 const (
 	playAudienceKind    = "audience"
-	playOutsideKind     = "outside"
-	playMarkKind        = "mark"
 	playFinalKind       = "final"
 	playRecordedKind    = "recorded"
 	personForgetKind    = "forget"
@@ -56,11 +38,11 @@ const (
 )
 
 // playAudience is what the operator knows about a Play that the
-// progress role cannot read for itself: the Player it ran on, the
+// recorder cannot read for itself: the Player it ran on, the
 // people who watched, and the work's aliases.
 // The operator publishes it retained under the Play's audience topic
 // as soon as the Play exists, and republishes it on every pass the
-// Play is seen, so a progress role that starts late reads it back.
+// Play is seen, so a recorder that starts late reads it back.
 type playAudience struct {
 	PlayUID string `json:"playUID,omitempty"`
 	Attempt int64  `json:"attempt,omitempty"`
@@ -94,93 +76,9 @@ type creditsSpan struct {
 	End   *float64 `json:"end,omitempty"`
 }
 
-// One play that ran outside this cluster, published by the jellyfin role and
-// recorded by the progress role.
-// The message is not retained, and the newer at wins over what the row holds.
-type outsidePlay struct {
-	PositionVersion string `json:"positionVersion,omitempty"`
-	// The name of the outside player, jellyfin, in the column that names
-	// a Player.
-	Player string `json:"player"`
-	// The people who watched, as Person names.
-	People []string `json:"people"`
-	// The work's ids by provider, and for an episode the series' ids.
-	Aliases map[string]string `json:"aliases"`
-	// The season and episode numbers for an episode, and 0 for a work
-	// that has neither.
-	Season  int `json:"season"`
-	Episode int `json:"episode"`
-	// The position and the duration in seconds, which is the shape the
-	// store holds.
-	Position int `json:"position"`
-	Duration int `json:"duration"`
-	// True on a stop, which marks the row ended.
-	Ended bool `json:"ended"`
-	// The Unix time of the event, which the store writes as the recorded
-	// time.
-	At int64 `json:"at"`
-}
-
-// The two marks a person sets from the media browser. Each is a position,
-// and the store holds no flag for either: watched is a row at the end of
-// the work, and cleared is a row at 0, which the browser's thread rule
-// reads as not started.
-const (
-	markWatched = "watched"
-	markCleared = "cleared"
-)
-
-// One mark a person set on one title, or on a list of a series' episodes,
-// from the media browser, for everyone at the screen. The browser publishes it retained, because the person
-// pressed once and nothing repeats it, and the progress role records it
-// whole the way it records an outside play. The jellyfin role reads the
-// same message to send the mark to Jellyfin, and reads Mark to know which
-// of the two it is.
-type titleMark struct {
-	PositionVersion string `json:"positionVersion,omitempty"`
-	// watched or cleared.
-	Mark string `json:"mark"`
-	// The Player whose screen the person pressed on, in the column that
-	// names a Player.
-	Player string `json:"player"`
-	// The people at the screen, as Person names. Empty where nobody
-	// answered who is watching.
-	People []string `json:"people"`
-	// The work's ids by provider, and for an episode the series' ids,
-	// as a play request names them.
-	Aliases map[string]string `json:"aliases"`
-	// The season and episode numbers for an episode, and 0 for a work
-	// that has neither.
-	Season  int `json:"season"`
-	Episode int `json:"episode"`
-	// The position and the duration in seconds. A watched mark states the
-	// duration as its position, and a cleared mark states 0.
-	Position int `json:"position"`
-	Duration int `json:"duration"`
-	// The Unix time of the press, which the store writes as the recorded
-	// time, so the mark stands over every play recorded before it.
-	At int64 `json:"at"`
-	// Several episodes of one series, which Pick up here marks in one
-	// press: the earlier episodes watched and the later ones cleared. The
-	// aliases are the series', and the mark states no season, episode,
-	// position, or duration of its own. Empty for a mark on one work.
-	Episodes []markedEpisode `json:"episodes,omitempty"`
-}
-
-// One episode of a mark that names several: its own mark, its numbers, and
-// the position and duration the mark states for it, in seconds. An entry
-// that states no mark takes the message's.
-type markedEpisode struct {
-	Mark     string `json:"mark,omitempty"`
-	Season   int    `json:"season"`
-	Episode  int    `json:"episode"`
-	Position int    `json:"position"`
-	Duration int    `json:"duration"`
-}
-
 // playFinal is a Play's last status, read off the API by the operator
 // once the Play's phase is Finished or Failed. It closes the gap the
-// bus leaves: a progress role that was down for the last report of a
+// bus leaves: a recorder that was down for the last report of a
 // film still records where the film ended. The positions are H:MM:SS
 // as the Play status carries them.
 type playFinal struct {
@@ -194,7 +92,7 @@ type playFinal struct {
 	Duration        string `json:"duration"`
 }
 
-// playRecorded is what the progress role wrote last for one Play. The
+// playRecorded is what the recorder wrote last for one Play. The
 // operator releases the Play's finalizer only when Ended is true, so
 // a Play is never deleted before its last position is in the store.
 type playRecorded struct {
@@ -241,12 +139,10 @@ func playsBranch(base, namespace string) string {
 	return base + "/plays/" + namespace
 }
 
-// Carries one mark. Retained; the media browser publishes it, and the
-// progress role clears it once the store holds it and the retention has
-// run. The name is the browser's, mark-{player}-{at}, so every mark is
-// one topic and one row.
-func playMarkTopic(base, namespace, name string) string {
-	return playsBranch(base, namespace) + "/" + name + "/" + playMarkKind
+// The branch every recommendation of one namespace is under. The media
+// browser takes it in its environment and names each press under it.
+func recommendationsBranch(base, namespace string) string {
+	return base + "/recommendations/" + namespace
 }
 
 // Carries the last status of an ended Play. Retained; the operator
@@ -255,89 +151,52 @@ func playFinalTopic(base, namespace, name string) string {
 	return base + "/plays/" + namespace + "/" + name + "/" + playFinalKind
 }
 
-// Carries what the progress role last wrote for one Play. Retained;
-// the progress role publishes it, and the operator clears it with the
+// Carries what the recorder last wrote for one Play. Retained;
+// the recorder publishes it, and the operator clears it with the
 // other two when it releases the Play.
 func playRecordedTopic(base, namespace, name string) string {
 	return base + "/plays/" + namespace + "/" + name + "/" + playRecordedKind
 }
 
-// The subscriptions that reach every Play's audience, final, and
-// recorded message in one namespace. The progress role subscribes to
-// the first two; the operator subscribes to the third across every
-// namespace with the wildcard form.
-func playAudienceFilter(base, namespace string) string {
-	return base + "/plays/" + namespace + "/+/" + playAudienceKind
-}
-
-func playFinalFilter(base, namespace string) string {
-	return base + "/plays/" + namespace + "/+/" + playFinalKind
-}
-
+// Reaches what every recorder wrote, in every namespace.
 func playRecordedFilter(base string) string {
 	return base + "/plays/+/+/" + playRecordedKind
 }
 
-// Reaches every outside play in one namespace, which the progress role
-// records beside the Plays of its own.
-func playOutsideFilter(base, namespace string) string {
-	return base + "/plays/" + namespace + "/+/" + playOutsideKind
-}
-
-// Reaches every mark in one namespace, which the progress role records and
-// the jellyfin role sends on to Jellyfin.
-func playMarkFilter(base, namespace string) string {
-	return base + "/plays/" + namespace + "/+/" + playMarkKind
-}
-
 // Carries the operator's request to forget one person, to every
-// namespace's progress role at once. Retained, with an empty payload
+// namespace's recorder at once. Retained, with an empty payload
 // as the clear. A person is cluster-scoped, so the topic has no
 // namespace.
 func personForgetTopic(base, person string) string {
 	return base + "/people/" + person + "/" + personForgetKind
 }
 
-func personForgetFilter(base string) string {
-	return base + "/people/+/" + personForgetKind
-}
-
 // Carries one namespace's answer that the person's rows are gone.
-// Retained; the progress role publishes it, and the operator clears
+// Retained; the recorder publishes it, and the operator clears
 // it with the request once every namespace has answered.
 func personForgottenTopic(base, person, namespace string) string {
 	return base + "/people/" + person + "/" + personForgottenKind + "/" + namespace
 }
 
+// Reaches the answers of every recorder.
 func personForgottenFilter(base string) string {
 	return base + "/people/+/" + personForgottenKind + "/+"
 }
 
-// The status and availability topics media-operator's playback sidecar
-// publishes for one Play, and the filters that reach every Play's in
-// one namespace. The shapes are media-operator's, from its plan 03.
-func mediaPlayStatusFilter(mediaBase, namespace string) string {
-	return mediaBase + "/plays/" + namespace + "/+/" + mediaStatusKind
-}
-
-func mediaPlayAvailabilityFilter(mediaBase, namespace string) string {
-	return mediaBase + "/plays/" + namespace + "/+/" + mediaAvailabilityKind
-}
-
-// Carries online or offline for one namespace's progress role. Retained, with offline
+// Carries online or offline for one namespace's recorder. Retained, with offline
 // as the Last Will, so a killed pod does not read as a running role.
 func progressAvailabilityTopic(base, namespace string) string {
 	return base + "/progress/" + namespace + "/" + libraryAvailabilityKind
 }
 
 // Carries how many rows each table of the progress store has
-// (copytotals.go). The progress role publishes it retained, and each screen
+// (copytotals.go). The recorder publishes it retained, and each screen
 // compares its own copy with it.
 func progressTotalsTopic(base, namespace string) string {
 	return base + "/progress/" + namespace + "/" + storeTotalsKind
 }
 
-// Carries whether a progress role has its Database (progressStoreReport).
+// Carries whether a recorder has its Database (progressStoreReport).
 // Retained.
 func progressStoreTopic(base, namespace string) string {
 	return base + "/progress/" + namespace + "/" + progressStoreKind
@@ -352,11 +211,6 @@ func parseProgressStoreTopic(base, topic string) (namespace string, ok bool) {
 	}
 	namespace, found = strings.CutSuffix(rest, "/"+progressStoreKind)
 	return namespace, found && namespace != "" && !strings.Contains(namespace, "/")
-}
-
-// The subscription that reaches every namespace's progress role.
-func progressAvailabilityFilter(base string) string {
-	return base + "/progress/+/" + libraryAvailabilityKind
 }
 
 // parsePlayTopic reads the namespace, the Play name, and the kind out

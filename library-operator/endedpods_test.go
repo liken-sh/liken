@@ -83,7 +83,7 @@ func endedPods() []endedPod {
 		{
 			name: "the recorder", ownerKind: "Catalog", ownerName: "house", reason: reasonPodRecreated,
 			build: func(o *operator) *Pod {
-				return buildRecorderPod(housekeepingCatalog(), testDatabases(housekeepingCatalog()).progress, false, o.scannerImage,
+				return buildRecorderPod(housekeepingCatalog(), testDatabases(housekeepingCatalog()).progress, false, o.programsImage,
 					o.broker.address, o.topicBase, o.mediaTopicBase)
 			},
 			stand: func(t *testing.T, o *operator, now time.Time) {

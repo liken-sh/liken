@@ -49,9 +49,6 @@ func main() {
 		case titlesPlaceMode:
 			runTitlesPlace()
 			return
-		case progressMode:
-			runProgress()
-			return
 		}
 	}
 

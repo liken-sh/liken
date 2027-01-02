@@ -130,12 +130,12 @@ const libraryAudienceTopicVariable = "LIBRARY_AUDIENCE_TOPIC"
 
 // The branch of the tree that holds the namespace's plays. The browser
 // publishes each mark a person sets under it, at
-// {branch}/mark-{player}-{at}/mark, where the progress role records it.
+// {branch}/mark-{player}-{at}/mark, where the recorder records it.
 // The browser reads the Player's name from media-operator's own variable.
 const libraryPlaysTopicVariable = "LIBRARY_PLAYS_TOPIC"
 
 // The branch of the tree that holds the namespace's recommendations. The
-// browser publishes each one a person sends under it, and the progress role
+// browser publishes each one a person sends under it, and the recorder
 // records it there.
 const libraryRecommendationsTopicVariable = "LIBRARY_RECOMMENDATIONS_TOPIC"
 
@@ -393,7 +393,7 @@ func browserSidecar(player *Player, libraries []Library, catalog *NamespaceCatal
 			EnvVar{Name: libraryAudienceTopicVariable, Value: audienceTopic(
 				topicBase, player.Metadata.Namespace, player.Metadata.Name)},
 			// The marks travel on the same connection, into the tree the
-			// progress role reads, and so do the recommendations.
+			// recorder reads, and so do the recommendations.
 			EnvVar{Name: libraryPlaysTopicVariable, Value: playsBranch(
 				topicBase, player.Metadata.Namespace)},
 			EnvVar{Name: libraryRecommendationsTopicVariable, Value: recommendationsBranch(

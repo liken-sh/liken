@@ -1,7 +1,7 @@
 // The recommendations a person sends from the page of a title. The browser
 // publishes each press retained on a topic of its own, and the progress role
-// writes it to the progress store. `library-operator`'s `recommendations.go`
-// holds the same shape.
+// writes it to the progress store. `recommendation.rs` of the crate
+// `progress` holds the same shape.
 //
 // The bus sends a press until the broker has it. But a broker without storage
 // loses what it retained when it restarts, and the progress role may not have
