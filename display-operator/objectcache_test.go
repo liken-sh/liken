@@ -238,7 +238,7 @@ func TestTheRestartCountReadsThePodFromTheStore(t *testing.T) {
 	restarts := newWestonRestarts(client, "liken-system", "display-operator-abcde")
 	own := Pod{
 		Metadata: PodMeta{Name: "display-operator-abcde", Namespace: "liken-system"},
-		Status:   PodStatus{InitContainerStatuses: []ContainerStatus{{Name: compositorMode, RestartCount: 2}}},
+		Status:   PodStatus{InitContainerStatuses: []ContainerStatus{{Name: compositorContainer, RestartCount: 2}}},
 	}
 	restarts.pods = clusterStores{pods: storeHolding(t, own)}
 

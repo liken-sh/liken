@@ -13,7 +13,7 @@ Four kinds of load, none of them in any `DT_NEEDED` entry:
 
 * **The modules weston opens by name.** `drm-backend.so`,
   `headless-backend.so`, `gl-renderer.so`, and `ivi-shell.so`.
-  `westonArgv` in `display-operator/weston.go` selects the DRM backend
+  `compositor/src/weston.rs` of `display-operator` selects the DRM backend
   on the command line. The smoke check in `weston/smoke/weston.sh`
   selects the headless backend the same way. Both use `weston.ini`
   to select the renderer and shell. The layout

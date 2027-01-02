@@ -7,8 +7,8 @@ package main
 // restart that ended the container would leave every screen on the
 // card dark for up to 5 minutes.
 //
-// So the compositor container's main process runs weston as a child
-// process. Before the operator signals weston, it writes a file named
+// So the compositor container's main process (compositor/) runs weston
+// as a child process. Before the operator signals weston, it writes a file named
 // for weston's pid into a volume that both containers mount. When
 // weston exits, the main process removes the file and starts weston
 // again. When there is no file, weston crashed, and the main process
@@ -24,12 +24,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"syscall"
 )
 
+// compositor/src/lib.rs names the same directory.
 var restartRequestsPath = "/etc/weston/restarts"
 
 // restartRequests is a directory with one empty file, named by pid, for
@@ -66,52 +66,6 @@ func (o restartRequests) remove(pid int) bool {
 		return false
 	}
 	return os.Remove(o.path(pid)) == nil
-}
-
-// clear runs when the compositor container starts, because a pid from
-// the previous container can belong to a different process now.
-func (o restartRequests) clear() error {
-	return os.RemoveAll(string(o))
-}
-
-// supervise starts weston again after each exit that has a file. It
-// returns after an exit with no file, or after it forwards a signal
-// from stop to weston and weston exits. The status is weston's exit
-// code, or 128 plus the signal number, as a shell reports it.
-func supervise(start func() (*exec.Cmd, error), requests restartRequests, stop <-chan os.Signal) (int, error) {
-	for {
-		compositor, err := start()
-		if err != nil {
-			return 0, err
-		}
-		pid := compositor.Process.Pid
-		exited := make(chan struct{})
-		go func() {
-			_ = compositor.Wait()
-			close(exited)
-		}()
-		select {
-		case <-exited:
-		case signal := <-stop:
-			_ = compositor.Process.Signal(signal)
-			<-exited
-			requests.remove(pid)
-			return exitStatus(compositor.ProcessState), nil
-		}
-		if !requests.remove(pid) {
-			fmt.Fprintf(os.Stderr, "the compositor at pid %d exited (%s) and the operator did not request the restart, so its container exits\n",
-				pid, compositor.ProcessState)
-			return exitStatus(compositor.ProcessState), nil
-		}
-		fmt.Printf("%s: the operator ended the compositor at pid %d, and it starts again\n", DriverName, pid)
-	}
-}
-
-func exitStatus(state *os.ProcessState) int {
-	if status, ok := state.Sys().(syscall.WaitStatus); ok && status.Signaled() {
-		return 128 + int(status.Signal())
-	}
-	return state.ExitCode()
 }
 
 // endCompositors returns an error when it ends no process, because a

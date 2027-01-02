@@ -1,8 +1,7 @@
 package main
 
 // Several parts of this operator wait for a file to appear: a
-// compositor's socket, the weston.ini that the declare container
-// writes, and the files of the serving certificate. Each waits on an
+// compositor's socket and the files of the serving certificate. Each waits on an
 // inotify event for the file and checks for it when the event arrives.
 // Polling on a short fixed interval would wake the operator several
 // times a second for as long as the file is missing.

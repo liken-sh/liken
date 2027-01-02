@@ -1,6 +1,6 @@
 # Working on audio-operator
 
-`audio-operator` is a Go Kubernetes operator and a DRA driver with the
+`audio-operator` is a Kubernetes operator in Go and a DRA driver with the
 driver name `audio.liken.sh`. `README.md` says what it is for and
 describes its kinds.
 
@@ -13,6 +13,13 @@ media bus that `bluetooth-operator` publishes for a Bluetooth radio.
 The media bus is a D-Bus connection to the radio's `bluetoothd`.
 The comments in `deploy/operator.yaml` explain the order in which
 the containers start.
+
+The first process of the `pipewire` and the `wireplumber` container is
+`audio-daemons`, a Rust program in `daemons/`. It runs its daemon as a
+child, and starts it again in place for a new channel layout or a new
+PipeWire. An exit of the container would bring the kubelet's crash backoff,
+with no sound on the machine. Its parts that don't know PipeWire are
+in `kubernetes/supervise/`.
 
 PipeWire owns the PCM devices of the cards. Every process that plays
 or records, in the pod and in a consumer pod, connects to PipeWire's
@@ -34,9 +41,9 @@ PipeWire directly.
 A `DeviceClass` can set the opaque parameter `realtime`. The CDI spec
 then also has a hook that raises the container's realtime limit. The
 container runtime runs the hook as root on the machine, from a copy of
-the operator's binary in its plugin directory. The runtime refuses to
-start a container when a hook fails or its file is missing, so
-`allowrealtime.go` and `hookprogram.go` must never let either happen.
+the program `allow-realtime` in the operator's plugin directory. The
+runtime refuses to start a container when a hook fails or its file is
+missing, so `realtime/` and `hookprogram.go` must never let either happen.
 
 A capture request goes to the `audio-api` `Deployment`. `audio-api`
 checks authentication and authorization, reads `status.node` of the

@@ -125,18 +125,15 @@ var sysRoot = "/sys"
 // variable so that tests can move it.
 var driRoot = "/dev/dri"
 
-// main selects the role of the process from its first argument, so one
-// binary runs every container of the display pods: the config writer,
-// the compositor, the capture sidecar, the API, and the OpenAPI
-// printer. With no argument, the process runs the driver.
+// main selects the role of the process from its first argument: the
+// config writer, the capture sidecar, the API, or the OpenAPI printer.
+// With no argument, the process runs the driver. The weston container
+// runs another program (compositor/).
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case declareMode:
 			declare()
-			return
-		case compositorMode:
-			compose()
 			return
 		case captureMode:
 			serveCaptureSidecar()

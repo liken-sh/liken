@@ -1,0 +1,247 @@
+[
+ {
+  "name": "the manifest",
+  "card": "card1",
+  "container": {
+   "PATH": "/usr/bin",
+   "WESTON_LOG_SCOPES": ""
+  },
+  "arguments": [
+   "/usr/bin/weston",
+   "--backend=drm",
+   "--drm-device=card1",
+   "--config=/etc/weston/weston.ini",
+   "--socket=wayland-0"
+  ],
+  "environment": {
+   "LD_PRELOAD": "/usr/lib/liken/udev-kernel-group.so",
+   "LIBSEAT_BACKEND": "noop",
+   "PATH": "/usr/bin",
+   "WESTON_LOG_SCOPES": "",
+   "XDG_RUNTIME_DIR": "/var/run/display.liken.sh"
+  }
+ },
+ {
+  "name": "no variable",
+  "card": "card0",
+  "container": null,
+  "arguments": [
+   "/usr/bin/weston",
+   "--backend=drm",
+   "--drm-device=card0",
+   "--config=/etc/weston/weston.ini",
+   "--socket=wayland-0"
+  ],
+  "environment": {
+   "LD_PRELOAD": "/usr/lib/liken/udev-kernel-group.so",
+   "LIBSEAT_BACKEND": "noop",
+   "XDG_RUNTIME_DIR": "/var/run/display.liken.sh"
+  }
+ },
+ {
+  "name": "another socket directory",
+  "card": "card0",
+  "container": {
+   "SOCKET_DIR": "/var/run/other"
+  },
+  "arguments": [
+   "/usr/bin/weston",
+   "--backend=drm",
+   "--drm-device=card0",
+   "--config=/etc/weston/weston.ini",
+   "--socket=wayland-0"
+  ],
+  "environment": {
+   "LD_PRELOAD": "/usr/lib/liken/udev-kernel-group.so",
+   "LIBSEAT_BACKEND": "noop",
+   "SOCKET_DIR": "/var/run/other",
+   "XDG_RUNTIME_DIR": "/var/run/other"
+  }
+ },
+ {
+  "name": "an empty socket directory",
+  "card": "card0",
+  "container": {
+   "SOCKET_DIR": ""
+  },
+  "arguments": [
+   "/usr/bin/weston",
+   "--backend=drm",
+   "--drm-device=card0",
+   "--config=/etc/weston/weston.ini",
+   "--socket=wayland-0"
+  ],
+  "environment": {
+   "LD_PRELOAD": "/usr/lib/liken/udev-kernel-group.so",
+   "LIBSEAT_BACKEND": "noop",
+   "SOCKET_DIR": "",
+   "XDG_RUNTIME_DIR": "/var/run/display.liken.sh"
+  }
+ },
+ {
+  "name": "values that weston must not have",
+  "card": "card0",
+  "container": {
+   "LD_PRELOAD": "/other.so",
+   "LIBSEAT_BACKEND": "seatd",
+   "XDG_RUNTIME_DIR": "/run/user/0"
+  },
+  "arguments": [
+   "/usr/bin/weston",
+   "--backend=drm",
+   "--drm-device=card0",
+   "--config=/etc/weston/weston.ini",
+   "--socket=wayland-0"
+  ],
+  "environment": {
+   "LD_PRELOAD": "/usr/lib/liken/udev-kernel-group.so",
+   "LIBSEAT_BACKEND": "noop",
+   "XDG_RUNTIME_DIR": "/var/run/display.liken.sh"
+  }
+ },
+ {
+  "name": "one scope",
+  "card": "card1",
+  "container": {
+   "WESTON_LOG_SCOPES": "drm-backend"
+  },
+  "arguments": [
+   "/usr/bin/weston",
+   "--backend=drm",
+   "--drm-device=card1",
+   "--config=/etc/weston/weston.ini",
+   "--socket=wayland-0",
+   "--logger-scopes=log,drm-backend"
+  ],
+  "environment": {
+   "LD_PRELOAD": "/usr/lib/liken/udev-kernel-group.so",
+   "LIBSEAT_BACKEND": "noop",
+   "WESTON_LOG_SCOPES": "drm-backend",
+   "XDG_RUNTIME_DIR": "/var/run/display.liken.sh"
+  }
+ },
+ {
+  "name": "two scopes",
+  "card": "card1",
+  "container": {
+   "WESTON_LOG_SCOPES": "drm-backend,timeline"
+  },
+  "arguments": [
+   "/usr/bin/weston",
+   "--backend=drm",
+   "--drm-device=card1",
+   "--config=/etc/weston/weston.ini",
+   "--socket=wayland-0",
+   "--logger-scopes=log,drm-backend,timeline"
+  ],
+  "environment": {
+   "LD_PRELOAD": "/usr/lib/liken/udev-kernel-group.so",
+   "LIBSEAT_BACKEND": "noop",
+   "WESTON_LOG_SCOPES": "drm-backend,timeline",
+   "XDG_RUNTIME_DIR": "/var/run/display.liken.sh"
+  }
+ },
+ {
+  "name": "spaces and empty entries",
+  "card": "card1",
+  "container": {
+   "WESTON_LOG_SCOPES": " drm-backend, ,timeline ,"
+  },
+  "arguments": [
+   "/usr/bin/weston",
+   "--backend=drm",
+   "--drm-device=card1",
+   "--config=/etc/weston/weston.ini",
+   "--socket=wayland-0",
+   "--logger-scopes=log,drm-backend,timeline"
+  ],
+  "environment": {
+   "LD_PRELOAD": "/usr/lib/liken/udev-kernel-group.so",
+   "LIBSEAT_BACKEND": "noop",
+   "WESTON_LOG_SCOPES": " drm-backend, ,timeline ,",
+   "XDG_RUNTIME_DIR": "/var/run/display.liken.sh"
+  }
+ },
+ {
+  "name": "log requested again",
+  "card": "card1",
+  "container": {
+   "WESTON_LOG_SCOPES": "log,drm-backend"
+  },
+  "arguments": [
+   "/usr/bin/weston",
+   "--backend=drm",
+   "--drm-device=card1",
+   "--config=/etc/weston/weston.ini",
+   "--socket=wayland-0",
+   "--logger-scopes=log,drm-backend"
+  ],
+  "environment": {
+   "LD_PRELOAD": "/usr/lib/liken/udev-kernel-group.so",
+   "LIBSEAT_BACKEND": "noop",
+   "WESTON_LOG_SCOPES": "log,drm-backend",
+   "XDG_RUNTIME_DIR": "/var/run/display.liken.sh"
+  }
+ },
+ {
+  "name": "a scope requested twice",
+  "card": "card1",
+  "container": {
+   "WESTON_LOG_SCOPES": "drm-backend,drm-backend"
+  },
+  "arguments": [
+   "/usr/bin/weston",
+   "--backend=drm",
+   "--drm-device=card1",
+   "--config=/etc/weston/weston.ini",
+   "--socket=wayland-0",
+   "--logger-scopes=log,drm-backend"
+  ],
+  "environment": {
+   "LD_PRELOAD": "/usr/lib/liken/udev-kernel-group.so",
+   "LIBSEAT_BACKEND": "noop",
+   "WESTON_LOG_SCOPES": "drm-backend,drm-backend",
+   "XDG_RUNTIME_DIR": "/var/run/display.liken.sh"
+  }
+ },
+ {
+  "name": "blank scopes",
+  "card": "card1",
+  "container": {
+   "WESTON_LOG_SCOPES": " , "
+  },
+  "arguments": [
+   "/usr/bin/weston",
+   "--backend=drm",
+   "--drm-device=card1",
+   "--config=/etc/weston/weston.ini",
+   "--socket=wayland-0"
+  ],
+  "environment": {
+   "LD_PRELOAD": "/usr/lib/liken/udev-kernel-group.so",
+   "LIBSEAT_BACKEND": "noop",
+   "WESTON_LOG_SCOPES": " , ",
+   "XDG_RUNTIME_DIR": "/var/run/display.liken.sh"
+  }
+ },
+ {
+  "name": "log alone",
+  "card": "card1",
+  "container": {
+   "WESTON_LOG_SCOPES": "log"
+  },
+  "arguments": [
+   "/usr/bin/weston",
+   "--backend=drm",
+   "--drm-device=card1",
+   "--config=/etc/weston/weston.ini",
+   "--socket=wayland-0"
+  ],
+  "environment": {
+   "LD_PRELOAD": "/usr/lib/liken/udev-kernel-group.so",
+   "LIBSEAT_BACKEND": "noop",
+   "WESTON_LOG_SCOPES": "log",
+   "XDG_RUNTIME_DIR": "/var/run/display.liken.sh"
+  }
+ }
+]

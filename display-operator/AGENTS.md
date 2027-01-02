@@ -1,6 +1,6 @@
 # Working on display-operator
 
-`display-operator` is a Go Kubernetes operator and a DRA driver with
+`display-operator` is a Kubernetes operator in Go and a DRA driver with
 the driver name `display.liken.sh`. `README.md` says what it is for
 and describes its kinds.
 
@@ -17,6 +17,13 @@ writes the file from each `Display` before Weston starts. To apply a
 new mode, the operator rewrites the file and restarts the compositor.
 The containers share one process namespace, so the operator can send
 the compositor a signal.
+
+The first process of the `weston` container is `display-compositor`, a
+Rust program in `compositor/`. It runs Weston as a child, and starts it
+again in place when the operator asked for the restart with a file
+(`restartrequests.go`). An exit of the container would bring the
+kubelet's crash backoff, with every screen on the card dark. Its parts
+that don't know Weston are in `kubernetes/supervise/`.
 
 Weston loads the layout module, a Weston plugin that the `weston`
 component builds. The module opens one Wayland socket for each

@@ -5,3 +5,7 @@ docs
 testdata
 README.md
 LICENSE
+# What cargo builds, and what only the tests read.
+*/target
+*/testdata
+*/tests

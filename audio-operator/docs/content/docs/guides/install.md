@@ -169,13 +169,19 @@ allocated the device, so the claims of the waiting pods still have it:
 
 To raise the limit, the container runtime runs a program of the operator
 as root on the machine. The operator copies it to
-`/var/lib/kubelet/plugins/audio.liken.sh/audio-operator` and runs it once
+`/var/lib/kubelet/plugins/audio.liken.sh/allow-realtime` and runs it once
 to test it. If no copy runs, sound still works, the pods of the class run
 at normal priority, and the operator's log says so. The test can't find a
 machine that mounts that directory with `noexec`. There, the runtime
 refuses to start the pods of the class. [Record from a
 source](/docs/guides/claim/#record-from-a-source) shows how to check that
 a pod has the limit.
+
+An earlier release copied the whole operator, and its copy stays in the
+same directory with the name `audio-operator`. It does no harm. You can
+delete it when no CDI spec in the machine's `/var/run/cdi` names it. Don't
+delete it earlier, because the runtime can't start a container when the
+file of its hook is missing.
 
 ## 3. Apply the manifests
 

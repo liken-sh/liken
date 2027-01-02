@@ -25,8 +25,17 @@ dir = "metricsport"
 run = "make test"
 coverage = ["coverage-metricsport.xml"]
 
+# cargo fmt, clippy, and the tests of the crate for programs that run a daemon as a child, with its
+# coverage floor.
+[[jobs]]
+name = "rust-supervise"
+toolchain = "rust"
+dir = "supervise"
+run = "make test"
+coverage = ["coverage-supervise.xml"]
+
 [[jobs]]
 name = "prek"
 toolchain = "prek"
 # The go job and the rust jobs already run these checks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-metricsport"]
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-metricsport", "cargo-fmt-supervise"]

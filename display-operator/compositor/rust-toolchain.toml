@@ -1,0 +1,6 @@
+# One pinned rustc for workstations and CI. The image build takes the
+# same version from the `rust` entry of toolchains/images.toml. The
+# components are the ones that `make test` runs.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "llvm-tools", "rustfmt"]

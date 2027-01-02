@@ -150,19 +150,18 @@ spec:
               mountPath: /etc/weston
         # The compositor runs as a native sidecar, which is an init
         # container with restartPolicy: Always. The kubelet starts it
-        # before the operator container and stops it after. The "weston"
-        # argument runs the image's binary in the mode that starts
-        # weston as a child process.
+        # before the operator container and stops it after.
+        # display-compositor starts weston as a child process.
         #
         # Before the operator stops weston on purpose, it writes the
-        # weston pid to /etc/weston/restarts. When that pid exits, the
-        # binary starts weston again, without the kubelet's crash
+        # weston pid to /etc/weston/restarts. When that pid exits,
+        # display-compositor starts weston again, without the kubelet's crash
         # backoff. When weston exits with a pid that is not in that
         # file, the container exits and the kubelet restarts it with
         # crash backoff, so the container's restart count is the number
         # of crashes.
         #
-        # At startup the binary waits up to 30 seconds for the
+        # At startup it waits up to 30 seconds for the
         # weston.ini that the declare container writes, and fails if it
         # does not appear. It does not wait for a monitor: the config
         # sets require-outputs=none, so weston starts on a card with no
@@ -175,16 +174,16 @@ spec:
         # from it.
         - name: weston
           image: ghcr.io/liken-sh/display-operator:latest
-          args: ["weston"]
+          command: ["/display-compositor"]
           restartPolicy: Always
           env:
             # A comma-separated list of the weston debug scopes to write
             # to the log. The drm-backend scope reports why each view
             # goes to a display plane or to the renderer. It is empty by
             # default because drm-backend writes many lines on each
-            # repaint, and video repaints on every frame. The comment on
-            # westonLogScopesVariable in weston.go explains why it is
-            # not behind --debug. A change to the value restarts the
+            # repaint, and video repaints on every frame. The comment in
+            # compositor/src/weston.rs explains why it is not behind
+            # --debug. A change to the value restarts the
             # pods.
             - name: WESTON_LOG_SCOPES
               value: ""
@@ -220,7 +219,7 @@ spec:
               mountPath: /var/run/display-capture
       containers:
         - name: operator
-          # The image contains the operator's binary, weston, and the
+          # The image contains the programs of this pod, weston, and the
           # libraries weston loads. It has no shell, so kubectl exec can
           # run only a binary from the image by name, such as
           # wayland-info.

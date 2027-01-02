@@ -1,0 +1,1417 @@
+[
+ {
+  "name": "a quiet bus",
+  "registered": true,
+  "until_ms": 3600000,
+  "events": null,
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 300000,
+    "did": "read"
+   },
+   {
+    "at_ms": 600000,
+    "did": "read"
+   },
+   {
+    "at_ms": 900000,
+    "did": "read"
+   },
+   {
+    "at_ms": 1200000,
+    "did": "read"
+   },
+   {
+    "at_ms": 1500000,
+    "did": "read"
+   },
+   {
+    "at_ms": 1800000,
+    "did": "read"
+   },
+   {
+    "at_ms": 2100000,
+    "did": "read"
+   },
+   {
+    "at_ms": 2400000,
+    "did": "read"
+   },
+   {
+    "at_ms": 2700000,
+    "did": "read"
+   },
+   {
+    "at_ms": 3000000,
+    "did": "read"
+   },
+   {
+    "at_ms": 3300000,
+    "did": "read"
+   },
+   {
+    "at_ms": 3600000,
+    "did": "read"
+   }
+  ]
+ },
+ {
+  "name": "a loss with no signal",
+  "registered": true,
+  "until_ms": 400000,
+  "events": [
+   {
+    "at_ms": 0,
+    "do": "unregister"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 300000,
+    "did": "read"
+   },
+   {
+    "at_ms": 320000,
+    "did": "read"
+   },
+   {
+    "at_ms": 340000,
+    "did": "read"
+   },
+   {
+    "at_ms": 340000,
+    "did": "lost"
+   }
+  ]
+ },
+ {
+  "name": "a registration after 59 seconds",
+  "registered": false,
+  "until_ms": 200000,
+  "events": [
+   {
+    "at_ms": 59000,
+    "do": "register"
+   },
+   {
+    "at_ms": 59000,
+    "do": "changed"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 20000,
+    "did": "read"
+   },
+   {
+    "at_ms": 40000,
+    "did": "read"
+   },
+   {
+    "at_ms": 59000,
+    "did": "read"
+   }
+  ]
+ },
+ {
+  "name": "never registered",
+  "registered": false,
+  "until_ms": 100000,
+  "events": null,
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 20000,
+    "did": "read"
+   },
+   {
+    "at_ms": 40000,
+    "did": "read"
+   },
+   {
+    "at_ms": 60000,
+    "did": "read"
+   },
+   {
+    "at_ms": 60000,
+    "did": "lost"
+   }
+  ]
+ },
+ {
+  "name": "a loss while signals keep coming",
+  "registered": true,
+  "until_ms": 100000,
+  "events": [
+   {
+    "at_ms": 0,
+    "do": "unregister"
+   },
+   {
+    "at_ms": 0,
+    "do": "changed"
+   },
+   {
+    "at_ms": 1000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 2000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 3000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 4000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 5000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 6000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 7000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 8000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 9000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 10000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 11000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 12000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 13000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 14000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 15000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 16000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 17000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 18000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 19000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 20000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 21000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 22000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 23000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 24000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 25000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 26000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 27000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 28000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 29000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 30000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 31000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 32000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 33000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 34000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 35000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 36000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 37000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 38000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 39000,
+    "do": "changed"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 1000,
+    "did": "read"
+   },
+   {
+    "at_ms": 2000,
+    "did": "read"
+   },
+   {
+    "at_ms": 3000,
+    "did": "read"
+   },
+   {
+    "at_ms": 4000,
+    "did": "read"
+   },
+   {
+    "at_ms": 5000,
+    "did": "read"
+   },
+   {
+    "at_ms": 6000,
+    "did": "read"
+   },
+   {
+    "at_ms": 7000,
+    "did": "read"
+   },
+   {
+    "at_ms": 8000,
+    "did": "read"
+   },
+   {
+    "at_ms": 9000,
+    "did": "read"
+   },
+   {
+    "at_ms": 10000,
+    "did": "read"
+   },
+   {
+    "at_ms": 11000,
+    "did": "read"
+   },
+   {
+    "at_ms": 12000,
+    "did": "read"
+   },
+   {
+    "at_ms": 13000,
+    "did": "read"
+   },
+   {
+    "at_ms": 14000,
+    "did": "read"
+   },
+   {
+    "at_ms": 15000,
+    "did": "read"
+   },
+   {
+    "at_ms": 16000,
+    "did": "read"
+   },
+   {
+    "at_ms": 17000,
+    "did": "read"
+   },
+   {
+    "at_ms": 18000,
+    "did": "read"
+   },
+   {
+    "at_ms": 19000,
+    "did": "read"
+   },
+   {
+    "at_ms": 20000,
+    "did": "read"
+   },
+   {
+    "at_ms": 20000,
+    "did": "read"
+   },
+   {
+    "at_ms": 21000,
+    "did": "read"
+   },
+   {
+    "at_ms": 22000,
+    "did": "read"
+   },
+   {
+    "at_ms": 23000,
+    "did": "read"
+   },
+   {
+    "at_ms": 24000,
+    "did": "read"
+   },
+   {
+    "at_ms": 25000,
+    "did": "read"
+   },
+   {
+    "at_ms": 26000,
+    "did": "read"
+   },
+   {
+    "at_ms": 27000,
+    "did": "read"
+   },
+   {
+    "at_ms": 28000,
+    "did": "read"
+   },
+   {
+    "at_ms": 29000,
+    "did": "read"
+   },
+   {
+    "at_ms": 30000,
+    "did": "read"
+   },
+   {
+    "at_ms": 31000,
+    "did": "read"
+   },
+   {
+    "at_ms": 32000,
+    "did": "read"
+   },
+   {
+    "at_ms": 33000,
+    "did": "read"
+   },
+   {
+    "at_ms": 34000,
+    "did": "read"
+   },
+   {
+    "at_ms": 35000,
+    "did": "read"
+   },
+   {
+    "at_ms": 36000,
+    "did": "read"
+   },
+   {
+    "at_ms": 37000,
+    "did": "read"
+   },
+   {
+    "at_ms": 38000,
+    "did": "read"
+   },
+   {
+    "at_ms": 39000,
+    "did": "read"
+   },
+   {
+    "at_ms": 40000,
+    "did": "read"
+   },
+   {
+    "at_ms": 40000,
+    "did": "lost"
+   }
+  ]
+ },
+ {
+  "name": "the bus closes",
+  "registered": true,
+  "until_ms": 200000,
+  "events": [
+   {
+    "at_ms": 0,
+    "do": "unregister"
+   },
+   {
+    "at_ms": 0,
+    "do": "changed"
+   },
+   {
+    "at_ms": 21000,
+    "do": "close"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 20000,
+    "did": "read"
+   },
+   {
+    "at_ms": 22000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 22000,
+    "did": "read"
+   },
+   {
+    "at_ms": 42000,
+    "did": "read"
+   },
+   {
+    "at_ms": 62000,
+    "did": "read"
+   },
+   {
+    "at_ms": 62000,
+    "did": "lost"
+   }
+  ]
+ },
+ {
+  "name": "bluetoothd changes its owner",
+  "registered": true,
+  "until_ms": 200000,
+  "events": [
+   {
+    "at_ms": 0,
+    "do": "unregister"
+   },
+   {
+    "at_ms": 0,
+    "do": "changed"
+   },
+   {
+    "at_ms": 21000,
+    "do": "owner-changed"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 20000,
+    "did": "read"
+   },
+   {
+    "at_ms": 22000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 22000,
+    "did": "read"
+   },
+   {
+    "at_ms": 42000,
+    "did": "read"
+   },
+   {
+    "at_ms": 62000,
+    "did": "read"
+   },
+   {
+    "at_ms": 62000,
+    "did": "lost"
+   }
+  ]
+ },
+ {
+  "name": "a read with no answer",
+  "registered": true,
+  "until_ms": 200000,
+  "events": [
+   {
+    "at_ms": 0,
+    "do": "unregister"
+   },
+   {
+    "at_ms": 0,
+    "do": "changed"
+   },
+   {
+    "at_ms": 21000,
+    "do": "hang GetManagedObjects"
+   },
+   {
+    "at_ms": 21000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 24000,
+    "do": "answer"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 20000,
+    "did": "read"
+   },
+   {
+    "at_ms": 25000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 25000,
+    "did": "read"
+   },
+   {
+    "at_ms": 45000,
+    "did": "read"
+   },
+   {
+    "at_ms": 65000,
+    "did": "read"
+   },
+   {
+    "at_ms": 65000,
+    "did": "lost"
+   }
+  ]
+ },
+ {
+  "name": "the registration returns for a moment",
+  "registered": true,
+  "until_ms": 200000,
+  "events": [
+   {
+    "at_ms": 0,
+    "do": "unregister"
+   },
+   {
+    "at_ms": 0,
+    "do": "changed"
+   },
+   {
+    "at_ms": 21000,
+    "do": "register"
+   },
+   {
+    "at_ms": 21000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 21000,
+    "do": "unregister"
+   },
+   {
+    "at_ms": 21000,
+    "do": "changed"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 20000,
+    "did": "read"
+   },
+   {
+    "at_ms": 21000,
+    "did": "read"
+   },
+   {
+    "at_ms": 21000,
+    "did": "read"
+   },
+   {
+    "at_ms": 41000,
+    "did": "read"
+   },
+   {
+    "at_ms": 61000,
+    "did": "read"
+   },
+   {
+    "at_ms": 61000,
+    "did": "lost"
+   }
+  ]
+ },
+ {
+  "name": "the adapter leaves for a moment",
+  "registered": true,
+  "until_ms": 200000,
+  "events": [
+   {
+    "at_ms": 0,
+    "do": "unregister"
+   },
+   {
+    "at_ms": 0,
+    "do": "changed"
+   },
+   {
+    "at_ms": 21000,
+    "do": "remove-adapter"
+   },
+   {
+    "at_ms": 21000,
+    "do": "changed"
+   },
+   {
+    "at_ms": 21000,
+    "do": "unregister"
+   },
+   {
+    "at_ms": 21000,
+    "do": "changed"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 20000,
+    "did": "read"
+   },
+   {
+    "at_ms": 21000,
+    "did": "read"
+   },
+   {
+    "at_ms": 21000,
+    "did": "read"
+   },
+   {
+    "at_ms": 41000,
+    "did": "read"
+   },
+   {
+    "at_ms": 61000,
+    "did": "read"
+   },
+   {
+    "at_ms": 61000,
+    "did": "lost"
+   }
+  ]
+ },
+ {
+  "name": "no adapter since the start",
+  "registered": false,
+  "until_ms": 700000,
+  "events": [
+   {
+    "at_ms": 0,
+    "do": "remove-adapter"
+   },
+   {
+    "at_ms": 0,
+    "do": "changed"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 300000,
+    "did": "read"
+   },
+   {
+    "at_ms": 600000,
+    "did": "read"
+   }
+  ]
+ },
+ {
+  "name": "the bus refuses connections for five minutes",
+  "registered": true,
+  "until_ms": 700000,
+  "events": [
+   {
+    "at_ms": 5000,
+    "do": "refuse"
+   },
+   {
+    "at_ms": 5000,
+    "do": "close"
+   },
+   {
+    "at_ms": 305000,
+    "do": "accept"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 6000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 8000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 12000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 20000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 36000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 56000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 76000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 96000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 116000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 136000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 156000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 176000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 196000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 216000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 236000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 256000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 276000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 296000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 316000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 316000,
+    "did": "read"
+   },
+   {
+    "at_ms": 616000,
+    "did": "read"
+   }
+  ]
+ },
+ {
+  "name": "a loss during an outage",
+  "registered": true,
+  "until_ms": 700000,
+  "events": [
+   {
+    "at_ms": 5000,
+    "do": "refuse"
+   },
+   {
+    "at_ms": 5000,
+    "do": "close"
+   },
+   {
+    "at_ms": 5000,
+    "do": "unregister"
+   },
+   {
+    "at_ms": 305000,
+    "do": "accept"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 6000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 8000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 12000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 20000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 36000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 56000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 76000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 96000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 116000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 136000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 156000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 176000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 196000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 216000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 236000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 256000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 276000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 296000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 316000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 316000,
+    "did": "read"
+   },
+   {
+    "at_ms": 336000,
+    "did": "read"
+   },
+   {
+    "at_ms": 356000,
+    "did": "read"
+   },
+   {
+    "at_ms": 356000,
+    "did": "lost"
+   }
+  ]
+ },
+ {
+  "name": "a loss during the first read",
+  "registered": true,
+  "until_ms": 100000,
+  "events": null,
+  "during_reads": [
+   false
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 20000,
+    "did": "read"
+   },
+   {
+    "at_ms": 40000,
+    "did": "read"
+   },
+   {
+    "at_ms": 40000,
+    "did": "lost"
+   }
+  ]
+ },
+ {
+  "name": "a return during the third miss",
+  "registered": true,
+  "until_ms": 100000,
+  "events": [
+   {
+    "at_ms": 0,
+    "do": "unregister"
+   },
+   {
+    "at_ms": 0,
+    "do": "changed"
+   },
+   {
+    "at_ms": 21000,
+    "do": "during-reads register"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 20000,
+    "did": "read"
+   },
+   {
+    "at_ms": 40000,
+    "did": "read"
+   },
+   {
+    "at_ms": 40000,
+    "did": "read"
+   }
+  ]
+ },
+ {
+  "name": "a change during every read",
+  "registered": true,
+  "until_ms": 100000,
+  "events": [
+   {
+    "at_ms": 0,
+    "do": "unregister"
+   },
+   {
+    "at_ms": 0,
+    "do": "changed"
+   },
+   {
+    "at_ms": 21000,
+    "do": "during-reads unregister unregister unregister"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 20000,
+    "did": "read"
+   },
+   {
+    "at_ms": 40000,
+    "did": "read"
+   },
+   {
+    "at_ms": 40000,
+    "did": "read"
+   },
+   {
+    "at_ms": 40000,
+    "did": "lost"
+   }
+  ]
+ },
+ {
+  "name": "no answer to Hello",
+  "registered": true,
+  "until_ms": 200000,
+  "events": [
+   {
+    "at_ms": 0,
+    "do": "hang Hello"
+   },
+   {
+    "at_ms": 0,
+    "do": "close"
+   },
+   {
+    "at_ms": 60000,
+    "do": "answer"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 1000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 6000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 13000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 24000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 43000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 66000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 66000,
+    "did": "read"
+   }
+  ]
+ },
+ {
+  "name": "no answer to AddMatch",
+  "registered": true,
+  "until_ms": 200000,
+  "events": [
+   {
+    "at_ms": 0,
+    "do": "hang AddMatch"
+   },
+   {
+    "at_ms": 0,
+    "do": "close"
+   },
+   {
+    "at_ms": 60000,
+    "do": "answer"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 1000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 6000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 13000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 24000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 43000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 66000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 66000,
+    "did": "read"
+   }
+  ]
+ },
+ {
+  "name": "no answer to GetManagedObjects",
+  "registered": true,
+  "until_ms": 200000,
+  "events": [
+   {
+    "at_ms": 0,
+    "do": "hang GetManagedObjects"
+   },
+   {
+    "at_ms": 0,
+    "do": "close"
+   },
+   {
+    "at_ms": 60000,
+    "do": "answer"
+   }
+  ],
+  "outcome": [
+   {
+    "at_ms": 0,
+    "did": "dial"
+   },
+   {
+    "at_ms": 0,
+    "did": "read"
+   },
+   {
+    "at_ms": 1000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 6000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 13000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 24000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 43000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 66000,
+    "did": "dial"
+   },
+   {
+    "at_ms": 66000,
+    "did": "read"
+   }
+  ]
+ }
+]

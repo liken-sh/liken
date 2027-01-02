@@ -2,7 +2,8 @@
 #
 #   --target display-operator
 #       ghcr.io/liken-sh/display-operator: the weston image plus the
-#       binary. The DaemonSet runs it.
+#       binary, and /display-compositor in Rust, which runs weston. The
+#       DaemonSet runs both.
 #   --target display-capture
 #       ghcr.io/liken-sh/display-capture: the ffmpeg image plus the
 #       binary. The display-capture DaemonSet runs it.
@@ -40,10 +41,33 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}"
 COPY --from=notices go.sh /
 RUN CGO_ENABLED=0 sh /go.sh /notices .
 
+# The program links the glibc and the libgcc of the weston image. The crate
+# supervise is a path dependency outside this directory, and has the same
+# path relative to the crate here.
+FROM rust AS build-compositor
+# cargo-auditable records the crate graph in the binary's `.dep-v0`
+# section, so syft and Trivy list the crates of the image.
+COPY --from=toolchains pin.sh /toolchains/
+COPY --from=toolchains cargo-auditable/fetch.sh /toolchains/cargo-auditable/
+RUN bash /toolchains/cargo-auditable/fetch.sh /usr/local/cargo/bin
+COPY --from=notices cargo.sh /
+WORKDIR /liken/display-operator/compositor
+COPY --from=kubernetes supervise/Cargo.toml /liken/kubernetes/supervise/
+COPY --from=kubernetes supervise/src /liken/kubernetes/supervise/src
+COPY compositor/Cargo.toml compositor/Cargo.lock ./
+COPY compositor/src src
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo auditable build --release --locked \
+    && cp target/release/display-compositor /display-compositor \
+    && sh /cargo.sh /notices
+
 FROM weston AS display-operator
-# The argument in the manifest selects the role of each container in
-# the pod: write the configuration, exec the compositor, run the
-# capture server, or, with no argument, run the DRA driver.
+# The manifest selects the role of each container in the pod. With the
+# argument declare, /display-operator writes the configuration, and with no
+# argument it is the DRA driver. /display-compositor runs weston.
+COPY --from=build-compositor /display-compositor /display-compositor
+COPY --from=build-compositor /notices /
 COPY --from=build /display-operator /display-operator
 COPY --from=build /notices /
 

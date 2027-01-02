@@ -146,14 +146,14 @@ spec:
         - name: pipewire
           image: ghcr.io/liken-sh/audio-operator:latest
           restartPolicy: Always
-          # The operator's binary runs PipeWire as a child and restarts
-          # it in place when the drop-in directory is newer than
-          # PipeWire's socket, which happens when the operator writes a
-          # new channel layout. A container restart would wait out the
-          # kubelet's crash backoff with every sink on the node silent.
+          # audio-daemons runs PipeWire as a child and restarts it in
+          # place when the drop-in is newer than PipeWire's socket, which
+          # happens when the operator writes a new channel layout. A
+          # container restart would wait out the kubelet's crash backoff
+          # with every sink on the node silent.
           # Any other PipeWire exit ends the container, so the restart
-          # count counts only crashes. See restarts.go.
-          command: ["/audio-operator", "pipewire"]
+          # count counts only crashes. See daemons/src/pipewire.rs.
+          command: ["/audio-daemons", "pipewire"]
           env:
             # PipeWire creates its socket in PIPEWIRE_RUNTIME_DIR, or in
             # XDG_RUNTIME_DIR when that is unset. Both name the runtime
@@ -163,15 +163,13 @@ spec:
               value: /var/run/audio.liken.sh
             - name: XDG_RUNTIME_DIR
               value: /var/run/audio.liken.sh
-          # The probe passes when a client can connect and read the
-          # graph, not only when the socket file exists. It runs
-          # pw-dump, as the operator does, through the operator's
-          # binary, because pw-dump's output can exceed the 10 KiB of
-          # probe output that the kubelet keeps and the image has no
-          # shell to discard it. See graphprobe.go.
+          # The probe passes when a client can connect and PipeWire
+          # answers it, not only when the socket file exists. pw-cli
+          # prints only the core object, because the kubelet keeps
+          # 10 KiB of a probe's output and a whole graph can be larger.
           startupProbe:
             exec:
-              command: ["/audio-operator", "graph-answers"]
+              command: ["/usr/bin/pw-cli", "info", "0"]
             periodSeconds: 2
             failureThreshold: 30
             timeoutSeconds: 10
@@ -223,22 +221,23 @@ spec:
         - name: wireplumber
           image: ghcr.io/liken-sh/audio-operator:latest
           restartPolicy: Always
-          # The operator's binary runs WirePlumber as a child and starts
-          # it again when it exits because a new PipeWire replaced the
-          # one it was connected to. Any other exit ends the container.
-          # See restarts.go.
-          command: ["/audio-operator", "wireplumber", "--profile=main-embedded"]
+          # audio-daemons runs WirePlumber as a child and starts it
+          # again when it exits because a new PipeWire replaced the one
+          # it was connected to. Any other exit ends the container.
+          # See daemons/src/wireplumber.rs.
+          command: ["/audio-daemons", "wireplumber", "--profile=main-embedded"]
           env:
             - name: PIPEWIRE_RUNTIME_DIR
               value: /var/run/audio.liken.sh
             - name: XDG_RUNTIME_DIR
               value: /var/run/audio.liken.sh
           # WirePlumber needs a few seconds to register its endpoints
-          # with BlueZ. The startup probe allows a minute. Its supervisor
-          # watches for a lost registration after startup (registration.go).
+          # with BlueZ. The startup probe allows a minute. After startup,
+          # audio-daemons watches for a lost registration
+          # (daemons/src/registration.rs).
           startupProbe:
             exec:
-              command: ["/audio-operator", "endpoints-registered"]
+              command: ["/audio-daemons", "endpoints-registered"]
             periodSeconds: 2
             failureThreshold: 30
             timeoutSeconds: 10
@@ -307,8 +306,8 @@ spec:
             # The kubelet finds DRA plugins through the registry
             # directory, and the driver serves prepare calls on a socket
             # in its own plugin directory. The driver creates a socket in
-            # each, so both are writable. The operator also copies its
-            # binary into the plugin directory, where the container
+            # each, so both are writable. The operator also copies
+            # /allow-realtime into the plugin directory, where the container
             # runtime runs it as a hook (hookprogram.go). The CDI spec has
             # one path for that program, so the mountPath must stay the
             # same as the hostPath.

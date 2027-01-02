@@ -1,0 +1,41 @@
+# Runs PipeWire and WirePlumber, each as the child of its container's first process, which
+# starts it again in place after a planned restart. The startup probe of WirePlumber's
+# container is in this program too, because it reads the same facts from BlueZ.
+[package]
+name = "audio-daemons"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "audio_daemons"
+path = "src/lib.rs"
+
+[[bin]]
+name = "audio-daemons"
+path = "src/main.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+rustix = { version = "=1.1.7", default-features = false, features = ["fs", "net", "process", "std"] }
+supervise = { path = "../../kubernetes/supervise" }
+# Only the messages and the match rules of D-Bus. A connection of zbus has an executor and threads,
+# and the one poll of this program reads the socket itself.
+zbus = { version = "=6.12.0", default-features = false, features = ["core"] }
+
+[dev-dependencies]
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+supervise = { path = "../../kubernetes/supervise", features = ["scene"] }
+
+# The crate is its own workspace, so cargo doesn't look for one in a directory above it.
+[workspace]
+resolver = "3"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

@@ -1,0 +1,200 @@
+[
+ {
+  "name": "a new declaration",
+  "daemon": "pipewire",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "write the drop-in",
+   "kill KILL"
+  ],
+  "starts": 2,
+  "status": 137
+ },
+ {
+  "name": "three new declarations",
+  "daemon": "pipewire",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "write the drop-in",
+   "write the drop-in",
+   "write the drop-in",
+   "kill KILL"
+  ],
+  "starts": 4,
+  "status": 137
+ },
+ {
+  "name": "a declaration older than the socket",
+  "daemon": "pipewire",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "write an old drop-in",
+   "stop TERM"
+  ],
+  "starts": 1,
+  "status": 143
+ },
+ {
+  "name": "another file in the directory",
+  "daemon": "pipewire",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "write another file",
+   "stop TERM"
+  ],
+  "starts": 1,
+  "status": 143
+ },
+ {
+  "name": "a declaration that goes away",
+  "daemon": "pipewire",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "remove the drop-in",
+   "stop TERM"
+  ],
+  "starts": 1,
+  "status": 143
+ },
+ {
+  "name": "the daemon is killed",
+  "daemon": "pipewire",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "kill KILL"
+  ],
+  "starts": 1,
+  "status": 137
+ },
+ {
+  "name": "the daemon crashes",
+  "daemon": "pipewire",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "kill USR1"
+  ],
+  "starts": 1,
+  "status": 138
+ },
+ {
+  "name": "the daemon ends by itself",
+  "daemon": "pipewire",
+  "script": "echo start >> \"$STARTS\"; exit 3",
+  "events": null,
+  "starts": 1,
+  "status": 3
+ },
+ {
+  "name": "the daemon ends with 0",
+  "daemon": "pipewire",
+  "script": "echo start >> \"$STARTS\"; exit 0",
+  "events": null,
+  "starts": 1,
+  "status": 0
+ },
+ {
+  "name": "the kubelet stops the container",
+  "daemon": "pipewire",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "stop TERM"
+  ],
+  "starts": 1,
+  "status": 143
+ },
+ {
+  "name": "an interrupt",
+  "daemon": "pipewire",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "stop INT"
+  ],
+  "starts": 1,
+  "status": 130
+ },
+ {
+  "name": "a stop that the daemon answers with its own status",
+  "daemon": "pipewire",
+  "script": "trap 'exit 7' TERM; echo start >> \"$STARTS\"; while :; do sleep 0.01; done",
+  "events": [
+   "stop TERM"
+  ],
+  "starts": 1,
+  "status": 7
+ },
+ {
+  "name": "no daemon at its path",
+  "daemon": "pipewire",
+  "script": "",
+  "events": null,
+  "starts": 0,
+  "status": 1
+ },
+ {
+  "name": "a new PipeWire",
+  "daemon": "wireplumber",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "replace PipeWire",
+   "kill TERM",
+   "started",
+   "kill KILL"
+  ],
+  "starts": 2,
+  "status": 137
+ },
+ {
+  "name": "the same PipeWire",
+  "daemon": "wireplumber",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "kill TERM"
+  ],
+  "starts": 1,
+  "status": 143
+ },
+ {
+  "name": "a PipeWire that returns later",
+  "daemon": "wireplumber",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "end PipeWire",
+   "kill TERM",
+   "start PipeWire",
+   "started",
+   "kill KILL"
+  ],
+  "starts": 2,
+  "status": 137
+ },
+ {
+  "name": "WirePlumber is killed",
+  "daemon": "wireplumber",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "kill KILL"
+  ],
+  "starts": 1,
+  "status": 137
+ },
+ {
+  "name": "the kubelet stops WirePlumber",
+  "daemon": "wireplumber",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "stop TERM"
+  ],
+  "starts": 1,
+  "status": 143
+ },
+ {
+  "name": "a lost registration",
+  "daemon": "wireplumber",
+  "script": "echo start >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "lose the registration"
+  ],
+  "starts": 1,
+  "status": 1
+ }
+]

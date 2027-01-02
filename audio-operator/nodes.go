@@ -17,7 +17,7 @@ package main
 // even where udevd runs.
 //
 // configHeader explains to a person who reads the drop-in on the
-// machine who writes it and when (layoutdrift.go, restarts.go).
+// machine who writes it and when (layoutdrift.go, daemons/src/pipewire.rs).
 
 import (
 	"encoding/json"

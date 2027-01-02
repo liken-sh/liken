@@ -1,0 +1,28 @@
+# The parts of a container's first process that runs a daemon as a child, and starts it again
+# in place. The Rust programs that run PipeWire, WirePlumber, and weston are made of them.
+[package]
+name = "supervise"
+version = "0.1.0"
+edition = "2024"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[features]
+# A shell script in the place of a daemon, for the tests of this crate and of the programs
+# that use it.
+scene = ["dep:tempfile"]
+
+[dependencies]
+rustix = { version = "=1.1.7", default-features = false, features = ["event", "fs", "process", "std"] }
+# Writes a byte to a socket for each SIGTERM and SIGINT, so that one poll waits for them too.
+# The signals stay unblocked, and a child starts with the default actions.
+signal-hook = { version = "=0.4.7", default-features = false }
+tempfile = { version = "=3.27.0", optional = true }
+
+[dev-dependencies]
+supervise = { path = ".", features = ["scene"] }
+
+# The crate is its own workspace, so cargo doesn't look for one in a directory above it.
+[workspace]
+resolver = "3"

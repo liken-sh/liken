@@ -6,7 +6,7 @@
 .DELETE_ON_ERROR:
 
 .PHONY: test
-test: test-go test-docs
+test: test-go test-rust test-docs
 
 # A package with no test file writes no rows to the coverage profile,
 # so the coverage gate cannot fail it. test-go fails when this command
@@ -21,6 +21,11 @@ test-go:
 	go vet ./...
 	go test -race -covermode=atomic -coverprofile=coverage.out ./...
 	go tool go-test-coverage --config=.testcoverage.yml
+
+# The program that runs weston.
+.PHONY: test-rust
+test-rust:
+	$(MAKE) -C compositor test
 
 .PHONY: test-docs
 test-docs:
@@ -47,10 +52,13 @@ test-docs:
 # go job uploads. The docs module pins the coverage tool of brand/, so
 # the command runs from docs/ and passes this directory with -root.
 .PHONY: coverage-report
-coverage-report: coverage.out
+coverage-report: coverage.out coverage-compositor.xml
 	cd docs && go tool coverage \
-		-title display-operator -label Go \
-		-root .. -out ../coverage.html ../coverage.out
+		-title display-operator -label Go -label "Rust (compositor)" \
+		-root .. -out ../coverage.html ../coverage.out ../coverage-compositor.xml
 
 coverage.out:
 	$(MAKE) test-go
+
+coverage-compositor.xml:
+	$(MAKE) test-rust

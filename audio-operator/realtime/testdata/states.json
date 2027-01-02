@@ -1,0 +1,68 @@
+[
+ {
+  "name": "no state",
+  "state": "",
+  "line": "audio.liken.sh: the container starts without realtime priority: reading the container's state: EOF\n",
+  "status": 0
+ },
+ {
+  "name": "a state that is not JSON",
+  "state": "pid 4711",
+  "line": "audio.liken.sh: the container starts without realtime priority: reading the container's state: invalid character 'p' looking for beginning of value\n",
+  "status": 0
+ },
+ {
+  "name": "a state that is cut off",
+  "state": "{\"pid\": 47",
+  "line": "audio.liken.sh: the container starts without realtime priority: reading the container's state: unexpected EOF\n",
+  "status": 0
+ },
+ {
+  "name": "a state that is not an object",
+  "state": "[4711]",
+  "line": "audio.liken.sh: the container starts without realtime priority: reading the container's state: json: cannot unmarshal array into Go value of type struct { PID int \"json:\\\"pid\\\"\" }\n",
+  "status": 0
+ },
+ {
+  "name": "a state with no process",
+  "state": "{\"id\": \"recorder\"}",
+  "line": "audio.liken.sh: the container starts without realtime priority: the container's state has no process id\n",
+  "status": 0
+ },
+ {
+  "name": "a process id of 0",
+  "state": "{\"pid\": 0}",
+  "line": "audio.liken.sh: the container starts without realtime priority: the container's state has no process id\n",
+  "status": 0
+ },
+ {
+  "name": "a negative process id",
+  "state": "{\"pid\": -1}",
+  "line": "audio.liken.sh: the container starts without realtime priority: the container's state has no process id\n",
+  "status": 0
+ },
+ {
+  "name": "a process id that is text",
+  "state": "{\"pid\": \"4711\"}",
+  "line": "audio.liken.sh: the container starts without realtime priority: reading the container's state: json: cannot unmarshal string into Go struct field .pid of type int\n",
+  "status": 0
+ },
+ {
+  "name": "a process id with a fraction",
+  "state": "{\"pid\": 4711.5}",
+  "line": "audio.liken.sh: the container starts without realtime priority: reading the container's state: json: cannot unmarshal number 4711.5 into Go struct field .pid of type int\n",
+  "status": 0
+ },
+ {
+  "name": "a process that has ended",
+  "state": "{\"pid\": 2147483647}",
+  "line": "audio.liken.sh: the container starts without realtime priority: setting RLIMIT_RTPRIO of process 2147483647: no such process\n",
+  "status": 0
+ },
+ {
+  "name": "a process that has ended, with text after the state",
+  "state": "{\"pid\": 2147483647} and more",
+  "line": "audio.liken.sh: the container starts without realtime priority: setting RLIMIT_RTPRIO of process 2147483647: no such process\n",
+  "status": 0
+ }
+]

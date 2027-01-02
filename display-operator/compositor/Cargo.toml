@@ -1,0 +1,37 @@
+# Runs weston on the card that the pod claimed, as the child of its container's first process,
+# which starts it again in place after a restart that the operator requested.
+[package]
+name = "display-compositor"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "display_compositor"
+path = "src/lib.rs"
+
+[[bin]]
+name = "display-compositor"
+path = "src/main.rs"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+rustix = { version = "=1.1.7", default-features = false, features = ["fs", "process", "std"] }
+supervise = { path = "../../kubernetes/supervise" }
+
+[dev-dependencies]
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+supervise = { path = "../../kubernetes/supervise", features = ["scene"] }
+
+# The crate is its own workspace, so cargo doesn't look for one in a directory above it.
+[workspace]
+resolver = "3"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

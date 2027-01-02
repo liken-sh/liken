@@ -13,8 +13,8 @@ read or waiting for a child can stop the fake clock in a
   and the scripts in `testdata/capture/bin` for `pw-record`, `pw-dump`,
   `flac` and `opusenc`.
 - The listener tests in `metrics_test.go` bind to `127.0.0.1:0`.
-- `graphprobe_test.go`, `pipewire_test.go` and `pwmonitor_test.go`
-  put a script named `pw-dump` on `PATH`.
+- `pipewire_test.go` and `pwmonitor_test.go` put a script named
+  `pw-dump` on `PATH`.
 - `tokenreview_test.go`, `authorize_test.go` and
   `apiclientca_test.go` use `httptest.NewServer` for their fake API
   servers.

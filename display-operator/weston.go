@@ -1,8 +1,9 @@
 package main
 
-// This file runs weston, the Wayland compositor, in the operator's pod.
-// It holds two container roles: declare writes weston.ini, and the
-// compositor role runs weston as a child process.
+// This file has the operator's side of weston, the Wayland compositor:
+// the declare role, which writes weston.ini, the probe of weston's
+// socket, and the end of a weston that hangs. The program in compositor/
+// runs weston in the container beside the operator.
 //
 // The operator's exclusive claim gives the pod the graphics card. Only
 // the DRM master of a card can set its modes, and weston becomes master
@@ -19,45 +20,23 @@ package main
 // string, so nothing routes by app-id.
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
-	"os/signal"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
-
-	"golang.org/x/sys/unix"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
-// hotplugShim is the preload library that westonEnvironment sets for
-// weston. The weston base image builds it from
-// weston/hotplug/udev-kernel-group.c at the top of the repository.
-const hotplugShim = "/usr/lib/liken/udev-kernel-group.so"
-
 // westonBinary is weston's path in the image. compositorProcesses finds
 // weston by comparing each process's exe link with this path.
 const westonBinary = "/usr/bin/weston"
-
-// configWaitTimeout is how long the compositor role waits for the
-// config that declare writes. When it times out, the container exits
-// with an error and the kubelet restarts it.
-const configWaitTimeout = 30 * time.Second
-
-// fileWaitFallback is the longest that waitForFile waits between two
-// checks for the file. An inotify event for the file ends a wait
-// sooner, but no event can come while the file's directory does not
-// exist.
-const fileWaitFallback = time.Second
 
 // socketDialTimeout is how long the probe waits for the compositor to
 // accept a connection.
@@ -68,13 +47,12 @@ const socketDialTimeout = 500 * time.Millisecond
 // hung compositor.
 const socketWatchInterval = 1 * time.Second
 
-// declareMode and compositorMode are the arguments that select a
-// container's role. Every container of the pod runs the same image, and
-// a container with no argument runs the operator.
-const (
-	declareMode    = "declare"
-	compositorMode = "weston"
-)
+// declareMode is the argument of the init container that writes
+// weston.ini. With no argument, the process is the operator.
+const declareMode = "declare"
+
+// compositorContainer is the name of the container that runs weston.
+const compositorContainer = "weston"
 
 // westonConfig builds weston.ini for the card's outputs. modes maps a
 // connector to the mode that a claim or the monitor's Display set,
@@ -269,159 +247,6 @@ func compositorProcesses(procRoot string) []int {
 	return pids
 }
 
-// compose runs weston as a child process, and runs it again after each
-// exit that the operator requested (restartrequests.go). Any other exit of
-// weston ends this container, and the kubelet restarts it.
-func compose() {
-	card := claimedCard()
-	socketDir := envOr("SOCKET_DIR", defaultSocketDir)
-
-	if err := waitForFile(context.Background(), westonConfigPath, configWaitTimeout); err != nil {
-		fatal("%v", err)
-	}
-
-	if err := os.MkdirAll(socketDir, 0o755); err != nil {
-		fatal("making %s: %v", socketDir, err)
-	}
-
-	requests := restartRequests(restartRequestsPath)
-	if err := requests.clear(); err != nil {
-		fatal("clearing the restart request files in %s: %v", restartRequestsPath, err)
-	}
-
-	// supervise passes the kubelet's SIGTERM on to weston, so weston
-	// releases the card before the grace period ends.
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
-
-	// libwayland creates its socket with the process umask and does not
-	// chmod it. connect() needs write permission, so under a umask of
-	// 022 a client with another uid is refused. weston inherits this
-	// umask, and this process creates no other files after this point.
-	unix.Umask(0)
-	fmt.Printf("%s: starting the compositor on %s\n", DriverName, card)
-	argv := westonArgv(card, westonConfigPath, socketName, os.Getenv(westonLogScopesVariable))
-	environment := westonEnvironment(os.Environ(), socketDir)
-	status, err := supervise(func() (*exec.Cmd, error) {
-		compositor := &exec.Cmd{Path: westonBinary, Args: argv, Env: environment, Stdout: os.Stdout, Stderr: os.Stderr}
-		return compositor, compositor.Start()
-	}, requests, stop)
-	if err != nil {
-		fatal("running %s: %v", westonBinary, err)
-	}
-	os.Exit(status)
-}
-
-// westonArgv builds weston's command line. card is a name such as
-// card1, not a path, because weston's --drm-device takes a name. The
-// card comes from the claim, so the manifest cannot set this flag.
-// logScopes is the value of westonLogScopesVariable.
-func westonArgv(card, configPath, socketName, logScopes string) []string {
-	argv := []string{
-		westonBinary,
-		"--backend=drm",
-		"--drm-device=" + card,
-		"--config=" + configPath,
-		"--socket=" + socketName,
-	}
-	if scopes := loggerScopes(logScopes); scopes != "" {
-		argv = append(argv, "--logger-scopes="+scopes)
-	}
-	return argv
-}
-
-// westonLogScopesVariable is the environment variable that lists, comma
-// separated, the weston debug scopes to write to weston's standard
-// error, which is this container's log. It is empty by default. The
-// drm-backend scope logs, on each repaint, which display plane weston
-// tries for each view and why it rejects it. Nothing else in the pod
-// shows why a view goes to the renderer and not to a plane.
-//
-// weston reads scopes only from its command line, so this is an
-// environment variable and not a weston.ini key, and a change takes
-// effect when the compositor starts again. The operator does not pass
-// --debug, because --debug advertises weston_debug_v1 on every socket.
-// A client on any claim's socket could then subscribe to the proto
-// scope and read the protocol traffic of the other claims, and could
-// capture every output. The container log is readable only by someone
-// who can read pod logs in the operator's namespace.
-//
-// weston's in-memory flight recorder subscribes only to the log scope,
-// so weston formats no drm-backend line until this variable names the
-// scope. Then each repaint writes many lines, and a playing film
-// repaints on every frame. The DaemonSet sets the variable on every
-// machine at once, so clear it when you are done.
-const westonLogScopesVariable = "WESTON_LOG_SCOPES"
-
-// loggerScopes builds the value of weston's --logger-scopes flag, or
-// returns "" when requested names no scope other than log. The flag
-// replaces weston's default subscription to the log scope, so the list
-// starts with log to keep the messages of weston and the layout module
-// in the container log.
-func loggerScopes(requested string) string {
-	scopes := []string{"log"}
-	for _, scope := range strings.Split(requested, ",") {
-		scope = strings.TrimSpace(scope)
-		if scope != "" && !slices.Contains(scopes, scope) {
-			scopes = append(scopes, scope)
-		}
-	}
-	if len(scopes) == 1 {
-		return ""
-	}
-	return strings.Join(scopes, ",")
-}
-
-// westonEnvironment returns the container's environment with the
-// settings that only weston needs.
-func westonEnvironment(environ []string, socketDir string) []string {
-	return append(append([]string{}, environ...),
-		// weston opens devices only through libseat, and the noop
-		// backend needs no seatd, no logind, and no VT. It opens the
-		// card with a plain open(), and the kernel makes the first
-		// process that opens a card its DRM master with no capability
-		// check, so weston runs with no root and no capability. libseat
-		// never selects noop by itself.
-		"LIBSEAT_BACKEND=noop",
-		// weston receives hotplug events on the netlink group that only
-		// udevd sends on, and `liken` runs no udevd. The shim moves the
-		// subscription to the kernel's netlink group, which carries the
-		// same events. The operator's binary is static and cannot load
-		// it.
-		"LD_PRELOAD="+hotplugShim,
-		// weston creates its socket in XDG_RUNTIME_DIR, which client
-		// containers mount.
-		"XDG_RUNTIME_DIR="+socketDir,
-	)
-}
-
-// waitForFile returns when the file exists, and fails when ctx ends or
-// the timeout passes. It checks again on each inotify event for the
-// file (arrivals.go), and at least every fileWaitFallback.
-func waitForFile(ctx context.Context, path string, timeout time.Duration) error {
-	return waitForFileWith(ctx, path, timeout, os.Stat)
-}
-
-func waitForFileWith(ctx context.Context, path string, timeout time.Duration, stat func(string) (os.FileInfo, error)) error {
-	watch := newArrivals(path)
-	defer watch.close()
-	bounded, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	for {
-		watch.ready()
-		if _, err := stat(path); err == nil {
-			return nil
-		}
-		watch.wait(bounded, fileWaitFallback)
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if bounded.Err() != nil {
-			return fmt.Errorf("%s did not appear within %s", path, timeout)
-		}
-	}
-}
-
 // compositorReplyTimeout is how long the probe waits for the reply to
 // wl_display.sync. A running event loop replies at once, so the
 // timeout leaves room for a loaded machine.
@@ -573,7 +398,7 @@ func (r *westonRestarts) growth() (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	count := pod.Status.restarts(compositorMode)
+	count := pod.Status.restarts(compositorContainer)
 	grew := count - r.seen
 	if !r.known || grew < 0 {
 		grew = 0

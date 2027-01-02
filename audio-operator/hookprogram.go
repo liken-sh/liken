@@ -1,11 +1,12 @@
 package main
 
-// The copy of this binary on the machine, and the CDI hook that runs it.
+// The copy of the program allow-realtime on the machine, and the CDI hook
+// that runs it. realtime/ has the program.
 //
 // The container runtime runs a hook outside every container, so the
-// program must be a file on the machine. The operator copies its own
-// static binary into its plugin directory, which its pod mounts at the
-// same path. The file stays when the pod ends, because a spec on disk
+// program must be a file on the machine. The operator copies the
+// static binary from its image into its plugin directory, which its pod
+// mounts at the same path. The file stays when the pod ends, because a spec on disk
 // can name it while no operator runs, and a kubelet that restarts a
 // container does not ask the driver again.
 
@@ -23,8 +24,8 @@ import (
 	"time"
 )
 
-// runningProgram is the binary of this process.
-const runningProgram = "/proc/self/exe"
+// hookProgramSource is the program in the operator's image.
+const hookProgramSource = "/allow-realtime"
 
 // realtimeHookTimeout is in seconds. The runtime kills a hook that takes
 // longer, and then refuses to start the container. The hook itself takes
@@ -34,10 +35,10 @@ const runningProgram = "/proc/self/exe"
 const realtimeHookTimeout = 10
 
 func hookProgramPath() string {
-	return filepath.Join(draPluginDir, "audio-operator")
+	return filepath.Join(draPluginDir, "allow-realtime")
 }
 
-// hookProgram is a copy of the binary that has run on this machine.
+// hookProgram is a copy of the program that has run on this machine.
 // installHookProgram is the only place that sets the path, after a run
 // that worked. The zero value stands for no such copy, and gives no
 // hooks.
@@ -63,7 +64,7 @@ func (p hookProgram) realtimeHooks(consumer string) []cdiHook {
 	return []cdiHook{{
 		HookName: "createRuntime",
 		Path:     p.path,
-		Args:     []string{"audio-operator", allowRealtimeMode},
+		Args:     []string{"allow-realtime"},
 		Timeout:  realtimeHookTimeout,
 	}}
 }
@@ -111,11 +112,11 @@ func installHookProgram(ctx context.Context, program string) hookProgram {
 func runOnce(ctx context.Context, path string) error {
 	ctx, cancel := context.WithTimeout(ctx, realtimeHookTimeout*time.Second)
 	defer cancel()
-	command := exec.CommandContext(ctx, path, allowRealtimeMode)
+	command := exec.CommandContext(ctx, path)
 	command.WaitDelay = time.Second
 	command.Stdin = strings.NewReader("{}")
 	if output, err := command.CombinedOutput(); err != nil {
-		return fmt.Errorf("running %s %s: %w: %q", path, allowRealtimeMode, err, output)
+		return fmt.Errorf("running %s: %w: %q", path, err, output)
 	}
 	return nil
 }
@@ -162,8 +163,8 @@ func copyProgram(from, to string) error {
 	return target.Close()
 }
 
-// sameContent compares two files in small pieces, because the binary is
-// a large part of the operator container's memory limit. A file that it
+// sameContent compares two files in small pieces, so the operator never
+// has either one in memory. A file that it
 // cannot read counts as different, and the copy then reports the error.
 func sameContent(a, b string) bool {
 	first, err := os.Open(a)

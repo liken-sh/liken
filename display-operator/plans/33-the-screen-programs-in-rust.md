@@ -1,6 +1,7 @@
 # 33, The screen programs in Rust
 
-Proposed on 2027-01-02. Nothing is built. This is the part of `display-operator` in [root plan
+Proposed on 2027-01-02. `/display-compositor` is built, and the capture server isn't. This is the
+part of `display-operator` in [root plan
 112](../../plans/112-go-for-the-operators-and-rust-for-their-programs.md), and it designs the crate
 `podtls`. [`audio-operator` plan 21](../../audio-operator/plans/21-the-sound-programs-in-rust.md)
 does the same for sound.
@@ -19,6 +20,7 @@ grammar of `display-api`'s public requests.
 | `display-operator/compositor/` | `/display-compositor` | The container `weston` |
 | `display-operator/capture/` | `/display-capture` | The `DaemonSet` `display-capture` |
 | `kubernetes/podtls/` | A library | Both capture servers |
+| `kubernetes/supervise/` | A library | The wrappers of weston, PipeWire, and WirePlumber |
 
 `/display-compositor` is in the operator's image beside the Go binary, so that image grows by up to
 1 MB. The image `display-capture` has ffmpeg and the capture server, and no Go.
@@ -35,8 +37,12 @@ inside its container. That stays:
   its umask of 0, so that clients with another user can connect. The library for hotplug is
   preloaded for weston alone.
 
-The wrapper has one thread and one `poll`, as those of `audio-operator` have. The two share about 70
-lines and no subject, and a crate for them would tie the releases of both operators together.
+The wrapper has one thread and one `poll`, as those of `audio-operator` have. What they share is in
+the crate `kubernetes/supervise`: a daemon as a child, the signals that are passed on, the exit
+status that the container ends with, and the watch for a file. An error there takes the sound or
+the picture from a machine, so the repository has it once, with its own tests. A change to the crate
+releases both operators. When a daemon starts again is a rule of each operator, and isn't in the
+crate.
 
 ## The capture server
 

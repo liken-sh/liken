@@ -8,9 +8,9 @@ package main
 //
 // The operator rewrites the drop-in for a layout change (layoutdrift.go),
 // and the first process of the PipeWire container then restarts
-// PipeWire (restarts.go). The check compares two files and keeps no
-// state, so an operator restart between the write and the PipeWire
-// restart does not lose the pending restart.
+// PipeWire, after the same check (daemons/src/pipewire.rs). The check
+// compares two files and keeps no state, so an operator restart between
+// the write and the PipeWire restart does not lose the pending restart.
 //
 // The declare init container writes the drop-in before PipeWire
 // starts, so a new pod's drop-in counts as loaded. A file that cannot

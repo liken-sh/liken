@@ -26,8 +26,6 @@ import (
 	"syscall"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 	"github.com/liken-sh/liken/kubernetes/events"
 	"github.com/liken-sh/liken/kubernetes/informer"
@@ -84,44 +82,25 @@ const (
 //
 //   - declare is the init container that writes the PipeWire drop-in
 //     that declares the card's nodes.
-//   - pipewire and wireplumber start the sound daemons. The remaining
-//     arguments of wireplumber go to WirePlumber.
-//   - endpoints-registered is WirePlumber's startup probe and
-//     graph-answers is PipeWire's. Both run this binary, so the image
-//     needs no shell.
 //   - capture is the audio-capture DaemonSet, which serves the taps
 //     that record a Sink or a Source.
 //   - api is the audio-api Deployment.
-//   - allow-realtime is a hook that the container runtime runs on the
-//     machine, from a copy of this binary, as a consumer's container
-//     starts.
 //   - With no argument, it is the operator.
+//
+// The image also has /audio-daemons, which runs PipeWire and WirePlumber
+// (daemons/), and /allow-realtime, which the operator copies to the
+// machine (hookprogram.go).
 func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case declareMode:
 			declare()
 			return
-		case endpointsMode:
-			endpointsRegistered()
-			return
-		case graphProbeMode:
-			graphProbe()
-			return
-		case pipewireMode:
-			runPipewire()
-			return
-		case wireplumberMode:
-			runWireplumber(os.Args[2:])
-			return
 		case captureMode:
 			capture()
 			return
 		case apiMode:
 			serveAPI()
-			return
-		case allowRealtimeMode:
-			allowRealtime(os.Stdin, os.Stderr, unix.Prlimit)
 			return
 		}
 	}
@@ -222,7 +201,7 @@ func operate() {
 	// The program must be on the machine before the first prepare call
 	// can name it in a spec. Without it, sound still works and only the
 	// realtime priority is missing, so the operator goes on.
-	program := installHookProgram(ctx, runningProgram)
+	program := installHookProgram(ctx, hookProgramSource)
 
 	// The watches on Sinks, Sources and the slice start before the first pass,
 	// so a change that arrives during that pass still wakes the loop.

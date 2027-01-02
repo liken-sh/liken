@@ -47,8 +47,11 @@
 # limit of a container's process that has none.
 #
 # The two daemons run in separate containers that share one volume, as
-# in the pod. The image has no shell, so each container runs a binary
-# directly.
+# in the pod, and each is the child of /audio-daemons. The check writes a
+# new drop-in, and fails unless both daemons start again inside their
+# containers. Then it kills PipeWire, and fails unless the container ends
+# with the status 137. The image has no shell, so each container runs a
+# binary directly.
 set -euo pipefail
 export LC_ALL=C
 
@@ -57,7 +60,7 @@ image=$1
 # Fails when the image lacks the license notices of the third-party
 # software in it. See notices/check.sh.
 "$(dirname "$0")/../../notices/check.sh" "$image" \
-  usr/share/doc/go/LICENSE
+  usr/share/doc/go/LICENSE usr/share/doc/rust/COPYRIGHT-library.html
 runtime=/var/run/audio.liken.sh
 
 # Each container and the volume are named with this run's PID, so runs
@@ -86,6 +89,8 @@ docker export "$container" | tar -t | sed 's|^|/|; s|/$||' | sort -u > "$work/im
 docker rm "$container" > /dev/null
 
 for path in \
+  /audio-daemons \
+  /allow-realtime \
   /usr/bin/pipewire \
   /usr/bin/wireplumber \
   /usr/bin/pw-dump \
@@ -133,21 +138,34 @@ probe() {
   docker rm -f "$run-probe" > /dev/null
   [ "$code" = 0 ]
 }
-# pw-dump exits if it cannot connect. Until PipeWire answers, there
-# is no event stream to follow. Retry as the pod's startup probe does.
+# The pod's startup probe is the same command. Until PipeWire answers,
+# there is no event stream to follow.
 pipewire_answers() {
   for attempt in $(seq 10); do
-    probe /usr/bin/pw-dump && return 0
+    probe /usr/bin/pw-cli info 0 && return 0
     if [ "$attempt" -lt 10 ]; then sleep 2; fi
   done
   return 1
 }
+# daemon NAME prints the process id of the daemon in the container
+# $run-NAME, which is the one child of the container's first process.
+daemon() {
+  pgrep -P "$(docker inspect -f '{{.State.Pid}}' "$run-$1")"
+}
 
-docker_options=(--cap-drop ALL --cap-add SYS_NICE --security-opt no-new-privileges)
-start pipewire /usr/bin/pipewire
+# A probe that passes with no PipeWire would start the operator too soon.
+if probe /usr/bin/pw-cli info 0; then
+  echo "pw-cli exited with 0 and no PipeWire runs"
+  exit 1
+fi
+
+mkdir "$work/drop-ins"
+docker_options=(--cap-drop ALL --cap-add SYS_NICE --security-opt no-new-privileges
+  -v "$work/drop-ins:/etc/pipewire/pipewire.conf.d:ro")
+start pipewire /audio-daemons pipewire
 docker_options=()
 pipewire_answers \
-  || { docker logs "$run-pipewire"; echo "pw-dump never connected"; exit 1; }
+  || { docker logs "$run-pipewire"; echo "pw-cli never connected"; exit 1; }
 
 # A container that holds a claim can run as any user.
 docker_options=(--user 1000:1000 --cap-drop ALL)
@@ -174,7 +192,7 @@ wait_for() {
   timeout 10 grep -Fxq "$1" <&"$events"
 }
 
-start wireplumber /usr/bin/wireplumber --profile=main-embedded
+start wireplumber /audio-daemons wireplumber --profile=main-embedded
 wait_for "client wireplumber" \
   || { docker logs "$run-wireplumber"; echo "WirePlumber never joined the graph"; exit 1; }
 probe /usr/bin/wpctl status \
@@ -263,7 +281,7 @@ done
 
 # ps reads the scheduling class of each thread from /proc, and FF is
 # SCHED_FIFO. PipeWire names its realtime thread data-loop.0.
-pid=$(docker inspect -f '{{.State.Pid}}' "$run-pipewire")
+pid=$(daemon pipewire)
 ps -L -o cls=,comm= -p "$pid" | grep -E '^ *FF +data-loop' >/dev/null || {
   ps -L -o tid,cls,rtprio,ni,comm -p "$pid"
   docker logs "$run-pipewire"
@@ -275,10 +293,10 @@ ps -L -o cls=,comm= -p "$pid" | grep -E '^ *FF +data-loop' >/dev/null || {
 # container's process id from the state on its standard input. Any
 # process can stand for the consumer's, and WirePlumber's has no
 # realtime limit of its own.
-pid=$(docker inspect -f '{{.State.Pid}}' "$run-wireplumber")
+pid=$(daemon wireplumber)
 printf '{"pid": %s}' "$pid" | docker run --rm -i --pid=host \
   --cap-drop ALL --cap-add SYS_RESOURCE \
-  --entrypoint /audio-operator "$image" allow-realtime
+  --entrypoint /allow-realtime "$image"
 grep -Eq '^Max realtime priority +83 +83 *$' "/proc/$pid/limits" || {
   cat "/proc/$pid/limits"
   echo "the hook did not raise the realtime limit of the process $pid"
@@ -293,7 +311,7 @@ grep -Eq '^Max realtime priority +83 +83 *$' "/proc/$pid/limits" || {
 # that exit.
 missing=0
 for name in pipewire wireplumber; do
-  pid=$(docker inspect -f '{{.State.Pid}}' "$run-$name")
+  pid=$(daemon "$name")
   sudo awk '$6 ~ /^\// { print $6 }' "/proc/$pid/maps" \
     | { grep -Ev "^/memfd:|^/(dev|proc|sys)/|^$runtime/" || true; } \
     | sort -u > "$work/maps-$name.txt"
@@ -304,4 +322,44 @@ for name in pipewire wireplumber; do
     missing=1
   fi
 done
-exit "$missing"
+[ "$missing" = 0 ] || exit 1
+
+# The probe of WirePlumber's container passes on a machine whose claim has
+# no Bluetooth media bus.
+probe /audio-daemons endpoints-registered \
+  || { echo "the probe of WirePlumber fails without a media bus"; exit 1; }
+
+# A drop-in that is newer than PipeWire's socket is a new channel layout.
+# PipeWire restarts to load it, and WirePlumber follows, and both containers
+# keep running.
+pipewire=$(daemon pipewire)
+wireplumber=$(daemon wireplumber)
+echo '# a new layout' > "$work/new.conf"
+chmod 644 "$work/new.conf"
+mv "$work/new.conf" "$work/drop-ins/60-liken-outputs.conf"
+# new_daemon NAME PID waits until the container $run-NAME has another
+# daemon than the one with the process id PID.
+new_daemon() {
+  for _ in $(seq 50); do
+    now=$(daemon "$1" || true)
+    if [ -n "$now" ] && [ "$now" != "$2" ]; then return 0; fi
+    sleep 0.2
+  done
+  docker logs "$run-$1"
+  echo "$1 did not start again after a new drop-in"
+  return 1
+}
+new_daemon pipewire "$pipewire"
+new_daemon wireplumber "$wireplumber"
+pipewire_answers \
+  || { docker logs "$run-pipewire"; echo "PipeWire does not answer after its restart"; exit 1; }
+
+# A crash ends the container with PipeWire's status, and the kubelet
+# starts the container again.
+sudo kill -KILL "$(daemon pipewire)"
+code=$(timeout 20 docker wait "$run-pipewire" || echo unfinished)
+[ "$code" = 137 ] || {
+  docker logs "$run-pipewire"
+  echo "the container of a killed PipeWire ended with $code, not with 137"
+  exit 1
+}

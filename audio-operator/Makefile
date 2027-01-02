@@ -8,7 +8,7 @@
 .DELETE_ON_ERROR:
 
 .PHONY: test
-test: test-go test-docs
+test: test-go test-rust test-docs
 
 # A package with no test file adds no rows to the coverage profile, so
 # the coverage gate cannot fail it. test-go fails when this lists one.
@@ -22,6 +22,12 @@ test-go:
 	go vet ./...
 	go test -race -covermode=atomic -coverprofile=coverage.out ./...
 	go tool go-test-coverage --config=.testcoverage.yml
+
+# The program that runs the daemons, and the hook for realtime priority.
+.PHONY: test-rust
+test-rust:
+	$(MAKE) -C daemons test
+	$(MAKE) -C realtime test
 
 # A test fails when the committed OpenAPI document differs from the
 # one rendered from the route table in apiroutes.go in anything but
@@ -51,17 +57,21 @@ test-docs:
 		|| { git status --short -- skills; exit 1; }
 	$(MAKE) -C docs build
 
-# Renders the coverage profile as one HTML page for the site. `test`
-# does not depend on it, so a report that fails to render cannot fail
-# a build. coverage is a tool of the docs module, so the command runs
+# Renders the coverage of the three programs as one HTML page for the
+# site. `test` does not depend on it, so a report that fails to render
+# cannot fail a build. coverage is a tool of the docs module, so the command runs
 # from docs/.
 .PHONY: coverage-report
-coverage-report: coverage.out
+coverage-report: coverage.out coverage-daemons.xml coverage-realtime.xml
 	cd docs && go tool coverage \
 		-title audio-operator \
 		-root .. \
 		-out ../coverage.html \
-		-label Go ../coverage.out
+		-label Go -label "Rust (daemons)" -label "Rust (realtime)" \
+		../coverage.out ../coverage-daemons.xml ../coverage-realtime.xml
 
 coverage.out:
 	$(MAKE) test-go
+
+coverage-%.xml:
+	$(MAKE) -C $* test

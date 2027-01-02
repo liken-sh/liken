@@ -1,0 +1,135 @@
+[
+ {
+  "name": "the operator ends weston for a mode",
+  "script": "echo $$ >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "request",
+   "kill TERM",
+   "started",
+   "kill KILL"
+  ],
+  "starts": 2,
+  "status": 137,
+  "requests_left": []
+ },
+ {
+  "name": "the operator ends a weston that hangs",
+  "script": "echo $$ >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "request",
+   "kill KILL",
+   "started",
+   "kill KILL"
+  ],
+  "starts": 2,
+  "status": 137,
+  "requests_left": []
+ },
+ {
+  "name": "three restarts",
+  "script": "echo $$ >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "request",
+   "kill TERM",
+   "started",
+   "request",
+   "kill TERM",
+   "started",
+   "request",
+   "kill TERM",
+   "started",
+   "stop TERM"
+  ],
+  "starts": 4,
+  "status": 143,
+  "requests_left": []
+ },
+ {
+  "name": "a request for another process",
+  "script": "echo $$ >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "request another",
+   "kill KILL"
+  ],
+  "starts": 1,
+  "status": 137,
+  "requests_left": [
+   "1"
+  ]
+ },
+ {
+  "name": "weston is killed",
+  "script": "echo $$ >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "kill KILL"
+  ],
+  "starts": 1,
+  "status": 137,
+  "requests_left": []
+ },
+ {
+  "name": "weston crashes",
+  "script": "echo $$ >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "kill USR1"
+  ],
+  "starts": 1,
+  "status": 138,
+  "requests_left": []
+ },
+ {
+  "name": "weston ends by itself",
+  "script": "echo $$ >> \"$STARTS\"; exit 3",
+  "events": null,
+  "starts": 1,
+  "status": 3,
+  "requests_left": []
+ },
+ {
+  "name": "weston ends with 0",
+  "script": "echo $$ >> \"$STARTS\"; exit 0",
+  "events": null,
+  "starts": 1,
+  "status": 0,
+  "requests_left": []
+ },
+ {
+  "name": "the kubelet stops the container",
+  "script": "echo $$ >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "stop TERM"
+  ],
+  "starts": 1,
+  "status": 143,
+  "requests_left": []
+ },
+ {
+  "name": "an interrupt",
+  "script": "echo $$ >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "stop INT"
+  ],
+  "starts": 1,
+  "status": 130,
+  "requests_left": []
+ },
+ {
+  "name": "a stop after a request",
+  "script": "echo $$ >> \"$STARTS\"; exec sleep 60",
+  "events": [
+   "request",
+   "stop TERM"
+  ],
+  "starts": 1,
+  "status": 143,
+  "requests_left": []
+ },
+ {
+  "name": "no weston at its path",
+  "script": "",
+  "events": null,
+  "starts": 0,
+  "status": 1,
+  "requests_left": []
+ }
+]

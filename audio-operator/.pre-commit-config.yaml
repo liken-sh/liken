@@ -45,3 +45,15 @@ repos:
         language: system
         files: \.go$|^go\.(mod|sum)$
         pass_filenames: false
+      - id: cargo-fmt-daemons
+        name: cargo fmt (daemons)
+        entry: bash -c 'cd daemons && cargo fmt --check'
+        language: system
+        files: ^daemons/.*\.rs$|^daemons/rust-toolchain\.toml$
+        pass_filenames: false
+      - id: cargo-fmt-realtime
+        name: cargo fmt (realtime)
+        entry: bash -c 'cd realtime && cargo fmt --check'
+        language: system
+        files: ^realtime/.*\.rs$|^realtime/rust-toolchain\.toml$
+        pass_filenames: false

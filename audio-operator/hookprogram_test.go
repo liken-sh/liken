@@ -6,50 +6,13 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 )
-
-// TestMain lets the test binary act as the operator's binary when a test
-// installs and runs it, so that main's own dispatch runs. A main that
-// didn't know the argument would start the operator, which exits with an
-// error without NODE_NAME.
-func TestMain(m *testing.M) {
-	if len(os.Args) > 1 && os.Args[1] == allowRealtimeMode {
-		_ = os.Unsetenv("NODE_NAME")
-		main()
-		os.Exit(0)
-	}
-	os.Exit(m.Run())
-}
-
-func TestTheOperatorsOwnBinaryIsTheHook(t *testing.T) {
-	pluginDirectory(t, "")
-
-	hooks := installHookProgram(t.Context(), runningProgram).realtimeHooks("the test")
-
-	if len(hooks) != 1 {
-		t.Fatalf("the installed binary gives the hooks %+v, want one", hooks)
-	}
-	// The error of a process that has ended comes from the kernel, so it
-	// shows that the binary makes the system call.
-	command := exec.CommandContext(t.Context(), hooks[0].Path, hooks[0].Args[1:]...)
-	command.Stdin = strings.NewReader(`{"pid": ` + strconv.Itoa(math.MaxInt32) + `}`)
-	output, err := command.CombinedOutput()
-	if err != nil {
-		t.Fatalf("the hook ended with %v, want the exit code 0: %s", err, output)
-	}
-	if !strings.Contains(string(output), "no such process") {
-		t.Errorf("the hook wrote %q, want the kernel's error", output)
-	}
-}
 
 // pluginDirectory points the driver at a plugin directory that the test
 // owns, and returns the path of a program in another directory to
@@ -59,7 +22,7 @@ func pluginDirectory(t *testing.T, content string) string {
 	original := draPluginDir
 	draPluginDir = filepath.Join(t.TempDir(), "plugins", DriverName)
 	t.Cleanup(func() { draPluginDir = original })
-	program := filepath.Join(t.TempDir(), "audio-operator")
+	program := filepath.Join(t.TempDir(), "allow-realtime")
 	writeProgram(t, program, content)
 	return program
 }
@@ -130,7 +93,7 @@ func TestInstallWritesAnExecutableProgram(t *testing.T) {
 	if got := info.Mode(); got != 0o755 {
 		t.Errorf("the mode is %v, want -rwxr-xr-x", got)
 	}
-	if left := specFiles(t, draPluginDir); !slices.Equal(left, []string{"audio-operator"}) {
+	if left := specFiles(t, draPluginDir); !slices.Equal(left, []string{"allow-realtime"}) {
 		t.Errorf("the plugin directory has %v, want only the program", left)
 	}
 }
@@ -341,7 +304,7 @@ func wantHook() []map[string]any {
 	return []map[string]any{{
 		"hookName": "createRuntime",
 		"path":     hookProgramPath(),
-		"args":     []any{"audio-operator", "allow-realtime"},
+		"args":     []any{"allow-realtime"},
 		"timeout":  float64(10),
 	}}
 }

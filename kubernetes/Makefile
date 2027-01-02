@@ -44,5 +44,6 @@ test:
 .PHONY: coverage-report
 coverage-report: coverage.out
 	cd ../brand && go run ./coverage -title kubernetes -root ../kubernetes \
-		-label Go -label "Rust (metricsport)" -out ../kubernetes/coverage.html \
-		../kubernetes/coverage.out ../kubernetes/coverage-metricsport.xml
+		-label Go -label "Rust (metricsport)" -label "Rust (supervise)" \
+		-out ../kubernetes/coverage.html ../kubernetes/coverage.out \
+		../kubernetes/coverage-metricsport.xml ../kubernetes/coverage-supervise.xml

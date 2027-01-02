@@ -73,9 +73,13 @@ Kubernetes project maintains.
 - **`events/eventstest`** fakes the core/v1 events collection, and
   **`election/electiontest`** fakes the `Lease` of an election.
 
-One directory has a Rust crate and no Go package:
+Two directories have a Rust crate and no Go package:
 
 - **`metricsport`** serves the metrics and the probes of a small server.
+- **`supervise`** has the parts of a container's first process that runs
+  a daemon as a child, and starts it again in place after a planned
+  restart. A restart of the container would bring the kubelet's crash
+  backoff. The programs that run PipeWire, WirePlumber, and weston use it.
 
 Read the package documentation for details. Root plan 78 explains
 when to use conditions, `Event`s, and logs. Follow the `operators`

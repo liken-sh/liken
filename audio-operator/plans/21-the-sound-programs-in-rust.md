@@ -1,6 +1,7 @@
 # 21, The sound programs in Rust
 
-Proposed on 2027-01-02. Nothing is built. This is the part of `audio-operator` in [root plan
+Proposed on 2027-01-02. `/audio-daemons` and `/allow-realtime` are built, and the capture server
+isn't. This is the part of `audio-operator` in [root plan
 112](../../plans/112-go-for-the-operators-and-rust-for-their-programs.md). [`display-operator` plan
 33](../../display-operator/plans/33-the-screen-programs-in-rust.md) does the same for the screen,
 and it designs `podtls`, which both capture servers use.
@@ -44,8 +45,15 @@ restarts in Kubernetes 1.37 avoids that wait.
   blocks the wait for the daemon.
 
 Each wrapper has one thread that waits in one `poll` for the daemon, a signal, a change of a file,
-and a deadline. The wait for PipeWire's socket becomes an inotify watch too. BlueZ has a second
-thread. The daemon starts with an empty mask of blocked signals.
+the connection to BlueZ, and a deadline. So the program has no lock, and no second thread can hold
+up the end of the container. The wait for PipeWire's socket is an inotify watch too, and a try at
+least every 2 seconds finds a PipeWire that no event reported. The daemon starts with an empty mask
+of blocked signals.
+
+**The crate `kubernetes/supervise` has what these wrappers share with the one of weston:** the
+daemon as a child, the signals, the exit status, the `poll`, and the watch for a file.
+[`display-operator` plan 33](../../display-operator/plans/33-the-screen-programs-in-rust.md) says
+why.
 
 **The probe `graph-answers` goes away.** `pw-cli info 0` takes its place as the startup probe. It
 exits with 255 without a PipeWire, and with one it prints 1 KB, where `pw-dump` prints more than the

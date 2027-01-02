@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -19,8 +18,7 @@ import (
 	"github.com/liken-sh/liken/kubernetes/apiservertest"
 )
 
-// compositorFixture points declare and the compositor role at the lab's
-// sysfs, a /dev/dri with one card node, and a weston.ini and a mode
+// compositorFixture points declare at the lab's sysfs, a /dev/dri with one card node, and a weston.ini and a mode
 // record in a temporary directory. It returns the config path.
 func compositorFixture(t *testing.T) string {
 	t.Helper()
@@ -176,15 +174,13 @@ func TestWriteWestonConfigCreatesTheDirectory(t *testing.T) {
 }
 
 func TestDeclareWritesTheConfigAtThePathTheCompositorWaitsOn(t *testing.T) {
-	// The declare container writes the file and the compositor
-	// container reads it, so both roles must use the same path.
+	if westonConfigPath != "/etc/weston/weston.ini" {
+		t.Errorf("declare writes %s, and the compositor waits for /etc/weston/weston.ini", westonConfigPath)
+	}
 	path := compositorFixture(t)
 
 	declare()
 
-	if err := waitForFile(context.Background(), westonConfigPath, 100*time.Millisecond); err != nil {
-		t.Fatalf("the compositor role waited on %s: %v", westonConfigPath, err)
-	}
 	written, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("reading the weston config: %v", err)
@@ -284,134 +280,6 @@ func TestCompositorProcessesReturnsNoneWhenNoProcessHasAnExeLink(t *testing.T) {
 	if got := compositorProcesses(proc); len(got) != 0 {
 		t.Errorf("pids = %v, want none", got)
 	}
-}
-
-func TestWestonArgvHasTheCardTheConfigAndTheSocket(t *testing.T) {
-	argv := westonArgv("card1", "/etc/weston/weston.ini", socketName, "")
-
-	want := []string{
-		westonBinary,
-		"--backend=drm",
-		"--drm-device=card1",
-		"--config=/etc/weston/weston.ini",
-		"--socket=wayland-0",
-	}
-	if !slices.Equal(argv, want) {
-		t.Fatalf("argv = %v, want %v", argv, want)
-	}
-}
-
-// The requested scopes follow log in the flag, so weston's own lines
-// stay in the container log.
-func TestWestonArgvListsTheRequestedLogScopesAfterLog(t *testing.T) {
-	cases := []struct {
-		name   string
-		scopes string
-		want   string
-	}{
-		{name: "one scope", scopes: "drm-backend", want: "--logger-scopes=log,drm-backend"},
-		{name: "two scopes", scopes: "drm-backend,timeline", want: "--logger-scopes=log,drm-backend,timeline"},
-		{name: "spaces and empty entries", scopes: " drm-backend, ,timeline ,", want: "--logger-scopes=log,drm-backend,timeline"},
-		{name: "log requested again", scopes: "log,drm-backend", want: "--logger-scopes=log,drm-backend"},
-		{name: "a scope requested twice", scopes: "drm-backend,drm-backend", want: "--logger-scopes=log,drm-backend"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			argv := westonArgv("card1", "/etc/weston/weston.ini", socketName, c.scopes)
-			if argv[len(argv)-1] != c.want {
-				t.Fatalf("argv = %v, want it to end with %q", argv, c.want)
-			}
-		})
-	}
-}
-
-// An empty value, or one that has only log, leaves weston on its
-// default logger, which already writes the log scope.
-func TestWestonArgvAddsNoLoggerFlagWithoutAnExtraScope(t *testing.T) {
-	cases := []struct {
-		name   string
-		scopes string
-	}{
-		{name: "unset", scopes: ""},
-		{name: "blank", scopes: " , "},
-		{name: "log alone", scopes: "log"},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			argv := westonArgv("card1", "/etc/weston/weston.ini", socketName, c.scopes)
-			for _, arg := range argv {
-				if strings.HasPrefix(arg, "--logger-scopes") {
-					t.Fatalf("argv = %v, want no --logger-scopes", argv)
-				}
-			}
-		})
-	}
-}
-
-func TestWestonEnvironmentAddsTheSettingsWestonNeeds(t *testing.T) {
-	env := westonEnvironment([]string{"PATH=/usr/bin"}, defaultSocketDir)
-
-	for _, want := range []string{
-		"PATH=/usr/bin",
-		"LIBSEAT_BACKEND=noop",
-		"LD_PRELOAD=" + hotplugShim,
-		"XDG_RUNTIME_DIR=" + defaultSocketDir,
-	} {
-		if !slices.Contains(env, want) {
-			t.Errorf("env = %v, want %q in it", env, want)
-		}
-	}
-}
-
-// createAfterMiss creates the file between the first failed stat
-// and the wait for the kernel's event.
-func createAfterMiss(t *testing.T) func(string) (os.FileInfo, error) {
-	t.Helper()
-	return func(path string) (os.FileInfo, error) {
-		info, err := os.Stat(path)
-		if os.IsNotExist(err) {
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(path, nil, 0o644); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return info, err
-	}
-}
-
-// The timeout is shorter than fileWaitFallback, so only the inotify
-// event for the file can end the wait in time.
-func TestWaitForFileReturnsWhenTheFileAppears(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "weston.ini")
-	if err := waitForFileWith(t.Context(), path, fileWaitFallback/2, createAfterMiss(t)); err != nil {
-		t.Fatalf("waiting for the file: %v", err)
-	}
-}
-
-// While the file's directory does not exist, no inotify event can come,
-// so the wait finds the file at a check after fileWaitFallback.
-func TestWaitForFileReturnsWhenTheDirectoryAppearsLater(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "weston", "weston.ini")
-		start := time.Now()
-		if err := waitForFileWith(t.Context(), path, 3*fileWaitFallback, createAfterMiss(t)); err != nil {
-			t.Fatal(err)
-		}
-		if waited := time.Since(start); waited != fileWaitFallback {
-			t.Errorf("waited %s, want %s", waited, fileWaitFallback)
-		}
-	})
-}
-
-func TestWaitForFileFailsAfterTheTimeoutWhenNoFileAppears(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		err := waitForFile(t.Context(), filepath.Join(t.TempDir(), "weston", "weston.ini"), 3*fileWaitFallback)
-		if err == nil {
-			t.Fatal("waitForFile returned no error, want an error because no file appeared")
-		}
-	})
 }
 
 // listenOnSocket listens on path until the test ends, and leaves the
@@ -551,7 +419,7 @@ func podWithRestarts(t *testing.T, counts *int) *apiclient.Client {
 				// containers.
 				InitContainerStatuses: []ContainerStatus{
 					{Name: "declare", RestartCount: 0},
-					{Name: compositorMode, RestartCount: *counts},
+					{Name: compositorContainer, RestartCount: *counts},
 				},
 				ContainerStatuses: []ContainerStatus{{Name: "operator", RestartCount: 0}},
 			},

@@ -1,105 +1,41 @@
 package main
 
-// Each compositor in these tests is a real child process.
-
 import (
 	"os"
-	"os/exec"
+	"slices"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
+
+	corev1 "k8s.io/api/core/v1"
 )
 
-// startsOf returns a start function that runs the given command as the
-// compositor, and a channel that receives each process it starts.
-func startsOf(t *testing.T, name string, args ...string) (func() (*exec.Cmd, error), chan *exec.Cmd) {
-	t.Helper()
-	started := make(chan *exec.Cmd, 4)
-	return func() (*exec.Cmd, error) {
-		compositor := exec.Command(name, args...)
-		err := compositor.Start()
-		if err == nil {
-			t.Cleanup(func() { _ = compositor.Process.Kill() })
-			started <- compositor
-		}
-		return compositor, err
-	}, started
-}
-
-func superviseInBackground(start func() (*exec.Cmd, error), requests restartRequests, stop <-chan os.Signal) chan int {
-	status := make(chan int, 1)
-	go func() {
-		code, _ := supervise(start, requests, stop)
-		status <- code
-	}()
-	return status
-}
-
-func TestTheCompositorStartsAgainAfterTheOperatorEndsIt(t *testing.T) {
-	cases := []struct {
-		name   string
-		signal syscall.Signal
-	}{
-		{"a mode, a canvas repair, or a compositor with no DRM master", syscall.SIGTERM},
-		{"a hung compositor", syscall.SIGKILL},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			requests := restartRequests(t.TempDir())
-			start, started := startsOf(t, "sleep", "60")
-			status := superviseInBackground(start, requests, nil)
-			plugin := &draPlugin{restartRequests: requests, signal: signalProcess}
-
-			first := <-started
-			if err := plugin.endCompositor(first.Process.Pid, c.signal); err != nil {
-				t.Fatalf("ending the first compositor at pid %d: %v", first.Process.Pid, err)
+// The compositor's first process looks for the file when weston ends, so
+// the file must be there before the signal.
+func TestTheRequestIsThereBeforeTheSignal(t *testing.T) {
+	requests := restartRequests(t.TempDir())
+	var sent []syscall.Signal
+	plugin := &draPlugin{
+		restartRequests: requests,
+		signal: func(pid int, signal syscall.Signal) error {
+			if !requests.exists(pid) {
+				t.Errorf("pid %d got a signal with no restart request file", pid)
 			}
-			second := <-started
-
-			if requests.exists(first.Process.Pid) {
-				t.Errorf("the restart request file for pid %d outlived its process", first.Process.Pid)
-			}
-			// Some versions of sleep catch SIGSEGV during startup.
-			// SIGKILL always ends the child. Without a request file,
-			// even the signal used for a hang counts as a crash.
-			if err := second.Process.Signal(syscall.SIGKILL); err != nil {
-				t.Fatalf("signalling the second compositor at pid %d: %v", second.Process.Pid, err)
-			}
-			if got, want := <-status, 128+int(syscall.SIGKILL); got != want {
-				t.Errorf("the container exited with %d, want %d", got, want)
-			}
-			if len(started) != 0 {
-				t.Error("the compositor role started weston again after a crash, want it to start none")
-			}
-		})
+			sent = append(sent, signal)
+			return nil
+		},
 	}
-}
 
-func TestACompositorThatExitsWithNoOrderEndsItsContainer(t *testing.T) {
-	start, started := startsOf(t, "sh", "-c", "exit 3")
-
-	status := <-superviseInBackground(start, restartRequests(t.TempDir()), nil)
-
-	if status != 3 {
-		t.Errorf("the container exited with %d, want weston's 3", status)
+	if err := plugin.endCompositor(14, syscall.SIGTERM); err != nil {
+		t.Fatalf("ending the compositor: %v", err)
 	}
-	if len(started) != 1 {
-		t.Errorf("the compositor role started weston %d times, want once", len(started))
+
+	if !slices.Equal(sent, []syscall.Signal{syscall.SIGTERM}) {
+		t.Errorf("the compositor got %v, want one SIGTERM", sent)
 	}
-}
-
-func TestTheKubeletsStopReachesTheCompositor(t *testing.T) {
-	start, started := startsOf(t, "sleep", "60")
-	stop := make(chan os.Signal, 1)
-	status := superviseInBackground(start, restartRequests(t.TempDir()), stop)
-	<-started
-
-	stop <- syscall.SIGTERM
-
-	if got, want := <-status, 128+int(syscall.SIGTERM); got != want {
-		t.Errorf("the container exited with %d, want %d", got, want)
-	}
-	if len(started) != 0 {
-		t.Error("the compositor role started weston again after the stop, want it to start none")
+	if left, err := os.ReadDir(string(requests)); err != nil || len(left) != 1 || left[0].Name() != "14" {
+		t.Errorf("the restart request files are %v (%v), want one named 14", left, err)
 	}
 }
 
@@ -142,17 +78,25 @@ func TestEndingTheCompositorsReportsThatItFoundNone(t *testing.T) {
 	}
 }
 
-func TestClearRemovesOrdersFromAPreviousContainer(t *testing.T) {
-	requests := restartRequests(t.TempDir())
-	if err := requests.write(14); err != nil {
-		t.Fatalf("writing the restart request file for pid 14: %v", err)
+// display-compositor reads the request at the path that is in its own
+// source. With another path, each planned restart would end the container.
+func TestTheWestonContainerReadsTheRestartRequests(t *testing.T) {
+	containers := daemonSetIn(t, "deploy/operator.yaml").Spec.Template.Spec.InitContainers
+	at := slices.IndexFunc(containers, func(container corev1.Container) bool { return container.Name == compositorContainer })
+	if at < 0 {
+		t.Fatalf("the DaemonSet has no container %s", compositorContainer)
 	}
-
-	if err := requests.clear(); err != nil {
-		t.Fatalf("clearing the restart request files: %v", err)
+	weston := containers[at]
+	if !slices.Equal(weston.Command, []string{"/display-compositor"}) || len(weston.Args) != 0 {
+		t.Errorf("the container runs %q %q, want /display-compositor", weston.Command, weston.Args)
 	}
-
-	if requests.exists(14) {
-		t.Error("a restart request file from the previous container remains, want none")
+	source, err := os.ReadFile("compositor/src/lib.rs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{restartRequestsPath, westonConfigPath} {
+		if !strings.Contains(string(source), strconv.Quote(path)) {
+			t.Errorf("display-compositor does not read %s", path)
+		}
 	}
 }

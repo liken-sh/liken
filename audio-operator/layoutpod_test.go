@@ -26,8 +26,8 @@ func containerIn(t *testing.T, daemonSet *appsv1.DaemonSet, name string) corev1.
 // settings. The declare container gets NODE_NAME, so it can name the
 // Sinks after the machine. The operator mounts the PipeWire config
 // directory read-write, because it writes the drop-in there. The pipewire
-// and wireplumber containers run the operator binary in pipewireMode and
-// wireplumberMode (restarts.go). The first restarts PipeWire in place
+// and wireplumber containers run their daemons as children of
+// /audio-daemons (daemons/). The first restarts PipeWire in place
 // when the drop-in changes, and the second restarts WirePlumber when a
 // new PipeWire replaces the one it served. The pipewire container has no
 // liveness probe, because a probe would restart the whole container and
@@ -57,11 +57,21 @@ func TestThePodCarriesALayoutChangeToPipeWire(t *testing.T) {
 	if pipewire.LivenessProbe != nil {
 		t.Errorf("the PipeWire container has the liveness probe %+v, want none", pipewire.LivenessProbe)
 	}
-	for name, mode := range map[string]string{"pipewire": pipewireMode, "wireplumber": wireplumberMode} {
-		command := containerIn(t, daemonSet, name).Command
-		if len(command) < 2 || command[0] != "/audio-operator" || command[1] != mode {
-			t.Errorf("the %s container runs %q, want the operator's %s mode", name, command, mode)
+	for name, want := range map[string][]string{
+		"pipewire":    {"/audio-daemons", "pipewire"},
+		"wireplumber": {"/audio-daemons", "wireplumber", "--profile=main-embedded"},
+	} {
+		if command := containerIn(t, daemonSet, name).Command; !slices.Equal(command, want) {
+			t.Errorf("the %s container runs %q, want %q", name, command, want)
 		}
+	}
+}
+
+// The operator starts only when a client can connect to PipeWire.
+func TestPipeWireIsReadyWhenAClientConnects(t *testing.T) {
+	probe := containerIn(t, daemonSetIn(t, "deploy/operator.yaml"), "pipewire").StartupProbe
+	if probe == nil || probe.Exec == nil || !slices.Equal(probe.Exec.Command, []string{"/usr/bin/pw-cli", "info", "0"}) {
+		t.Errorf("PipeWire's startup probe is %+v, want pw-cli to read the core", probe)
 	}
 }
 
@@ -71,7 +81,7 @@ func TestWirePlumberChecksRegistrationAtStartupOnly(t *testing.T) {
 		t.Error("the kubelet still checks WirePlumber's registration after startup")
 	}
 	probe := wireplumber.StartupProbe
-	if probe == nil || probe.Exec == nil || !slices.Equal(probe.Exec.Command, []string{"/audio-operator", endpointsMode}) {
+	if probe == nil || probe.Exec == nil || !slices.Equal(probe.Exec.Command, []string{"/audio-daemons", "endpoints-registered"}) {
 		t.Errorf("WirePlumber's startup probe is %+v, want the endpoints-registered command", probe)
 	}
 }

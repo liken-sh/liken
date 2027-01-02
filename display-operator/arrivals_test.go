@@ -120,7 +120,7 @@ func TestTheWatchStartsWhenItsDirectoryArrives(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "runtime")
 		watch := arrivalsIn(t, dir)
-		if watch.wait(t.Context(), fileWaitFallback) {
+		if watch.wait(t.Context(), time.Second) {
 			t.Fatal("the wait ended before the directory existed, want it to last its whole timeout")
 		}
 		if err := os.Mkdir(dir, 0o700); err != nil {

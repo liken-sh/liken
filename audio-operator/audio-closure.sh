@@ -85,6 +85,9 @@ stdbuf=$(dpkg -L coreutils | grep '/libstdbuf\.so$')
 # including one that a newer PipeWire adds. The bluez5 plugin refuses
 # to start when a codec it requires is missing, such as the HFP CVSD
 # codec, and WirePlumber then registers no endpoint with bluetoothd.
+#
+# /audio-daemons is a Rust program, which comes from another stage of the
+# Dockerfile. It needs libgcc_s.so.1 and libc.
 seeds="
 /usr/bin/pipewire
 /usr/bin/wireplumber
@@ -98,6 +101,7 @@ seeds="
 /usr/bin/flac
 /usr/bin/opusenc
 $stdbuf
+$lib/libgcc_s.so.1
 $lib/pipewire-0.3/libpipewire-module-access.so
 $lib/pipewire-0.3/libpipewire-module-adapter.so
 $lib/pipewire-0.3/libpipewire-module-client-device.so

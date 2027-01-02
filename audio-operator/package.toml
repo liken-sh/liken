@@ -23,6 +23,25 @@ run = "make test-go"
 timeout = 15
 coverage = ["coverage.out"]
 
+# cargo fmt, clippy, and the tests of the program that runs PipeWire and WirePlumber, with its
+# coverage floor. One test runs a dbus-daemon.
+[[jobs]]
+name = "rust-daemons"
+toolchain = "rust"
+dir = "daemons"
+run = "make test"
+apt = ["dbus-daemon"]
+coverage = ["coverage-daemons.xml"]
+
+# cargo fmt, clippy, and the tests of the hook that allows realtime priority, with its
+# coverage floor.
+[[jobs]]
+name = "rust-realtime"
+toolchain = "rust"
+dir = "realtime"
+run = "make test"
+coverage = ["coverage-realtime.xml"]
+
 # The link check, the generated skills, and the site build.
 [[jobs]]
 name = "docs"
@@ -36,8 +55,8 @@ run = "make test-docs"
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-# The go job runs the same checks as these hooks.
-skip = ["gofmt", "go-vet", "go-mod-tidy"]
+# The go job and the rust jobs run the same checks as these hooks.
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-daemons", "cargo-fmt-realtime"]
 
 [outputs]
 deploy = "deploy"
@@ -50,7 +69,7 @@ name = "audio-operator"
 description = "audio-operator and the PipeWire and WirePlumber daemons that its pod runs to play and record sound on a machine."
 file = "Dockerfile"
 smoke = "audio-operator/smoke/audio-operator.sh"
-contexts = { builder = "vulkan", kubernetes = "kubernetes", notices = "notices" }
+contexts = { builder = "vulkan", kubernetes = "kubernetes", notices = "notices", toolchains = "toolchains" }
 versions = { SNAPSHOT = "vulkan" }
 
 # The CLI image carries the same version as the operator, so the base

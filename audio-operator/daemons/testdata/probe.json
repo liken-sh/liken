@@ -1,0 +1,38 @@
+[
+ {
+  "name": "no media bus in the claim",
+  "bus": "none",
+  "output": "the claim includes no Bluetooth media bus, so no endpoints register here\n",
+  "status": 0
+ },
+ {
+  "name": "a registered endpoint",
+  "bus": "registered",
+  "output": "the adapter advertises a media profile that bluetoothd hosts, so WirePlumber's endpoints are registered\n",
+  "status": 0
+ },
+ {
+  "name": "no registered endpoint",
+  "bus": "unregistered",
+  "output": "the adapter advertises none of the 1 media profiles that bluetoothd hosts, so WirePlumber's endpoints are gone, and only a restart of this container registers them again\n",
+  "status": 1
+ },
+ {
+  "name": "no adapter",
+  "bus": "no-adapter",
+  "output": "bluetoothd published no adapter, so there is no radio to advertise on\n",
+  "status": 0
+ },
+ {
+  "name": "nobody listens",
+  "bus": "absent",
+  "output": "the Bluetooth media bus does not respond, and a restart of this container registers nothing while the bus is gone: context deadline exceeded\n",
+  "status": 0
+ },
+ {
+  "name": "bluetoothd does not answer",
+  "bus": "silent",
+  "output": "bluetoothd does not return its managed objects, and a restart of this container registers nothing until it does: context deadline exceeded\n",
+  "status": 0
+ }
+]

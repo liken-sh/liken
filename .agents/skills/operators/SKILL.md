@@ -273,11 +273,11 @@ The rule and the reasons are in root plan 78. In short:
   socket. So it does not miss a socket created between the two steps.
   `AGENTS.md` gives this pattern under "Keep state current with
   events". A loop that tries to connect, sleeps, and tries again is a
-  timer that reads state again. A loop of this kind that remains has a
-  record in its component's `plans/open-problems/`, such as
-  `wireplumber-polls-for-the-pipewire-socket.md` in `audio-operator`.
-  For an example of a directory watched with inotify, see `volumeSwaps` in
-  `audio-operator/volumeswaps.go`.
+  timer that reads state again. A server binds its socket before it
+  accepts connections, so a first try right after the event can fail, and
+  a few more tries with a growing pause follow it.
+  For an example of a directory watched with inotify, see `arrivals` in
+  `display-operator/arrivals.go`.
 
 ## A pod that the kubelet ended
 

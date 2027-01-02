@@ -43,3 +43,9 @@ repos:
         language: system
         files: \.go$|^go\.(mod|sum)$
         pass_filenames: false
+      - id: cargo-fmt-compositor
+        name: cargo fmt (compositor)
+        entry: bash -c 'cd compositor && cargo fmt --check'
+        language: system
+        files: ^compositor/.*\.rs$|^compositor/rust-toolchain\.toml$
+        pass_filenames: false

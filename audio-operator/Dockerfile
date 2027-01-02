@@ -1,6 +1,51 @@
 # The image for every container of the audio-operator pod and of the
 # audio-api Deployment. PipeWire and WirePlumber ship in this image, not
-# in the read-only OS image that liken machines boot.
+# in the read-only OS image that liken machines boot. It has three programs
+# of this component: /audio-operator in Go, and in Rust /audio-daemons, the
+# first process of the containers of the two daemons, and /allow-realtime,
+# which the operator copies to the machine.
+
+FROM rust AS cargo
+# cargo-auditable records the crate graph in the binary's `.dep-v0`
+# section, so syft and Trivy list the crates of the image.
+COPY --from=toolchains pin.sh /toolchains/
+COPY --from=toolchains cargo-auditable/fetch.sh /toolchains/cargo-auditable/
+RUN bash /toolchains/cargo-auditable/fetch.sh /usr/local/cargo/bin
+COPY --from=notices cargo.sh /
+
+# The program links the glibc and the libgcc of the closure below. The crate
+# supervise is a path dependency outside this directory, and has the same
+# path relative to the crate here.
+FROM cargo AS build-daemons
+WORKDIR /liken/audio-operator/daemons
+COPY --from=kubernetes supervise/Cargo.toml /liken/kubernetes/supervise/
+COPY --from=kubernetes supervise/src /liken/kubernetes/supervise/src
+COPY daemons/Cargo.toml daemons/Cargo.lock ./
+COPY daemons/src src
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    cargo auditable build --release --locked \
+    && cp target/release/audio-daemons /audio-daemons \
+    && sh /cargo.sh /notices
+
+# The hook runs on the machine, which has no C library, so crt-static links
+# glibc into it. CARGO_BUILD_TARGET names the machine that builds. With a
+# target named, cargo leaves the flag out of the build scripts, which it
+# runs itself. The program is static only when no library is in its list of
+# needed ones, and the last command fails the build otherwise.
+FROM cargo AS build-realtime
+ENV RUSTFLAGS="-C target-feature=+crt-static"
+WORKDIR /liken/audio-operator/realtime
+COPY realtime/Cargo.toml realtime/Cargo.lock realtime/static-libc.sh ./
+COPY realtime/src src
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/usr/local/cargo/git \
+    export CARGO_BUILD_TARGET="$(rustc --print host-tuple)" \
+    && cargo auditable build --release --locked \
+    && cp "target/$CARGO_BUILD_TARGET/release/allow-realtime" /allow-realtime \
+    && sh /cargo.sh /notices \
+    && sh static-libc.sh /notices \
+    && ! readelf -d /allow-realtime | grep NEEDED
 
 FROM golang AS build
 # proxy.golang.org sometimes drops a module download partway through.
@@ -70,6 +115,9 @@ COPY audio-closure.sh /
 RUN sh /audio-closure.sh /out
 
 FROM scratch
+# The record of the glibc in the static hook comes first, because it has an
+# os-release too, and the one of the closure has to stay.
+COPY --from=build-realtime /notices /
 COPY --from=closure /out /
 
 # The operator depends on this configuration, so it is part of the
@@ -91,6 +139,9 @@ COPY config/restore-device-ports.lua /usr/share/wireplumber/scripts/liken/
 COPY config/50-pipewire-access.conf /usr/share/pipewire/pipewire.conf.d/
 COPY config/50-pipewire-log.conf /usr/share/pipewire/pipewire.conf.d/
 
+COPY --from=build-daemons /audio-daemons /audio-daemons
+COPY --from=build-daemons /notices /
+COPY --from=build-realtime /allow-realtime /allow-realtime
 COPY --from=build /audio-operator /audio-operator
 COPY --from=build /notices /
 

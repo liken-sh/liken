@@ -1,0 +1,2 @@
+# What cargo builds. An image takes only the sources from here.
+*/target

@@ -4,11 +4,11 @@ package main
 // PipeWire reads the drop-in that declares its nodes only while it
 // loads its configuration, and WirePlumber reads a node's
 // formats only when it configures the node. After the operator writes a
-// new drop-in, runPipewire, the first process of the PipeWire
-// container, finds the drop-in newer than PipeWire's socket and
-// restarts PipeWire inside the container (declarationloaded.go,
-// restarts.go). WirePlumber exits when PipeWire goes away, and
-// runWireplumber starts it again, so it configures every node again.
+// new drop-in, the first process of the PipeWire container finds the
+// drop-in newer than PipeWire's socket and restarts PipeWire inside the
+// container (daemons/src/pipewire.rs). WirePlumber exits when PipeWire
+// goes away, and the first process of its container starts it again, so
+// it configures every node again.
 // The pod and the operator keep running.
 //
 // The selected layout differs from the declared one when spec.layout

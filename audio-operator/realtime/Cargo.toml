@@ -1,0 +1,24 @@
+# The hook that lets a consumer's container use realtime priority. The container runtime runs it
+# on the machine, as root, from a copy that the operator writes there.
+[package]
+name = "allow-realtime"
+version = "0.1.0"
+edition = "2024"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+rustix = { version = "=1.1.7", default-features = false, features = ["process", "std"] }
+serde_json = "=1.0.157"
+
+# The crate is its own workspace, so cargo doesn't look for one in a directory above it.
+[workspace]
+resolver = "3"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

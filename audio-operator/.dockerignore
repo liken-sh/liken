@@ -6,3 +6,7 @@ testdata
 README.md
 LICENSE
 /audio-operator
+# What cargo builds, and what only the tests read.
+*/target
+*/testdata
+*/tests

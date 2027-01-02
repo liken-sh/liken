@@ -14,6 +14,15 @@ toolchain = "go"
 run = "make test-go"
 coverage = ["coverage.out"]
 
+# cargo fmt, clippy, and the tests of the program that runs weston, with its
+# coverage floor.
+[[jobs]]
+name = "rust-compositor"
+toolchain = "rust"
+dir = "compositor"
+run = "make test"
+coverage = ["coverage-compositor.xml"]
+
 [[jobs]]
 name = "docs"
 toolchain = "hugo"
@@ -23,8 +32,8 @@ run = "make test-docs"
 [[jobs]]
 name = "prek"
 toolchain = "prek"
-# The go job runs the same checks as these hooks.
-skip = ["gofmt", "go-vet", "go-mod-tidy"]
+# The go job and the rust job run the same checks as these hooks.
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-compositor"]
 
 [outputs]
 deploy = "deploy"
@@ -36,7 +45,8 @@ name = "display-operator"
 description = "display-operator on the weston image, for the DaemonSet that runs the compositor on each machine with a monitor."
 file = "Dockerfile"
 target = "display-operator"
-contexts = { kubernetes = "kubernetes", notices = "notices" }
+smoke = "display-operator/smoke/display-operator.sh"
+contexts = { kubernetes = "kubernetes", notices = "notices", toolchains = "toolchains" }
 
 [[outputs.images]]
 name = "display-capture"

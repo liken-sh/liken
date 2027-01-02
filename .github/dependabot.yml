@@ -94,11 +94,15 @@ updates:
       - dependency-name: sigs.k8s.io/*
   - package-ecosystem: cargo
     directories:
+      - /audio-operator/daemons
+      - /audio-operator/realtime
       - /brand/iced
       - /celestial/plate-solver
       - /celestial/sky
+      - /display-operator/compositor
       - /evdev
       - /kubernetes/metricsport
+      - /kubernetes/supervise
       - /library-operator/appearances
       - /library-operator/media-browser
       - /library-operator/nfo
