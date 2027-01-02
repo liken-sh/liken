@@ -2,6 +2,7 @@
 
 use std::ffi::OsString;
 use std::fs;
+use std::hash::{BuildHasher, RandomState};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 
@@ -153,12 +154,20 @@ fn names_a_writer(writer: &str) -> bool {
     })
 }
 
-/// The name of a file that a tool writes before it lands on its target, with
-/// [`Volume::land_partial`](crate::Volume::land_partial).
-pub fn partial(target: &Path, host: &str, number: u32) -> PathBuf {
+/// A new name for a file that a tool writes before it lands on its target, with
+/// [`Volume::land_partial`](crate::Volume::land_partial). The pods of one index
+/// have the same host name, and a process has the same number in each, so the
+/// name has a random number.
+pub fn partial(target: &Path, host: &str) -> PathBuf {
     let mut name = target.as_os_str().to_owned();
-    name.push(format!("{PARTIAL_MARK}{host}-{number}"));
+    name.push(format!("{PARTIAL_MARK}{host}-{}", random()));
     name.into()
+}
+
+/// A number that another writer doesn't have: the keys of a hasher come from the
+/// kernel.
+pub(crate) fn random() -> u32 {
+    RandomState::new().hash_one(()) as u32
 }
 
 /// Whether the second path is a partial file of the first one.

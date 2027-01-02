@@ -79,9 +79,10 @@ fn a_link_to_the_same_bytes_becomes_a_file() {
 fn a_write_does_not_follow_a_link_at_its_temporary_file() {
     let (dir, other) = held("other", "kept");
     let target = dir.path().join("movie.nfo");
-    symlink(&other, volume().temporary(&target)).unwrap();
+    let volume = volume();
+    symlink(&other, volume.temporary(&target)).unwrap();
 
-    volume().write(&target, b"new").unwrap_err();
+    volume.write(&target, b"new").unwrap_err();
 
     assert_eq!(text(&other), "kept");
 }
@@ -89,14 +90,51 @@ fn a_write_does_not_follow_a_link_at_its_temporary_file() {
 #[test]
 fn the_name_of_a_temporary_file_is_hidden_and_has_the_job() {
     let cases = [
-        (volume(), ".movie.nfo.liken-tmp-movies-enrich"),
-        (Volume::new(""), ".movie.nfo.liken-tmp-job"),
+        (volume(), ".movie.nfo.liken-tmp-movies-enrich-"),
+        (Volume::new(""), ".movie.nfo.liken-tmp-job-"),
     ];
-    for (volume, name) in cases {
+    for (volume, start) in cases {
         let temporary = volume.temporary(Path::new("/films/A/movie.nfo"));
-        assert_eq!(temporary, Path::new("/films/A").join(name));
+        assert_eq!(temporary.parent(), Some(Path::new("/films/A")));
+        let name = temporary.file_name().unwrap().to_str().unwrap();
+        assert!(name.starts_with(start), "{name}");
         assert!(names::is_partial(name));
     }
+}
+
+#[test]
+fn two_writers_of_one_name_have_temporary_files_of_their_own() {
+    let dir = tempdir().unwrap();
+    let target = dir.path().join("One (2001).trickplay");
+    let (one, other) = (volume(), volume());
+
+    let staging = one.stage_tree(&target).unwrap();
+    put(&staging.join("0.jpg"), "one");
+    other.stage_tree(&target).unwrap();
+
+    assert_eq!(text(&staging.join("0.jpg")), "one");
+    assert_eq!(one.clone().temporary(&target), one.temporary(&target));
+}
+
+#[test]
+fn two_writers_of_one_name_can_write_one_file_at_once() {
+    let dir = tempdir().unwrap();
+    let target = dir.path().join("gallery.json");
+    let whole = ["a".repeat(50_000), "b".repeat(70_000)];
+
+    std::thread::scope(|scope| {
+        for bytes in &whole {
+            scope.spawn(|| {
+                let volume = volume();
+                for _ in 0..50 {
+                    volume.write(&target, bytes.as_bytes()).unwrap();
+                    assert!(whole.contains(&text(&target)), "half a file landed");
+                }
+            });
+        }
+    });
+
+    assert_eq!(names_in(dir.path()), ["gallery.json"]);
 }
 
 #[test]
@@ -172,7 +210,7 @@ fn only_a_temporary_file_of_the_same_directory_lands() {
 fn only_a_partial_file_of_its_target_lands() {
     let dir = tempdir().unwrap();
     let target = dir.path().join(".liken/titles/film.mkv.jsonl");
-    let partial = names::partial(&target, "titles-7x-2", 41);
+    let partial = names::partial(&target, "titles-7x-2");
     put(&partial, "{}");
 
     let other = dir.path().join(".liken/titles/other.mkv.jsonl");
@@ -305,13 +343,13 @@ fn an_update_without_a_change_or_with_an_error_writes_nothing() {
 
 #[test]
 fn a_staged_directory_lands_only_once() {
-    let dir = tempdir().unwrap();
+    let (dir, volume) = (tempdir().unwrap(), volume());
     let target = dir.path().join("One (2001).trickplay");
     for (sheet, lands) in [("first", true), ("second", false)] {
-        let staging = volume().stage_tree(&target).unwrap();
+        let staging = volume.stage_tree(&target).unwrap();
         put(&staging.join("320 - 10x10/0.jpg"), sheet);
 
-        assert_eq!(volume().create_tree(&target).unwrap(), lands);
+        assert_eq!(volume.create_tree(&target).unwrap(), lands);
     }
 
     assert_eq!(text(&target.join("320 - 10x10/0.jpg")), "first");
@@ -320,11 +358,11 @@ fn a_staged_directory_lands_only_once() {
 
 #[test]
 fn a_new_staging_has_nothing_of_the_last_one() {
-    let dir = tempdir().unwrap();
+    let (dir, volume) = (tempdir().unwrap(), volume());
     let target = dir.path().join("One (2001).trickplay");
-    put(&volume().stage_tree(&target).unwrap().join("old.jpg"), "x");
+    put(&volume.stage_tree(&target).unwrap().join("old.jpg"), "x");
 
-    let staging = volume().stage_tree(&target).unwrap();
+    let staging = volume.stage_tree(&target).unwrap();
 
     assert_eq!(names_in(&staging), Vec::<String>::new());
 }
@@ -374,7 +412,7 @@ fn an_image_that_somebody_changed_stays() {
 
 #[test]
 fn the_tiles_of_an_earlier_file_are_replaced() {
-    let dir = tempdir().unwrap();
+    let (dir, volume) = (tempdir().unwrap(), volume());
     let target = dir.path().join("One (2001).trickplay");
     let now = Time::now().unix();
     for (sheet, before, lands) in [
@@ -382,17 +420,14 @@ fn the_tiles_of_an_earlier_file_are_replaced() {
         ("second", now + 3_600, true),
         ("third", now - 3_600, false),
     ] {
-        put(&volume().stage_tree(&target).unwrap().join("0.jpg"), sheet);
+        put(&volume.stage_tree(&target).unwrap().join("0.jpg"), sheet);
 
-        assert_eq!(
-            volume().replace_earlier_tree(&target, before).unwrap(),
-            lands
-        );
+        assert_eq!(volume.replace_earlier_tree(&target, before).unwrap(), lands);
     }
 
     assert_eq!(text(&target.join("0.jpg")), "second");
     assert_eq!(names_in(dir.path()), ["One (2001).trickplay"]);
-    volume().replace_earlier_tree(dir.path(), now).unwrap_err();
+    volume.replace_earlier_tree(dir.path(), now).unwrap_err();
 }
 
 #[test]

@@ -53,7 +53,7 @@ fn everything_new_belongs_to_the_owner_of_the_folder() {
     volume.create_once_from(&pulled, &trailer).unwrap();
     let records = folder.join(".liken/titles/film.mkv.jsonl");
     volume.make_directory(records.parent().unwrap()).unwrap();
-    let partial = names::partial(&records, "titles-1", 7);
+    let partial = names::partial(&records, "titles-1");
     fs::write(&partial, "x").unwrap();
     volume.land_partial(&partial, &records).unwrap();
 

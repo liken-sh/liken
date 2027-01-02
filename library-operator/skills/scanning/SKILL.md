@@ -155,7 +155,7 @@ never writes them.
 Every writer writes its file under a partial name beside the final name
 and renames it into place, so a reader never reads half a file. The
 operator's partial names carry `.liken-tmp-`, and those of the
-appearances tool and the titles tool carry `.partial-<host>-<pid>`, in
+appearances tool and the titles tool carry `.partial-<host>-<number>`, in
 `.liken/`, `.liken/appearances/`, `.liken/titles/`, and
 `.liken/dialogue/`.
 A writer that is stopped before the rename leaves its partial file
@@ -211,7 +211,7 @@ it, and logs one line of counts:
 
 The same line counts the temporaries that a stopped writer left beside
 the media, such as a trickplay staging named
-`.<video>.trickplay.liken-tmp-<writer>`. The walk names each name with
+`.<video>.trickplay.liken-tmp-<writer>-<number>`. The walk names each name with
 `.liken-tmp-` in a title, season, extras, or `trailers/` folder, and
 the close container removes it once nothing in it has changed for 48
 hours. A staging that holds the earlier tiles of a replaced file stays

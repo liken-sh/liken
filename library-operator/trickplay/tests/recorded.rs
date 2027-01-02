@@ -16,6 +16,16 @@ fn as_now(line: &str) -> String {
     line.replace("context canceled: ", "the container was told to stop")
 }
 
+/// A call without the random number in the name of the temporary tree, which the recorded calls
+/// don't have.
+fn without_number(call: String) -> String {
+    let Some((before, folder)) = call.rsplit_once("-0-") else {
+        return call;
+    };
+    let rest = folder.trim_start_matches(|c: char| c.is_ascii_digit());
+    format!("{before}-0{rest}")
+}
+
 #[test]
 fn each_recorded_run_gives_the_same_files_calls_and_lines() {
     for run in runs(include_str!("../testdata/worker.json")) {
@@ -35,7 +45,8 @@ fn each_recorded_run_gives_the_same_files_calls_and_lines() {
             tiles::tile(worker, video, &tools);
 
             let called = fs::read_to_string(&calls).unwrap_or_default();
-            let called: Vec<_> = called.lines().map(|line| place.hide(line)).collect();
+            let called = called.lines().map(|line| place.hide(line));
+            let called: Vec<_> = called.map(without_number).collect();
             assert_eq!(called, run.calls, "{}: the calls", run.name);
         });
     }

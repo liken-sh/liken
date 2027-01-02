@@ -104,9 +104,10 @@ fn run(ending: &Ending) -> Result<(), Error> {
     let mut raw = std::env::args().skip(1);
     let command = raw.next().ok_or(USAGE)?;
     let args = Args::parse(raw)?;
+    let host = std::env::var("HOSTNAME").unwrap_or_default();
     let pass = Pass {
-        volume: &Volume::new("titles"),
-        host: &std::env::var("HOSTNAME").unwrap_or_default(),
+        volume: &Volume::new(&host),
+        host: &host,
         limit: &Limit::until_the_end(ending),
         words: &Words::printed(),
     };

@@ -9,8 +9,8 @@ use super::{Volume, directory_of, sync};
 use crate::error::{At, Error};
 
 impl Volume {
-    /// Makes an empty temporary directory for a target. What an earlier run left
-    /// in it goes away first.
+    /// Makes an empty temporary directory for a target. What this writer left in
+    /// it goes away first.
     pub fn stage_tree(&self, target: &Path) -> Result<PathBuf, Error> {
         let staging = self.temporary(target);
         self.remove_temporary_tree(&staging)?;

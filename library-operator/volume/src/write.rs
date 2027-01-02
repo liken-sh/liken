@@ -27,16 +27,19 @@ const DIRECTORY_MODE: u32 = 0o755;
 /// One writer to a volume. Its clones are the same writer.
 #[derive(Clone, Debug)]
 pub struct Volume {
-    job: Arc<str>,
+    writer: Arc<str>,
     locks: Option<Arc<Path>>,
 }
 
 impl Volume {
-    /// The name of the Job is in the name of each temporary file, so two Jobs
-    /// never write to the same one.
+    /// The name of each temporary file has the name of the Job, for a person who
+    /// finds one, and a random number. Two pods can have the same name, in two
+    /// clusters that share a volume, and with the number they never write to the
+    /// same temporary file.
     pub fn new(job: &str) -> Self {
+        let job = if job.is_empty() { "job" } else { job };
         Self {
-            job: if job.is_empty() { "job" } else { job }.into(),
+            writer: format!("{job}-{}", names::random()).into(),
             locks: None,
         }
     }
@@ -57,7 +60,7 @@ impl Volume {
     /// any other new name beside a video for new media, and reads the folder
     /// again.
     pub fn temporary(&self, target: &Path) -> PathBuf {
-        names::beside(target, ".", &format!("{TEMPORARY_MARK}{}", self.job))
+        names::beside(target, ".", &format!("{TEMPORARY_MARK}{}", self.writer))
     }
 
     /// The same for a file of this name in a directory.

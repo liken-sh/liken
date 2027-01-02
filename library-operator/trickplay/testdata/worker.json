@@ -224,7 +224,7 @@
   ]
  },
  {
-  "name": "a staging of a run that was killed",
+  "name": "the staging of a run that was killed stays for the walk",
   "kind": "movies",
   "video": "One (2001)/One (2001).mkv",
   "size": 5,
@@ -242,6 +242,10 @@
    }
   ],
   "after": [
+   {
+    "path": "One (2001)/.One (2001).trickplay.liken-tmp-movies-trickplay-1-trickplay-0/320 - 10x10/9.jpg",
+    "text": "x"
+   },
    {
     "path": "One (2001)/.liken/trickplay.yaml",
     "text": "attempts:\n    - path: One (2001).mkv\n      at: {now}\n      result: found\n      toneMapping: 1\n"

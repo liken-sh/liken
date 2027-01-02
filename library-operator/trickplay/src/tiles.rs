@@ -224,7 +224,7 @@ struct Build<'a> {
 impl Build<'_> {
     /// ffmpeg writes into a tree with a temporary name, and one rename gives it its own, so the
     /// directory that a player reads has every sheet of the video or isn't there. A run that
-    /// ends before the rename leaves the temporary tree, and the next run clears it first.
+    /// is killed before the rename leaves the temporary tree, and a later walk removes it.
     fn run(&self) -> Outcome {
         let named = self.worker.named(&self.video.path);
         let volume = &self.worker.volume;

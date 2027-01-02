@@ -106,9 +106,10 @@ fn run(ending: &Ending) -> Result<(), Error> {
     let args = Args::parse(raw)?;
     let device = args.get("device").unwrap_or("auto").to_string();
     let threads = args.number("threads", 1)?;
+    let host = std::env::var("HOSTNAME").unwrap_or_default();
     let pass = Pass {
-        volume: &Volume::new("appearances"),
-        host: &std::env::var("HOSTNAME").unwrap_or_default(),
+        volume: &Volume::new(&host),
+        host: &host,
         limit: &Limit::until_the_end(ending),
         words: &Words::printed(),
     };

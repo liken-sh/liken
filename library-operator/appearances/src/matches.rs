@@ -598,4 +598,30 @@ mod tests {
         let videos: Vec<&str> = records.iter().map(|r| r.header.video.as_str()).collect();
         assert_eq!(videos, ["new.mkv"]);
     }
+
+    // Each match writes the files of every video of the folder, and the pods
+    // of two clusters can have the same name.
+    #[test]
+    fn two_matches_of_one_folder_can_write_at_once() {
+        let title = title_folder("at-once", &["a.mkv", "b.mkv"], &["a.mkv", "b.mkv"]);
+        let (gallery, records) = (gallery(), records(&title).unwrap());
+        let found = matches(&gallery, &records, RULE, &Words::kept()).unwrap();
+        let root = title.parent().unwrap();
+
+        std::thread::scope(|scope| {
+            for _ in 0..2 {
+                scope.spawn(|| {
+                    for _ in 0..50 {
+                        let pod = Volume::new("movies-appearances-1-0");
+                        // The same bytes are not written again.
+                        let _ = fs::remove_file(path(&title, "a.mkv"));
+                        write_files(&title, root, &gallery, &records, &found, &pod).unwrap();
+                    }
+                });
+            }
+        });
+
+        let written = fs::read(path(&title, "a.mkv")).unwrap();
+        assert_eq!(written, serde_json::to_vec(&found[0]).unwrap());
+    }
 }
