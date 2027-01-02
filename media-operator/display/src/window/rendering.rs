@@ -273,7 +273,8 @@ async fn the_next_offer_moves_from_the_corner_to_a_column_after_landing() {
     let card = overlay.frame();
     assert!(card.has_text(500, 250, 460, 290));
     assert!(!card.has_text(0, 0, 460, 540));
-    overlay.send(property("time-pos", json!(1200.0)));
+    // The film would step back with the grant while this card is up.
+    overlay.send(block("next", "{}"));
     for event in [
         Event::Granted,
         Event::Region {

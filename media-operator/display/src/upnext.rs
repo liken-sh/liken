@@ -305,6 +305,13 @@ impl UpNext {
         self.stepped
     }
 
+    /// Whether the risen card shows in the corner. It does not after its
+    /// hide timeout, after a back press that returned the film, or once the
+    /// viewer has taken the offer.
+    pub fn in_corner(&self) -> bool {
+        self.risen && !self.stepped && !self.waiting && self.fade().shown()
+    }
+
     /// The column's fade, which the frame loop steps while it is running.
     pub fn column(&self) -> &Fade {
         &self.column

@@ -39,14 +39,24 @@ impl Display {
             self.redraw();
             return self.arm_hide_timers();
         }
+        // The card of a `Play` that starts inside the credits can rise
+        // before the compositor is ready. The film then steps back with the
+        // event that makes it ready.
+        if self.upnext.in_corner() {
+            self.step_back();
+            if self.upnext.stepped_back() {
+                self.redraw();
+                return self.arm_hide_timers();
+            }
+        }
         Task::none()
     }
 
-    /// The up-next card rose. A film or an episode steps back, and the offer
-    /// draws as a column beside it once the film has finished shrinking.
-    /// Music and pictures keep the corner card, because the display draws
-    /// over the whole frame for them.
-    pub(super) fn on_rise(&mut self) {
+    /// The up-next card is up. A film or an episode steps back if the
+    /// compositor is ready, and the offer draws as a column beside it once
+    /// the film has finished shrinking. Music and pictures keep the corner
+    /// card, because the display draws over the whole frame for them.
+    pub(super) fn step_back(&mut self) {
         if self.presentation.is_music() || self.presentation.is_image() {
             return;
         }
@@ -139,20 +149,37 @@ mod tests {
 
     /// The events of a compositor that granted the claim, with a 1920 by 1080
     /// region that shows mpv's window.
-    fn grant(display: &mut Display) {
-        for event in [
+    fn grants() -> [Event; 3] {
+        [
             Event::Granted,
             Event::Region {
                 width: 1920,
                 height: 1080,
             },
-            Event::Surfaces {
-                app_id: VIDEO.to_string(),
-                count: 1,
-            },
-        ] {
-            let _ = display.update(Message::Arranger(event));
+            surfaces(1),
+        ]
+    }
+
+    fn surfaces(count: u32) -> Event {
+        Event::Surfaces {
+            app_id: VIDEO.to_string(),
+            count,
         }
+    }
+
+    fn arrange(display: &mut Display, events: &[Event]) {
+        for event in events {
+            let _ = display.update(Message::Arranger(event.clone()));
+        }
+    }
+
+    fn grant(display: &mut Display) {
+        arrange(display, &grants());
+    }
+
+    fn committed(display: &Display) -> Vec<&str> {
+        let names = display.committed.iter();
+        names.map(|commit| commit.arrangement.name).collect()
     }
 
     /// The film near its end, with the up-next card risen.
@@ -167,15 +194,77 @@ mod tests {
         grant(&mut display);
         rise(&mut display);
 
-        let names: Vec<&str> = display
-            .committed
-            .iter()
-            .map(|commit| commit.arrangement.name)
-            .collect();
-        assert_eq!(names, ["stepped-back"]);
+        assert_eq!(committed(&display), ["stepped-back"]);
         assert!(display.upnext.stepped_back());
         assert_eq!(display.card.armed, None, "the column has no hide window");
         assert!(!display.fading(), "nothing ticks while the film moves");
+    }
+
+    /// A `Play` that starts inside the credits raises the card before the
+    /// compositor has granted the claim or shows mpv's window. The film steps
+    /// back with the last of those events, and the offer is then in the same
+    /// state as after a rise that came last.
+    #[tokio::test]
+    async fn a_rise_before_the_compositor_is_ready_steps_the_film_back_later() {
+        let (mut usual, _) = display();
+        grant(&mut usual);
+        rise(&mut usual);
+
+        for ahead in 0..grants().len() {
+            let (mut display, _) = display();
+            let events = grants();
+            let (before, after) = events.split_at(ahead);
+            arrange(&mut display, before);
+            rise(&mut display);
+            settle(&mut display);
+            assert!(display.upnext.draws_outside(false), "{ahead}");
+            arrange(&mut display, after);
+
+            assert_eq!(committed(&display), ["stepped-back"], "{ahead}");
+            assert_eq!(display.upnext, usual.upnext, "{ahead}");
+            assert_eq!(display.card.armed, None, "{ahead}");
+            assert!(!display.fading(), "{ahead}");
+
+            arrange(&mut display, &[Event::Landed(1)]);
+            settle(&mut display);
+            assert!(display.upnext.draws_outside(false), "{ahead}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_card_that_hid_before_the_grant_leaves_the_film_full() {
+        let (mut display, _) = display();
+        rise(&mut display);
+        settle(&mut display);
+        let armed = display.card.armed.expect("the rise arms a hide window");
+        let _ = display.update(Message::HideCard(armed));
+        settle(&mut display);
+        grant(&mut display);
+        assert!(display.committed.is_empty());
+        assert!(!display.upnext.stepped_back());
+    }
+
+    #[tokio::test]
+    async fn an_offer_taken_before_the_grant_leaves_the_film_full() {
+        let (mut display, _) = display();
+        rise(&mut display);
+        settle(&mut display);
+        let _ = display.update(message("select"));
+        grant(&mut display);
+        assert!(display.committed.is_empty());
+        assert!(!display.upnext.stepped_back());
+    }
+
+    /// The film stays full after a back, also when mpv's window goes and
+    /// comes again.
+    #[tokio::test]
+    async fn a_film_that_back_returned_does_not_step_back_again() {
+        let (mut display, _) = display();
+        column(&mut display);
+        let _ = display.update(message("back"));
+        arrange(&mut display, &[surfaces(0), surfaces(1)]);
+        assert_eq!(committed(&display), ["stepped-back", "restored"]);
+        assert!(!display.upnext.stepped_back());
     }
 
     /// Without an arranger, the display keeps the corner card and its own
@@ -201,13 +290,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_music_item_keeps_the_corner_card() {
-        let (mut display, _) = display();
-        let _ = display.update(block("presentation", r#"{"type":"music"}"#));
-        grant(&mut display);
-        rise(&mut display);
-        assert!(display.committed.is_empty());
-        assert!(!display.upnext.stepped_back());
+    async fn music_and_pictures_keep_the_corner_card() {
+        for kind in [r#"{"type":"music"}"#, r#"{"type":"image"}"#] {
+            for order in [[grant, rise], [rise, grant]] {
+                let (mut display, _) = display();
+                let _ = display.update(block("presentation", kind));
+                for step in order {
+                    step(&mut display);
+                }
+                assert!(display.upnext.showing_card(), "{kind}");
+                assert!(display.committed.is_empty(), "{kind}");
+                assert!(!display.upnext.stepped_back(), "{kind}");
+            }
+        }
     }
 
     #[tokio::test]

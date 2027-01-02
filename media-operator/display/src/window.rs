@@ -521,7 +521,7 @@ impl Display {
                 .upnext
                 .on_percent(self.percent(), &self.film, self.rise());
             if rose {
-                self.on_rise();
+                self.step_back();
                 self.redraw();
             }
             self.follow_marks();
