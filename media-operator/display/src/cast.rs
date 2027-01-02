@@ -66,21 +66,13 @@ const GAP: f32 = 14.0;
 const PAD: f32 = 8.0;
 const TEXT_GAP: f32 = 12.0;
 
-/// The top edge of the cards and of the heading. The cards end above the
-/// skip control and the up-next chip, so the row stays in place when either
-/// one appears.
-const ROW_TOP: f32 = CHIP_TOP - theme::CARD_ROOM - INSET - CARD_H;
-const HEADING_Y: f32 = (ROW_TOP - 4.0 - theme::type_scale::TINY).floor();
-/// The highest y that the row draws at, the top of the heading.
-pub const TOP: f32 = HEADING_Y - INSET;
-/// The space over the heading and under the people on the row's card.
-const INSET: f32 = 12.0;
-/// The space between a person and the side of the row's card. The portrait
-/// is `PAD` inside the person's own box, so it is `CARD_PAD_X` from the side
-/// and lines up with the margin.
-const SIDE: f32 = theme::CARD_PAD_X - PAD;
+/// The top edge of the cards. They end above the skip control and the up-next
+/// chip, so the row stays in place when either one appears. They are inside
+/// the bottom band, so the film's subtitles, which rise above the band, are
+/// clear of them.
+const ROW_TOP: f32 = CHIP_TOP - theme::CARD_ROOM - CARD_H;
+/// The left edge of the first card. Its portrait lines up with the margin.
 const ROW_X: f32 = theme::MARGIN_X - PAD;
-const HEADING: &str = "In this scene";
 
 /// The offset from the card's top edge to the top of each line of text. The
 /// three lines are one block in the middle of the card.
@@ -91,8 +83,9 @@ const AGES_Y: f32 = CHARACTER_Y + LINE_SIZE;
 /// The least strength of the portrait of a person who has left the picture.
 const DIMMEST: f32 = 0.25;
 
-/// The card cut off by the right edge is drawn at this fraction of normal
-/// strength, to show that more people are further right.
+/// What is on the card cut off by the right edge is drawn at this fraction
+/// of normal strength, to show that more people are further right. The card
+/// itself is as solid as the others.
 const PEEK: f32 = 0.35;
 
 /// How long, in seconds of film time, a person stays in the row after their
@@ -463,10 +456,9 @@ impl Cast {
         Some(format!("{directory}/{}", person.portrait.as_deref()?))
     }
 
-    /// Draws the heading and the cards. `limit` is the x where the row must
-    /// end: `CARD_ROOM` left of the up-next card while that
-    /// card is showing, and `None` otherwise, so the cards run off the right
-    /// edge of the screen.
+    /// Draws the cards. `limit` is the x where the row must end: `CARD_ROOM`
+    /// left of the up-next card while that card is showing, and `None`
+    /// otherwise, so the cards run off the right edge of the screen.
     pub fn draw(
         &self,
         brush: &mut Brush<'_>,
@@ -481,38 +473,12 @@ impl Cast {
             return;
         }
         let canvas = brush.canvas();
-        let end = limit.map_or(canvas.width(), |limit| limit - SIDE);
+        let end = limit.unwrap_or(canvas.width());
         let room = (((end - ROW_X + GAP) / (CARD_W + GAP)).floor() as usize).max(1);
         self.room.set(room);
         let (focus, first) = self.place(&row);
         let released = self.spans.as_ref().and_then(|spans| spans.released);
 
-        // The heading and the people are on one card. It stays solid while
-        // the row holds anyone, and fades in the last second before the last
-        // of them leaves.
-        let latest = row.iter().map(|card| card.age).fold(LINGER, f64::min);
-        let drawn = match limit {
-            Some(_) => (row.len() - first).min(room),
-            None => row.len() - first,
-        };
-        let left = theme::MARGIN_X - theme::CARD_PAD_X;
-        // A row that goes on past the screen takes its card with it.
-        let right = (ROW_X + drawn as f32 * (CARD_W + GAP) - GAP + SIDE)
-            .min(limit.unwrap_or(canvas.width() + 2.0 * SIDE));
-        let bottom = ROW_TOP + CARD_H + INSET;
-        brush.at_fade(brush.fade() * leaving(latest), |brush| {
-            brush.card(Rectangle::new(
-                Point::new(left, TOP),
-                Size::new(right - left, bottom - TOP),
-            ));
-            brush.text(Line::new(
-                HEADING,
-                Point::new(theme::MARGIN_X, HEADING_Y),
-                Anchor::TopLeft,
-                theme::type_scale::TINY,
-                theme::color::muted(),
-            ));
-        });
         for (place, card) in row.iter().enumerate().skip(first) {
             let x = ROW_X + (place - first) as f32 * (CARD_W + GAP);
             if x >= end {
@@ -526,46 +492,48 @@ impl Cast {
             if !whole && limit.is_some() {
                 break;
             }
-            let fade = brush.fade() * leaving(card.age);
-            let fade = match whole {
-                true => fade,
-                false => fade * PEEK,
+            let strength = match whole {
+                true => 1.0,
+                false => PEEK,
             };
             let portrait = self
                 .portrait_path(card.person)
                 .and_then(|path| art.portrait(&path));
-            brush.at_fade(fade, |brush| {
-                draw_card(
-                    brush,
-                    &canvas,
-                    bounds,
-                    card.person,
-                    portrait,
-                    presence(card.age),
-                    focused && place == focus,
-                    released,
-                    today,
-                );
+            brush.at_fade(brush.fade() * leaving(card.age), |brush| {
+                if focused && place == focus {
+                    brush.panel(bounds);
+                } else {
+                    brush.card(bounds);
+                }
+                brush.at_fade(brush.fade() * strength, |brush| {
+                    draw_person(
+                        brush,
+                        &canvas,
+                        bounds,
+                        card.person,
+                        portrait,
+                        presence(card.age),
+                        released,
+                        today,
+                    );
+                });
             });
         }
     }
 }
 
+/// Draws what is on a person's card: the portrait and the lines of words.
 #[allow(clippy::too_many_arguments)]
-fn draw_card(
+fn draw_person(
     brush: &mut Brush<'_>,
     canvas: &Canvas,
     card: Rectangle,
     person: &Person,
     portrait: Option<&crate::art::Bitmap>,
     presence: f32,
-    focused: bool,
     released: Option<Date>,
     today: Date,
 ) {
-    if focused {
-        brush.panel(card);
-    }
     let picture = Point::new(canvas.snap(card.x + PAD), canvas.snap(card.y + PAD));
     brush.at_fade(brush.fade() * presence, |brush| match portrait {
         Some(bitmap) => bitmap.draw(brush, picture),

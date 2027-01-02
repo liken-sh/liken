@@ -12,15 +12,14 @@ impl Display {
     /// The topmost canvas row of the controls at the bottom of the frame,
     /// or `None` when the controls are faded out or no subtitle track is
     /// selected. The controls are the bottom band, which would dim the cue
-    /// and is behind the scrubber and its row of buttons, the cast row, and
-    /// a scan's thumbnail, or an open track panel, which is alone.
+    /// and is behind the scrubber, its row of buttons, and the cast row, a
+    /// scan's thumbnail, or an open track panel, which is alone.
     fn band_top(&self) -> Option<f32> {
         if !self.focus.fade().shown() || self.film.selected_subtitle().is_none() {
             return None;
         }
         [
             Some(crate::scrim::BOTTOM_START),
-            self.cast_showing().then_some(crate::cast::TOP),
             self.previewing().map(|_| crate::art::TILE_TOP),
             self.strip.panel_top(&self.presentation, &self.film),
         ]

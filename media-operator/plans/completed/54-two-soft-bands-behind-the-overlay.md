@@ -3,6 +3,13 @@
 Proposed and built on 2026-12-27, in the display. No drill has run on a
 cluster.
 
+On 2027-01-02 the cast row got back its layout from before this plan: a solid
+card for each person, with the film between them. This plan had put the row
+and its heading, "In this scene", on one card, because the heading stood above
+the bottom band, where a bright scene hid it. The heading is gone, because a
+portrait with a name, a character, and an age explains itself. The cards are
+inside the bottom band, so the row no longer moves the film's subtitles.
+
 ## The problem
 
 The overlay's words stand on the film, and the display cannot read the film's

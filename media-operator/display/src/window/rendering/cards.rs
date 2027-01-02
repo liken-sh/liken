@@ -87,12 +87,12 @@ fn volume() -> Message {
 }
 
 /// Every card sticks out by the same amount past the margin that the words
-/// line up on.
+/// line up on. A card of the cast row sticks out less, because its portrait
+/// is on that margin.
 #[tokio::test]
 async fn every_card_ends_on_the_same_two_columns() {
     let risen = || vec![block("next", OFFER), property("time-pos", json!(5940.0))];
-    let cases: [(&str, Vec<Message>, u32, bool); 5] = [
-        ("the cast row", vec![cast(&["Jules Hart"])], 640, true),
+    let cases: [(&str, Vec<Message>, u32, bool); 4] = [
         ("the skip button", vec![], 833, true),
         ("the volume", vec![volume()], 223, false),
         ("the up-next chip", vec![block("next", OFFER)], 833, false),
@@ -109,11 +109,54 @@ async fn every_card_ends_on_the_same_two_columns() {
     }
 }
 
+/// A row through the portraits of the cast row.
+const PEOPLE: u32 = 750;
+
+/// Each person is on a card of their own, and the film shows between two of
+/// them.
+#[tokio::test]
+async fn each_person_in_the_cast_row_has_a_card_of_their_own() {
+    let frame = summoned(vec![cast(&["Jules Hart", "Lee Reed", "Ira Cole"])]).frame();
+    let gaps = (88..1300)
+        .map(|x| frame.0.get_pixel(x, PEOPLE)[3] < 255)
+        .collect::<Vec<_>>();
+    let cards = gaps.chunk_by(|one, other| one == other);
+    let cards = cards.filter(|run| !run[0]).count();
+    assert_eq!(cards, 3);
+}
+
+/// The card that the screen's edge cuts off hides the film under it as the
+/// others do, and what is on it is dim.
+#[tokio::test]
+async fn the_cast_card_at_the_edge_is_solid() {
+    let people = ["Jules Hart", "Lee Reed", "Ira Cole", "Max Dune", "Kit Lowe"];
+    let frame = summoned(vec![cast(&people)]).frame();
+    assert!(frame.on_card(1900, PEOPLE), "the film shows through");
+    let portrait = |x| frame.0.get_pixel(x, PEOPLE)[1];
+    assert!(portrait(1620) < portrait(1244), "the portrait is as bright");
+}
+
+/// The cards are all that the cast row draws, and they stay inside the
+/// bottom band, so the film's subtitles, which rise above the band, are
+/// clear of them.
+#[tokio::test]
+async fn the_cast_row_draws_nothing_above_its_cards() {
+    let above = |messages| {
+        let band = crate::scrim::BOTTOM_START as u32;
+        let frame = summoned(messages).frame();
+        let (top, _) = frame.rows(140, band..880);
+        (top, frame.crop(0, 450, 1920, top - 450))
+    };
+    let (top, with) = above(vec![cast(&["Jules Hart"])]);
+    let without = summoned(vec![]).frame().crop(0, 450, 1920, top - 450);
+    assert!(with == without, "something is above the cards at {top}");
+}
+
 /// The room between two cards, and between a card and a line of text.
 #[tokio::test]
 async fn no_card_crowds_its_neighbour() {
     let frame = summoned(vec![cast(&["Jules Hart"]), volume()]).frame();
-    let (_, people) = frame.rows(100, 560..800);
+    let (_, people) = frame.rows(92, 560..800);
     let (skip, skip_ends) = frame.rows(110, people + 4..880);
     assert!(skip - people > ROOM, "cast {people}, skip {skip}");
     let time = frame.ink(420..520, skip_ends + 4..914).0;
@@ -132,8 +175,10 @@ async fn a_full_cast_row_keeps_clear_of_the_up_next_card() {
     overlay.send(property("time-pos", json!(1200.0)));
     let limit = overlay.display.upnext.left(&overlay.display.canvas) as u32;
     let frame = overlay.frame();
-    let row = 640;
-    let ends = (0..limit).rev().find(|x| frame.on_card(*x, row)).unwrap();
+    let ends = (0..limit)
+        .rev()
+        .find(|x| frame.on_card(*x, PEOPLE))
+        .unwrap();
     assert!(limit - ends > ROOM, "cast {ends}, up next {limit}");
 }
 
