@@ -60,6 +60,8 @@ mod refresh;
 // The stack module: the screens a person descended through, and every
 // move across them.
 mod stack;
+// The play request that waits for a session with the broker.
+mod waiting;
 
 use grounding::Grounding;
 use keys::key_of;
@@ -159,6 +161,8 @@ pub struct Browser<S: Source, A: Art> {
     // The loading state the page under a chosen title is in, or nothing
     // while no title has been chosen.
     loading: Option<loading::Loading>,
+    // The play request of that loading state, while the broker is away.
+    waiting: Option<waiting::Request>,
     // How far down the lights are, or nothing while the room is at full.
     // The state runs beside the loading state, because the whole frame
     // dims and the curtain's logo does not.
@@ -264,6 +268,7 @@ impl<S: Source, A: Art> Browser<S, A> {
             clock: 0.0,
             rest: None,
             loading: None,
+            waiting: None,
             lights: None,
             picker: None,
             faces: audience::faces::Faces::default(),
@@ -470,18 +475,15 @@ impl<S: Source, A: Art> Browser<S, A> {
         if self.audience_topic.is_empty() {
             return false;
         }
-        bus.publish(
-            &self.audience_topic,
-            bus::audience::payload(&people, at),
-            true,
-        );
+        bus.state(&self.audience_topic, bus::audience::payload(&people, at));
         self.audience.stamped(at);
         true
     }
 
     // The answer lapsed, so the message goes with it. An empty payload is
     // how MQTT drops a retained message, and without the clear a browser
-    // that starts next would read a room that went home hours ago.
+    // that starts next would read a room that went home hours ago. So the
+    // clear goes out again until the broker has it.
     fn clear_audience(&self) {
         let Some(bus) = &self.bus else {
             return;
@@ -489,7 +491,7 @@ impl<S: Source, A: Art> Browser<S, A> {
         if self.audience_topic.is_empty() {
             return;
         }
-        bus.publish(&self.audience_topic, Vec::new(), true);
+        bus.record(&self.audience_topic, Vec::new());
     }
 
     // The idle window ended the answer to who is watching. The line
@@ -513,6 +515,10 @@ impl<S: Source, A: Art> Browser<S, A> {
     // it carries and ages the way it would have. An answer that never
     // reached the bus, which is the one a run named on the command line,
     // goes out under the second of the connection.
+    //
+    // The bus client sends an answer again that this browser published. It
+    // does not have the one a run named, nor the one this browser read back
+    // from the broker, so the browser publishes each of them here.
     fn republish_audience(&mut self) {
         let at = match self.audience.stamp() {
             0 => (self.now)(),
@@ -597,6 +603,7 @@ impl<S: Source, A: Art> Browser<S, A> {
             },
             Moment::Sleep => {
                 self.log.line("the shade is down");
+                self.forget_waiting("the shade covers its loading state");
                 self.refresh.shade(true);
             }
             // A press that lifted the shade over a lit panel is the next
@@ -696,6 +703,7 @@ impl<S: Source, A: Art> Browser<S, A> {
             Moment::Connected => {
                 self.republish_audience();
                 self.republish_recommendations();
+                self.send_waiting();
             }
         }
     }
@@ -799,6 +807,7 @@ impl<S: Source, A: Art> Browser<S, A> {
     // through or the `Play` never started, so the page comes back and the
     // lights come up with it.
     fn presented(&mut self) {
+        self.forget_waiting("its loading state left the screen");
         // A curtain dims the room with no word from the `Player`, so a page
         // a `Play` never covered comes back up at the same pace.
         // Only a title's page fills the frame with its color. The home page is
@@ -858,6 +867,7 @@ impl<S: Source, A: Art> Browser<S, A> {
         next: Option<&Next>,
         recorded: bool,
     ) -> bool {
+        self.forget_waiting("a newer choice replaces it");
         let people = self.audience.current(self.clock).to_vec();
         self.did(format!("asked to play {}", selection.named()));
         let items = self.source.play(library, selection);
@@ -888,8 +898,6 @@ impl<S: Source, A: Art> Browser<S, A> {
             ));
             return false;
         }
-        // The work is read before the bus is borrowed, because the read
-        // wants the source and the publish holds a borrow of the bus.
         // A play that is not to be recorded names no work, as a trailer
         // names none, and the progress store then keeps it against the
         // `Player` alone.
@@ -899,12 +907,12 @@ impl<S: Source, A: Art> Browser<S, A> {
         };
         let next = next.map(|next| upnext::resumed(&mut self.source, next, &people));
         let files = lines::count(items.len(), "file");
-        let Some(bus) = &self.bus else {
+        if self.bus.is_none() {
             self.log.line(format!(
                 "{asked}: sent nothing, because this run has no bus"
             ));
             return true;
-        };
+        }
         // An older library operator names no topic, and the browser
         // then browses and starts nothing. The line in the pod log is
         // the only sign of the gap.
@@ -924,26 +932,20 @@ impl<S: Source, A: Art> Browser<S, A> {
                 return false;
             }
         };
-        // A request is an event, so it is not retained: a broker that
-        // held the last one would replay it to the operator on every
-        // reconnect.
-        bus.publish(
-            &self.play_topic,
-            play::payload(
-                library,
-                &items,
-                &people,
-                &identity,
-                start,
-                next.as_ref(),
-                &clock,
-            ),
-            false,
+        let payload = play::payload(
+            library,
+            &items,
+            &people,
+            &identity,
+            start,
+            next.as_ref(),
+            &clock,
         );
-        self.log.line(format!(
-            "{asked}: sent a request for {files} on {}",
-            self.play_topic
-        ));
+        self.send_request(waiting::Request {
+            payload,
+            asked,
+            files,
+        });
         true
     }
 

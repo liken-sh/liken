@@ -563,8 +563,10 @@ fn messages(bus: &FakeBus) -> Vec<Vec<u8>> {
         .expect("no test panics with the lock")
         .iter()
         .filter(|(topic, _, _)| topic == AUDIENCE_TOPIC)
-        .map(|(_, payload, retained)| {
-            assert!(retained, "the room is retained state");
+        .map(|(_, payload, kept)| {
+            let clears = payload.is_empty();
+            let want = if clears { Kept::Each } else { Kept::Last };
+            assert_eq!(*kept, want, "the room is state, and its clear must arrive");
             payload.clone()
         })
         .collect()

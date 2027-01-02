@@ -24,6 +24,12 @@ to one client in that client. For example, `media-operator` handles
 volume keys and publishes the volume level. Keep window libraries out
 of this crate so each client can use its own toolkit.
 
+`mqtt-client` connects to the broker and decides what an outage does to
+each message. A rule about the connection itself, such as the backoff
+or the pod's certificate, belongs there. The `Screen` rules say only
+whether a publish is retained, and the reader sends a retained one as
+`state` and any other as `event`.
+
 The crate provides the labels for track languages (`language`),
 subtitle roles (`tracks::subtitle`), and formats (`tracks::format`).
 The media browser uses them before playback, and

@@ -3,10 +3,12 @@
 // writes it to the progress store. `library-operator`'s `recommendations.go`
 // holds the same shape.
 //
-// The bus delivers a press at most once and drops one on a full queue. So
-// the browser keeps each press until its own copy of the store has it, draws
-// the page from it meanwhile, and publishes it again when a new session of
-// the bus starts. A press that arrives twice writes nothing twice.
+// The bus sends a press until the broker has it. But a broker without storage
+// loses what it retained when it restarts, and the progress role may not have
+// read the press by then. So the browser keeps each press until its own copy
+// of the store has it, draws the page from it meanwhile, and publishes it
+// again when a new session of the bus starts. A press that arrives twice
+// writes nothing twice.
 
 use media_screen::Bus;
 use serde_json::{Value, json};
@@ -164,7 +166,7 @@ impl Presses {
     }
 
     fn publish(&self, bus: &dyn Bus, press: &Press) {
-        bus.publish(&topic(&self.branch, &press.name), payload(press), true);
+        bus.record(&topic(&self.branch, &press.name), payload(press));
     }
 }
 

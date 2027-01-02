@@ -173,10 +173,11 @@ impl<S: Source, A: Art> Browser<S, A> {
 
     // A mark is retained, because the person presses once and nothing
     // repeats it: a progress role that is down reads it when it subscribes
-    // again.
+    // again. It is a record, so a mark that a person sets while the broker
+    // is away arrives once it is back.
     fn publish_mark(&self, topic: &str, payload: Vec<u8>) {
         if let Some(bus) = &self.bus {
-            bus.publish(topic, payload, true);
+            bus.record(topic, payload);
         }
     }
 }

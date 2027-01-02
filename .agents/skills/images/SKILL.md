@@ -261,6 +261,8 @@ build context. `media-operator/Dockerfile.screen` and
 4. In the build stage, copy the crate's source over the stub, and
    `touch` it so that cargo compiles it again:
    `COPY --from=media-screen src/ /media-screen/src/`.
+   Do steps 1 to 4 for each crate that the crate itself depends on by
+   path, too, as `media-screen` depends on `mqtt-client`.
 5. Build the consumer once on your workstation, and commit its
    `Cargo.lock`. The consumer's `Cargo.lock` records the crate and
    its dependencies, and the image builds with `--locked`, which fails

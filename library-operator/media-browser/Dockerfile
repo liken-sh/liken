@@ -1,7 +1,7 @@
 # The media browser's image: the Rust client, and the Wayland and Vulkan
 # libraries it opens by name on a real machine. The build context is this
-# directory, and brand/ and media-screen/ arrive as named build
-# contexts for the two path crates below. toolchains/ arrives as the
+# directory, and brand/, media-screen/, and mqtt-client/ arrive as named
+# build contexts for the path crates below. toolchains/ arrives as the
 # named build context toolchains, for the pinned cargo-auditable.
 
 FROM rust AS build
@@ -26,17 +26,20 @@ COPY --from=brand iced/Cargo.toml iced/Cargo.lock /brand/iced/
 # media-screen is a path dependency at the top of the repository, which the
 # build takes as a third build context named media-screen and copies to
 # /media-screen, the same way. The crate is a workspace of its own, so its
-# manifest holds its dependency versions too.
+# manifest holds its dependency versions too. media-screen depends on
+# mqtt-client, which arrives the same way.
 COPY --from=media-screen Cargo.toml /media-screen/
+COPY --from=mqtt-client Cargo.toml /mqtt-client/
 
 # A stub library and a stub binary for this crate, and stub libraries for
-# liken-iced and media-screen, give cargo something to compile the
+# liken-iced, media-screen, and mqtt-client, give cargo something to compile the
 # dependencies against. That build is the layer the image cache keeps.
-RUN mkdir -p src /brand/iced/src /media-screen/src \
+RUN mkdir -p src /brand/iced/src /media-screen/src /mqtt-client/src \
     && echo 'fn main() {}' > src/main.rs \
     && : > src/lib.rs \
     && : > /brand/iced/src/lib.rs \
-    && : > /media-screen/src/lib.rs
+    && : > /media-screen/src/lib.rs \
+    && : > /mqtt-client/src/lib.rs
 
 # cargo-auditable records the crate graph of the build in the binary's
 # `.dep-v0` section, so syft and Trivy list the crates from the image.
@@ -64,6 +67,7 @@ COPY --from=brand iced/src/ /brand/iced/src/
 COPY --from=brand liken.svg liken.css /brand/
 COPY --from=brand fonts/ /brand/fonts/
 COPY --from=media-screen src/ /media-screen/src/
+COPY --from=mqtt-client src/ /mqtt-client/src/
 
 # The release this build makes, for the `liken_build_info` gauge that
 # every process exports. The bake file at the top of the repository
@@ -88,7 +92,7 @@ COPY --from=notices cargo.sh /
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     touch src/main.rs src/lib.rs /brand/iced/src/*.rs \
-        /media-screen/src/lib.rs \
+        /media-screen/src/lib.rs /mqtt-client/src/lib.rs \
     && MEDIA_BROWSER_VERSION="$VERSION" cargo auditable build --release --locked \
     && sh /cargo.sh /notices
 

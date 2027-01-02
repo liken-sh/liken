@@ -1,15 +1,14 @@
-// Most tests here use no socket. `rumqttc`'s `Client::new` opens nothing:
-// it creates the request queue and returns a connection that the caller
-// drives. A test builds a client, passes `read` a fixed list of the events
-// a broker would send, and checks what reached the channel.
+// Most tests here use no socket. `mqtt_client::open` connects to nothing
+// until its connection runs. A test opens one, passes `receive` the events
+// that a broker would cause, and checks what reached the channel.
 
-use std::io::{Read, Write};
-use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use metrics::with_local_recorder;
 use metrics_util::debugging::{DebugValue, DebuggingRecorder, Snapshotter};
-use rumqttc::{ConnAck, ConnectReturnCode, Publish as Message};
+use mqtt_client::Message;
+use mqtt_client::fake_broker::{FakeBroker, Sent, Session};
 
 use super::*;
 use crate::Bus;
@@ -51,8 +50,7 @@ fn wiring() -> Wiring {
 }
 
 /// A [`Reader`] and its [`Threads`], set up as [`Reader::open`] sets them up
-/// but over a client with no socket, so every publish and subscribe stays in
-/// the request queue.
+/// but with a connection that nobody runs, so it has no session.
 fn reader() -> (Reader, Threads) {
     reader_over(wiring())
 }
@@ -63,7 +61,8 @@ fn reader_over(wiring: Wiring) -> (Reader, Threads) {
 }
 
 fn reader_reading(wiring: Wiring, client_topics: &[String]) -> (Reader, Threads) {
-    let (client, _) = Broker::new(MqttOptions::new("test", "localhost", 1883), QUEUE_DEPTH);
+    let options = Options::new("mqtt://localhost:1883", "test").expect("reading the address");
+    let (client, _, _) = mqtt_client::open(options);
     let (sender, moments) = mpsc::channel();
     let screen = Arc::new(Mutex::new(Screen::new(&wiring).reading(client_topics)));
     let threads = Threads {
@@ -78,6 +77,7 @@ fn reader_reading(wiring: Wiring, client_topics: &[String]) -> (Reader, Threads)
             moments,
             screen,
             threads: threads.clone(),
+            _open: oneshot::channel().0,
         },
         threads,
     )
@@ -101,21 +101,12 @@ fn counting_waker(threads: &Threads) -> Arc<AtomicUsize> {
     woken
 }
 
-fn read(threads: &Threads, events: impl Iterator<Item = Result<Event, ConnectionError>>) {
-    super::read(threads, events, |_| panic!("unexpected reconnect"));
-}
-
-fn incoming_publish(topic: &str, payload: &str, retain: bool) -> Event {
-    let mut message = Message::new(topic, QoS::AtMostOnce, payload.as_bytes().to_vec());
-    message.retain = retain;
-    Event::Incoming(Packet::Publish(message))
-}
-
-fn connack() -> Event {
-    Event::Incoming(Packet::ConnAck(ConnAck {
-        session_present: false,
-        code: ConnectReturnCode::Success,
-    }))
+fn incoming(topic: &str, payload: &str, retained: bool) -> Event {
+    Event::Message(Message {
+        topic: topic.into(),
+        payload: payload.into(),
+        retained,
+    })
 }
 
 #[test]
@@ -165,10 +156,10 @@ fn a_client_with_only_topics_of_its_own_opens_a_reader() {
 fn a_new_session_sends_the_client_a_connected_moment() {
     let (reader, threads) = reader();
 
-    read(&threads, [Ok(connack())].into_iter());
+    receive(&threads, Event::Connected);
 
-    // The panel request is a publish, so it goes to the request queue and
-    // not to the client.
+    // The panel request is a publish, so it goes to the broker and not to
+    // the client.
     assert_eq!(reader.drain(), [Moment::Connected]);
 }
 
@@ -201,24 +192,21 @@ fn a_session_marks_the_bus_connected() {
     let snapshotter = recorder.snapshotter();
 
     with_local_recorder(&recorder, || {
-        read(&threads, [Ok(connack())].into_iter());
+        receive(&threads, Event::Connected);
     });
 
     assert_eq!(gauge(&snapshotter, "media_bus_connected"), Some(1.0));
 }
 
 #[test]
-fn a_failed_session_marks_the_bus_not_connected() {
+fn the_end_of_a_session_marks_the_bus_not_connected() {
     let (_reader, threads) = reader();
     let recorder = DebuggingRecorder::new();
     let snapshotter = recorder.snapshotter();
 
     with_local_recorder(&recorder, || {
-        super::read(
-            &threads,
-            [Err(ConnectionError::RequestsDone)].into_iter(),
-            |_| {},
-        );
+        receive(&threads, Event::Connected);
+        receive(&threads, Event::Disconnected);
     });
 
     assert_eq!(gauge(&snapshotter, "media_bus_connected"), Some(0.0));
@@ -229,10 +217,7 @@ fn a_message_on_a_client_topic_reaches_the_client() {
     let owned = "liken/library/screens/default/player-1/watching";
     let (reader, threads) = reader_reading(wiring(), &[owned.into()]);
 
-    read(
-        &threads,
-        [Ok(incoming_publish(owned, "person-a", true))].into_iter(),
-    );
+    receive(&threads, incoming(owned, "person-a", true));
 
     assert_eq!(
         reader.drain(),
@@ -249,14 +234,13 @@ fn a_delivery_reaches_the_client_and_wakes_the_loop_once() {
     let (reader, threads) = reader();
     let woken = counting_waker(&threads);
 
-    read(
+    receive(
         &threads,
-        [Ok(incoming_publish(
+        incoming(
             STATUS,
             r#"{"displayName":"Player One","activity":"Idle"}"#,
             true,
-        ))]
-        .into_iter(),
+        ),
     );
 
     assert_eq!(reader.drain().len(), 1);
@@ -270,10 +254,7 @@ fn a_message_that_produces_no_moment_does_not_wake_the_loop() {
 
     // A retained message on the focus topic changes state and produces no
     // moment.
-    read(
-        &threads,
-        [Ok(incoming_publish(FOCUS, "player-1", true))].into_iter(),
-    );
+    receive(&threads, incoming(FOCUS, "player-1", true));
 
     assert!(reader.drain().is_empty());
     assert_eq!(woken.load(Ordering::SeqCst), 0);
@@ -283,66 +264,20 @@ fn a_message_that_produces_no_moment_does_not_wake_the_loop() {
 fn a_payload_that_is_not_json_sends_no_moment() {
     let (reader, threads) = reader();
 
-    read(
-        &threads,
-        [Ok(incoming_publish(EVENTS, "not json", false))].into_iter(),
-    );
+    receive(&threads, incoming(EVENTS, "not json", false));
 
     assert!(reader.drain().is_empty());
 }
 
 #[test]
-fn a_failed_session_does_not_stop_the_reader_loop() {
-    let (reader, threads) = reader();
-
-    let mut pauses = Vec::new();
-    super::read(
-        &threads,
-        [
-            Err(ConnectionError::RequestsDone),
-            Ok(incoming_publish(
-                STATUS,
-                r#"{"displayName":"Player One","activity":"Idle"}"#,
-                true,
-            )),
-        ]
-        .into_iter(),
-        |pause| pauses.push(pause),
-    );
-
-    assert_eq!(pauses.len(), 1);
-    assert!((RECONNECT_MIN / 2..=RECONNECT_MIN).contains(&pauses[0]));
-    assert_eq!(reader.drain().len(), 1);
-}
-
-#[test]
-fn an_event_the_reader_ignores_produces_no_moment() {
-    let (reader, threads) = reader();
-
-    read(
-        &threads,
-        [Ok(Event::Incoming(Packet::PingResp))].into_iter(),
-    );
-
-    assert!(reader.drain().is_empty());
-}
-
-#[test]
-fn a_delivery_after_the_client_dropped_its_reader_ends_the_thread() {
+fn a_message_after_the_client_dropped_its_reader_ends_the_thread() {
     let (reader, threads) = reader();
     drop(reader);
 
-    // The rules are gone, so the first event ends the loop.
-    read(
+    assert!(!receive(
         &threads,
-        [
-            Ok(incoming_publish(STATUS, r#"{"activity":"Idle"}"#, true)),
-            Ok(incoming_publish(STATUS, r#"{"activity":"Playing"}"#, true)),
-        ]
-        .into_iter(),
-    );
-
-    assert!(threads.screen().is_none());
+        incoming(STATUS, r#"{"activity":"Idle"}"#, true)
+    ));
 }
 
 #[test]
@@ -352,12 +287,10 @@ fn a_client_that_dropped_its_channel_ends_the_thread() {
     reader.moments = closed;
     drop(sender);
 
-    read(
+    assert!(!receive(
         &threads,
-        [Ok(incoming_publish(STATUS, r#"{"activity":"Idle"}"#, true))].into_iter(),
-    );
-
-    assert!(reader.drain().is_empty());
+        incoming(STATUS, r#"{"activity":"Idle"}"#, true)
+    ));
 }
 
 #[test]
@@ -368,38 +301,6 @@ fn sleep_sends_a_sleep_moment_back_to_the_client() {
     reader.sleep();
 
     assert_eq!(reader.drain(), [Moment::Sleep]);
-}
-
-#[test]
-fn the_reconnect_wait_doubles_up_to_the_ceiling() {
-    let waits: Vec<Duration> =
-        std::iter::successors(Some(RECONNECT_MIN), |wait| Some(next_backoff(*wait)))
-            .take(7)
-            .collect();
-
-    assert_eq!(waits, [1, 2, 4, 8, 16, 30, 30].map(Duration::from_secs));
-}
-
-/// Every screen loses its connection when the broker restarts. Each wait
-/// is random, between half the backoff and all of it, so the screens do
-/// not all connect again at the same moment.
-#[test]
-fn each_reconnect_wait_is_a_random_part_of_the_backoff() {
-    for backoff in [RECONNECT_MIN, Duration::from_secs(8), RECONNECT_MAX] {
-        let waits: Vec<Duration> = (0..20).map(|_| jitter(backoff)).collect();
-
-        assert!(
-            waits
-                .iter()
-                .all(|wait| *wait >= backoff / 2 && *wait <= backoff),
-            "the waits for a backoff of {backoff:?} are {waits:?}, want each between half of it and all of it"
-        );
-        assert!(
-            waits.iter().any(|wait| *wait != waits[0]),
-            "the waits for a backoff of {backoff:?} are all {:?}, want random waits",
-            waits[0]
-        );
-    }
 }
 
 const CLOCK_LIMIT: Duration = Duration::from_secs(5);
@@ -516,23 +417,6 @@ fn the_bus_client_uses_the_pod_namespace_and_trims_the_hostname() {
     );
 }
 
-/// One broker serves every namespace, and a Kubernetes name can contain a
-/// hyphen. An identifier that joined the namespace and the pod's name with
-/// a hyphen gave the pod `tv-left-idle` in `den` and the pod `left-idle` in
-/// `den-tv` one identifier, and the broker closed each one's session when
-/// the other connected. No Kubernetes name contains a slash.
-#[test]
-fn the_client_identifier_keeps_the_namespace_and_the_pod_apart() {
-    assert_eq!(
-        identifier("idle-screen", "den", "tv-left-idle\n"),
-        "idle-screen/den/tv-left-idle"
-    );
-    assert_eq!(
-        identifier("idle-screen", "den-tv", "left-idle"),
-        "idle-screen/den-tv/left-idle"
-    );
-}
-
 /// Without the namespace, two screens of one name in two namespaces would
 /// connect with one identifier, so the reader refuses to start rather than
 /// connect without it.
@@ -581,265 +465,153 @@ fn a_reader_accepts_a_waker_and_ends_with_the_client() {
     assert!(threads.screen().is_none());
 }
 
-/// A broker for one connection. The test drives it while the reader runs
-/// on its own thread, keeping the socket open until the reader drops.
-struct BrokerSession {
-    listener: TcpListener,
-    wanted: Vec<u8>,
+/// Opens a reader on `broker` that reconnects at once.
+fn reading(broker: &FakeBroker, client_topics: &[String]) -> Reader {
+    Reader::connect(
+        &Wiring {
+            bus_address: broker.address(),
+            ..wiring()
+        },
+        "idle-screen/default/player-1",
+        client_topics,
+        |options| options.backoff(Duration::from_millis(1), Duration::from_millis(1)),
+    )
+    .expect("the wiring has a broker address and topics")
 }
 
-fn fake_broker(wanted: Vec<u8>) -> (u16, BrokerSession) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("binding the fake broker to a port");
-    let port = listener.local_addr().unwrap().port();
-    (port, BrokerSession { listener, wanted })
+/// Waits until the client knows of its session.
+fn connected(reader: &Reader) {
+    assert_eq!(
+        reader.moments.recv_timeout(CLOCK_LIMIT),
+        Ok(Moment::Connected)
+    );
 }
 
-impl BrokerSession {
-    fn receive(self) -> Option<TcpStream> {
-        let mut client = crate::test_broker::accept(&self.listener);
-        // The client sends its queued packets only after the CONNACK.
-        let mut buffer = [0_u8; 1024];
-        assert!(client.read(&mut buffer).expect("reading CONNECT") > 0);
-        client
-            .write_all(&[0x20, 0x02, 0x00, 0x00])
-            .expect("writing the CONNACK");
-
-        let mut written = Vec::new();
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while let Some(remaining) = deadline.checked_duration_since(Instant::now()) {
-            client.set_read_timeout(Some(remaining)).ok()?;
-            let read = client.read(&mut buffer).ok()?;
-            if read == 0 {
-                break;
-            }
-            written.extend_from_slice(&buffer[..read]);
-            if written
-                .windows(self.wanted.len())
-                .any(|run| run == self.wanted)
-            {
-                return Some(client);
-            }
-        }
-        None
-    }
+/// The next message that the client publishes, and its topic.
+fn published(session: &mut Session) -> (String, Vec<u8>) {
+    let message = session.next_message().expect("the client disconnected");
+    (message.topic, message.payload)
 }
 
-/// One topic filter of a SUBSCRIBE packet: the two-byte length, the topic,
-/// and QoS 0, which this crate requests for every filter.
-fn subscribe_filter(topic: &str) -> Vec<u8> {
-    let mut wire = Vec::from((topic.len() as u16).to_be_bytes());
-    wire.extend(topic.as_bytes());
-    wire.push(0x00);
-    wire
+const AUDIENCE: &str = "liken/library/screens/default/player-1/watching";
+const PLAYS: &str = "liken/library/plays/default/requests";
+const MARK: &str = "liken/library/plays/default/mark-1/mark";
+
+#[test]
+fn a_session_subscribes_to_the_screens_topics_and_the_clients_own() {
+    let broker = FakeBroker::new();
+    let _reader = reading(&broker, &[AUDIENCE.into()]);
+
+    let mut session = broker.accept();
+
+    assert_eq!(session.client_id(), "idle-screen/default/player-1");
+    assert_eq!(
+        session.sent(),
+        Some(Sent::Subscribe(
+            [STATUS, PANEL, EVENTS, FOCUS, AUDIENCE]
+                .map(String::from)
+                .into()
+        ))
+    );
 }
 
 #[test]
-fn a_session_subscribes_to_the_clients_own_topics() {
-    let owned = "liken/library/screens/default/player-1/watching";
-    let (port, broker) = fake_broker(subscribe_filter(owned));
+fn a_clients_request_goes_out_on_the_readers_connection() {
+    let broker = FakeBroker::new();
+    let reader = reading(&broker, &[]);
+    let mut session = broker.accept();
+    connected(&reader);
 
-    let reader = Reader::open(
-        &Wiring {
-            bus_address: format!("mqtt://127.0.0.1:{port}"),
-            ..wiring()
-        },
-        "media-screen-test",
-        &[owned.into()],
-    )
-    .expect("Reader::open returned None for a wiring with a broker address");
+    reader.event(PLAYS, b"friday".to_vec()).unwrap();
 
-    let socket = broker.receive();
-    assert!(
-        socket.is_some(),
-        "the broker did not receive a subscribe to the client's own topic"
-    );
-    drop(reader);
-}
-
-/// One QoS 0 PUBLISH packet, with a remaining length under 128, which MQTT
-/// encodes in one byte.
-fn publish_packet(topic: &str, payload: &[u8], retained: bool) -> Vec<u8> {
-    let length = 2 + topic.len() + payload.len();
-    assert!(
-        length < 128,
-        "the remaining length is {length}, and this helper writes one byte, so it must be under 128"
-    );
-
-    let mut wire = vec![0x30 | u8::from(retained), length as u8];
-    wire.extend((topic.len() as u16).to_be_bytes());
-    wire.extend(topic.as_bytes());
-    wire.extend(payload);
-    wire
-}
-
-#[test]
-fn a_clients_own_publish_goes_out_on_the_readers_connection() {
-    let topic = "liken/library/plays/default/requests";
-    let payload = br#"{"list":"friday"}"#.to_vec();
-    let (port, broker) = fake_broker(publish_packet(topic, &payload, true));
-
-    let reader = Reader::open(
-        &Wiring {
-            bus_address: format!("mqtt://127.0.0.1:{port}"),
-            ..wiring()
-        },
-        "media-screen-test",
-        &[],
-    )
-    .expect("Reader::open returned None for a wiring with a broker address");
-
-    reader.publish(topic, payload, true);
-
-    let socket = broker.receive();
-    assert!(
-        socket.is_some(),
-        "the broker did not receive the publish on the reader's connection"
-    );
-    // The client passed the reader no topics, so its publish does not come
+    let request = session.next_message().unwrap();
+    assert_eq!(request.topic, PLAYS);
+    assert_eq!(request.payload, b"friday");
+    assert!(!request.retained);
+    // The client passed the reader no topics, so its request does not come
     // back to it.
-    assert!(
-        reader
-            .drain()
-            .iter()
-            .all(|moment| *moment == Moment::Connected)
-    );
-    drop(reader);
+    assert!(reader.drain().is_empty());
 }
 
-/// The client subscribes in plaintext to a broker named as `address`, with
-/// the fake broker's port after it.
-fn subscribes_in_plaintext(address: &str) {
-    let owned = "liken/library/screens/default/player-1/watching";
-    let (port, broker) = fake_broker(subscribe_filter(owned));
-
-    let reader = Reader::open(
-        &Wiring {
-            bus_address: format!("{address}:{port}"),
-            ..wiring()
-        },
-        "media-screen-test",
-        &[owned.into()],
-    )
-    .expect("Reader::open returned None for a wiring with a broker address");
-
-    let socket = broker.receive();
-    assert!(
-        socket.is_some(),
-        "the plaintext broker at {address}:{port} did not receive a subscribe"
-    );
-    drop(reader);
-}
-
+/// A person can choose something on a screen that has no session. The
+/// request to play is too old by the time the broker is back, and the mark
+/// that the person set is not.
 #[test]
-fn an_mqtt_url_connects_in_plaintext() {
-    subscribes_in_plaintext("mqtt://127.0.0.1");
-}
+fn an_outage_drops_a_request_and_keeps_a_mark_and_the_last_state() {
+    let broker = FakeBroker::new();
+    let reader = reading(&broker, &[]);
+    drop(broker.accept());
+    connected(&reader);
+    // The client dials again only after it knows that the session ended.
+    let dialing = broker.connection();
 
-#[test]
-fn an_address_with_no_scheme_opens_no_reader() {
-    let reader = Reader::open(
-        &Wiring {
-            bus_address: "127.0.0.1:1883".into(),
-            ..wiring()
-        },
-        "media-screen-test",
-        &[],
-    );
-
-    assert!(reader.is_none());
-}
-
-/// A broker that is down fails each attempt for the same reason, and the
-/// log has one line for it and not one at each retry. The log has a line
-/// when a session ends, when the reason changes, and when the client
-/// connects again after a failure, as the Go clients of the bus do.
-#[test]
-fn the_connection_log_writes_a_line_only_when_the_state_changes() {
-    #[derive(Debug)]
-    enum Step {
-        Connected,
-        Failed(&'static str),
+    for _ in 0..200 {
+        let refused = reader.event(PLAYS, b"friday".to_vec());
+        assert_eq!(refused, Err(Refused::Offline));
     }
-    let cases: &[(&str, &[Step], &[&str])] = &[
-        ("a first connect", &[Step::Connected], &[]),
-        (
-            "a broker that stays silent",
-            &[
-                Step::Failed("Network timeout"),
-                Step::Failed("Network timeout"),
-                Step::Failed("Network timeout"),
-            ],
-            &["the client cannot connect to the broker, and tries again: Network timeout"],
-        ),
-        (
-            "a reason that changes",
-            &[
-                Step::Failed("Network timeout"),
-                Step::Failed("I/O: Connection refused (os error 111)"),
-            ],
-            &[
-                "the client cannot connect to the broker, and tries again: Network timeout",
-                "the client cannot connect to the broker, and tries again: I/O: Connection refused (os error 111)",
-            ],
-        ),
-        (
-            "a session that ends, and attempts that fail for its reason",
-            &[
-                Step::Connected,
-                Step::Failed("Network timeout"),
-                Step::Failed("Network timeout"),
-                Step::Connected,
-            ],
-            &[
-                "the connection to the broker ended, and the client connects again: Network timeout",
-                "the client connected to the broker again",
-            ],
-        ),
-        (
-            "a session that ends, and attempts that fail for another reason",
-            &[
-                Step::Connected,
-                Step::Failed("Connection closed by peer abruptly"),
-                Step::Failed("Network timeout"),
-            ],
-            &[
-                "the connection to the broker ended, and the client connects again: Connection closed by peer abruptly",
-                "the client cannot connect to the broker, and tries again: Network timeout",
-            ],
-        ),
-    ];
-    for (name, steps, want) in cases {
-        let mut log = ConnectionLog::default();
-        let lines: Vec<String> = steps
-            .iter()
-            .filter_map(|step| match step {
-                Step::Connected => log.connected(),
-                Step::Failed(reason) => log.failed(reason),
-            })
-            .collect();
-        assert_eq!(lines, *want, "{name}");
-    }
-}
+    reader.record(MARK, b"watched".to_vec());
+    reader.state(AUDIENCE, b"ada".to_vec());
+    reader.state(AUDIENCE, b"ada and grace".to_vec());
+    let mut session = Session::over(dialing);
+    connected(&reader);
+    reader.event(PLAYS, b"saturday".to_vec()).unwrap();
 
-#[test]
-fn a_connect_after_a_failure_reaches_the_client() {
-    let (reader, threads) = reader();
-
-    let mut pauses = Vec::new();
-    super::read(
-        &threads,
+    assert!(matches!(session.sent(), Some(Sent::Subscribe(_))));
+    let mut sent = [(); 3].map(|()| published(&mut session));
+    sent.sort();
+    assert_eq!(
+        sent,
         [
-            Err(ConnectionError::RequestsDone),
-            Err(ConnectionError::RequestsDone),
-            Ok(connack()),
-            Err(ConnectionError::RequestsDone),
+            (MARK.into(), b"watched".to_vec()),
+            (PLAYS.into(), b"saturday".to_vec()),
+            (AUDIENCE.into(), b"ada and grace".to_vec()),
         ]
-        .into_iter(),
-        |delay| pauses.push(delay),
     );
+}
 
-    assert_eq!(reader.drain().len(), 1);
-    assert_eq!(pauses.len(), 3);
-    assert!((RECONNECT_MIN..=2 * RECONNECT_MIN).contains(&pauses[1]));
-    assert!((RECONNECT_MIN / 2..=RECONNECT_MIN).contains(&pauses[2]));
+/// A broker without storage loses what it retained when it restarts.
+#[test]
+fn a_panel_request_read_from_the_broker_goes_out_in_the_next_session() {
+    let broker = FakeBroker::new();
+    let reader = reading(&broker, &[]);
+    let mut session = broker.accept();
+    assert!(matches!(session.sent(), Some(Sent::Subscribe(_))));
+    session.publish(PANEL, r#"{"desire":"off"}"#, true);
+    connected(&reader);
+    assert_eq!(reader.moments.recv_timeout(CLOCK_LIMIT), Ok(Moment::Sleep));
+
+    drop(session);
+    let mut session = broker.accept();
+
+    assert_eq!(
+        published(&mut session),
+        (PANEL.into(), br#"{"desire":"off"}"#.to_vec())
+    );
+}
+
+/// A message that no session can have, such as one for a topic with a
+/// wildcard, is logged, and the connection stays.
+#[test]
+fn a_publish_that_the_client_refuses_ends_nothing() {
+    let broker = FakeBroker::new();
+    let reader = reading(&broker, &[]);
+    let mut session = broker.accept();
+    connected(&reader);
+
+    reader.state("den/#", b"lost".to_vec());
+    reader.state(AUDIENCE, b"ada".to_vec());
+
+    assert_eq!(published(&mut session), (AUDIENCE.into(), b"ada".to_vec()));
+}
+
+#[test]
+fn the_connection_ends_when_the_client_drops_its_reader() {
+    let broker = FakeBroker::new();
+    let reader = reading(&broker, &[]);
+    let mut session = broker.accept();
+    connected(&reader);
+
+    drop(reader);
+
+    assert_eq!(session.next_message(), None);
 }

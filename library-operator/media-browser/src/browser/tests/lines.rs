@@ -10,7 +10,7 @@ use super::*;
 use crate::log::Log;
 
 // The browser's log swapped for one that keeps its lines.
-fn kept<S: Source, A: Art>(browser: &mut Browser<S, A>) -> Rc<RefCell<Vec<String>>> {
+pub(super) fn kept<S: Source, A: Art>(browser: &mut Browser<S, A>) -> Rc<RefCell<Vec<String>>> {
     let (log, lines) = Log::kept();
     browser.log = log;
     lines

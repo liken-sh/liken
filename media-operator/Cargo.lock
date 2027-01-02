@@ -1891,11 +1891,10 @@ name = "media-screen"
 version = "0.1.0"
 dependencies = [
  "metrics",
- "rumqttc",
- "rustls",
+ "mqtt-client",
  "serde",
  "serde_json",
- "webpki-roots",
+ "tokio",
 ]
 
 [[package]]
@@ -2046,6 +2045,16 @@ name = "mpv-ipc"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "mqtt-client"
+version = "0.1.0"
+dependencies = [
+ "rumqttc",
+ "rustls",
+ "tokio",
+ "webpki-roots",
 ]
 
 [[package]]

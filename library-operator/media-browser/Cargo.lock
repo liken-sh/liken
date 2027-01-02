@@ -1872,11 +1872,10 @@ name = "media-screen"
 version = "0.1.0"
 dependencies = [
  "metrics",
- "rumqttc",
- "rustls",
+ "mqtt-client",
  "serde",
  "serde_json",
- "webpki-roots",
+ "tokio",
 ]
 
 [[package]]
@@ -2020,6 +2019,16 @@ checksum = "c43bc72de2af4ccf9054523f29f90a5d5358c7fa55b10cbed92de2208ba71191"
 dependencies = [
  "num-traits",
  "pxfm",
+]
+
+[[package]]
+name = "mqtt-client"
+version = "0.1.0"
+dependencies = [
+ "rumqttc",
+ "rustls",
+ "tokio",
+ "webpki-roots",
 ]
 
 [[package]]

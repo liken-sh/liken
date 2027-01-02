@@ -86,7 +86,7 @@ fn sent(bus: &FakeBus) -> Vec<serde_json::Value> {
         .lock()
         .expect("no test panics with the lock")
         .iter()
-        .filter(|(topic, _, retained)| topic.starts_with(RECOMMENDATIONS) && *retained)
+        .filter(|(topic, _, kept)| topic.starts_with(RECOMMENDATIONS) && *kept == Kept::Each)
         .map(|(_, payload, _)| serde_json::from_slice(payload).expect("the press is JSON"))
         .collect()
 }

@@ -166,7 +166,7 @@ impl<S: Source, A: Art> Browser<S, A> {
     }
 
     // Publish the presses the store does not have yet again. A session of the
-    // bus that starts can follow one that lost a press.
+    // bus that starts can be with a broker that lost a press in a restart.
     pub(super) fn republish_recommendations(&self) {
         if let Some(bus) = &self.bus {
             self.recommending.presses.republish(bus.as_ref());

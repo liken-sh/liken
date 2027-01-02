@@ -364,7 +364,7 @@ func TestAClientWithNoCertificateFileSaysSo(t *testing.T) {
 }
 
 // A pod reads its key and certificate from the credential bundle at the
-// path that the media-screen crate reads too.
+// path that the mqtt-client crate reads too.
 func TestAPodsDialerReadsTheFixedPaths(t *testing.T) {
 	dialer := podBrokerDialer("mqtts://bus.liken-system.svc")
 	if dialer.credentials != "/var/run/mqtt/certificate/credentialbundle.pem" {

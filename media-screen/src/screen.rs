@@ -345,7 +345,9 @@ impl Screen {
     /// restart does not change which remote controls this `Player`.
     ///
     /// The client publishes its panel request again, which restores it on
-    /// a broker that restarted. A client with no panel request publishes
+    /// a broker that restarted. `mqtt-client` sends a request again that
+    /// this client published, but it does not have one that this client
+    /// only read from the broker. A client with no panel request publishes
     /// none, because a reconnect is no reason to change the panel.
     pub fn connected(&mut self) -> Vec<Effect> {
         for focus in &mut self.focus {

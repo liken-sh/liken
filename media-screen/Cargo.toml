@@ -20,51 +20,31 @@ name = "media_screen"
 path = "src/lib.rs"
 
 [dependencies]
-rumqttc = { workspace = true }
-# An `mqtts://` bus address connects through rumqttc's rustls transport,
-# with a `ClientConfig` that this crate builds on the `aws-lc-rs`
-# provider. `prefer-post-quantum` makes that provider offer the hybrid key
-# exchange X25519MLKEM768 first, so a broker that supports ML-KEM
-# negotiates it, and a broker without ML-KEM negotiates a classical group
-# from the same list.
-rustls = { workspace = true }
-# The Mozilla roots, for an `mqtts://` broker that has no CA file in the
-# trust volume. The screen images have no system store of CA certificates.
-webpki-roots = { workspace = true }
+# mqtt-client connects to the broker, with the pod's certificate for an
+# `mqtts://` address, and decides what an outage does to each message.
+mqtt-client = { path = "../mqtt-client" }
+# The runtime of the thread that runs the connection.
+tokio = { version = "=1.55.0", default-features = false, features = ["macros", "rt", "sync"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # The crate sets its gauges through this facade and installs no
 # recorder. In a client that installs none, the values are discarded.
 metrics = { workspace = true }
 
+[dev-dependencies]
+# The broker of the tests, in the test's process.
+mqtt-client = { path = "../mqtt-client", features = ["fake-broker"] }
 # DebuggingRecorder keeps gauge values in memory, so a test reads them
 # with no mock.
-[dev-dependencies]
-# The test broker waits for a client with a deadline.
-rustix = { version = "=1.1.7", default-features = false, features = ["std", "event"] }
 metrics-util = { version = "=0.20.4", default-features = false, features = ["debugging"] }
-# The TLS tests make a CA, a broker certificate, and client certificates
-# in the test, so no key or certificate is in the repository and none
-# expires.
-rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
 
 # The crate is its own workspace, so its tests and coverage gate run
 # here. The versions are exact, so a client that links the crate
-# resolves the same rumqttc and serde that the crate's tests ran with.
+# resolves the same serde that the crate's tests ran with.
 [workspace]
 resolver = "3"
 
 [workspace.dependencies]
-# `use-rustls-no-provider` builds the rustls transport without rustls's
-# `ring` provider. The crate gives it the `aws-lc-rs` provider below.
-rumqttc = { version = "=0.25.1", default-features = false, features = ["use-rustls-no-provider"] }
-rustls = { version = "=0.23.49", default-features = false, features = [
-    "aws_lc_rs",
-    "prefer-post-quantum",
-    "std",
-    "tls12",
-] }
-webpki-roots = "=1.0.12"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 metrics = "=0.24.6"

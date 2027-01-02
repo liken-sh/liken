@@ -32,7 +32,7 @@ import (
 const clientServiceAccount = "media-client"
 
 // The projected volumes of a client pod. The mount paths are the ones
-// that busaddress.go and the media-screen crate read.
+// that busaddress.go and the mqtt-client crate read.
 const (
 	certificateVolumeName = "mqtt-certificate"
 	trustVolumeName       = "mqtt-trust"

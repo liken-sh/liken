@@ -83,9 +83,9 @@ flate2 = "=1.1.11"
 # the two clients of one contract hold the same rules. It also has the
 # names of a track's language, role, and format, which media-operator's
 # display draws too, so a track has one name on both screens. It brings
-# rumqttc, so this manifest names no broker client of its own. The crate
-# is a workspace of its own at the top of the repository, and it states
-# its dependency versions in its own Cargo.toml.
+# mqtt-client, so this manifest names no broker client of its own. Each of
+# the two crates is a workspace of its own at the top of the repository, and
+# states its dependency versions in its own Cargo.toml.
 media-screen = { path = "../../media-screen" }
 # The search fold decomposes every string (NFD) and drops the combining
 # marks, so "Brévelle" answers to "brevelle".

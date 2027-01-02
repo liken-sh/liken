@@ -147,7 +147,9 @@ retained state that it owns again, and the next status report of each
 running `Play` restores the rest. When the operator's write queue is
 full, its client drops the publish. On its next pass, the operator
 publishes again each `Player` status, key table, and clear that it
-dropped.
+dropped. A screen's client keeps the last `panel` request while it has
+no session, and sends it at the next one. It never sends a `focus/cycle`
+request later, because the press is too old by then.
 
 ## The topic base
 

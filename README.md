@@ -42,8 +42,8 @@ machine at a time. Each component's README links to its manual on
   receiver and TV and decides when to switch inputs or wake the room.
 - [`people-operator/`](people-operator/) defines the `Person` that
   the other operators use to refer to the people of a cluster.
-- [`media-screen/`](media-screen/) is the Rust crate with the message
-  bus code that the idle screen and the media browser share.
+- [`media-screen/`](media-screen/) is the Rust crate with the rules
+  that the idle screen and the media browser follow on the message bus.
 - [`progress-clock/`](progress-clock/) is the Rust crate that decides
   which of two positions in a film is newer.
 

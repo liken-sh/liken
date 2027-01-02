@@ -6,6 +6,9 @@
 name = "media-screen"
 license = "MIT"
 
+[depends]
+components = ["mqtt-client"]
+
 [[jobs]]
 name = "rust"
 toolchain = "rust"

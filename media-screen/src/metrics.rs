@@ -17,8 +17,8 @@ pub fn build_info(component: &str, version: &str) {
 
 /// Sets `media_bus_connected` to 1 while the MQTT session is up and to 0
 /// after it fails. [`crate::Reader::open`] sets it to 0 before the first
-/// session, and [`crate::reader::read`] sets it on every `ConnAck` and every
-/// connection error.
+/// session, and then the reader thread sets it at the start and at the end of
+/// each session.
 pub fn bus_connected(connected: bool) {
     metrics::gauge!("media_bus_connected").set(if connected { 1.0 } else { 0.0 });
 }

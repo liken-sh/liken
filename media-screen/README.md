@@ -1,11 +1,13 @@
 # media-screen
 
 A screen client displays content on a `Player`'s monitor while
-nothing is playing. It uses the `media-screen` Rust crate to handle
-MQTT and renders the screen with a toolkit of its choice.
+nothing is playing. It uses the `media-screen` Rust crate to follow
+the rules of a screen on the message bus, and renders the screen with a
+toolkit of its choice.
 
 The crate connects to the message bus of
-[`media-operator`](https://liken.sh/media/) and subscribes to one
+[`media-operator`](https://liken.sh/media/) through the
+[`mqtt-client`](../mqtt-client/) crate, and subscribes to one
 `Player`'s topics. It decides when the screen sleeps and which
 presses reach the client, and it publishes the client's requests. It
 opens no window and depends on no window library, so a client can
@@ -29,23 +31,15 @@ name on both screens.
   apply. `Screen` never opens a socket or reads a clock.
 - `reader` contains `Reader`, which runs the broker connection and
   the timers, and `Bus`, which a client drains each time its loop
-  wakes.
+  wakes. `Bus` also sends the client's own messages. A client says with
+  the call what an outage of the broker does to a message: `event` for a
+  request that nobody wants later, `state` for the present value of a
+  topic, and `record` for something that must arrive.
 - `wiring` reads the environment variables that `media-operator` sets,
   and `POD_NAMESPACE`, which a pod sets from the downward API. The
   reader puts the namespace in its client identifier, as
   `<prefix>/<namespace>/<pod>`, and stops the process when it has a
   broker address and no namespace.
-- `address` reads the broker address in `MEDIA_BUS_ADDRESS`, an
-  `mqtts://` or `mqtt://` URL. It refuses a value with no scheme, such
-  as `bus.liken-system.svc:1883`, as the Go clients do, and the screen
-  then runs with no bus.
-- `tls` connects to an `mqtts://` broker with rustls on the `aws-lc-rs`
-  provider, which offers the hybrid key exchange X25519MLKEM768 first.
-  The client presents the pod's key and certificate from the credential
-  bundle `/var/run/mqtt/certificate/credentialbundle.pem`, and checks
-  the broker against the CA in `/var/run/mqtt/trust/ca.crt`. It reads these
-  files again at each connection, because the kubelet renews the
-  certificate while the client runs.
 - `volume`, `panel`, and `status` define the payloads of the volume,
   panel, and status topics.
 - `metrics` reports the crate's gauges to the `metrics` recorder that

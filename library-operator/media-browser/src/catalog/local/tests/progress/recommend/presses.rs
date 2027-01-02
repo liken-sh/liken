@@ -3,14 +3,14 @@
 
 use std::cell::RefCell;
 
-use media_screen::{Bus, Moment, Waker};
+use media_screen::{Bus, Moment, Refused, Waker};
 use serde_json::Value;
 
 use super::*;
 
 // A bus that keeps every message it was given.
 #[derive(Debug, Default)]
-struct Sends(RefCell<Vec<(String, Value, bool)>>);
+struct Sends(RefCell<Vec<(String, Value)>>);
 
 impl Bus for Sends {
     fn drain(&self) -> Vec<Moment> {
@@ -19,25 +19,31 @@ impl Bus for Sends {
 
     fn sleep(&self) {}
 
-    fn publish(&self, topic: &str, payload: Vec<u8>, retained: bool) {
+    fn event(&self, _topic: &str, _payload: Vec<u8>) -> Result<(), Refused> {
+        panic!("an outage must not lose a press")
+    }
+
+    fn state(&self, _topic: &str, _payload: Vec<u8>) {
+        panic!("a press must go out until the broker has it")
+    }
+
+    fn record(&self, topic: &str, payload: Vec<u8>) {
         let payload = serde_json::from_slice(&payload).unwrap();
-        self.0
-            .borrow_mut()
-            .push((topic.to_string(), payload, retained));
+        self.0.borrow_mut().push((topic.to_string(), payload));
     }
 
     fn wake_on_delivery(&self, _wake: Waker) {}
 }
 
 impl Sends {
-    fn take(&self) -> Vec<(String, Value, bool)> {
+    fn take(&self) -> Vec<(String, Value)> {
         self.0.take()
     }
 
     // The last segment of each topic that a message went to.
     fn names(&self) -> Vec<String> {
         let last = |topic: String| topic.rsplit('/').next().unwrap().to_string();
-        self.take().into_iter().map(|(at, ..)| last(at)).collect()
+        self.take().into_iter().map(|(at, _)| last(at)).collect()
     }
 }
 
@@ -98,7 +104,6 @@ fn a_choice_sends_what_it_changes_and_the_page_shows_it_at_once() {
     );
     assert_eq!(desk.told(), ["di"]);
     let sends = desk.bus.take();
-    assert!(sends.iter().all(|(.., retained)| *retained));
     let (withdraw, recommend) = (&sends[0], &sends[1]);
     assert_eq!(withdraw.0, "base/recommendations/house/withdraw-den-v2");
     assert_eq!(withdraw.1["rows"].as_array().unwrap().len(), 2);
@@ -118,8 +123,8 @@ fn the_reader_s_source_reads_a_page_with_the_held_presses() {
     assert_eq!(page.to[0].person, "cy");
 }
 
-// The bus drops a message without a word, so a press goes out again with
-// each session until the store has it.
+// A broker that restarts can lose a press that it had, so a press goes out
+// again with each session until the store has it.
 #[test]
 fn a_press_goes_out_again_until_the_store_has_it() {
     let mut desk = Desk::new(&["ada"], |_| {});

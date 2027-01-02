@@ -8,8 +8,9 @@ what it is for and describes its calls.
 The crate runs inside the process of each program that links it
 through a path dependency. To list them, run
 `grep -rl --include=Cargo.toml mqtt-client .` at the top of the
-repository. A change here reaches each of them in the same commit, so
-run the tests of the crate and of each program.
+repository. `media-screen` links it for the idle screen and the media
+browser. A change here reaches each of them in the same commit, so run
+the tests of the crate and of each program.
 
 ## Design
 

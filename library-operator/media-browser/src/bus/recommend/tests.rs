@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use media_screen::{Moment, Waker};
+use media_screen::{Moment, Refused, Waker};
 
 use super::*;
 use crate::catalog::Pair;
@@ -18,7 +18,16 @@ impl Bus for Topics {
 
     fn sleep(&self) {}
 
-    fn publish(&self, topic: &str, _payload: Vec<u8>, _retained: bool) {
+    fn event(&self, topic: &str, _payload: Vec<u8>) -> Result<(), Refused> {
+        self.0.borrow_mut().push(topic.to_string());
+        Ok(())
+    }
+
+    fn state(&self, topic: &str, _payload: Vec<u8>) {
+        self.0.borrow_mut().push(topic.to_string());
+    }
+
+    fn record(&self, topic: &str, _payload: Vec<u8>) {
         self.0.borrow_mut().push(topic.to_string());
     }
 

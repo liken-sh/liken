@@ -41,14 +41,16 @@ mod starting;
 mod strip;
 mod upnext;
 mod volume;
+mod waiting;
 mod walls;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
+use media_screen::Refused;
 use media_screen::status::{Activity, Status};
 
 use super::*;
@@ -1154,8 +1156,19 @@ fn resting(movies: usize) -> Browser<Fake, NoArt> {
     browser.key("enter");
     browser
 }
+// What the browser said an outage does to a message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kept {
+    // Not at all: it matters only now.
+    No,
+    // The last one of its topic.
+    Last,
+    // Each one, until the broker has it.
+    Each,
+}
+
 // One message the browser published, as a test reads it back.
-type Published = (String, Vec<u8>, bool);
+type Published = (String, Vec<u8>, Kept);
 
 // The bus a test folds through: the moments the crate would deliver, and
 // the requests the browser publishes, with no socket under either.
@@ -1165,6 +1178,16 @@ struct FakeBus {
     sleeps: Arc<AtomicUsize>,
     woken: Arc<AtomicUsize>,
     published: Arc<Mutex<Vec<Published>>>,
+    offline: Arc<AtomicBool>,
+}
+
+impl FakeBus {
+    fn publish(&self, topic: &str, payload: Vec<u8>, kept: Kept) {
+        self.published
+            .lock()
+            .expect("no test panics with the lock")
+            .push((topic.to_string(), payload, kept));
+    }
 }
 
 impl Bus for FakeBus {
@@ -1176,11 +1199,20 @@ impl Bus for FakeBus {
         self.sleeps.fetch_add(1, Ordering::SeqCst);
     }
 
-    fn publish(&self, topic: &str, payload: Vec<u8>, retained: bool) {
-        self.published
-            .lock()
-            .expect("no test panics with the lock")
-            .push((topic.to_string(), payload, retained));
+    fn event(&self, topic: &str, payload: Vec<u8>) -> Result<(), Refused> {
+        if self.offline.load(Ordering::SeqCst) {
+            return Err(Refused::Offline);
+        }
+        self.publish(topic, payload, Kept::No);
+        Ok(())
+    }
+
+    fn state(&self, topic: &str, payload: Vec<u8>) {
+        self.publish(topic, payload, Kept::Last);
+    }
+
+    fn record(&self, topic: &str, payload: Vec<u8>) {
+        self.publish(topic, payload, Kept::Each);
     }
 
     fn wake_on_delivery(&self, _wake: Waker) {
@@ -1221,8 +1253,8 @@ fn requests(bus: &FakeBus) -> Vec<Vec<u8>> {
         .expect("no test panics with the lock")
         .iter()
         .filter(|(topic, _, _)| topic == PLAY_TOPIC)
-        .map(|(_, payload, retained)| {
-            assert!(!retained, "a request is an event");
+        .map(|(_, payload, kept)| {
+            assert_eq!(*kept, Kept::No, "a request is an event");
             payload.clone()
         })
         .collect()

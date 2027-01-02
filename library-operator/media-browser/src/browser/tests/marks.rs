@@ -38,15 +38,15 @@ fn marking() -> (Browser<Fake, NoArt>, FakeBus) {
 }
 
 // Every message the browser published under the plays branch, in order.
-fn marks(bus: &FakeBus) -> Vec<(String, serde_json::Value, bool)> {
+fn marks(bus: &FakeBus) -> Vec<(String, serde_json::Value, Kept)> {
     bus.published
         .lock()
         .expect("no test panics with the lock")
         .iter()
         .filter(|(topic, _, _)| topic.starts_with(PLAYS))
-        .map(|(topic, payload, retained)| {
+        .map(|(topic, payload, kept)| {
             let message = serde_json::from_slice(payload).expect("the mark is JSON");
-            (topic.clone(), message, *retained)
+            (topic.clone(), message, *kept)
         })
         .collect()
 }
@@ -92,7 +92,7 @@ fn mark_watched_on_a_films_page_publishes_a_retained_mark_for_the_room() {
                 "at": NOW,
                 "positionVersion":version,
             }),
-            true,
+            Kept::Each,
         )]
     );
     assert!(published_nothing(&bus));

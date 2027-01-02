@@ -363,11 +363,10 @@ name = "media-screen"
 version = "0.1.0"
 dependencies = [
  "metrics",
- "rumqttc",
- "rustls",
+ "mqtt-client",
  "serde",
  "serde_json",
- "webpki-roots",
+ "tokio",
 ]
 
 [[package]]

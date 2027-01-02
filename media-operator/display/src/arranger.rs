@@ -24,7 +24,7 @@ mod fakecompositor;
 pub mod link;
 pub mod protocol;
 
-/// The app_id of mpv's window. `playerArgv` in `player.go` passes the same
+/// The app_id of mpv's window. `player/src/arguments.rs` passes the same
 /// value to mpv as `--wayland-app-id`.
 pub const VIDEO: &str = "liken-media-video";
 

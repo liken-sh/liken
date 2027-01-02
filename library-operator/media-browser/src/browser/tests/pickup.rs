@@ -50,18 +50,18 @@ fn topics(bus: &FakeBus) -> Vec<String> {
 }
 
 // The one message the browser published under the plays branch.
-fn the_mark(bus: &FakeBus) -> (String, serde_json::Value, bool) {
+fn the_mark(bus: &FakeBus) -> (String, serde_json::Value, Kept) {
     let published = bus.published.lock().expect("no test panics with the lock");
     let marks: Vec<_> = published
         .iter()
         .filter(|(topic, _, _)| topic.starts_with(PLAYS))
         .collect();
     assert_eq!(marks.len(), 1, "one press is one mark");
-    let (topic, payload, retained) = marks[0];
+    let (topic, payload, kept) = marks[0];
     (
         topic.clone(),
         serde_json::from_slice(payload).expect("the mark is JSON"),
-        *retained,
+        *kept,
     )
 }
 
@@ -81,11 +81,11 @@ fn pick_up_here_publishes_one_retained_list_of_the_earlier_episodes_and_then_the
 
     pick_up(&mut browser);
 
-    let (topic, message, retained) = the_mark(&bus);
+    let (topic, message, kept) = the_mark(&bus);
     let version = message["positionVersion"].as_str().unwrap();
     assert_eq!(topic, format!("{PLAYS}/mark-den-{version}/mark"));
     assert!(published(&bus)["clock"].as_str().unwrap() > version);
-    assert!(retained);
+    assert_eq!(kept, Kept::Each);
     assert_eq!(
         message,
         serde_json::json!({
@@ -162,8 +162,8 @@ fn a_list_that_clears_later_episodes_publishes_them_in_the_same_mark() {
         play: the_third(),
     });
 
-    let (_, message, retained) = the_mark(&bus);
-    assert!(retained);
+    let (_, message, kept) = the_mark(&bus);
+    assert_eq!(kept, Kept::Each);
     assert_eq!(
         message["episodes"],
         serde_json::json!([

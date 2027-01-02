@@ -210,7 +210,13 @@ mod tests {
             self.slept.fetch_add(1, Ordering::SeqCst);
         }
 
-        fn publish(&self, _topic: &str, _payload: Vec<u8>, _retained: bool) {}
+        fn event(&self, _topic: &str, _payload: Vec<u8>) -> Result<(), media_screen::Refused> {
+            Ok(())
+        }
+
+        fn state(&self, _topic: &str, _payload: Vec<u8>) {}
+
+        fn record(&self, _topic: &str, _payload: Vec<u8>) {}
 
         fn wake_on_delivery(&self, _wake: media_screen::Waker) {}
     }

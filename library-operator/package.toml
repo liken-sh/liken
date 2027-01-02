@@ -117,7 +117,7 @@ name = "library-operator-media-browser"
 description = "The media browser, which shows a namespace's catalog on a Player's screen and starts playback, on the vulkan image."
 context = "media-browser"
 file = "media-browser/Dockerfile"
-contexts = { brand = "brand", media-screen = "media-screen", notices = "notices", toolchains = "toolchains" }
+contexts = { brand = "brand", media-screen = "media-screen", mqtt-client = "mqtt-client", notices = "notices", toolchains = "toolchains" }
 smoke = "library-operator/smoke/library-operator-media-browser.sh"
 
 # The image of `appearances` builds on the ffmpeg base and pulls the face

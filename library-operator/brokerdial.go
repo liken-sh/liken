@@ -27,8 +27,8 @@ import (
 )
 
 // The paths of a client's key and certificate, and of the broker's CA, in
-// each pod that connects over mqtts://. The media-screen crate of the
-// media browser reads the same paths.
+// each pod that connects over mqtts://. The mqtt-client crate, which the
+// media browser connects with, reads the same paths.
 //
 // The podCertificate projection writes the key and the certificate chain
 // into one file, at its credentialBundlePath: a PRIVATE KEY block, then

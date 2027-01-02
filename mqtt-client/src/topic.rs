@@ -12,10 +12,21 @@ pub const MAX_MESSAGE: usize = 1024 * 1024;
 /// MQTT 3.1.1 section 1.5.3 gives the length of a string two bytes.
 const MAX_TOPIC: usize = 65_535;
 
+/// Whether a broker may end the session over this character in a topic. MQTT
+/// 3.1.1 section 1.5.3 forbids U+0000, and lets a broker refuse the other
+/// control characters and the code points that Unicode gives to no character.
+/// Mosquitto refuses all of them.
+fn ends_the_session(character: char) -> bool {
+    let code = u32::from(character);
+    character.is_control() || (0xfdd0..=0xfdef).contains(&code) || code & 0xfffe == 0xfffe
+}
+
 /// Checks a topic that the client publishes on or reads.
 pub(crate) fn check(topic: &str, payload: usize) -> Result<(), Refused> {
-    let allowed =
-        !topic.is_empty() && topic.len() <= MAX_TOPIC && !topic.contains(['+', '#', '\0']);
+    let allowed = !topic.is_empty()
+        && topic.len() <= MAX_TOPIC
+        && !topic.contains(['+', '#'])
+        && !topic.contains(ends_the_session);
     if !allowed {
         return Err(Refused::Topic(topic.to_string()));
     }
@@ -28,8 +39,9 @@ pub(crate) fn check(topic: &str, payload: usize) -> Result<(), Refused> {
 
 /// Checks a filter of a subscription.
 pub(crate) fn check_filter(filter: &str) -> Result<(), Refused> {
-    let allowed =
-        rumqttc::valid_filter(filter) && filter.len() <= MAX_TOPIC && !filter.contains('\0');
+    let allowed = rumqttc::valid_filter(filter)
+        && filter.len() <= MAX_TOPIC
+        && !filter.contains(ends_the_session);
     match allowed {
         true => Ok(()),
         false => Err(Refused::Topic(filter.to_string())),
@@ -66,6 +78,53 @@ mod tests {
         let long = "a".repeat(MAX_TOPIC + 1);
         for topic in ["", "a/+/b", "a/#", "a\0b", &long] {
             assert_eq!(check(topic, 0), Err(Refused::Topic(topic.into())));
+        }
+    }
+
+    // A character at each end of every range that Mosquitto ends the session
+    // over, in `mosquitto_validate_utf8`.
+    const REFUSED: [char; 12] = [
+        '\0',
+        '\u{1}',
+        '\n',
+        '\u{1f}',
+        '\u{7f}',
+        '\u{80}',
+        '\u{9f}',
+        '\u{fdd0}',
+        '\u{fdef}',
+        '\u{fffe}',
+        '\u{1ffff}',
+        '\u{10ffff}',
+    ];
+
+    #[test]
+    fn a_character_that_ends_the_session_is_refused_in_a_topic_and_in_a_filter() {
+        for refused in REFUSED {
+            let topic = format!("den/{refused}/status");
+
+            assert_eq!(check(&topic, 0), Err(Refused::Topic(topic.clone())));
+            assert_eq!(check_filter(&topic), Err(Refused::Topic(topic.clone())));
+        }
+    }
+
+    // The characters beside those ranges, which a broker takes.
+    #[test]
+    fn a_character_that_a_broker_takes_is_allowed_in_a_topic_and_in_a_filter() {
+        for allowed in [
+            ' ',
+            '~',
+            '\u{a0}',
+            'é',
+            '\u{fdcf}',
+            '\u{fdf0}',
+            '\u{fffd}',
+            '\u{10000}',
+        ] {
+            let topic = format!("den/{allowed}/status");
+
+            assert_eq!(check(&topic, 0), Ok(()), "{topic:?}");
+            assert_eq!(check_filter(&topic), Ok(()), "{topic:?}");
         }
     }
 

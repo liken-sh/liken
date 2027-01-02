@@ -190,8 +190,8 @@ sent mark with the mark. The totals of a store and the two
 `Catalog` goes, and the next `Catalog` of the namespace replaces them.
 
 A broker that runs with persistence off and restarts holds no retained
-message, and a publish that a client makes while it is disconnected is
-dropped. So the operator publishes each of its retained topics again
+message, and a publish that the operator makes while it is disconnected
+is dropped. So the operator publishes each of its retained topics again
 after every connect to the broker, the first one included: the pass that
 the connect starts publishes the `refresh`, `audience`, `final`, and
 `forget` topics with the payload it last published on each, so a
@@ -199,6 +199,10 @@ the connect starts publishes the `refresh`, `audience`, `final`, and
 drops a publish when its write queue is full, for example while the
 broker falls behind on a burst of many topics. The operator publishes a
 dropped topic again on its next pass, which runs within ten seconds.
+
+The media browser keeps a mark and a recommendation until the broker
+confirms them. It keeps a play request only while the loading screen of
+that choice stands.
 
 A message that a sender publishes once is not dropped on a full queue.
 The publish waits for room: an outside play of the Jellyfin backfill
@@ -463,6 +467,12 @@ and publishes it here, and the operator joins each path to the
 an event and is not retained: a broker that held the last one would
 replay it to the operator on every reconnect.
 
+A browser that has no session with the broker keeps the request while
+the loading screen of that choice stands, and sends it once when a
+session starts. It forgets the request when the person presses back or
+chooses something else, or when the screen goes to sleep. Each of these
+has a line in the browser's log.
+
 The operator names the topic on the browser container as
 `LIBRARY_PLAY_TOPIC`. The `Player` comes from the topic and never from
 the payload, so a request cannot name a `Player` other than the one
@@ -554,7 +564,9 @@ browser republishes what it holds whenever its bus session starts,
 under the stamp the message already carries, because a reconnect is
 not a press. When the answer lapses, three hours after the last press,
 the browser publishes the empty payload, which drops the retained
-message.
+message. The browser sends the empty payload again until the broker
+acknowledges it, so an answer that lapses during an outage is cleared
+after it.
 
 The browser acts on a retained delivery alone, which is the broker's
 catch-up on the subscription. A live delivery is the echo of its own
@@ -711,7 +723,10 @@ A mark can also name a list of a series' episodes, which
 publishes: see [a list of episodes](#a-list-of-episodes).
 
 The mark is retained, because the person pressed once and nothing
-repeats the press. A progress role that is down when the person
+repeats the press. The browser publishes it at QoS 1, and sends it again
+until the broker acknowledges it, so a mark that a person sets during an
+outage of the broker arrives after it. A browser that restarts during
+the outage loses the mark. A progress role that is down when the person
 presses reads the mark when it subscribes again. The progress role
 clears the topic 24 hours after `at`, once it has recorded the mark.
 A mark it reads after those 24 hours, it records and clears at once.
