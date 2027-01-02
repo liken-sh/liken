@@ -68,8 +68,7 @@ fn session<T>(
         .enable_all()
         .build()
         .map_err(|error| error.to_string())?;
-    // The runtime drops the connection when it ends, also one that never reached the broker.
-    runtime.block_on(async {
+    let done = runtime.block_on(async {
         let (client, events, connection) = mqtt_client::open(options);
         drop(events);
         tokio::spawn(connection.run());
@@ -87,7 +86,11 @@ fn session<T>(
                 "the broker did not answer within {}", crate::job::length(time))),
             error = ended(ending) => Err(error),
         }
-    })
+    });
+    // This drops the connection, also one that never reached the broker. It waits for no name
+    // lookup that is under way, as the drop of the runtime would.
+    runtime.shutdown_background();
+    done
 }
 
 /// Waits until the container is told to stop.

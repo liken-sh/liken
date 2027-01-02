@@ -51,15 +51,23 @@ A client that keeps its connection open dials again when the
 connection ends. After a failed attempt it waits a second, and the wait
 doubles after each failure up to 30 seconds. A random part shortens
 each wait by up to half, so the clients of a cluster do not all dial
-at the same moment after the broker restarts. Each attempt has a limit:
-a TCP connect that nothing answers ends after at most 10 seconds, and an
-attempt that reaches the broker and gets no `CONNACK` ends after about a
-minute at most. A broker pod that is alive answers the connect in
-milliseconds. When the broker's pod is replaced, a dial can go to the
-old pod's address before kube-proxy removes it, and no answer comes. The
-limit ends that dial, and the next dial goes to the new pod. When the
-operator loses its Lease or shuts down while its client waits for a
-`CONNACK`, the client closes the connection at once.
+at the same moment after the broker restarts.
+
+Each attempt has a limit. A client in Rust, such as the media browser,
+has one limit for the TCP connect, the TLS handshake, and the `CONNACK`
+together: 3 seconds for the first attempt after a session, 5 seconds for
+the second, and 10 seconds for each later one. The longer limits are for
+a slow machine or a slow link. In a client in Go, such as the operator,
+a TCP connect that nothing answers ends after 5 seconds, and an attempt
+that reaches the broker and gets no `CONNACK` ends after about a minute
+at most.
+
+A broker pod that is alive answers the connect in milliseconds. When the
+broker's pod is replaced, a dial can go to the old pod's address before
+kube-proxy removes it, and no answer comes. The limit ends that dial,
+and the next dial goes to the new pod. When the operator loses its Lease
+or shuts down while its client waits for a `CONNACK`, the client closes
+the connection at once.
 
 A client sends a `PINGREQ` on a connection that is quiet, and it closes
 the connection and dials again when the broker does not answer. So a
@@ -205,6 +213,9 @@ What an outage does to a message depends on the sender:
 * The progress role reads the message that an answer is for again after
   each connect, because that message is retained. So a `recorded` mark
   or a `forgotten` answer that did not reach the broker goes out then.
+* The media browser keeps a mark and a recommendation until the broker
+  confirms them. It keeps a play request only while the loading screen
+  of that choice stands.
 
 A message that a sender publishes once is not dropped while the broker
 falls behind. The publish waits for room: an outside play of the
@@ -468,6 +479,12 @@ and publishes it here, and the operator joins each path to the
 an event and is not retained: a broker that held the last one would
 replay it to the operator on every reconnect.
 
+A browser that has no session with the broker keeps the request while
+the loading screen of that choice stands, and sends it once when a
+session starts. It forgets the request when the person presses back or
+chooses something else, or when the screen goes to sleep. Each of these
+has a line in the browser's log.
+
 The operator names the topic on the browser container as
 `LIBRARY_PLAY_TOPIC`. The `Player` comes from the topic and never from
 the payload, so a request cannot name a `Player` other than the one
@@ -559,7 +576,9 @@ browser republishes what it holds whenever its bus session starts,
 under the stamp the message already carries, because a reconnect is
 not a press. When the answer lapses, three hours after the last press,
 the browser publishes the empty payload, which drops the retained
-message.
+message. The browser sends the empty payload again until the broker
+acknowledges it, so an answer that lapses during an outage is cleared
+after it.
 
 The browser acts on a retained delivery alone, which is the broker's
 catch-up on the subscription. A live delivery is the echo of its own
@@ -716,7 +735,10 @@ A mark can also name a list of a series' episodes, which
 publishes: see [a list of episodes](#a-list-of-episodes).
 
 The mark is retained, because the person pressed once and nothing
-repeats the press. A progress role that is down when the person
+repeats the press. The browser publishes it at QoS 1, and sends it again
+until the broker acknowledges it, so a mark that a person sets during an
+outage of the broker arrives after it. A browser that restarts during
+the outage loses the mark. A progress role that is down when the person
 presses reads the mark when it subscribes again. The progress role
 clears the topic 24 hours after `at`, once it has recorded the mark.
 A mark it reads after those 24 hours, it records and clears at once.

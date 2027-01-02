@@ -94,6 +94,7 @@ updates:
   - package-ecosystem: cargo
     directories:
       - /astrophotography-operator/frames
+      - /audio-operator/capture
       - /audio-operator/daemons
       - /audio-operator/realtime
       - /brand/iced
@@ -101,6 +102,7 @@ updates:
       - /celestial/sky
       - /display-operator/capture
       - /display-operator/compositor
+      - /evdev
       - /kubernetes/metricsport
       - /kubernetes/podtls
       - /kubernetes/supervise
@@ -116,6 +118,7 @@ updates:
       - /library-operator/work
       - /media-operator
       - /media-operator/player
+      - /media-operator/sidecar
       - /media-screen
       - /midi-operator
       - /midi-operator/chord
