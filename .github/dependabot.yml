@@ -97,6 +97,7 @@ updates:
       - /brand/iced
       - /celestial/plate-solver
       - /celestial/sky
+      - /evdev
       - /kubernetes/metricsport
       - /library-operator/appearances
       - /library-operator/media-browser

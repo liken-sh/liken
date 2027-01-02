@@ -15,8 +15,7 @@ name = "studio-control"
 path = "src/main.rs"
 
 [lints.rust]
-# The keyboard asks the kernel for its keys with two ioctls, and no crate has them.
-unsafe_code = "deny"
+unsafe_code = "forbid"
 
 [features]
 # The API server of the tests. The tests of this crate use it through the
@@ -26,6 +25,8 @@ fake-api = []
 [dependencies]
 # The names of chords, which the bass reads too.
 chord = { path = "../../midi-operator/chord" }
+# The keyboard of the studio.
+evdev = { path = "../../evdev" }
 # The objects of the Kubernetes API.
 recording = { path = "../recording" }
 # The line that the screen reads.

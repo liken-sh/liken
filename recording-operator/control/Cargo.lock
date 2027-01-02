@@ -452,6 +452,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "evdev"
+version = "0.1.0"
+dependencies = [
+ "rustix",
+ "tokio",
+]
+
+[[package]]
 name = "event-listener"
 version = "5.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1766,6 +1774,7 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "chord",
+ "evdev",
  "flate2",
  "form_urlencoded",
  "futures",

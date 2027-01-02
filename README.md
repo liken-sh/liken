@@ -106,6 +106,8 @@ machine at a time. Each component's README links to its manual on
 
 - [`kubernetes/`](kubernetes/) is the Go module that the operators
   import to read, write, and watch Kubernetes objects.
+- [`evdev/`](evdev/) is the Rust crate that reads keyboards and game
+  controllers.
 - [`vulkan/`](vulkan/), [`vaapi/`](vaapi/), [`ffmpeg/`](ffmpeg/),
   [`mpv/`](mpv/), and [`weston/`](weston/) are the base images of the
   screens, players, and compositor. Each one is built `FROM scratch`

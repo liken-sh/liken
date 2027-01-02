@@ -14,7 +14,7 @@ license = "MIT"
 # screen draws with brand's liken-iced crate and its font, and with the
 # image of fonts for every other script.
 [depends]
-components = ["brand", "fonts", "kubernetes", "midi-operator", "notices", "studio-operator", "toolchains", "vulkan"]
+components = ["brand", "evdev", "fonts", "kubernetes", "midi-operator", "notices", "studio-operator", "toolchains", "vulkan"]
 
 [docs]
 prefix = "recording"
@@ -200,5 +200,5 @@ name = "recording-operator-control"
 description = "studio-control, which reads the keyboard of a studio, says what its screen shows, and starts and stops its MIDI clock."
 context = "control"
 file = "control/Dockerfile"
-contexts = { chord = "midi-operator/chord", notices = "notices", recording = "recording-operator/recording", screen-contract = "recording-operator/screen-contract", toolchains = "toolchains" }
+contexts = { chord = "midi-operator/chord", evdev = "evdev", notices = "notices", recording = "recording-operator/recording", screen-contract = "recording-operator/screen-contract", toolchains = "toolchains" }
 smoke = "recording-operator/smoke/recording-operator-control.sh"

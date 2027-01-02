@@ -8,7 +8,6 @@ use std::task::Context;
 use tokio::io::{AsyncWriteExt, DuplexStream, ReadBuf, duplex};
 use tokio::task::JoinHandle;
 
-use super::node::has;
 use super::*;
 use crate::keys::{
     BACKSPACE, KeyPress, LEFT_SHIFT, LETTERS, N, NextField, RIGHT, RIGHT_SHIFT, SPACE_BAR,
@@ -186,9 +185,7 @@ async fn which_presses_the_keyboard_sends() {
 fn every_mask_has_the_space_bar_and_the_shift_keys() {
     let letters = LETTERS.map(|(_, code)| code);
     for codes in [&[][..], &[47, 34], &letters] {
-        let sent: Vec<u16> = (0..96 * 8)
-            .filter(|code| has(&mask(codes), *code))
-            .collect();
+        let sent: Vec<u16> = (0..96 * 8).filter(|code| mask(codes).has(*code)).collect();
         let mut want = [codes, &[SPACE_BAR, LEFT_SHIFT, RIGHT_SHIFT]].concat();
         want.sort_unstable();
         assert_eq!(sent, want);

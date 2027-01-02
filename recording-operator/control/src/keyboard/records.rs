@@ -1,18 +1,14 @@
-//! The records of an input device: the kernel's `struct input_event`, with a time, a type, a
-//! code, and a value.
+//! The presses among the events of a keyboard.
 
 use std::io;
-use std::pin::Pin;
 use std::task::{Context, Poll, ready};
 
-use tokio::io::{AsyncRead, ReadBuf};
+use evdev::{Kind, Record};
 
 use super::Node;
 use crate::keys::{BACKSPACE, KeyPress, LEFT_SHIFT, REPEATING, RIGHT_SHIFT};
 
-const SIZE: usize = 24;
-
-const KEY_EVENT: u16 = 1;
+const KEY_EVENT: u16 = Kind::Keys.number();
 const RELEASED: i32 = 0;
 const PRESSED: i32 = 1;
 /// The kernel repeats a key while somebody holds it.
@@ -32,10 +28,8 @@ struct Shift {
 impl Shift {
     /// Takes a record, and returns the key that somebody pressed. The shift keys are never
     /// sent alone.
-    fn press(&mut self, record: &[u8; SIZE]) -> Option<KeyPress> {
-        let kind = u16::from_le_bytes([record[16], record[17]]);
-        let code = u16::from_le_bytes([record[18], record[19]]);
-        let value = i32::from_le_bytes([record[20], record[21], record[22], record[23]]);
+    fn press(&mut self, record: Record) -> Option<KeyPress> {
+        let Record { kind, code, value } = record;
         match (kind, code, value) {
             // The release of a shift key can be one of the lost events.
             (0, DROPPED, _) => *self = Self::default(),
@@ -59,46 +53,29 @@ impl Shift {
 
 /// Reads the records of a node.
 pub(super) struct Records {
-    node: Box<dyn Node>,
-    /// What was read of some records, and how much of it is there and done.
-    held: [u8; 32 * SIZE],
-    filled: usize,
-    done: usize,
+    records: evdev::Records<Box<dyn Node>>,
     shift: Shift,
 }
 
 impl Records {
     pub fn of(node: Box<dyn Node>) -> Self {
         Self {
-            node,
-            held: [0; 32 * SIZE],
-            filled: 0,
-            done: 0,
+            records: evdev::Records::of(node),
             shift: Shift::default(),
         }
     }
 
     pub fn allow(&self, codes: &[u16]) -> io::Result<()> {
-        self.node.allow(codes)
+        self.records.node().allow(codes)
     }
 
     /// Returns the next key that somebody presses.
     pub fn poll_press(&mut self, context: &mut Context<'_>) -> Poll<io::Result<KeyPress>> {
         loop {
-            while let Some((record, _)) = self.held[self.done..self.filled].split_first_chunk() {
-                self.done += SIZE;
-                if let Some(key) = self.shift.press(record) {
-                    return Poll::Ready(Ok(key));
-                }
+            let record = ready!(self.records.poll_next(context))?;
+            if let Some(key) = self.shift.press(record) {
+                return Poll::Ready(Ok(key));
             }
-            self.held.copy_within(self.done..self.filled, 0);
-            (self.filled, self.done) = (self.filled - self.done, 0);
-            let mut space = ReadBuf::new(&mut self.held[self.filled..]);
-            ready!(Pin::new(&mut self.node).poll_read(context, &mut space))?;
-            if space.filled().is_empty() {
-                return Poll::Ready(Err(io::ErrorKind::UnexpectedEof.into()));
-            }
-            self.filled += space.filled().len();
         }
     }
 }

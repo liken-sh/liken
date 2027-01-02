@@ -21,17 +21,19 @@ ENV RUSTFLAGS="-C target-feature=+crt-static"
 # layer with the compiled dependencies. --locked fails the build when
 # Cargo.lock needs a change. rust-toolchain.toml stays out, because rustup
 # would download the components that only the tests need. The crates chord,
-# recording, and screen-contract are path dependencies outside this directory,
-# and have the same paths relative to /studio/control here.
+# evdev, recording, and screen-contract are path dependencies outside this
+# directory, and have the same paths relative to /studio/control here.
 WORKDIR /studio/control
 COPY Cargo.toml Cargo.lock ./
 COPY --from=chord Cargo.toml /midi-operator/chord/
+COPY --from=evdev Cargo.toml /evdev/
 COPY --from=recording Cargo.toml /studio/recording/
 COPY --from=screen-contract Cargo.toml /studio/screen-contract/
-RUN mkdir -p src /midi-operator/chord/src /studio/recording/src /studio/screen-contract/src \
+RUN mkdir -p src /midi-operator/chord/src /evdev/src /studio/recording/src /studio/screen-contract/src \
     && echo 'fn main() {}' > src/main.rs \
     && : > src/lib.rs \
     && : > /midi-operator/chord/src/lib.rs \
+    && : > /evdev/src/lib.rs \
     && : > /studio/recording/src/lib.rs \
     && : > /studio/screen-contract/src/lib.rs
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
@@ -41,6 +43,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 
 COPY src/ src/
 COPY --from=chord src/ /midi-operator/chord/src/
+COPY --from=evdev src/ /evdev/src/
 COPY --from=recording src/ /studio/recording/src/
 COPY --from=screen-contract src/ /studio/screen-contract/src/
 COPY static-libc.sh /
@@ -51,8 +54,8 @@ COPY --from=notices cargo.sh /
 # mount exists only during the RUN that mounts it.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
-    touch src/main.rs src/lib.rs /midi-operator/chord/src/lib.rs /studio/recording/src/lib.rs \
-        /studio/screen-contract/src/lib.rs \
+    touch src/main.rs src/lib.rs /midi-operator/chord/src/lib.rs /evdev/src/lib.rs \
+        /studio/recording/src/lib.rs /studio/screen-contract/src/lib.rs \
     && export CARGO_BUILD_TARGET="$(rustc --print host-tuple)" \
     && cargo auditable build --release --locked \
     && cp "target/$CARGO_BUILD_TARGET/release/studio-control" /studio-control \

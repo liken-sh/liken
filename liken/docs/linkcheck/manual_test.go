@@ -38,6 +38,7 @@ var exceptions = []string{
 	"/coverage.html",
 	// The top-level Makefile renders the reports of the components that
 	// have no manual into the built tree.
+	"/coverage/evdev.html",
 	"/coverage/kubernetes.html",
 	"/coverage/media-screen.html",
 	"/coverage/mqtt-client.html",

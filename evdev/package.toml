@@ -1,0 +1,19 @@
+# A Rust library that publishes no output. Each crate that reads a keyboard or a
+# controller links it by path, so each lists it in its own `components`, and a
+# change here runs their jobs too.
+[package]
+name = "evdev"
+license = "MIT"
+
+[[jobs]]
+name = "rust"
+toolchain = "rust"
+run = "make test"
+coverage = ["coverage-evdev.xml"]
+
+# Runs the hooks of .pre-commit-config.yaml.
+[[jobs]]
+name = "prek"
+toolchain = "prek"
+# The rust job already runs `cargo fmt --check`.
+skip = ["cargo-fmt"]

@@ -1,0 +1,22 @@
+[package]
+name = "evdev"
+version = "0.1.0"
+edition = "2024"
+
+[lints.rust]
+# The kernel's ioctls for an input device need `unsafe`, and device.rs has all of them.
+unsafe_code = "deny"
+
+[dependencies]
+rustix = { version = "=1.1.7", default-features = false, features = ["fs", "std"] }
+tokio = { version = "=1.55.0", default-features = false, features = ["net"] }
+
+[dev-dependencies]
+rustix = { version = "=1.1.7", default-features = false, features = ["pipe"] }
+tokio = { version = "=1.55.0", default-features = false, features = ["io-util", "macros", "rt"] }
+
+# The crate is its own workspace, so its tests and its coverage gate run
+# here. The versions are exact, so a program that links the crate resolves
+# the ones that the crate's tests ran with.
+[workspace]
+resolver = "3"
