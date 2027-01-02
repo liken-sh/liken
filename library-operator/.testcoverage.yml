@@ -17,6 +17,9 @@ exclude:
     # It builds the video files that other packages' tests read, and the
     # profile counts only what a package's own tests cover.
     - ^subtitletracks/subtitletrackstest/
+    # It starts the programs in a chroot, which needs root. Its own CI job
+    # runs it, and not the tests.
+    - ^comparison/
 
 threshold:
   total: 95

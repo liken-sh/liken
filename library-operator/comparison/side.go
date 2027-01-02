@@ -1,0 +1,268 @@
+package main
+
+// side.go is one side of a comparison: a root directory with the volumes, a
+// catalog, and the providers and the broker that its programs reach.
+
+import (
+	"bytes"
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"sort"
+	"strings"
+	"sync/atomic"
+	"time"
+)
+
+type side struct {
+	*sandbox
+	name      string
+	settings  *settings
+	providers *providers
+	broker    *broker
+	agent     *agent
+	began     time.Time
+}
+
+// Each side has a loopback address of its own, so two sides, and two
+// comparisons on one machine, don't meet.
+var sidesMade atomic.Int32
+
+func loopback() string {
+	pid := os.Getpid()
+	return fmt.Sprintf("127.%d.%d.%d", 1+pid/250%250, 1+pid%250, sidesMade.Add(1))
+}
+
+// newSide copies the state at from, and starts what its programs need.
+func newSide(ctx context.Context, set *settings, name, from string) (*side, error) {
+	dir := filepath.Join(set.run, strings.ReplaceAll(name, " ", "-"))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	// cp keeps the owners, the modes, and the times.
+	if out, err := exec.Command("cp", "-a", "--reflink=auto", from+"/.", dir).CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("copying %s: %w: %s", from, err, out)
+	}
+	s := &side{name: name, settings: set}
+	address := loopback()
+	s.providers = newProviders(set.world, filepath.Join(set.component, "testdata"))
+	err := s.providers.serve(address + ":443")
+	if err != nil {
+		return nil, err
+	}
+	if s.broker, err = startBroker(address+":1883", retainedMessages); err != nil {
+		return nil, err
+	}
+	if s.sandbox, err = newSandbox(dir, resolver(address+":443"), s.providers.authority); err != nil {
+		return nil, err
+	}
+	s.agent, err = startAgent(ctx, s.catalogDirectory(), filepath.Join(set.component, "schema", "catalog.sql"))
+	// A program can keep the time of a file in whole seconds. The run begins
+	// with a second, so such a time also says whether the file is older.
+	s.began = time.Now().Truncate(time.Second).Add(time.Second)
+	time.Sleep(time.Until(s.began))
+	return s, err
+}
+
+// What the operator has on the bus before a run.
+var retainedMessages = map[string]string{}
+
+func (s *side) close() error {
+	_ = s.providers.server.Close()
+	_ = s.broker.listener.Close()
+	return s.agent.close()
+}
+
+// save copies the state of the side, for a later run to start from.
+func (s *side) save(to string) error {
+	if err := s.agent.close(); err != nil {
+		return err
+	}
+	staged := to + ".partial"
+	if err := os.MkdirAll(staged, 0o755); err != nil {
+		return err
+	}
+	for _, path := range statePaths {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(staged, path)), 0o755); err != nil {
+			return err
+		}
+		if out, err := exec.Command("cp", "-a", "--reflink=auto", filepath.Join(s.dir, path), filepath.Join(staged, path)).CombinedOutput(); err != nil {
+			return fmt.Errorf("saving %s: %w: %s", path, err, out)
+		}
+	}
+	if err := os.Rename(staged, to); err != nil {
+		return err
+	}
+	var err error
+	s.agent, err = startAgent(context.Background(), s.catalogDirectory(), filepath.Join(s.settings.component, "schema", "catalog.sql"))
+	return err
+}
+
+// What a state is, in the directory of a side.
+var statePaths = []string{"claims", "root/phases", "root/var"}
+
+// do runs the steps with the program that choose gives for each. A step that
+// ends badly does not stop the others, because the comparison is about how it
+// ends.
+func (s *side) do(ctx context.Context, todo []step, choose func(step) program, before func(step) error) ([]stepOutcome, error) {
+	var done []stepOutcome
+	for _, one := range todo {
+		if before != nil {
+			if err := before(one); err != nil {
+				return done, err
+			}
+		}
+		if one.First {
+			if err := s.emptyJobVolumes(); err != nil {
+				return done, err
+			}
+		}
+		result, err := s.step(ctx, one, choose(one))
+		if err != nil {
+			return done, fmt.Errorf("%s of %s: %w", one.name(), s.name, err)
+		}
+		// The walk reads many folders at once and writes the rows as it gets
+		// them, so the phases after it take the titles in another order in each
+		// run. The order counts where one container starts from a saved state.
+		// A trailer phase asks for several titles at once, so it has no order.
+		if len(todo) > 1 || one.Name == "trailer" || one.Name == "trailer-files" {
+			slices.Sort(result.Requests)
+			slices.Sort(result.Tools)
+		}
+		done = append(done, result)
+	}
+	return done, nil
+}
+
+// emptyJobVolumes gives a Job new volumes of the kind that lives as long as
+// its pod.
+func (s *side) emptyJobVolumes() error {
+	for _, path := range []string{"/phases", "/var/cache/titles-place"} {
+		if err := os.RemoveAll(s.at(path)); err != nil {
+			return err
+		}
+		if err := os.MkdirAll(s.at(path), 0o777); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *side) step(ctx context.Context, one step, p program) (stepOutcome, error) {
+	s.providers.begin(one.name())
+	s.providers.take()
+	s.broker.take()
+	if err := os.WriteFile(s.toolCalls(), nil, 0o666); err != nil {
+		return stepOutcome{}, err
+	}
+	var finished func(context.Context)
+	if one.mode() == "report" {
+		finished = s.reported
+	}
+	limited, stop := context.WithTimeout(ctx, s.settings.limit)
+	defer stop()
+	used, err := s.run(limited, one.container, p, s.settings.speedOf(one), finished)
+	log := filepath.Join(s.dir, strings.ReplaceAll(one.name(), "/", "-")+".log")
+	if writing := os.WriteFile(log, []byte(used.Output), 0o644); writing != nil {
+		return stepOutcome{}, writing
+	}
+	if err != nil {
+		return stepOutcome{}, fmt.Errorf("%w; its log is %s", err, log)
+	}
+	result := stepOutcome{Name: one.name(), Code: used.Code, used: used}
+	asked := s.providers.take()
+	for at := range asked {
+		if body, isJSON := jsonByValue([]byte(asked[at].Body), s.began); isJSON {
+			asked[at].Body = body
+		}
+	}
+	result.Requests = inOrder(asked)
+	result.Messages = messagesOf(one.mode(), s.broker.take(), s.began)
+	calls, err := os.ReadFile(s.toolCalls())
+	if err != nil {
+		return stepOutcome{}, err
+	}
+	for line := range bytes.Lines(calls) {
+		result.Tools = append(result.Tools, string(bytes.TrimSpace(line)))
+	}
+	return result, nil
+}
+
+// inOrder writes the requests to one provider after another, each in the order
+// that they came. A program can ask two providers at the same time, and then
+// which of them hears it first says nothing. The datasets of IMDb are files
+// that a program can fetch together, so they are in the order of their names.
+func inOrder(asked []request) []string {
+	slices.SortStableFunc(asked, func(one, other request) int {
+		if order := strings.Compare(one.Host, other.Host); order != 0 || one.Host != "datasets.imdbws.com" {
+			return order
+		}
+		return strings.Compare(one.Path, other.Path)
+	})
+	var lines []string
+	for _, r := range asked {
+		lines = append(lines, r.String())
+	}
+	return lines
+}
+
+// reported returns when the reporter has said all it has to say about a
+// catalog that does not change.
+func (s *side) reported(ctx context.Context) {
+	for ctx.Err() == nil {
+		if count, last := s.broker.quiet(); count > 1 && time.Since(last) > time.Second {
+			return
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+}
+
+// messagesOf writes the messages of a container. The reporter sends a topic
+// again when it reads the catalog again, so for it the last message of each
+// topic counts.
+func messagesOf(mode string, sent []message, began time.Time) []string {
+	var lines []string
+	last := map[string]string{}
+	for _, m := range sent {
+		payload, isJSON := jsonByValue([]byte(m.Payload), began)
+		if !isJSON {
+			payload = m.Payload
+		}
+		line := fmt.Sprintf("%s retained=%v %s", m.Topic, m.Retained, payload)
+		lines, last[m.Topic] = append(lines, line), line
+	}
+	if mode != "report" {
+		return lines
+	}
+	lines = nil
+	for _, line := range last {
+		lines = append(lines, line)
+	}
+	sort.Strings(lines)
+	return lines
+}
+
+// outcome reads the state that the side is in.
+func (s *side) outcome(steps []stepOutcome) (outcome, error) { return s.outcomeWith(s.agent.db, steps) }
+
+func (s *side) outcomeWith(catalog reader, steps []stepOutcome) (outcome, error) {
+	result := outcome{Steps: steps, Files: map[string]file{}}
+	var err error
+	if result.Tables, err = readTables(catalog, s.began); err != nil {
+		return result, err
+	}
+	for _, claim := range []string{"media", "art"} {
+		if err := readFiles(result.Files, claim, s.claim(claim), s.began); err != nil {
+			return result, err
+		}
+	}
+	// The cache of the datasets, and not the files that only live as long as
+	// a pod.
+	return result, readFiles(result.Files, "cache", s.at("/var/cache/liken"), s.began)
+}

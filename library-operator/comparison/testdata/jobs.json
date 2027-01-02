@@ -1,0 +1,1838 @@
+{
+  "cleanup-films": [
+    {
+      "Name": "cleanup",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "cleanup"
+      ],
+      "Env": {
+        "JOB_NAME": "films-cleanup",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media"
+      },
+      "Mounts": [
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    }
+  ],
+  "cleanup-franchises": [
+    {
+      "Name": "cleanup",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "cleanup"
+      ],
+      "Env": {
+        "JOB_NAME": "franchises-cleanup",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_NAME": "franchises",
+        "LIBRARY_NAMESPACE": "media"
+      },
+      "Mounts": [
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    }
+  ],
+  "cleanup-shows": [
+    {
+      "Name": "cleanup",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "cleanup"
+      ],
+      "Env": {
+        "JOB_NAME": "shows-cleanup",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media"
+      },
+      "Mounts": [
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    }
+  ],
+  "films": [
+    {
+      "Name": "scan",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "scan"
+      ],
+      "Env": {
+        "GOMEMLIMIT": "192MiB",
+        "JOB_NAME": "films-walk-edwol75t6o00",
+        "LIBRARY_ART": "",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_NOTE_VIDEOS": "true",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "SCAN_PATH": "",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": true
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "256Mi"
+    },
+    {
+      "Name": "probe",
+      "Image": "library-operator-ffmpeg",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "films-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "probe",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "probe",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SOURCES": "tmdb,omdb,fanart,wikidata,imdb,peertube,archive,theintrodb,introdb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "640Mi"
+    },
+    {
+      "Name": "arrival",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "films-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "arrival",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "arrival",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SOURCES": "tmdb,omdb,fanart,wikidata,imdb,peertube,archive,theintrodb,introdb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    },
+    {
+      "Name": "identity",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "films-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "identity",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "identity",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SOURCES": "tmdb,omdb,fanart,wikidata,imdb,peertube,archive,theintrodb,introdb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    },
+    {
+      "Name": "nfo",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "IMDB_CACHE": "/var/cache/liken/datasets",
+        "JOB_NAME": "films-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "nfo",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "overview,tagline,certification,rating.tmdb,rating.imdb,rating.rottentomatoes,rating.metacritic,credits,alternate-titles,keywords",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,identity",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SOURCES": "tmdb,omdb,fanart,wikidata,imdb,peertube,archive,theintrodb,introdb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb",
+        "WIKIDATA_CACHE": "/var/cache/liken/wikidata"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "datasets",
+          "Path": "/var/cache/liken/datasets",
+          "ReadOnly": false
+        },
+        {
+          "Name": "wikidata",
+          "Path": "/var/cache/liken/wikidata",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    },
+    {
+      "Name": "art",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "films-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "art",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "poster,backdrop,logo,clearart,banner,landscape,discart,season-poster,season-banner,episode-thumb",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,identity",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SOURCES": "tmdb,omdb,fanart,wikidata,imdb,peertube,archive,theintrodb,introdb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "384Mi"
+    },
+    {
+      "Name": "trailer",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "films-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "trailer",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "trailer",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,identity",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SOURCES": "tmdb,omdb,fanart,wikidata,imdb,peertube,archive,theintrodb,introdb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    },
+    {
+      "Name": "marks",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "films-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "marks",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "marks",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,probe,identity",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SOURCES": "tmdb,omdb,fanart,wikidata,imdb,peertube,archive,theintrodb,introdb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    },
+    {
+      "Name": "color",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "films-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "color",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "color",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SOURCES": "tmdb,omdb,fanart,wikidata,imdb,peertube,archive,theintrodb,introdb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "256Mi"
+    },
+    {
+      "Name": "dialogue",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "films-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "dialogue",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "dialogue",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,probe",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SOURCES": "tmdb,omdb,fanart,wikidata,imdb,peertube,archive,theintrodb,introdb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "256Mi"
+    },
+    {
+      "Name": "contributors",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "films-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "contributors",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "contributor.deaths,contributor.ids,contributor.biography,contributor.headshot",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,identity,nfo",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SOURCES": "tmdb,omdb,fanart,wikidata,imdb,peertube,archive,theintrodb,introdb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    },
+    {
+      "Name": "trailer-files",
+      "Image": "library-operator-ffmpeg",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "films-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "trailer-files",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "trailerfile",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,identity,trailer",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SOURCES": "tmdb,omdb,fanart,wikidata,imdb,peertube,archive,theintrodb,introdb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "384Mi"
+    },
+    {
+      "Name": "close",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "close"
+      ],
+      "Env": {
+        "GOMEMLIMIT": "128MiB",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "films-walk-edwol75t6o00",
+        "LIBRARY_BUS_ADDRESS": "mqtt://broker.example:1883",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "close",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,probe,arrival,identity,nfo,art,trailer,marks,color,dialogue,contributors,trailer-files",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SUBTITLE_LANGUAGES": "en,fr",
+        "LIBRARY_TOPIC_BASE": "liken",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WEBHOOKS": "[\"https://hooks.example/library/films\"]",
+        "LIBRARY_WEBHOOK_TOKEN_0": "secret-of-webhook",
+        "LIBRARY_WORKER": "enrich",
+        "LIBRARY_WORK_LISTS": "trickplay,appearances,titles",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    }
+  ],
+  "franchises": [
+    {
+      "Name": "scan",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "scan"
+      ],
+      "Env": {
+        "GOMEMLIMIT": "192MiB",
+        "JOB_NAME": "franchises-walk-edwol75t6o00",
+        "LIBRARY_ART": "/art",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "franchises",
+        "LIBRARY_NAME": "franchises",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_ROOT": "/franchises",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "SCAN_PATH": "",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": true
+        },
+        {
+          "Name": "art",
+          "Path": "/art",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "256Mi"
+    },
+    {
+      "Name": "probe",
+      "Image": "library-operator-ffmpeg",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "franchises-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "probe",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "probe",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "franchises",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "franchises",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/franchises",
+        "LIBRARY_SOURCES": "",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s"
+      },
+      "Mounts": [
+        {
+          "Name": "art",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "640Mi"
+    },
+    {
+      "Name": "arrival",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "franchises-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "arrival",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "arrival",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "franchises",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "franchises",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/franchises",
+        "LIBRARY_SOURCES": "",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s"
+      },
+      "Mounts": [
+        {
+          "Name": "art",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    },
+    {
+      "Name": "dialogue",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "franchises-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "dialogue",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "dialogue",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "franchises",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "franchises",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,probe",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/franchises",
+        "LIBRARY_SOURCES": "",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s"
+      },
+      "Mounts": [
+        {
+          "Name": "art",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "256Mi"
+    },
+    {
+      "Name": "close",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "close"
+      ],
+      "Env": {
+        "GOMEMLIMIT": "128MiB",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "franchises-walk-edwol75t6o00",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "close",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "franchises",
+        "LIBRARY_NAME": "franchises",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,probe,arrival,dialogue",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/franchises",
+        "LIBRARY_SUBTITLE_LANGUAGES": "en,fr",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s"
+      },
+      "Mounts": [
+        {
+          "Name": "art",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    }
+  ],
+  "report": [
+    {
+      "Name": "reporter",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "report"
+      ],
+      "Env": {
+        "LIBRARY_BUS_ADDRESS": "mqtt://broker.example:1883",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CATALOG_DATABASE_NAME": "catalog",
+        "LIBRARY_CATALOG_NAME": "house",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_TOPIC_BASE": "liken"
+      },
+      "Mounts": [
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": true
+        }
+      ],
+      "Memory": "192Mi"
+    }
+  ],
+  "shows": [
+    {
+      "Name": "scan",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "scan"
+      ],
+      "Env": {
+        "GOMEMLIMIT": "192MiB",
+        "JOB_NAME": "shows-walk-edwol75t6o00",
+        "LIBRARY_ART": "",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "series",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_NOTE_VIDEOS": "true",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_ROOT": "/shows",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "SCAN_PATH": "",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": true
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "256Mi"
+    },
+    {
+      "Name": "probe",
+      "Image": "library-operator-ffmpeg",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "shows-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "probe",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "probe",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "series",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/shows",
+        "LIBRARY_SOURCES": "tvmaze,tmdb,fanart,omdb,imdb,wikidata,peertube,archive,introdb,theintrodb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "640Mi"
+    },
+    {
+      "Name": "arrival",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "shows-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "arrival",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "arrival",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "series",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/shows",
+        "LIBRARY_SOURCES": "tvmaze,tmdb,fanart,omdb,imdb,wikidata,peertube,archive,introdb,theintrodb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    },
+    {
+      "Name": "identity",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "shows-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "identity",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "identity",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "series",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/shows",
+        "LIBRARY_SOURCES": "tvmaze,tmdb,fanart,omdb,imdb,wikidata,peertube,archive,introdb,theintrodb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    },
+    {
+      "Name": "nfo",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "IMDB_CACHE": "/var/cache/liken/datasets",
+        "JOB_NAME": "shows-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "nfo",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "overview,tagline,certification,rating.tmdb,rating.imdb,rating.rottentomatoes,rating.metacritic,credits,alternate-titles,keywords",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "series",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,identity",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/shows",
+        "LIBRARY_SOURCES": "tvmaze,tmdb,fanart,omdb,imdb,wikidata,peertube,archive,introdb,theintrodb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb",
+        "WIKIDATA_CACHE": "/var/cache/liken/wikidata"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "datasets",
+          "Path": "/var/cache/liken/datasets",
+          "ReadOnly": false
+        },
+        {
+          "Name": "wikidata",
+          "Path": "/var/cache/liken/wikidata",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    },
+    {
+      "Name": "art",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "shows-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "art",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "poster,backdrop,logo,clearart,banner,landscape,season-poster,season-banner,episode-thumb",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "series",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,identity",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/shows",
+        "LIBRARY_SOURCES": "tvmaze,tmdb,fanart,omdb,imdb,wikidata,peertube,archive,introdb,theintrodb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "384Mi"
+    },
+    {
+      "Name": "trailer",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "shows-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "trailer",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "trailer",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "series",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,identity",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/shows",
+        "LIBRARY_SOURCES": "tvmaze,tmdb,fanart,omdb,imdb,wikidata,peertube,archive,introdb,theintrodb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    },
+    {
+      "Name": "marks",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "shows-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "marks",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "marks",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "series",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,probe,identity",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/shows",
+        "LIBRARY_SOURCES": "tvmaze,tmdb,fanart,omdb,imdb,wikidata,peertube,archive,introdb,theintrodb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    },
+    {
+      "Name": "dialogue",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "shows-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "dialogue",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "dialogue",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "series",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,probe",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/shows",
+        "LIBRARY_SOURCES": "tvmaze,tmdb,fanart,omdb,imdb,wikidata,peertube,archive,introdb,theintrodb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "256Mi"
+    },
+    {
+      "Name": "contributors",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "shows-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "contributors",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "contributor.deaths,contributor.ids,contributor.biography,contributor.headshot",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "series",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,identity,nfo",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/shows",
+        "LIBRARY_SOURCES": "tvmaze,tmdb,fanart,omdb,imdb,wikidata,peertube,archive,introdb,theintrodb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    },
+    {
+      "Name": "trailer-files",
+      "Image": "library-operator-ffmpeg",
+      "Command": [
+        "/library-operator-pod",
+        "facts"
+      ],
+      "Env": {
+        "FANART_TOKEN": "secret-of-fanart",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "shows-walk-edwol75t6o00",
+        "KEYWORD_SOURCES": "tmdb,wikidata",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "trailer-files",
+        "LIBRARY_DIALOGUE_LANGUAGES": "en,fr",
+        "LIBRARY_FACTS": "trailerfile",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "series",
+        "LIBRARY_LANGUAGES": "en-US,fr,en",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,identity,trailer",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/shows",
+        "LIBRARY_SOURCES": "tvmaze,tmdb,fanart,omdb,imdb,wikidata,peertube,archive,introdb,theintrodb",
+        "LIBRARY_SUBGENRES": "[{\"theme\":\"heist\",\"name\":\"Heists & Capers\",\"keywords\":[\"heist film\",\"bank robbery\",\"safecracker\"]},{\"theme\":\"noir\",\"name\":\"Film Noir\",\"keywords\":[\"neo-noir\",\"detective\"],\"picture\":\"BlackAndWhite\"},{\"theme\":\"short\",\"name\":\"Under an Hour\",\"maxMinutes\":60}]",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WORKER": "enrich",
+        "OMDB_TOKEN": "secret-of-omdb",
+        "PEERTUBE_ENDPOINT": "https://peertube.example",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s",
+        "THEINTRODB_TOKEN": "secret-of-theintrodb",
+        "TMDB_TOKEN": "secret-of-tmdb"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "384Mi"
+    },
+    {
+      "Name": "close",
+      "Image": "library-operator",
+      "Command": [
+        "/library-operator-pod",
+        "close"
+      ],
+      "Env": {
+        "GOMEMLIMIT": "128MiB",
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "shows-walk-edwol75t6o00",
+        "LIBRARY_BUS_ADDRESS": "mqtt://broker.example:1883",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_CONTAINER": "close",
+        "LIBRARY_IGNORE": "[\"#recycle\",\"Downloads\"]",
+        "LIBRARY_KIND": "series",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_PHASES": "/phases",
+        "LIBRARY_PHASE_NEEDS": "scan,probe,arrival,identity,nfo,art,trailer,marks,dialogue,contributors,trailer-files",
+        "LIBRARY_REFRESH": "",
+        "LIBRARY_ROOT": "/shows",
+        "LIBRARY_SUBTITLE_LANGUAGES": "en,fr",
+        "LIBRARY_TOPIC_BASE": "liken",
+        "LIBRARY_WALKED_BEFORE": "false",
+        "LIBRARY_WALK_MARKS": "/phases/walk-marks.sqlite",
+        "LIBRARY_WEBHOOKS": "[\"https://hooks.example/library/shows\"]",
+        "LIBRARY_WEBHOOK_TOKEN_0": "secret-of-webhook",
+        "LIBRARY_WORKER": "enrich",
+        "LIBRARY_WORK_LISTS": "trickplay,appearances,titles",
+        "SCAN_PATHS": "",
+        "SYNC_TIMEOUT": "30m0s"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": false
+        },
+        {
+          "Name": "phases",
+          "Path": "/phases",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "192Mi"
+    }
+  ],
+  "titles-place-films": [
+    {
+      "Name": "titles-place",
+      "Image": "library-operator-titles",
+      "Command": [
+        "/library-operator-pod",
+        "titles-place"
+      ],
+      "Env": {
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "films-titles-place-edwol75t6o00",
+        "LIBRARY_BUS_ADDRESS": "mqtt://broker.example:1883",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_KIND": "movies",
+        "LIBRARY_NAME": "films",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_ROOT": "/films",
+        "LIBRARY_SUBTITLE_LANGUAGES": "en,fr",
+        "LIBRARY_TOPIC_BASE": "liken",
+        "LIBRARY_WALKED_BEFORE": "true",
+        "SYNC_TIMEOUT": "30m0s",
+        "TITLES_MODEL_FITTED": "2030-01-01T03:00:00Z"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": true
+        },
+        {
+          "Name": "scratch",
+          "Path": "/var/cache/titles-place",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "1152Mi"
+    }
+  ],
+  "titles-place-shows": [
+    {
+      "Name": "titles-place",
+      "Image": "library-operator-titles",
+      "Command": [
+        "/library-operator-pod",
+        "titles-place"
+      ],
+      "Env": {
+        "HANDOFF_TIMEOUT": "30m0s",
+        "JOB_NAME": "shows-titles-place-edwol75t6o00",
+        "LIBRARY_BUS_ADDRESS": "mqtt://broker.example:1883",
+        "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
+        "LIBRARY_KIND": "series",
+        "LIBRARY_NAME": "shows",
+        "LIBRARY_NAMESPACE": "media",
+        "LIBRARY_ROOT": "/shows",
+        "LIBRARY_SUBTITLE_LANGUAGES": "en,fr",
+        "LIBRARY_TOPIC_BASE": "liken",
+        "LIBRARY_WALKED_BEFORE": "true",
+        "SYNC_TIMEOUT": "30m0s",
+        "TITLES_MODEL_FITTED": "2030-01-01T03:00:00Z"
+      },
+      "Mounts": [
+        {
+          "Name": "library",
+          "Path": "/library",
+          "ReadOnly": true
+        },
+        {
+          "Name": "scratch",
+          "Path": "/var/cache/titles-place",
+          "ReadOnly": false
+        },
+        {
+          "Name": "catalog-database",
+          "Path": "/var/lib/library-catalog",
+          "ReadOnly": false
+        }
+      ],
+      "Memory": "1152Mi"
+    }
+  ]
+}

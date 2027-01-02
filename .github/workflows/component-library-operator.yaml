@@ -1005,6 +1005,44 @@ jobs:
         with:
           category: codeql/library-operator/rust-titles
 
+  codeql-c-cpp:
+    # ci/codeql.go derives this job. It runs on main alone, so a pull
+    # request and a push to another branch never wait for an analysis.
+    # A finding then shows after the merge. Main's plan diffs with the
+    # newest main run that passed, so every change that reaches main is
+    # analyzed. A pull request from a fork never runs it, and its token
+    # could not write to code scanning anyway.
+    if: ${{ inputs.stage == 'check' && contains(fromJSON(inputs.jobs), 'codeql-c-cpp') && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    defaults:
+      run:
+        working-directory: library-operator
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # CodeQL analyzes every file of the checkout unless its
+      # configuration names paths, so the configuration limits the
+      # analysis to this job's directory. The analysis reads the sources
+      # without a build.
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: c-cpp
+          build-mode: none
+          config: |
+            paths:
+              - library-operator
+
+      # The category keeps this job's alerts apart from every other
+      # analysis: code scanning closes an alert only when a later upload
+      # in the same category no longer reports it.
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: codeql/library-operator/c-cpp
+
   # Each image builds through docker-bake.hcl at the top of the
   # repository, as the target of the same name. A Dockerfile that
   # builds on a base of the repository, as in FROM mpv, gets that base

@@ -9,6 +9,9 @@
 # floor is in .testcoverage.yml, and the Rust floor is in
 # media-browser/Makefile. CI reads the same files, so a floor moves in
 # one place.
+#
+# CI also runs test-comparison, which is not part of `make test`, because it
+# needs root.
 
 # A recipe that fails, or a build that is killed during one, leaves its
 # target partly written and newer than its inputs. make deletes that
@@ -125,3 +128,71 @@ coverage-report:
 		-label "Rust (container)" -label "Rust (programs)" \
 		-out ../coverage.html \
 		$(addprefix ../,$(COVERAGE_INPUTS))
+
+# The comparison of two builds of the programs of a library's Jobs
+# (comparison/main.go). It needs root and Linux. `make comparison` builds, and
+# the other two targets only run.
+#
+#   make comparison
+#   make compare-fact FACT=films/nfo:overview+tagline
+#   make compare PORTED=scan,overview
+#   make compare PORTED=all FLAGS='-size large'
+#   make compare CANDIDATE=                   the reference with itself
+#
+# The libraries, the saved states, and the last runs are under COMPARISON, in
+# a directory for each checkout. REFERENCE is the program that is right, and
+# PORTED has the modes and the facts that CANDIDATE has.
+COMPARISON := /work/comparison/$(notdir $(abspath ..))
+REFERENCE := /work/reference/library-operator-pod-fixed-clock
+CANDIDATE := $(COMPARISON)/target/release/library-operator-programs
+PORTED := all
+FLAGS :=
+COMPARE := $(COMPARISON)/comparison -work $(COMPARISON) -reference $(REFERENCE) -candidate '$(CANDIDATE)'
+
+.PHONY: comparison
+comparison: comparison-program $(REFERENCE) comparison-candidate
+
+.PHONY: comparison-program
+comparison-program:
+	mkdir -p $(COMPARISON)
+	CGO_ENABLED=0 go build -trimpath -o $(COMPARISON)/ ./comparison ./comparison/tool
+
+# The Go program of this checkout, with the clock of the comparison. A
+# reference that is there stays, because every checkout compares with one.
+$(REFERENCE): | comparison-program
+	mkdir -p $(@D)
+	CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w -X main.version=dev" \
+		-overlay "$$($(COMPARISON)/comparison overlay "$$(go env GOROOT)" $(COMPARISON)/overlay)" -o $@ .
+
+# The Rust programs, in a build that the comparison can give its clock. It
+# links the C library as a shared one, and rustix calls that library and not
+# the kernel, so each read of the clock and each wait goes through it
+# (comparison/clock/preload/clock.c).
+.PHONY: comparison-candidate
+comparison-candidate:
+	cd programs && RUSTFLAGS='-C target-feature=-crt-static --cfg=rustix_use_libc' \
+		cargo build --release --locked --target-dir $(COMPARISON)/target
+
+.PHONY: compare
+compare:
+	$(COMPARE) -ported $(PORTED) $(FLAGS)
+
+.PHONY: compare-fact
+compare-fact:
+	$(COMPARE) -ported all -only $(FACT) $(FLAGS)
+
+# What CI checks: the program of this checkout does what the recording says,
+# and the comparison finds each fault that it plants. The recording is the
+# small library, and `make record-comparison` writes it again after a change
+# of what the programs do. The chroot of a program needs root.
+RECORDING := comparison/testdata/small.json.gz
+AS_ROOT := $(if $(filter 0,$(shell id -u)),,sudo)
+
+.PHONY: test-comparison
+test-comparison: comparison-program $(REFERENCE)
+	$(AS_ROOT) $(COMPARE) -recording $(RECORDING)
+	$(AS_ROOT) $(COMPARE) -jobs films -plant
+
+.PHONY: record-comparison
+record-comparison: comparison-program $(REFERENCE)
+	$(AS_ROOT) $(COMPARE) -recording $(RECORDING) -write
