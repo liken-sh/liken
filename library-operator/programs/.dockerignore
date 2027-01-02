@@ -5,3 +5,4 @@
 !Cargo.lock
 !src/
 !static-libc.sh
+!testdata/language/*.txt

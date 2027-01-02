@@ -3,11 +3,19 @@
 
 pub mod allocator;
 pub mod catalog;
+pub mod dialogue;
 pub mod http;
 pub mod jellyfin;
+pub mod language;
+pub mod letters;
 pub mod modes;
 pub mod phases;
+pub mod probe;
 pub mod providers;
+#[cfg(test)]
+mod recorded;
+pub mod subtitles;
+pub mod themes;
 pub mod walk;
 
 pub use container::{clock, ending, environment, log, opaque};

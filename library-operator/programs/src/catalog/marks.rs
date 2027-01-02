@@ -5,7 +5,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::ErrorKind;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rustix::fs::{FlockOperation, flock};
 use sqlite_client::rusqlite::params;
@@ -16,6 +16,13 @@ use sqlite_client::{Error, Writer};
 const AHEAD: Duration = Duration::from_secs(5 * 60);
 
 const BATCH: usize = 500;
+
+/// A time as a mark has it, in nanoseconds since 1970.
+pub fn time_of(now: SystemTime) -> i64 {
+    now.duration_since(UNIX_EPOCH).map_or(0, |since| {
+        i64::try_from(since.as_nanos()).unwrap_or(i64::MAX)
+    })
+}
 
 pub struct Marks {
     writer: Writer,

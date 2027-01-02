@@ -1,0 +1,757 @@
+-- films/The Long Survey (1982)/movie.nfo --
+<?xml version="1.0" encoding="utf-8"?>
+<movie>
+  <title>The Long Survey</title>
+  <originaltitle>Die lange Vermessung</originaltitle>
+  <year>1982</year>
+  <premiered>1982-12-03</premiered>
+  <runtime>94</runtime>
+  <plot>A crew maps a coast for years, and is home for Christmas once.</plot>
+  <tagline>No map is finished.</tagline>
+  <mpaa>US:PG</mpaa>
+  <uniqueid type="tmdb" default="true">1001</uniqueid>
+  <uniqueid type="imdb">tt9001001</uniqueid>
+  <uniqueid type="tvdb">800001</uniqueid>
+  <ratings><rating name="imdb" max="10"><value>7.1</value><votes>1200</votes></rating></ratings>
+  <genre>Drama</genre>
+  <genre>History</genre>
+  <tag>surveyor</tag>
+  <studio>Harbour Pictures</studio>
+  <director>Oren Tally</director>
+  <credits>Ida Marsh</credits>
+  <actor><name>Nell Quist</name><role>The Captain</role><order>0</order></actor>
+  <set><name>The Surveys</name><overview>Maps.</overview></set>
+  <fileinfo><streamdetails>
+    <video><codec>h264</codec><width>1280</width><height>536</height><durationinseconds>5640</durationinseconds></video>
+    <audio><codec>ac3</codec><channels>6</channels><language>eng</language></audio>
+  </streamdetails></fileinfo>
+</movie>
+-- films/The Long Survey (1982)/The Long Survey (1982).mkv --
+a film
+-- films/The Long Survey (1982)/The Long Survey (1982) - 1080p.mkv --
+another cut
+-- films/The Long Survey (1982)/The Long Survey (1982).en.srt --
+1
+00:00:01,000 --> 00:00:02,000
+Merry Christmas.
+-- films/The Long Survey (1982)/The Long Survey (1982).de.forced.srt --
+1
+-- films/The Long Survey (1982)/The Long Survey (1982)-trailer.mp4 --
+a trailer
+-- films/The Long Survey (1982)/The Long Survey (1982)-poster.jpg --
+p
+-- films/The Long Survey (1982)/poster.jpg --
+q
+-- films/The Long Survey (1982)/fanart.jpg --
+f
+-- films/The Long Survey (1982)/clearlogo.png --
+l
+-- films/The Long Survey (1982)/.DS_Store --
+x
+-- films/The Long Survey (1982)/Featurettes/Making the Map.mkv --
+an extra
+-- films/The Long Survey (1982)/.trickplay/The Long Survey (1982)/320 - 10x10/0.jpg --
+t
+-- films/The Long Survey (1982)/The Long Survey (1982).trickplay/320 - 10x10/0.jpg --
+t
+-- films/The Long Survey (1982)/The Long Survey (1982).trickplay/320 - 10x10/1.jpg --
+t
+-- films/The Long Survey (1982)/.liken/probe.yaml --
+probes:
+  - path: The Long Survey (1982).mkv
+    at: 2023-11-15T00:00:00Z
+    modified: 1700000000
+    size: 7
+    container: matroska
+    duration: 5641.5
+    bitrate: 9000000
+    streams:
+      - kind: video
+        codec: hevc
+        profile: Main 10
+        width: 1920
+        height: 804
+        depth: 10
+        frameRate: 24000/1001
+        color:
+          primaries: bt2020
+          transfer: smpte2084
+          space: bt2020nc
+        dolbyVision: true
+        activeArea:
+          left: 0
+          top: 2
+          width: 1920
+          height: 800
+      - kind: audio
+        codec: eac3
+        channels: 6
+        layout: 5.1(side)
+        sampleRate: 48000
+        bitrate: 640000
+        language: eng
+        default: true
+      - kind: subtitle
+        codec: hdmv_pgs_subtitle
+        language: ger
+        title: Nur Schilder
+        forced: true
+        events: 12
+        image:
+          canvasHeight: 1080
+          lineHeight: 52
+          inkBottom: 1010
+    chapters:
+      - start: 0
+        end: 30.5
+        title: Opening
+      - start: 30.5
+        end: 5400
+        title: The Coast
+      - start: 5400.25
+        end: 5641.5
+        title: End Credits
+    dialogue:
+      first: 31000
+      last: 5380000
+      gaps:
+        - start: 100000
+          end: 140000
+    events: 812
+    counted: true
+    measured: true
+    measurement: 2
+    activeAreaMeasurement: 1
+  - path: The Long Survey (1982) - 1080p.mkv
+    at: 2023-11-15T00:00:00Z
+    modified: 1700000000
+    size: 999
+    container: matroska
+    duration: 6000
+    bitrate: 1
+    streams:
+      - kind: video
+        codec: h264
+        width: 1920
+        height: 1080
+  - path: The Long Survey (1982)-trailer.mp4
+    at: 2023-11-15T00:00:00Z
+    modified: 1700000000
+    size: 10
+    container: mov
+    duration: 90
+    bitrate: 100
+    streams:
+      - kind: video
+        codec: h264
+        width: 640
+        height: 360
+attempts:
+  - path: The Long Survey (1982).mkv
+    at: 2023-11-15T00:00:00Z
+    result: found
+  - path: The Long Survey (1982) - 1080p.mkv
+    at: 2023-11-15T00:00:00Z
+    result: found
+  - path: Gone.mkv
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/The Long Survey (1982)/.liken/arrival.yaml --
+files:
+  - path: The Long Survey (1982).mkv
+    at: 2022-03-04T05:06:07Z
+  - path: The Long Survey (1982) - 1080p.mkv
+    at: 2023-03-04T05:06:07Z
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/The Long Survey (1982)/.liken/identity.yaml --
+items:
+  - path: .
+    provider: tmdb
+    id:
+      tmdb: "1001"
+      imdb: tt9001001
+    written: 2023-11-15T00:00:00Z
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/The Long Survey (1982)/.liken/rating.rottentomatoes.yaml --
+items:
+  - path: .
+    wrote: 0123456789abcdef
+    id:
+      tmdb: "1001"
+    written: 2023-11-15T00:00:00Z
+    rating:
+      value: 8.3
+      votes: 40
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/The Long Survey (1982)/.liken/rating.metacritic.yaml --
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: nothing
+-- films/The Long Survey (1982)/.liken/overview.yaml --
+items:
+  - path: .
+    provider: tmdb
+    wrote: 0123456789abcdef
+    written: 2023-11-15T00:00:00Z
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: fight
+-- films/The Long Survey (1982)/.liken/credits.yaml --
+credits:
+  - name: Nell Quist
+    part: actor
+    role: The Captain
+    order: 0
+    contributor: .contributors/ne/nell-quist-imdb-nm9000001
+  - name: Oren Tally
+    part: director
+    order: 1
+    contributor: .contributors/or/oren-tally-imdb-nm9000031
+  - name: Oren Tally
+    part: writer
+    order: 2
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/The Long Survey (1982)/.liken/keywords.yaml --
+keywords:
+  - name: christmas
+    provider: tmdb
+  - name: christmas film
+    provider: wikidata
+  - name: gone by hand
+    provider: tmdb
+    removed: true
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/The Long Survey (1982)/.liken/poster.yaml --
+items:
+  - path: poster.jpg
+    provider: existing
+    written: 2023-11-15T00:00:00Z
+attempts:
+  - path: poster.jpg
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/The Long Survey (1982)/.liken/banner.yaml --
+items:
+  - path: banner.jpg
+    provider: fanart
+    source: https://assets.fanart.tv/b.jpg
+    written: 2023-11-15T00:00:00Z
+attempts:
+  - path: banner.jpg
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/The Long Survey (1982)/.liken/trailer.yaml --
+trailers:
+  - path: .
+    provider: tmdb
+    key: abc123
+    site: YouTube
+    url: https://www.youtube.com/watch?v=abc123
+    name: Official Trailer
+    kind: Trailer
+    language: en
+    official: true
+    published: 1982-11-01
+    resolution: 1080
+    score: 90
+    reason: official
+  - path: .
+    provider: archive
+    key: long-survey
+    site: Internet Archive
+    url: https://archive.org/details/long-survey
+    name: The Long Survey
+    kind: Teaser
+    score: 10
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/The Long Survey (1982)/.liken/marks.yaml --
+marks:
+  - path: The Long Survey (1982).mkv
+    kind: credits
+    start: 5399000
+    source: theintrodb
+  - path: The Long Survey (1982).mkv
+    kind: intro
+    start: 0
+    end: 30500
+    source: introdb
+  - path: Gone.mkv
+    kind: credits
+    start: 1
+    source: introdb
+attempts:
+  - path: The Long Survey (1982).mkv
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/The Long Survey (1982)/.liken/appearances.yaml --
+appearances:
+  - path: The Long Survey (1982).mkv
+    size: 7
+    embedder: {name: a, sha256: b}
+    threshold: 0.4
+    margin: 0.1
+    gallery: []
+    named: {headshot: 3, film: 1}
+    people: 2
+    faceless:
+      start: 5350000
+      end: 5641000
+attempts:
+  - path: The Long Survey (1982).mkv
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/The Long Survey (1982)/.liken/trickplay.yaml --
+attempts:
+  - path: The Long Survey (1982).mkv
+    at: 2023-11-15T00:00:00Z
+    result: found
+    toneMapping: 1
+  - path: The Long Survey (1982) - 1080p.mkv
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/The Long Survey (1982)/.liken/color.yaml --
+colors:
+  - path: The Long Survey (1982).mkv
+    tiles: 1700000000
+    measurement: 1
+    pictures: 540
+    colorless: 530
+attempts:
+  - path: The Long Survey (1982).mkv
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/The Long Survey (1982)/.liken/dialogue.yaml --
+dialogue:
+  - path: The Long Survey (1982).mkv
+    text: The Long Survey (1982).en.srt
+    source: sidecar
+    language: en
+    modified: 1700000000
+    lines: 1
+    at: 2023-11-15T00:00:00Z
+    vocabulary: 1
+    themes:
+      christmas:
+        lines: 14
+        tenths: 8
+attempts:
+  - path: The Long Survey (1982).mkv
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/Groups/The Nineties/The Second Survey.1990.1080p.BluRay.mkv --
+no folder of its own
+-- films/The Second Survey (1990) [tmdbid-1002]/The Second Survey (1990).mkv --
+a second film
+-- films/The Second Survey (1990) [tmdbid-1002]/folder.jpg --
+p
+-- films/Survey III/movie.nfo --
+<movie><title>A Third Survey</title><uniqueid type="tmdb">1003</uniqueid><premiered>2001-04-01</premiered>
+<set tmdbcolid="77"><name>The Surveys</name></set><tag>heist</tag><runtime>22</runtime></movie>
+-- films/Survey III/a.avi --
+third
+-- films/Broken/movie.nfo --
+<movie><title>Broken
+-- films/Broken/b.mkv --
+b
+-- films/Nothing Known/c.mkv --
+c
+-- films/İstanbul 東京 (1953)/İstanbul 東京 (1953).mkv --
+d
+-- films/No Ledger (2005)/No Ledger (2005).mkv --
+e
+-- films/No Ledger (2005)/.liken/probe.yaml --
+probes: [
+-- shows/The Harbour Hours/tvshow.nfo --
+<tvshow>
+  <title>The Harbour Hours</title>
+  <plot>A ferry, and who rides it.</plot>
+  <premiered>1994-09-22</premiered>
+  <mpaa>TV-PG</mpaa>
+  <uniqueid type="tvdb" default="true">800001</uniqueid>
+  <uniqueid type="tmdb">2001</uniqueid>
+  <uniqueid type="imdb">tt9002001</uniqueid>
+  <ratings><rating name="themoviedb" max="10"><value>8.2</value></rating></ratings>
+  <genre>Comedy</genre>
+  <status>Ended</status>
+</tvshow>
+-- shows/The Harbour Hours/poster.jpg --
+p
+-- shows/The Harbour Hours/season02-poster.jpg --
+p
+-- shows/The Harbour Hours/theme.mp3 --
+m
+-- shows/The Harbour Hours/.liken/identity.yaml --
+items:
+  - path: .
+    provider: tvdb
+    id:
+      tvdb: "800001"
+    written: 2023-11-15T00:00:00Z
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- shows/The Harbour Hours/Season 01/The Harbour Hours S01E01.mkv --
+one
+-- shows/The Harbour Hours/Season 01/The Harbour Hours S01E01.nfo --
+<episodedetails><title>Snowed In</title><season>1</season><episode>1</episode><aired>1994-12-12</aired>
+<plot>The family misses Christmas.</plot><uniqueid type="tvdb">810001</uniqueid><runtime>22</runtime></episodedetails>
+-- shows/The Harbour Hours/Season 01/The Harbour Hours S01E01-thumb.jpg --
+t
+-- shows/The Harbour Hours/Season 01/The Harbour Hours S01E01.en.srt --
+1
+-- shows/The Harbour Hours/Season 01/The Harbour Hours S01E02-E03.mkv --
+two and three
+-- shows/The Harbour Hours/Season 01/The Harbour Hours S01E02-E03.nfo --
+<episodedetails><title>The Tide</title><season>1</season><episode>2</episode></episodedetails>
+<episodedetails><title>The Ebb</title><season>1</season><episode>3</episode></episodedetails>
+-- shows/The Harbour Hours/Season 01/Part 1.mkv --
+no mark
+-- shows/The Harbour Hours/Season 01/.liken/probe.yaml --
+probes:
+  - path: The Harbour Hours S01E01.mkv
+    at: 2023-11-15T00:00:00Z
+    modified: 1600000000
+    size: 4
+    container: matroska
+    duration: 1320
+    bitrate: 1
+    streams:
+      - kind: video
+        codec: h264
+        width: 640
+        height: 480
+attempts:
+  - path: The Harbour Hours S01E01.mkv
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- shows/The Harbour Hours/Season 01/.liken/episode-thumb.yaml --
+items:
+  - path: The Harbour Hours S01E01-thumb.jpg
+    provider: tvmaze
+    source: https://static.tvmaze.com/a.jpg
+    written: 2023-11-15T00:00:00Z
+attempts:
+  - path: The Harbour Hours S01E01.mkv
+    at: 2023-11-15T00:00:00Z
+    result: found
+  - path: The Harbour Hours S01E02-E03.mkv
+    at: 2023-11-15T00:00:00Z
+    result: nothing
+-- shows/The Harbour Hours/Season 2/season.nfo --
+<season><seasonnumber>2</seasonnumber><uniqueid type="tvdb">800002</uniqueid><uniqueid type="tmdb" season="1">2002</uniqueid>
+<uniqueid type="tmdb" season="x">2003</uniqueid></season>
+-- shows/The Harbour Hours/Season 2/poster.jpg --
+p
+-- shows/The Harbour Hours/Season 2/The Harbour Hours 2x01.mkv --
+second season
+-- shows/The Harbour Hours/Season 2/.liken/season-poster.yaml --
+items:
+  - path: poster.jpg
+    provider: tmdb
+    show: tmdb:9999:1
+    written: 2023-11-15T00:00:00Z
+attempts:
+  - path: poster.jpg
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- shows/The Harbour Hours/Specials/The Harbour Hours S00E01.mkv --
+special
+-- shows/The Harbour Hours/Extras/Bloopers.mkv --
+x
+-- shows/The Harbour Hours/The Harbour Hours S03E01.mkv --
+at the root
+-- shows/Unknown Show/Unknown.Show.S01E01.mkv --
+u
+-- films/.contributors/or/oren-tally-imdb-nm9000031/contributor.yaml --
+name: Oren Tally
+ids:
+  imdb: nm9000031
+  tmdb: "31"
+born: "1931-02-03"
+died: "1999-01-01"
+diedFound: "2023-11-15"
+-- films/.contributors/or/oren-tally-imdb-nm9000031/biography.txt --
+Oren Tally drew maps.
+-- films/.contributors/or/oren-tally-imdb-nm9000031/.liken/contributor.ids.yaml --
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/.contributors/or/oren-tally-imdb-nm9000031/.liken/contributor.headshot.yaml --
+attempts:
+  - path: headshot.jpg
+    at: 2023-11-15T00:00:00Z
+    result: nothing
+-- films/.contributors/or/oren-tally-tmdb-31/contributor.yaml --
+name: Oren Tally
+ids:
+  tmdb: "31"
+mergedInto: .contributors/or/oren-tally-imdb-nm9000031
+-- films/.contributors/or/oren-tally-imdb-nm9000031/.liken/contributor.biography.yaml --
+attempts:
+  - path: biography.txt
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/.contributors/ne/nell-quist-imdb-nm9000001/contributor.yaml --
+name: Nell Quist
+ids:
+  imdb: nm9000001
+-- films/.contributors/ne/nell-quist-imdb-nm9000001/.liken/contributor.headshot.yaml --
+attempts:
+  - path: headshot.jpg
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/.contributors/ne/nell-quist-imdb-nm9000001/.liken/contributor.biography.yaml --
+attempts:
+  - path: biography.txt
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/.contributors/.liken/contributor.deaths.yaml --
+deaths:
+  - contributor: .contributors/or/oren-tally-imdb-nm9000031
+    died: "1999-01-01"
+attempts:
+  - path: .
+    at: 2023-11-16T00:00:00Z
+    result: found
+-- films/Replaced (2010)/movie.nfo --
+<movie><title>Replaced</title><year>2010</year><uniqueid type="tmdb">1010</uniqueid><runtime>95</runtime></movie>
+-- films/Replaced (2010)/Replaced (2010).mkv --
+a new film
+-- films/Replaced (2010)/Replaced (2010).trickplay/320 - 10x10/0.jpg --
+t
+-- films/Replaced (2010)/trailers/trailer.mkv --
+a trailer
+-- films/Replaced (2010)/.liken/probe.yaml --
+probes:
+  - path: Replaced (2010).mkv
+    at: 2024-02-01T00:00:00Z
+    modified: 1700000000
+    size: 11
+    container: matroska
+    duration: 5700
+    bitrate: 1
+    streams:
+      - kind: video
+        codec: h264
+        width: 1920
+        height: 1080
+    replaced: 2024-01-15T00:00:00Z
+attempts:
+  - path: Replaced (2010).mkv
+    at: 2024-02-01T00:00:00Z
+    result: found
+-- films/Replaced (2010)/.liken/trickplay.yaml --
+attempts:
+  - path: Replaced (2010).mkv
+    at: 2023-11-15T00:00:00Z
+    result: found
+    toneMapping: 1
+-- films/Replaced (2010)/.liken/marks.yaml --
+marks:
+  - path: Replaced (2010).mkv
+    kind: credits
+    start: 5000000
+    source: introdb
+attempts:
+  - path: Replaced (2010).mkv
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/Replaced (2010)/.liken/dialogue.yaml --
+dialogue:
+  - path: Replaced (2010).mkv
+    language: fr
+    text: .liken/dialogue/Replaced (2010).mkv.fr.srt
+    source: track
+    modified: 1700000000
+    lines: 30
+    at: 2024-02-01T00:00:00Z
+    vocabulary: 99
+    themes:
+      halloween:
+        lines: 30
+        tenths: 9
+  - path: Replaced (2010).mkv
+    language: es
+    text: .liken/dialogue/Replaced (2010).mkv.es.srt
+    source: track
+    modified: 1700000000
+    lines: 30
+    at: 2024-02-01T00:00:00Z
+    vocabulary: 99
+attempts:
+  - path: Replaced (2010).mkv
+    at: 2024-02-01T00:00:00Z
+    result: found
+    languages: [en, de]
+-- films/Replaced (2010)/.liken/dialogue/Replaced (2010).mkv.fr.srt --
+1
+-- films/Replaced (2010)/.liken/tagline.yaml --
+items:
+  - path: .
+    provider: tmdb
+    id:
+      tmdb: "1010"
+    written: 2023-11-15T00:00:00Z
+    tagline: Nothing stays on the trick or treat road.
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/Replaced (2010)/.liken/rating.imdb.yaml --
+items:
+  - path: .
+    id:
+      imdb: tt9001010
+    wrote: 0123456789abcdef
+    written: 2023-11-15T00:00:00Z
+    rating:
+      value: 6.5
+      votes: 300000
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/Replaced (2010)/.liken/rating.metacritic.yaml --
+items:
+  - path: .
+    wrote: 0123456789abcdef
+    written: 2023-11-15T00:00:00Z
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/Replaced (2010)/.liken/rating.tmdb.yaml --
+items:
+  - path: .
+    id:
+      tmdb: "9999"
+    wrote: 0123456789abcdef
+    written: 2023-11-15T00:00:00Z
+    rating:
+      value: 3
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/Replaced (2010)/.liken/alternate-titles.yaml --
+titles:
+  - title: Remplacé
+    region: FR
+  - title: Ersetzt
+    language: de
+    original: true
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/Replaced (2010)/.liken/trailerfile.yaml --
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/Replaced (2010)/.liken/color.yaml --
+colors:
+  - path: Replaced (2010).mkv
+    tiles: 1
+    measurement: 1
+    pictures: 540
+    colorless: 530
+attempts:
+  - path: Replaced (2010).mkv
+    at: 2024-02-01T00:00:00Z
+    result: found
+-- films/Lost (2012)/movie.nfo --
+<movie><title>Lost</title><fileinfo><streamdetails><video><codec>h264</codec></video></streamdetails></fileinfo></movie>
+-- films/Lost (2012)/Lost (2012).mkv --
+l
+-- films/Lost (2012)/.liken/identity.yaml --
+items:
+  - path: .
+    id:
+      tmdb: "1012"
+    written: 2023-11-15T00:00:00Z
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/Lost (2012)/.liken/overview.yaml --
+items:
+  - path: .
+    wrote: 0123456789abcdef
+    written: 2023-11-15T00:00:00Z
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- films/Lost (2012)/.liken/tagline.yaml --
+items:
+  - path: .
+    id:
+      tmdb: "1012"
+    written: 2023-11-15T00:00:00Z
+    tagline: Found again.
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- shows/The Harbour Hours/.liken/tagline.yaml --
+items:
+  - path: .
+    id:
+      tvdb: "1"
+    written: 2023-11-15T00:00:00Z
+    tagline: Of another show.
+attempts:
+  - path: .
+    at: 2023-11-15T00:00:00Z
+    result: found
+-- shows/The Harbour Hours/Season 04/The Harbour Hours S04E01.mkv --
+new
+-- shows/The Harbour Hours/Season 04/The Harbour Hours S04E01-thumb.jpg --
+of the old one
+-- shows/The Harbour Hours/Season 04/.liken/probe.yaml --
+probes:
+  - path: The Harbour Hours S04E01.mkv
+    at: 2024-02-01T00:00:00Z
+    modified: 1700000000
+    size: 4
+    container: matroska
+    duration: 1320
+    bitrate: 1
+    streams:
+      - kind: video
+        codec: h264
+        width: 640
+        height: 480
+    replaced: 2024-01-15T00:00:00Z
+attempts:
+  - path: The Harbour Hours S04E01.mkv
+    at: 2024-02-01T00:00:00Z
+    result: found
+-- shows/The Harbour Hours/Season 04/.liken/episode-thumb.yaml --
+attempts:
+  - path: The Harbour Hours S04E01.mkv
+    at: 2024-02-01T00:00:00Z
+    result: found

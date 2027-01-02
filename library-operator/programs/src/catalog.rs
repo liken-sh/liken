@@ -15,6 +15,7 @@ pub mod items;
 pub mod marks;
 pub mod people;
 pub mod runs;
+pub mod sweep;
 pub mod table;
 pub mod titles;
 

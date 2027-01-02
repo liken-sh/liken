@@ -1,0 +1,4007 @@
+[
+  {
+    "name": "The Long Survey (1982).mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "the long survey.MP4",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-trailer.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "trailer.mp4",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-sample.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "sample",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-theme.mp4",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "theme",
+    "language": ""
+  },
+  {
+    "name": "theme.mp3",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "audio",
+    "role": "theme",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-featurette.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.deleted.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "Interview.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "The Short.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "short-film.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "track 01.flac",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "theme-song.ogg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "a.m4b",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.eng.forced.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "forced",
+    "language": "eng"
+  },
+  {
+    "name": "The Long Survey.en.hi.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.hi.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "hi"
+  },
+  {
+    "name": "Up.hi.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "hi"
+  },
+  {
+    "name": "Up.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.sdh.ass",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.cc.vtt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.default.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.full.sup",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "a.b.c.d.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.EN.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.pt-BR.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.fr .srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "fr"
+  },
+  {
+    "name": "The Long Survey.forced.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "forced",
+    "language": ""
+  },
+  {
+    "name": "forced.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "forced",
+    "language": ""
+  },
+  {
+    "name": "en.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.hi.forced.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "forced",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.hi.hi.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.de.HI.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "de"
+  },
+  {
+    "name": "x.SUB",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "x.idx",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "poster.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "folder.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "cover.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-poster.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "fanart.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "backdrop.webp",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "extrafanart1.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "fanart12.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "clearlogo.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "logo",
+    "language": ""
+  },
+  {
+    "name": "logo.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "logo",
+    "language": ""
+  },
+  {
+    "name": "clearart.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "clearart",
+    "language": ""
+  },
+  {
+    "name": "discart.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "cdart.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "disc.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "banner.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "banner",
+    "language": ""
+  },
+  {
+    "name": "landscape.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "thumb.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "Show S01E02-thumb.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "season01-poster.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "season-specials-banner.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "banner",
+    "language": ""
+  },
+  {
+    "name": "season02.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "still.avif",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "still",
+    "language": ""
+  },
+  {
+    "name": "picture.gif",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "movieposter.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "movie.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "tvshow.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "tvshow",
+    "language": ""
+  },
+  {
+    "name": "season.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "season",
+    "language": ""
+  },
+  {
+    "name": "collection.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "collection",
+    "language": ""
+  },
+  {
+    "name": "Show S01E02.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "seasonal.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "season",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "MOVIE.NFO",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "readme.txt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "noextension",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": ".hidden",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "a.",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.iso",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.m2ts",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.ts",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.webm",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.avi",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.bif",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.tbn",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.xml",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "Ünïcode-Trailer.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "Тест.ru.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "ru"
+  },
+  {
+    "name": "Kino.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "TRAİLER.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "x-traıler.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.ſrt",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "ſeason01.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey (1982).mkv",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "the long survey.MP4",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-trailer.mkv",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "trailer.mp4",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-sample.mkv",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "sample",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-theme.mp4",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "theme",
+    "language": ""
+  },
+  {
+    "name": "theme.mp3",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "audio",
+    "role": "theme",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-featurette.mkv",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.deleted.mkv",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "Interview.mkv",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "The Short.mkv",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "short-film.mkv",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "track 01.flac",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "theme-song.ogg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "a.m4b",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.eng.forced.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "forced",
+    "language": "eng"
+  },
+  {
+    "name": "The Long Survey.en.hi.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.hi.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "hi"
+  },
+  {
+    "name": "Up.hi.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "hi"
+  },
+  {
+    "name": "Up.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.sdh.ass",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.cc.vtt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.default.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.full.sup",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "a.b.c.d.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.EN.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.pt-BR.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.fr .srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "fr"
+  },
+  {
+    "name": "The Long Survey.forced.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "forced",
+    "language": ""
+  },
+  {
+    "name": "forced.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "forced",
+    "language": ""
+  },
+  {
+    "name": "en.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.hi.forced.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "forced",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.hi.hi.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.de.HI.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "de"
+  },
+  {
+    "name": "x.SUB",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "x.idx",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "poster.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "folder.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "cover.png",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-poster.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "fanart.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "backdrop.webp",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "extrafanart1.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "fanart12.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "clearlogo.png",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "logo",
+    "language": ""
+  },
+  {
+    "name": "logo.png",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "logo",
+    "language": ""
+  },
+  {
+    "name": "clearart.png",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "clearart",
+    "language": ""
+  },
+  {
+    "name": "discart.png",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "cdart.png",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "disc.png",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "banner.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "banner",
+    "language": ""
+  },
+  {
+    "name": "landscape.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "thumb.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "Show S01E02-thumb.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "season01-poster.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "season-specials-banner.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "banner",
+    "language": ""
+  },
+  {
+    "name": "season02.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "still.avif",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "still",
+    "language": ""
+  },
+  {
+    "name": "picture.gif",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "movieposter.jpg",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "movie.nfo",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "tvshow.nfo",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "tvshow",
+    "language": ""
+  },
+  {
+    "name": "season.nfo",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "season",
+    "language": ""
+  },
+  {
+    "name": "collection.nfo",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "collection",
+    "language": ""
+  },
+  {
+    "name": "Show S01E02.nfo",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "episode",
+    "language": ""
+  },
+  {
+    "name": "seasonal.nfo",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "season",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.nfo",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "episode",
+    "language": ""
+  },
+  {
+    "name": "MOVIE.NFO",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "readme.txt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "noextension",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": ".hidden",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "a.",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.iso",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.m2ts",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.ts",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.webm",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.avi",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.bif",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.tbn",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "image",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.xml",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "Ünïcode-Trailer.mkv",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "Тест.ru.srt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "ru"
+  },
+  {
+    "name": "Kino.mkv",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "TRAİLER.mkv",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "x-traıler.mkv",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.ſrt",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "ſeason01.nfo",
+    "kind": "series",
+    "season": false,
+    "extras": "",
+    "type": "metadata",
+    "role": "episode",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey (1982).mkv",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "the long survey.MP4",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-trailer.mkv",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "trailer.mp4",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-sample.mkv",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "sample",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-theme.mp4",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "theme",
+    "language": ""
+  },
+  {
+    "name": "theme.mp3",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "audio",
+    "role": "theme",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-featurette.mkv",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.deleted.mkv",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "Interview.mkv",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "The Short.mkv",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "short-film.mkv",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "track 01.flac",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "theme-song.ogg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "a.m4b",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.eng.forced.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "forced",
+    "language": "eng"
+  },
+  {
+    "name": "The Long Survey.en.hi.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.hi.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "hi"
+  },
+  {
+    "name": "Up.hi.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "hi"
+  },
+  {
+    "name": "Up.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.sdh.ass",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.cc.vtt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.default.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.full.sup",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "a.b.c.d.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.EN.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.pt-BR.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.fr .srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "fr"
+  },
+  {
+    "name": "The Long Survey.forced.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "forced",
+    "language": ""
+  },
+  {
+    "name": "forced.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "forced",
+    "language": ""
+  },
+  {
+    "name": "en.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.hi.forced.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "forced",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.hi.hi.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.de.HI.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "de"
+  },
+  {
+    "name": "x.SUB",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "x.idx",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "poster.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "folder.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "cover.png",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-poster.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "fanart.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "backdrop.webp",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "extrafanart1.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "fanart12.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "clearlogo.png",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "logo",
+    "language": ""
+  },
+  {
+    "name": "logo.png",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "logo",
+    "language": ""
+  },
+  {
+    "name": "clearart.png",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "clearart",
+    "language": ""
+  },
+  {
+    "name": "discart.png",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "cdart.png",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "disc.png",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "banner.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "banner",
+    "language": ""
+  },
+  {
+    "name": "landscape.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "thumb.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "Show S01E02-thumb.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "season01-poster.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "season-specials-banner.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "banner",
+    "language": ""
+  },
+  {
+    "name": "season02.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "still",
+    "language": ""
+  },
+  {
+    "name": "still.avif",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "still",
+    "language": ""
+  },
+  {
+    "name": "picture.gif",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "still",
+    "language": ""
+  },
+  {
+    "name": "movieposter.jpg",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "movie.nfo",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "tvshow.nfo",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "metadata",
+    "role": "tvshow",
+    "language": ""
+  },
+  {
+    "name": "season.nfo",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "metadata",
+    "role": "season",
+    "language": ""
+  },
+  {
+    "name": "collection.nfo",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "metadata",
+    "role": "collection",
+    "language": ""
+  },
+  {
+    "name": "Show S01E02.nfo",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "metadata",
+    "role": "episode",
+    "language": ""
+  },
+  {
+    "name": "seasonal.nfo",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "metadata",
+    "role": "season",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.nfo",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "metadata",
+    "role": "episode",
+    "language": ""
+  },
+  {
+    "name": "MOVIE.NFO",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "readme.txt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "noextension",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": ".hidden",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "a.",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.iso",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.m2ts",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.ts",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.webm",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.avi",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.bif",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.tbn",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "image",
+    "role": "still",
+    "language": ""
+  },
+  {
+    "name": "x.xml",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "Ünïcode-Trailer.mkv",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "Тест.ru.srt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "subtitle",
+    "role": "full",
+    "language": "ru"
+  },
+  {
+    "name": "Kino.mkv",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "TRAİLER.mkv",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "x-traıler.mkv",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "video",
+    "role": "primary",
+    "language": ""
+  },
+  {
+    "name": "x.ſrt",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "ſeason01.nfo",
+    "kind": "series",
+    "season": true,
+    "extras": "",
+    "type": "metadata",
+    "role": "episode",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey (1982).mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "the long survey.MP4",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-trailer.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "trailer.mp4",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-sample.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "sample",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-theme.mp4",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "theme",
+    "language": ""
+  },
+  {
+    "name": "theme.mp3",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "audio",
+    "role": "theme",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-featurette.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.deleted.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "Interview.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "The Short.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "short-film.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "track 01.flac",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "theme-song.ogg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "a.m4b",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.eng.forced.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "forced",
+    "language": "eng"
+  },
+  {
+    "name": "The Long Survey.en.hi.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.hi.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": "hi"
+  },
+  {
+    "name": "Up.hi.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": "hi"
+  },
+  {
+    "name": "Up.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.sdh.ass",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.cc.vtt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.default.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.full.sup",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "a.b.c.d.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.EN.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.pt-BR.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.fr .srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": "fr"
+  },
+  {
+    "name": "The Long Survey.forced.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "forced",
+    "language": ""
+  },
+  {
+    "name": "forced.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "forced",
+    "language": ""
+  },
+  {
+    "name": "en.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.hi.forced.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "forced",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.hi.hi.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.de.HI.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "de"
+  },
+  {
+    "name": "x.SUB",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "x.idx",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "poster.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "folder.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "cover.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-poster.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "fanart.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "backdrop.webp",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "extrafanart1.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "fanart12.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "clearlogo.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "logo",
+    "language": ""
+  },
+  {
+    "name": "logo.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "logo",
+    "language": ""
+  },
+  {
+    "name": "clearart.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "clearart",
+    "language": ""
+  },
+  {
+    "name": "discart.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "cdart.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "disc.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "banner.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "banner",
+    "language": ""
+  },
+  {
+    "name": "landscape.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "thumb.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "Show S01E02-thumb.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "season01-poster.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "season-specials-banner.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "banner",
+    "language": ""
+  },
+  {
+    "name": "season02.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "still.avif",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "still",
+    "language": ""
+  },
+  {
+    "name": "picture.gif",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "movieposter.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "movie.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "tvshow.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "metadata",
+    "role": "tvshow",
+    "language": ""
+  },
+  {
+    "name": "season.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "metadata",
+    "role": "season",
+    "language": ""
+  },
+  {
+    "name": "collection.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "metadata",
+    "role": "collection",
+    "language": ""
+  },
+  {
+    "name": "Show S01E02.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "seasonal.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "metadata",
+    "role": "season",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "MOVIE.NFO",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "readme.txt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "noextension",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": ".hidden",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "a.",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.iso",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.m2ts",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "x.ts",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "x.webm",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "x.avi",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "x.bif",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.tbn",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "image",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.xml",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "Ünïcode-Trailer.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "Тест.ru.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "subtitle",
+    "role": "full",
+    "language": "ru"
+  },
+  {
+    "name": "Kino.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "TRAİLER.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "x-traıler.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "x.ſrt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "ſeason01.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Trailers",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey (1982).mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "the long survey.MP4",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-trailer.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "trailer.mp4",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-sample.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "sample",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-theme.mp4",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "theme",
+    "language": ""
+  },
+  {
+    "name": "theme.mp3",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "audio",
+    "role": "theme",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-featurette.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.deleted.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "Interview.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "The Short.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "short-film.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "track 01.flac",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "theme-song.ogg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "a.m4b",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "audio",
+    "role": "track",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.eng.forced.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "forced",
+    "language": "eng"
+  },
+  {
+    "name": "The Long Survey.en.hi.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.hi.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": "hi"
+  },
+  {
+    "name": "Up.hi.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": "hi"
+  },
+  {
+    "name": "Up.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.sdh.ass",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.cc.vtt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.default.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.en.full.sup",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "a.b.c.d.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.EN.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.pt-BR.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.fr .srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": "fr"
+  },
+  {
+    "name": "The Long Survey.forced.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "forced",
+    "language": ""
+  },
+  {
+    "name": "forced.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "forced",
+    "language": ""
+  },
+  {
+    "name": "en.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.en.hi.forced.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "forced",
+    "language": "en"
+  },
+  {
+    "name": "The Long Survey.hi.hi.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.de.HI.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "sdh",
+    "language": "de"
+  },
+  {
+    "name": "x.SUB",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "x.idx",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": ""
+  },
+  {
+    "name": "poster.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "folder.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "cover.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey-poster.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "fanart.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "backdrop.webp",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "extrafanart1.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "fanart12.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "backdrop",
+    "language": ""
+  },
+  {
+    "name": "clearlogo.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "logo",
+    "language": ""
+  },
+  {
+    "name": "logo.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "logo",
+    "language": ""
+  },
+  {
+    "name": "clearart.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "clearart",
+    "language": ""
+  },
+  {
+    "name": "discart.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "cdart.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "disc.png",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "disc",
+    "language": ""
+  },
+  {
+    "name": "banner.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "banner",
+    "language": ""
+  },
+  {
+    "name": "landscape.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "thumb.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "Show S01E02-thumb.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "thumb",
+    "language": ""
+  },
+  {
+    "name": "season01-poster.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "season-specials-banner.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "banner",
+    "language": ""
+  },
+  {
+    "name": "season02.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "still.avif",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "still",
+    "language": ""
+  },
+  {
+    "name": "picture.gif",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "movieposter.jpg",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "poster",
+    "language": ""
+  },
+  {
+    "name": "movie.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "tvshow.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "metadata",
+    "role": "tvshow",
+    "language": ""
+  },
+  {
+    "name": "season.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "metadata",
+    "role": "season",
+    "language": ""
+  },
+  {
+    "name": "collection.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "metadata",
+    "role": "collection",
+    "language": ""
+  },
+  {
+    "name": "Show S01E02.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "seasonal.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "metadata",
+    "role": "season",
+    "language": ""
+  },
+  {
+    "name": "The Long Survey.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "MOVIE.NFO",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  },
+  {
+    "name": "readme.txt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "noextension",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": ".hidden",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "a.",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.iso",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.m2ts",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "x.ts",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "x.webm",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "x.avi",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "x.bif",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.tbn",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "image",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "x.xml",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "Ünïcode-Trailer.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "Тест.ru.srt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "subtitle",
+    "role": "full",
+    "language": "ru"
+  },
+  {
+    "name": "Kino.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "TRAİLER.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "trailer",
+    "language": ""
+  },
+  {
+    "name": "x-traıler.mkv",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "video",
+    "role": "extra",
+    "language": ""
+  },
+  {
+    "name": "x.ſrt",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "other",
+    "role": "",
+    "language": ""
+  },
+  {
+    "name": "ſeason01.nfo",
+    "kind": "movies",
+    "season": false,
+    "extras": "Behind The Scenes",
+    "type": "metadata",
+    "role": "movie",
+    "language": ""
+  }
+]

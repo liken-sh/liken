@@ -48,6 +48,7 @@ serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
 sha2 = { version = "=0.11.3", default-features = false }
 sqlite-client = { path = "../../sqlite-operator/client" }
 tokio = { version = "=1.55.0", default-features = false, features = ["io-util", "net", "rt", "time"] }
+volume = { path = "../volume" }
 # It trusts the CA bundle of the image, which http/agent.rs reads.
 ureq = { version = "=3.6.0", default-features = false, features = [
     "gzip",

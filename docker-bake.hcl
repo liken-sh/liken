@@ -1206,6 +1206,7 @@ target "library-operator-programs" {
     "sqlite-client" = "sqlite-operator/client"
     "toolchains" = "toolchains"
     "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
+    "volume" = "library-operator/volume"
   }
   args = {
     VERSION = VERSION
