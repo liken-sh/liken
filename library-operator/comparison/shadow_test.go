@@ -62,3 +62,10 @@ func TestTheCountsNameNoTitle(t *testing.T) {
 		t.Errorf("counts = %q", got)
 	}
 }
+
+func TestANameThatIsNotTextIsCountedApart(t *testing.T) {
+	found := []difference{{"rows of files", quoted("Caf\xe9/a.mkv", testBegan), "x", absent}, {"rows of files", quoted("Café/a.mkv", testBegan), "x", absent}}
+	if got := notUTF8(found); got != 1 {
+		t.Errorf("notUTF8 = %d, want 1", got)
+	}
+}

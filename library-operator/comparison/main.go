@@ -6,7 +6,7 @@
 // It needs root and Linux. The Makefile of library-operator has its targets:
 //
 //	make comparison                                     # builds the two programs
-//	make compare PORTED=all                             # every Job
+//	make compare                                        # every Job
 //	make compare-fact FACT=films/nfo:overview+tagline   # two facts of one container
 //
 // The comparison with a real library is the command "comparison shadow"
@@ -36,24 +36,27 @@ import (
 
 // settings are what the flags say.
 type settings struct {
-	component string // the directory library-operator
-	work      string
-	run       string // the directory of this run, under work
-	held      []*os.File
-	size      string
-	seed      uint64
-	speed     int
-	limit     time.Duration
-	reference string
-	candidate string
-	ported    string
-	jobs      string
-	only      string
-	second    bool
-	examples  int
-	plant     bool
-	recording string
-	write     bool
+	component   string // the directory library-operator
+	work        string
+	run         string // the directory of this run, under work
+	held        []*os.File
+	size        string
+	seed        uint64
+	speed       int
+	limit       time.Duration
+	reference   string
+	candidate   string
+	ported      string
+	has         [][]string // the modes and facts of each candidate, for -ported present
+	differences string
+	left        []intended // what -differences writes
+	jobs        string
+	only        string
+	second      bool
+	examples    int
+	plant       bool
+	recording   string
+	write       bool
 
 	world *world
 	steps []step
@@ -62,15 +65,16 @@ type settings struct {
 
 // speedOf is how fast the monotonic clock of a container runs. A phase with a
 // limit on its time would reach it at a high speed on a busy machine, and then
-// leave work that the other side does. In a large library that is every phase
-// that reads the videos.
+// leave work that the other side does. So in a large library the phases that
+// read the videos have the real clock, and their limit of 15 minutes.
 func (s *settings) speedOf(one step) int {
-	limited := []string{"color", "dialogue"}
+	limited := 5
+	phases := []string{"color", "dialogue"}
 	if s.size == "large" {
-		limited = append(limited, "probe", "trailer-files")
+		limited, phases = 1, append(phases, "probe", "trailer-files")
 	}
-	if slices.Contains(limited, one.Name) {
-		return min(s.speed, 5)
+	if slices.Contains(phases, one.Name) {
+		return min(s.speed, limited)
 	}
 	return s.speed
 }
@@ -101,8 +105,9 @@ func main() {
 	flag.IntVar(&set.speed, "speed", 20, "how many times faster than the real clock the programs wait")
 	flag.DurationVar(&set.limit, "limit", 30*time.Minute, "how long one container can take")
 	flag.StringVar(&set.reference, "reference", "", "the program that is right, built with the clock of the comparison")
-	flag.StringVar(&set.candidate, "candidate", "", "the program to compare with it, or nothing to compare the reference with itself")
-	flag.StringVar(&set.ported, "ported", "", "the modes and facts that the candidate has, with commas, or all. The reference runs the others")
+	flag.StringVar(&set.candidate, "candidate", "", "the program to compare with it, several with commas, or nothing to compare the reference with itself")
+	flag.StringVar(&set.differences, "differences", "", "a file to write every difference to, in the form of testdata/intended.json")
+	flag.StringVar(&set.ported, "ported", "", "what the candidate runs: modes and facts with commas, all, or present for those that it has. The reference runs the others")
 	flag.StringVar(&set.jobs, "jobs", "", "the Jobs to run, with commas, or nothing for all of them")
 	flag.StringVar(&set.only, "only", "", "only these containers, as films/nfo, or these facts, as films/nfo:overview+tagline")
 	flag.BoolVar(&set.second, "second", true, "also run each side a second time, and after the other program")
@@ -273,19 +278,21 @@ func (s *settings) programs() (reference, candidate func(step) program, err erro
 	if s.candidate == "" {
 		return reference, reference, nil
 	}
-	other := program{Name: "candidate", Path: s.candidate}
-	if _, err := buildinfo.ReadFile(s.candidate); err != nil { // It is no Go program.
-		if other.Preload, err = clock.Library(filepath.Join(s.work, "clock", runtime.GOARCH)); err != nil {
-			return nil, nil, err
+	var others []program
+	for at, path := range s.candidates() {
+		other := program{Name: candidateName(at), Path: path, Candidate: true}
+		if _, err := buildinfo.ReadFile(path); err != nil { // It is no Go program.
+			if other.Preload, err = clock.Library(filepath.Join(s.work, "clock", runtime.GOARCH)); err != nil {
+				return nil, nil, err
+			}
 		}
+		others = append(others, other)
 	}
-	if s.recording != "" {
-		return reference, func(step) program { return other }, nil
-	}
-	ported := strings.Split(s.ported, ",")
 	return reference, func(one step) program {
-		if s.ported == "all" || !slices.ContainsFunc(one.parts(), func(part string) bool { return !slices.Contains(ported, part) }) {
-			return other
+		for at, other := range others {
+			if (s.recording != "" && s.ported == "") || s.ported == "all" || (s.ported == "present" && hasAll(s.has[at], one)) || hasAll(strings.Split(s.ported, ","), one) {
+				return other
+			}
 		}
 		return right
 	}, nil

@@ -39,7 +39,7 @@ func (w *world) writeLedgers(v *volume, folder, video string, n int, isFilm bool
 	case 4:
 		put("poster.yaml", attemptLedger(".", "error")+"      reason: \"yes\"\n      aFieldOfALaterRelease: {deep: [1, 2]}\nanother: 7\n")
 	case 5:
-		put("identity.yaml", "items:\n    - path: .\n      id: {tmdb: \"007\", imdb: tt0000007}\n      reason: no\n      written: 2026-09-02T14:00:00.123456789Z\n"+attemptLedger(".", "found"))
+		put("identity.yaml", "items:\n    - path: .\n      id: {tmdb: \"7\", imdb: tt0000007}\n      reason: no\n      written: 2026-09-02T14:00:00.123456789Z\n"+attemptLedger(".", "found"))
 	case 6:
 		put("trailer.yaml", "trailers:\n    - path: .\n      provider: tmdb\n      key: abc_-9\n      site: youtube\n      url: https://www.youtube.com/watch?v=abc_-9\n      name: 'Trailer: \"one\"'\n      kind: trailer\n      language: en\n      official: true\n      published: \"2001-02-03\"\n      resolution: 1080\n      score: 90\n"+attemptLedger(".", "found"))
 	case 7:

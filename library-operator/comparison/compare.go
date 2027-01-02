@@ -6,17 +6,19 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
 // difference is one thing that the reference and the candidate did in two
 // ways. Kind groups the differences of a report.
 type difference struct {
-	Kind  string
-	Where string
-	Want  string
-	Got   string
+	Kind  string `json:"kind"`
+	Where string `json:"where"`
+	Want  string `json:"reference,omitempty"`
+	Got   string `json:"candidate,omitempty"`
 }
 
 const absent = "(nothing)"
@@ -60,29 +62,52 @@ func compareSteps(want, got []stepOutcome) []difference {
 			found = append(found, difference{"names of the library in a log", step.Name, absent, line})
 		}
 		found = append(found, compareLists("requests", step.Name, step.Requests, other.Requests)...)
-		found = append(found, compareLists("messages on the bus", step.Name, step.Messages, other.Messages)...)
+		found = append(found, compareLists("messages on the bus", step.Name, inSequence(step.Messages), inSequence(other.Messages))...)
 		found = append(found, compareLists("calls of a tool", step.Name, step.Tools, other.Tools)...)
 	}
 	return found
 }
 
-// compareLists compares two lists whose order counts. Where they hold the
-// same lines in another order, it says only that.
+// A Job publishes a list of work as one message for each item, with the
+// number of the item at the end of the topic.
+var numberedTopic = regexp.MustCompile(`^(\S*/)(\d+) `)
+
+// inSequence writes "next" for a number that follows the one before it in the
+// same list. So an item that only one side has is one difference, and not one
+// for each item after it.
+func inSequence(messages []string) []string {
+	expected := map[string]int{}
+	lines := slices.Clone(messages)
+	for at, line := range lines {
+		parts := numberedTopic.FindStringSubmatch(line)
+		if parts == nil {
+			continue
+		}
+		if parts[2] == strconv.Itoa(expected[parts[1]]) {
+			lines[at] = parts[1] + "next " + strings.TrimPrefix(line, parts[0])
+			expected[parts[1]]++
+		}
+	}
+	return lines
+}
+
+// compareLists compares two lists whose order counts. The order is that of the
+// lines that both have.
 func compareLists(kind, where string, want, got []string) []difference {
 	if slices.Equal(want, got) {
 		return nil
 	}
 	missing, extra := without(want, got), without(got, want)
-	if len(missing) == 0 && len(extra) == 0 {
-		for at := range want {
-			if want[at] != got[at] {
-				return []difference{{"order of " + kind, fmt.Sprintf("%s, number %d of %d", where, at+1, len(want)), want[at], got[at]}}
-			}
+	var found []difference
+	one, other := without(want, missing), without(got, extra)
+	for at := range one {
+		if one[at] != other[at] {
+			found = append(found, difference{"order of " + kind, fmt.Sprintf("%s, number %d of %d", where, at+1, len(one)), one[at], other[at]})
+			break
 		}
 	}
 	// A line of one side and a line of the other that start with the same two
 	// words are one thing that the programs did in two ways.
-	var found []difference
 	for _, line := range missing {
 		one := difference{kind, where, line, absent}
 		if at := slices.IndexFunc(extra, func(other string) bool { return start(other) == start(line) }); at >= 0 {

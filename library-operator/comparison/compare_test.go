@@ -90,6 +90,31 @@ func TestCompareNamesEachDifference(t *testing.T) {
 	}
 }
 
+func TestAnItemThatOneSideLacksIsOneDifference(t *testing.T) {
+	want := []string{"missing/0 retained=true a", "missing/1 retained=true b", "missing/2 retained=true c"}
+	for name, test := range map[string]struct {
+		got  []string
+		kind string
+	}{
+		"one item less": {[]string{"missing/0 retained=true a", "missing/1 retained=true c"}, "messages on the bus"},
+		"another order": {[]string{"missing/0 retained=true b", "missing/1 retained=true a", "missing/2 retained=true c"}, "order of messages on the bus"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			found := compareLists("messages on the bus", "films/close", inSequence(want), inSequence(test.got))
+			if len(found) != 1 || found[0].Kind != test.kind {
+				t.Errorf("compareLists = %+v, want one difference of the kind %q", found, test.kind)
+			}
+		})
+	}
+}
+
+func TestTheOrderIsComparedWhereALineIsMissing(t *testing.T) {
+	found := compareLists("requests", "films/nfo", []string{"a", "b", "c", "a"}, []string{"c", "a", "a"})
+	if len(found) != 2 || found[0].Kind != "order of requests" || found[1].Want != "b" {
+		t.Errorf("compareLists = %+v, want the order and the missing line", found)
+	}
+}
+
 func (o *outcome) changeFile(change func(*file)) {
 	held := o.Files[`"a.nfo"`]
 	change(&held)
@@ -128,6 +153,15 @@ func TestARecordingHasOnlyWhatTheRunChanged(t *testing.T) {
 	got := after.since(library).Files
 	if names := slices.Sorted(maps.Keys(got)); !slices.Equal(names, []string{`"gone"`, `"new"`}) || got[`"gone"`].Kind != "removed" {
 		t.Errorf("since = %v, want the new file and the removed one", got)
+	}
+}
+
+func TestAFileThatOnlyTheRecordedProgramChangedIsComparedAsTheLibraryHasIt(t *testing.T) {
+	library := outcome{Files: map[string]file{"a": {Kind: "file", Content: "old"}, "b": {Kind: "file"}}}
+	want := outcome{Files: map[string]file{"a": {Kind: "file", Content: "new"}}}
+	found := compare(want, outcome{Files: map[string]file{}}.unchangedIn(library, want))
+	if len(found) != 1 || found[0].Kind != "bytes of files" {
+		t.Errorf("compare = %+v, want the bytes of one file", found)
 	}
 }
 

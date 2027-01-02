@@ -34,8 +34,9 @@ const programPath = "/library-operator-pod"
 
 // program is one of the two that the comparison runs.
 type program struct {
-	Name string
-	Path string
+	Name      string
+	Path      string
+	Candidate bool
 	// The library that fixes the clock of a program that uses the C library,
 	// and nothing for a Go program, which clock.Overlay builds with its clock.
 	Preload string

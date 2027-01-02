@@ -22,6 +22,7 @@ import (
 // second time, and the cleanup after the first run.
 type recording struct {
 	First, Again, Cleanup outcome
+	library               outcome // the state before the first run
 }
 
 // stored is a recording as the file has it. The second run and the cleanup
@@ -134,7 +135,7 @@ func (o outcome) shortened() outcome {
 // record runs one program through everything. afterFirst, where it is set, gets
 // the side after the first run, with what a recording keeps of a state.
 func (s *settings) record(ctx context.Context, out io.Writer, start string, choose func(step) program,
-	afterFirst func(one *side, done []stepOutcome, kept func(outcome) outcome) error) (recording, error) {
+	afterFirst func(one *side, done []stepOutcome, library outcome, kept func(outcome) outcome) error) (recording, error) {
 	var made recording
 	one, err := newSide(ctx, s, "first", start)
 	if err != nil {
@@ -144,6 +145,7 @@ func (s *settings) record(ctx context.Context, out io.Writer, start string, choo
 	if err != nil {
 		return made, err
 	}
+	made.library = library.shortened()
 	kept := func(state outcome) outcome { return state.since(library).shortened() }
 	run := func(its *side, todo []step) (outcome, error) {
 		done, err := its.do(ctx, todo, choose, nil)
@@ -158,7 +160,7 @@ func (s *settings) record(ctx context.Context, out io.Writer, start string, choo
 	}
 	printUsage(out, made.First.Steps, made.First.Steps, choose, s.steps)
 	if afterFirst != nil {
-		if err := afterFirst(one, made.First.Steps, kept); err != nil {
+		if err := afterFirst(one, made.First.Steps, made.library, kept); err != nil {
 			return made, err
 		}
 	}
@@ -194,6 +196,18 @@ func (o outcome) since(library outcome) outcome {
 		}
 	}
 	o.Files = files
+	return o
+}
+
+// unchangedIn adds the files that the recorded program changed and this one
+// didn't, as the library has them, so the two contents are compared.
+func (o outcome) unchangedIn(library, want outcome) outcome {
+	o.Files = maps.Clone(o.Files)
+	for path := range want.Files {
+		if one, held := library.Files[path]; held && o.Files[path] == (file{}) {
+			o.Files[path] = one
+		}
+	}
 	return o
 }
 
@@ -240,10 +254,12 @@ func (s *settings) check(ctx context.Context, out io.Writer, start string, choos
 		return false, err
 	}
 	same := true
-	var plant func(*side, []stepOutcome, func(outcome) outcome) error
+	var plant func(*side, []stepOutcome, outcome, func(outcome) outcome) error
 	if s.plant {
-		plant = func(one *side, done []stepOutcome, kept func(outcome) outcome) (err error) {
-			same, err = one.plantOn(ctx, out, done, func(state outcome) []difference { return allow.rest(compare(want.First, kept(state))) })
+		plant = func(one *side, done []stepOutcome, library outcome, kept func(outcome) outcome) (err error) {
+			same, err = one.plantOn(ctx, out, done, func(state outcome) []difference {
+				return allow.in("").rest(compare(want.First, kept(state).unchangedIn(library, want.First)))
+			})
 			return err
 		}
 	}
@@ -251,15 +267,17 @@ func (s *settings) check(ctx context.Context, out io.Writer, start string, choos
 	if err != nil {
 		return false, err
 	}
-	for at, part := range []struct {
+	for _, part := range []struct {
 		name      string
+		in        string
 		want, got outcome
-	}{{"first run", want.First, got.First}, {"second run", want.Again, got.Again}, {"cleanup", want.Cleanup, got.Cleanup}} {
-		all := compare(part.want, part.got)
+	}{{"first run", "", want.First, got.First}, {"second run", "candidate after candidate", want.Again, got.Again}, {"cleanup", "cleanup", want.Cleanup, got.Cleanup}} {
+		allow := allow.in(part.in)
+		all := compare(part.want, part.got.unchangedIn(got.library, part.want))
 		found := allow.rest(all)
 		fmt.Fprintf(out, "%s: %d differences (%d rows, %d files)%s\n", part.name, len(found), rowCount(part.want), len(part.want.Files), besides(all, found))
 		report(out, found, s.examples)
-		same = same && len(found) == 0 && (at > 0 || allow.gone(out, all) == 0)
+		same = same && len(found) == 0 && allow.gone(out, all) == 0
 	}
 	return same, nil
 }

@@ -146,17 +146,19 @@ coverage-report:
 #
 #   make comparison
 #   make compare-fact FACT=films/nfo:overview+tagline
+#   make compare                              every Job, with what CANDIDATE has
 #   make compare PORTED=scan,overview
-#   make compare PORTED=all FLAGS='-size large'
 #   make compare CANDIDATE=                   the reference with itself
+#   make compare-everything                   every library, in up to an hour
 #
 # The libraries, the saved states, and the last runs are under COMPARISON, in
 # a directory for each checkout. REFERENCE is the program that is right, and
-# PORTED has the modes and the facts that CANDIDATE has.
+# PORTED is what CANDIDATE runs: modes and facts, all, or present for those
+# that it has. REFERENCE runs the other containers.
 COMPARISON := /work/comparison/$(notdir $(abspath ..))
 REFERENCE := /work/reference/library-operator-pod-fixed-clock
 CANDIDATE := $(COMPARISON)/target/release/library-operator-programs
-PORTED := all
+PORTED := present
 FLAGS :=
 COMPARE := $(COMPARISON)/comparison -work $(COMPARISON) -reference $(REFERENCE) -candidate '$(CANDIDATE)'
 
@@ -187,6 +189,16 @@ comparison-candidate:
 .PHONY: compare
 compare:
 	$(COMPARE) -ported $(PORTED) $(FLAGS)
+
+# The large library has as many titles as a real one, so its table has the
+# time and the memory of each container at real size.
+.PHONY: compare-everything
+compare-everything:
+	@failed=; for library in "-size small" "-size small -seed 2" "-size unreadable" "-size large -second=false"; do \
+		echo "== $$library"; \
+		$(COMPARE) -ported $(PORTED) $$library $(FLAGS) || failed="$$failed, $$library"; \
+	done; \
+	[ -z "$$failed" ] || { echo "there are differences in$${failed#,}"; exit 1; }
 
 .PHONY: compare-fact
 compare-fact:

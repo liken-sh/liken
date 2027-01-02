@@ -17,9 +17,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
+	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
@@ -65,6 +68,9 @@ type walked struct {
 }
 
 func (s *shadow) compare(ctx context.Context, out io.Writer) (bool, error) {
+	// The environment is the one of the walk, and GOMEMLIMIT in it is for the
+	// program. The comparison holds two catalogs, and needs more.
+	debug.SetMemoryLimit(math.MaxInt64)
 	// A file of a real library can be new, so only a time since now is one that
 	// a program wrote.
 	writtenFrom = time.Now()
@@ -103,7 +109,7 @@ func (s *shadow) compare(ctx context.Context, out io.Writer) (bool, error) {
 		}
 	}
 	for _, one := range sections {
-		fmt.Fprintf(out, "%s: %d differences\n", one.name, len(one.found))
+		fmt.Fprintf(out, "%s: %d differences, %d of them with a name that is not UTF-8\n", one.name, len(one.found), notUTF8(one.found))
 		counts(out, one.found)
 	}
 	return same, s.writeDetails(sections)
@@ -112,6 +118,18 @@ func (s *shadow) compare(ctx context.Context, out io.Writer) (bool, error) {
 type section struct {
 	name  string
 	found []difference
+}
+
+// notUTF8 counts the differences that show a byte that is no text, which
+// quoting writes as \x and two digits.
+func notUTF8(found []difference) int {
+	count := 0
+	for _, one := range found {
+		if strings.Contains(one.Where+one.Want+one.Got, `\x`) {
+			count++
+		}
+	}
+	return count
 }
 
 // counts prints how many differences there are of each kind.

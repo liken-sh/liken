@@ -2,11 +2,12 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"strings"
 	"testing"
 )
 
-var leftOut = intended{Kind: "rows of movies", Where: `"a"`, Candidate: "(nothing)", Containers: []string{"films/scan", "films/arrival"}, Reason: "a name that isn't UTF-8"}
+var leftOut = intended{Differences: []difference{{"rows of movies", `"a"`, "", "(nothing)"}}, Containers: []string{"films/scan", "films/arrival"}, Reason: "a name that isn't UTF-8"}
 
 func TestOnlyTheExactDifferenceIsIntended(t *testing.T) {
 	a := allowedBy([]intended{leftOut}, []string{"films/scan"}, true)
@@ -47,11 +48,33 @@ func TestAnEntryThatIsGoneIsReported(t *testing.T) {
 	}
 }
 
+func TestAnEntryOfOneComparisonCountsOnlyThere(t *testing.T) {
+	later := leftOut
+	later.In = "candidate after reference"
+	a := allowedBy([]intended{leftOut, later}, leftOut.Containers, true)
+	for name, want := range map[string][2]int{"": {1, 1}, "candidate after reference": {2, 1}, "cleanup": {1, 0}} {
+		if one := a.in(name); len(one.list) != want[0] || len(one.required) != want[1] {
+			t.Errorf("in %q: %d entries, %d of them required, want %v", name, len(one.list), len(one.required), want)
+		}
+	}
+}
+
+func TestEachDifferenceWithTheNameOfATitleIsIntended(t *testing.T) {
+	a := allowedBy([]intended{{Names: []string{"A Film", "Caf\uFFFD", "Another"}, Containers: []string{"films/scan"}, Reason: "left out"}}, []string{"films/scan"}, true)
+	found := []difference{{"requests", "films/nfo", "GET /A Film", absent}, {"messages on the bus", "films/close", "Caf\xe9/a.mkv", absent}, {"rows of files", `"A Fin/a.mkv"`, "x", absent}}
+	if got := a.rest(found); len(got) != 1 || got[0].Where != `"A Fin/a.mkv"` {
+		t.Errorf("rest = %+v, want the one of another title", got)
+	}
+	if got := a.gone(io.Discard, found); got != 1 {
+		t.Errorf("gone = %d, want 1 for the name that no difference has", got)
+	}
+}
+
 func TestTheListOfTheRepositoryIsComplete(t *testing.T) {
 	if _, err := readIntended(intendedText); err != nil {
 		t.Error(err)
 	}
-	if _, err := readIntended([]byte(`[{"kind":"files","where":"\"a\"","containers":["films/nfo"]}]`)); err == nil {
+	if _, err := readIntended([]byte(`[{"containers":["films/nfo"],"differences":[{"kind":"files","where":"\"a\""}]}]`)); err == nil {
 		t.Error("an entry with no reason is accepted")
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -289,26 +290,50 @@ func (s *side) reported(ctx context.Context) {
 
 // messagesOf writes the messages of a container. The reporter sends a topic
 // again when it reads the catalog again, so for it the last message of each
-// topic counts.
+// topic counts, and each field of it is a line, because one message has the
+// counts of a whole library.
 func messagesOf(mode string, sent []message, began time.Time) []string {
 	var lines []string
-	last := map[string]string{}
+	last := map[string][]string{}
 	for _, m := range sent {
-		payload, isJSON := jsonByValue([]byte(m.Payload), began)
-		if !isJSON {
-			payload = m.Payload
+		value, isJSON := jsonValue([]byte(m.Payload))
+		retained := fmt.Sprintf("retained=%v", m.Retained)
+		switch {
+		case !isJSON:
+			lines = append(lines, m.Topic+" "+retained+" "+m.Payload)
+			last[m.Topic] = lines[len(lines)-1:]
+		case mode == "report":
+			last[m.Topic] = fieldsOf(nil, m.Topic+"#", retained, value, began)
+		default:
+			lines = append(lines, m.Topic+" "+retained+" "+plainText(value, began))
 		}
-		line := fmt.Sprintf("%s retained=%v %s", m.Topic, m.Retained, payload)
-		lines, last[m.Topic] = append(lines, line), line
 	}
 	if mode != "report" {
 		return lines
 	}
-	lines = nil
-	for _, line := range last {
-		lines = append(lines, line)
-	}
+	lines = slices.Concat(slices.Collect(maps.Values(last))...)
 	sort.Strings(lines)
+	return lines
+}
+
+// fieldsOf adds a line for each value of a document that is no object, and
+// for each object of a list.
+func fieldsOf(lines []string, path, retained string, value any, began time.Time) []string {
+	if list, isList := value.([]any); isList && len(list) > 0 {
+		if _, ofObjects := list[0].(map[string]any); ofObjects {
+			for _, one := range list {
+				lines = append(lines, path+" "+retained+" "+plainText(one, began))
+			}
+			return lines
+		}
+	}
+	held, isObject := value.(map[string]any)
+	if !isObject || len(held) == 0 {
+		return append(lines, path+" "+retained+" "+plainText(value, began))
+	}
+	for name, one := range held {
+		lines = fieldsOf(lines, path+"."+name, retained, one, began)
+	}
 	return lines
 }
 

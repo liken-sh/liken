@@ -1,1 +1,712 @@
-[]
+[
+  {
+    "reason": "The name of the file or the folder is not UTF-8. Go writes its bytes into the catalog, and the media browser can't read such a row. Rust leaves the file out, and the log says how many.",
+    "containers": [
+      "films/scan",
+      "films/probe",
+      "films/arrival",
+      "films/identity",
+      "films/dialogue"
+    ],
+    "names": [
+      "Caf\\xe9 Latin (1971)",
+      "Plain Folder (1972)",
+      "movie:path:caf-latin-1971",
+      "movie:path:plain-folder-1972",
+      "Caf� Latin (1971)",
+      "query=Café Latin&",
+      "query=Plain Folder&"
+    ]
+  },
+  {
+    "reason": "The ledger has fields that the program doesn't know. A newer release can have written them, because two clusters can share one volume. Go writes the ledger without them. Rust refuses, changes nothing, and logs it. So the attempt is not recorded, and each Job asks the providers for the picture again.",
+    "containers": [
+      "films/art"
+    ],
+    "differences": [
+      {
+        "kind": "rows of attempts",
+        "where": "\"media/films\" \"Sets/Quarry Collection/Ends with a Dot. (1937)/poster.jpg\" \"poster\""
+      },
+      {
+        "kind": "rows of attempts",
+        "where": "\"media/films\" \"The Electric Telegraph! (1987)/poster.jpg\" \"poster\""
+      },
+      {
+        "kind": "rows of attempts",
+        "where": "\"media/films\" \"夜の灯台 (1965) [imdbid-tt9000004]/poster.jpg\" \"poster\""
+      },
+      {
+        "kind": "times of files",
+        "where": "\"media/films/Sets/Quarry Collection/Ends with a Dot. (1937)/.liken/poster.yaml\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Sets/Quarry Collection/Ends with a Dot. (1937)/.liken/poster.yaml\""
+      },
+      {
+        "kind": "times of files",
+        "where": "\"media/films/The Electric Telegraph! (1987)/.liken/poster.yaml\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/The Electric Telegraph! (1987)/.liken/poster.yaml\""
+      },
+      {
+        "kind": "times of files",
+        "where": "\"media/films/夜の灯台 (1965) [imdbid-tt9000004]/.liken/poster.yaml\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/夜の灯台 (1965) [imdbid-tt9000004]/.liken/poster.yaml\""
+      }
+    ]
+  },
+  {
+    "reason": "The counts of files, rows, and work that follow from the files with a name that is not UTF-8, which Rust leaves out.",
+    "containers": [
+      "films/scan",
+      "films/probe",
+      "films/arrival",
+      "films/identity",
+      "films/dialogue",
+      "films/close",
+      "report/reporter"
+    ],
+    "differences": [
+      {
+        "kind": "messages on the bus",
+        "where": "films/close",
+        "reference": "liken/libraries/media/films/missing/trickplay/films-walk-edwol75t6o00/count retained=true 57",
+        "candidate": "liken/libraries/media/films/missing/trickplay/films-walk-edwol75t6o00/count retained=true 55"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "films/close",
+        "reference": "liken/libraries/media/films/missing/titles/films-walk-edwol75t6o00/count retained=true 59",
+        "candidate": "liken/libraries/media/films/missing/titles/films-walk-edwol75t6o00/count retained=true 57"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.aliases retained=true 337",
+        "candidate": "liken/catalogs/media/totals#.tables.aliases retained=true 335"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.attempts retained=true 2237",
+        "candidate": "liken/catalogs/media/totals#.tables.attempts retained=true 2226"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.dialogue retained=true 96",
+        "candidate": "liken/catalogs/media/totals#.tables.dialogue retained=true 95"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.file_items retained=true 1039",
+        "candidate": "liken/catalogs/media/totals#.tables.file_items retained=true 1035"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.files retained=true 914",
+        "candidate": "liken/catalogs/media/totals#.tables.files retained=true 910"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.movies retained=true 100",
+        "candidate": "liken/catalogs/media/totals#.tables.movies retained=true 98"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.streams retained=true 462",
+        "candidate": "liken/catalogs/media/totals#.tables.streams retained=true 458"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.files retained=true 650",
+        "candidate": "liken/libraries/media/films/status#.files retained=true 646"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.gaps.titles retained=true 59",
+        "candidate": "liken/libraries/media/films/status#.gaps.titles retained=true 57"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.gaps.trickplay retained=true 57",
+        "candidate": "liken/libraries/media/films/status#.gaps.trickplay retained=true 55"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.items retained=true 100",
+        "candidate": "liken/libraries/media/films/status#.items retained=true 98"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.itemsByKind.movies retained=true 100",
+        "candidate": "liken/libraries/media/films/status#.itemsByKind.movies retained=true 98"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"arrival\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"arrival\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":124,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"arrival\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"arrival\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":122,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"dialogue\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"dialogue\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":40,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"dialogue\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"dialogue\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":39,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"identity\",\"result\":\"nothing\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":14,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"identity\",\"result\":\"nothing\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":12,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"provider\":\"tmdb\",\"status\":\"2xx\"},\"metric\":\"provider_requests\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":115,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"provider\":\"tmdb\",\"status\":\"2xx\"},\"metric\":\"provider_requests\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":109,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"probe\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"probe\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":173,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"probe\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"probe\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":170,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.titles retained=true 100",
+        "candidate": "liken/libraries/media/films/status#.titles retained=true 98"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.unresolved retained=true 14",
+        "candidate": "liken/libraries/media/films/status#.unresolved retained=true 12"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"arrival\" 1893553445 \"attempts\" \"fact=arrival,result=found\"",
+        "reference": "real 124",
+        "candidate": "real 122"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"dialogue\" 1893553445 \"attempts\" \"fact=dialogue,result=found\"",
+        "reference": "real 40",
+        "candidate": "real 39"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"identity\" 1893553445 \"attempts\" \"fact=identity,result=nothing\"",
+        "reference": "real 14",
+        "candidate": "real 12"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"identity\" 1893553445 \"provider_requests\" \"provider=tmdb,status=2xx\"",
+        "reference": "real 115",
+        "candidate": "real 109"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"probe\" 1893553445 \"attempts\" \"fact=probe,result=found\"",
+        "reference": "real 173",
+        "candidate": "real 170"
+      }
+    ]
+  },
+  {
+    "reason": "The counts of files, rows, and work that follow from the files with a name that is not UTF-8, which Rust leaves out.",
+    "containers": [
+      "films/scan",
+      "films/probe",
+      "films/arrival",
+      "films/identity",
+      "films/dialogue",
+      "films/close",
+      "report/reporter"
+    ],
+    "in": "candidate after candidate",
+    "differences": [
+      {
+        "kind": "messages on the bus",
+        "where": "films/close",
+        "reference": "liken/libraries/media/films/missing/trickplay/films-walk-edwol75t6o00-again/count retained=true 64",
+        "candidate": "liken/libraries/media/films/missing/trickplay/films-walk-edwol75t6o00-again/count retained=true 62"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "films/close",
+        "reference": "liken/libraries/media/films/missing/titles/films-walk-edwol75t6o00-again/count retained=true 66",
+        "candidate": "liken/libraries/media/films/missing/titles/films-walk-edwol75t6o00-again/count retained=true 64"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.aliases retained=true 328",
+        "candidate": "liken/catalogs/media/totals#.tables.aliases retained=true 326"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.attempts retained=true 2270",
+        "candidate": "liken/catalogs/media/totals#.tables.attempts retained=true 2259"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.dialogue retained=true 96",
+        "candidate": "liken/catalogs/media/totals#.tables.dialogue retained=true 95"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.file_items retained=true 958",
+        "candidate": "liken/catalogs/media/totals#.tables.file_items retained=true 953"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.files retained=true 958",
+        "candidate": "liken/catalogs/media/totals#.tables.files retained=true 953"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.movies retained=true 81",
+        "candidate": "liken/catalogs/media/totals#.tables.movies retained=true 79"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.streams retained=true 490",
+        "candidate": "liken/catalogs/media/totals#.tables.streams retained=true 486"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.files retained=true 671",
+        "candidate": "liken/libraries/media/films/status#.files retained=true 666"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.gaps.titles retained=true 66",
+        "candidate": "liken/libraries/media/films/status#.gaps.titles retained=true 64"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.gaps.trickplay retained=true 64",
+        "candidate": "liken/libraries/media/films/status#.gaps.trickplay retained=true 62"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.items retained=true 81",
+        "candidate": "liken/libraries/media/films/status#.items retained=true 79"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.itemsByKind.movies retained=true 81",
+        "candidate": "liken/libraries/media/films/status#.itemsByKind.movies retained=true 79"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"arrival\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"arrival\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":124,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"arrival\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"arrival\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":122,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"dialogue\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"dialogue\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":40,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"dialogue\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"dialogue\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":39,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"identity\",\"result\":\"nothing\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":14,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"identity\",\"result\":\"nothing\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":12,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"provider\":\"tmdb\",\"status\":\"2xx\"},\"metric\":\"provider_requests\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":115,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"provider\":\"tmdb\",\"status\":\"2xx\"},\"metric\":\"provider_requests\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":109,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"probe\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"probe\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":173,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"probe\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"probe\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":170,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.titles retained=true 81",
+        "candidate": "liken/libraries/media/films/status#.titles retained=true 79"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.unresolved retained=true 14",
+        "candidate": "liken/libraries/media/films/status#.unresolved retained=true 12"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"arrival\" 1893553445 \"attempts\" \"fact=arrival,result=found\"",
+        "reference": "real 124",
+        "candidate": "real 122"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"dialogue\" 1893553445 \"attempts\" \"fact=dialogue,result=found\"",
+        "reference": "real 40",
+        "candidate": "real 39"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"identity\" 1893553445 \"attempts\" \"fact=identity,result=nothing\"",
+        "reference": "real 14",
+        "candidate": "real 12"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"identity\" 1893553445 \"provider_requests\" \"provider=tmdb,status=2xx\"",
+        "reference": "real 115",
+        "candidate": "real 109"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"probe\" 1893553445 \"attempts\" \"fact=probe,result=found\"",
+        "reference": "real 173",
+        "candidate": "real 170"
+      }
+    ]
+  },
+  {
+    "reason": "The counts of files, rows, and work that follow from the files with a name that is not UTF-8, which Rust leaves out.",
+    "containers": [
+      "films/scan",
+      "films/probe",
+      "films/arrival",
+      "films/identity",
+      "films/dialogue",
+      "films/close",
+      "report/reporter"
+    ],
+    "in": "candidate after reference",
+    "differences": [
+      {
+        "kind": "messages on the bus",
+        "where": "films/close",
+        "reference": "liken/libraries/media/films/missing/trickplay/films-walk-edwol75t6o00-again/count retained=true 64",
+        "candidate": "liken/libraries/media/films/missing/trickplay/films-walk-edwol75t6o00-again/count retained=true 62"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "films/close",
+        "reference": "liken/libraries/media/films/missing/titles/films-walk-edwol75t6o00-again/count retained=true 66",
+        "candidate": "liken/libraries/media/films/missing/titles/films-walk-edwol75t6o00-again/count retained=true 64"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.aliases retained=true 328",
+        "candidate": "liken/catalogs/media/totals#.tables.aliases retained=true 327"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.attempts retained=true 2270",
+        "candidate": "liken/catalogs/media/totals#.tables.attempts retained=true 2263"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.dialogue retained=true 96",
+        "candidate": "liken/catalogs/media/totals#.tables.dialogue retained=true 95"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.file_items retained=true 958",
+        "candidate": "liken/catalogs/media/totals#.tables.file_items retained=true 954"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.files retained=true 958",
+        "candidate": "liken/catalogs/media/totals#.tables.files retained=true 954"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.movies retained=true 81",
+        "candidate": "liken/catalogs/media/totals#.tables.movies retained=true 80"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.streams retained=true 490",
+        "candidate": "liken/catalogs/media/totals#.tables.streams retained=true 486"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.files retained=true 671",
+        "candidate": "liken/libraries/media/films/status#.files retained=true 667"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.gaps.titles retained=true 66",
+        "candidate": "liken/libraries/media/films/status#.gaps.titles retained=true 64"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.gaps.trickplay retained=true 64",
+        "candidate": "liken/libraries/media/films/status#.gaps.trickplay retained=true 62"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.items retained=true 81",
+        "candidate": "liken/libraries/media/films/status#.items retained=true 80"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.itemsByKind.movies retained=true 81",
+        "candidate": "liken/libraries/media/films/status#.itemsByKind.movies retained=true 80"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.removedLastSweep retained=true 149",
+        "candidate": "liken/libraries/media/films/status#.removedLastSweep retained=true 166"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.runs retained=true {\"finished\":\"2030-01-02T03:04:05Z\",\"job\":\"films-walk-edwol75t6o00-again\",\"removed\":149,\"started\":\"2030-01-02T03:04:05Z\",\"worker\":\"scan\"}",
+        "candidate": "liken/libraries/media/films/status#.runs retained=true {\"finished\":\"2030-01-02T03:04:05Z\",\"job\":\"films-walk-edwol75t6o00-again\",\"removed\":166,\"started\":\"2030-01-02T03:04:05Z\",\"worker\":\"scan\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.titles retained=true 81",
+        "candidate": "liken/libraries/media/films/status#.titles retained=true 80"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.unresolved retained=true 14",
+        "candidate": "liken/libraries/media/films/status#.unresolved retained=true 13"
+      },
+      {
+        "kind": "runs.removed",
+        "where": "\"media/films\" \"scan\"",
+        "reference": "149",
+        "candidate": "166"
+      }
+    ]
+  },
+  {
+    "reason": "The counts of files, rows, and work that follow from the files with a name that is not UTF-8, which Rust leaves out.",
+    "containers": [
+      "films/scan",
+      "films/probe",
+      "films/arrival",
+      "films/identity",
+      "films/dialogue",
+      "films/close",
+      "report/reporter"
+    ],
+    "in": "reference after candidate",
+    "differences": [
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.attempts retained=true 2270",
+        "candidate": "liken/catalogs/media/totals#.tables.attempts retained=true 2267"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.file_items retained=true 958",
+        "candidate": "liken/catalogs/media/totals#.tables.file_items retained=true 957"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.files retained=true 958",
+        "candidate": "liken/catalogs/media/totals#.tables.files retained=true 957"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.tallies retained=true 278",
+        "candidate": "liken/catalogs/media/totals#.tables.tallies retained=true 282"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.files retained=true 671",
+        "candidate": "liken/libraries/media/films/status#.files retained=true 670"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"arrival\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"arrival\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":124,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"arrival\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"arrival\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":122,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"arrival\",\"job\":\"films-walk-edwol75t6o00-again\",\"labels\":{\"fact\":\"arrival\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":7,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"arrival\",\"job\":\"films-walk-edwol75t6o00-again\",\"labels\":{\"fact\":\"arrival\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":9,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"dialogue\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"dialogue\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":40,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"dialogue\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"dialogue\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":39,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"identity\",\"result\":\"nothing\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":14,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"dialogue\",\"job\":\"films-walk-edwol75t6o00-again\",\"labels\":{\"fact\":\"dialogue\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":1,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"provider\":\"tmdb\",\"status\":\"2xx\"},\"metric\":\"provider_requests\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":115,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"identity\",\"result\":\"nothing\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":12,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"probe\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"probe\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":173,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"provider\":\"tmdb\",\"status\":\"2xx\"},\"metric\":\"provider_requests\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":109,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"probe\",\"job\":\"films-walk-edwol75t6o00-again\",\"labels\":{\"fact\":\"probe\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":7,\"worker\":\"enrich\"}",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00-again\",\"labels\":{\"fact\":\"identity\",\"result\":\"nothing\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":2,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "(nothing)",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00-again\",\"labels\":{\"provider\":\"tmdb\",\"status\":\"2xx\"},\"metric\":\"provider_requests\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":6,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "(nothing)",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"identity\",\"job\":\"films-walk-edwol75t6o00-again\",\"labels\":{\"provider\":\"tmdb\"},\"metric\":\"provider_request_seconds\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":a measured time,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "(nothing)",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"probe\",\"job\":\"films-walk-edwol75t6o00\",\"labels\":{\"fact\":\"probe\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":170,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "(nothing)",
+        "candidate": "liken/libraries/media/films/status#.tallies retained=true {\"container\":\"probe\",\"job\":\"films-walk-edwol75t6o00-again\",\"labels\":{\"fact\":\"probe\",\"result\":\"found\"},\"metric\":\"attempts\",\"started\":\"2030-01-02T03:04:05Z\",\"value\":10,\"worker\":\"enrich\"}"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"arrival\" 1893553445 \"attempts\" \"fact=arrival,result=found\"",
+        "reference": "real 124",
+        "candidate": "real 122"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"dialogue\" 1893553445 \"attempts\" \"fact=dialogue,result=found\"",
+        "reference": "real 40",
+        "candidate": "real 39"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"identity\" 1893553445 \"attempts\" \"fact=identity,result=nothing\"",
+        "reference": "real 14",
+        "candidate": "real 12"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"identity\" 1893553445 \"provider_requests\" \"provider=tmdb,status=2xx\"",
+        "reference": "real 115",
+        "candidate": "real 109"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"probe\" 1893553445 \"attempts\" \"fact=probe,result=found\"",
+        "reference": "real 173",
+        "candidate": "real 170"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"arrival\" 1893553445 \"attempts\" \"fact=arrival,result=found\"",
+        "reference": "real 7",
+        "candidate": "real 9"
+      },
+      {
+        "kind": "rows of tallies",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"dialogue\" 1893553445 \"attempts\" \"fact=dialogue,result=found\"",
+        "reference": "(nothing)",
+        "candidate": "container=\"dialogue\" job=\"films-walk-edwol75t6o00-again\" labels=\"fact=dialogue,result=found\" library=\"media/films\" metric=\"attempts\" started=1893553445 value=real 1 worker=\"enrich\""
+      },
+      {
+        "kind": "rows of tallies",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"identity\" 1893553445 \"attempts\" \"fact=identity,result=nothing\"",
+        "reference": "(nothing)",
+        "candidate": "container=\"identity\" job=\"films-walk-edwol75t6o00-again\" labels=\"fact=identity,result=nothing\" library=\"media/films\" metric=\"attempts\" started=1893553445 value=real 2 worker=\"enrich\""
+      },
+      {
+        "kind": "rows of tallies",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"identity\" 1893553445 \"provider_request_seconds\" \"provider=tmdb\"",
+        "reference": "(nothing)",
+        "candidate": "container=\"identity\" job=\"films-walk-edwol75t6o00-again\" labels=\"provider=tmdb\" library=\"media/films\" metric=\"provider_request_seconds\" started=1893553445 value=a measured time worker=\"enrich\""
+      },
+      {
+        "kind": "rows of tallies",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"identity\" 1893553445 \"provider_requests\" \"provider=tmdb,status=2xx\"",
+        "reference": "(nothing)",
+        "candidate": "container=\"identity\" job=\"films-walk-edwol75t6o00-again\" labels=\"provider=tmdb,status=2xx\" library=\"media/films\" metric=\"provider_requests\" started=1893553445 value=real 6 worker=\"enrich\""
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"probe\" 1893553445 \"attempts\" \"fact=probe,result=found\"",
+        "reference": "real 7",
+        "candidate": "real 10"
+      }
+    ]
+  }
+]

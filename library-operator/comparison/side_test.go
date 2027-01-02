@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"testing"
 )
@@ -31,5 +32,14 @@ func TestTheFilesOfACopyArriveInOneSecond(t *testing.T) {
 		if changed := info.Sys().(*syscall.Stat_t).Ctim.Sec; changed < second.Unix() || info.Mode() != 0o640 {
 			t.Errorf("the file %d changed at %d with the mode %v, want %d or later and the mode it had", at, changed, info.Mode(), second.Unix())
 		}
+	}
+}
+
+func TestAReportHasALineForEachField(t *testing.T) {
+	sent := []message{{Topic: "films/status", Payload: `{"files": 1}`, Retained: true}, {Topic: "films/status", Payload: `{"files": 2, "gaps": {"nfo": 3, "art": []}, "runs": [{"job": "a"}, {"job": "b"}]}`, Retained: true}}
+	want := []string{"films/status#.files retained=true 2", "films/status#.gaps.art retained=true []", "films/status#.gaps.nfo retained=true 3",
+		`films/status#.runs retained=true {"job":"a"}`, `films/status#.runs retained=true {"job":"b"}`}
+	if got := messagesOf("report", sent, testBegan); !slices.Equal(got, want) {
+		t.Errorf("messagesOf = %q, want %q", got, want)
 	}
 }

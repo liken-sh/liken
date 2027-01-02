@@ -217,17 +217,25 @@ func columnText(value any, began time.Time) string {
 
 // jsonByValue writes an object or a list with its names in order.
 func jsonByValue(data []byte, began time.Time) (string, bool) {
-	trimmed := bytes.TrimSpace(data)
-	if len(trimmed) == 0 || (trimmed[0] != '{' && trimmed[0] != '[') {
-		return "", false
-	}
-	decoder := json.NewDecoder(bytes.NewReader(trimmed))
-	decoder.UseNumber()
-	var value any
-	if decoder.Decode(&value) != nil || decoder.More() {
+	value, isJSON := jsonValue(data)
+	if !isJSON {
 		return "", false
 	}
 	return plainText(value, began), true
+}
+
+// jsonValue reads an object or a list.
+func jsonValue(data []byte) (value any, isJSON bool) {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || (trimmed[0] != '{' && trimmed[0] != '[') {
+		return nil, false
+	}
+	decoder := json.NewDecoder(bytes.NewReader(trimmed))
+	decoder.UseNumber()
+	if decoder.Decode(&value) != nil || decoder.More() {
+		return nil, false
+	}
+	return value, true
 }
 
 // plainText writes a decoded document in one form.

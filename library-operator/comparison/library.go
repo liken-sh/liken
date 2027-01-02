@@ -27,6 +27,10 @@ type librarySize struct {
 	// Whether the volume has an entry that the walk can't read, so each walk is
 	// incomplete and no phase after it works.
 	Unreadable bool
+	// Whether most videos have a complete record in probe.yaml, as they have
+	// after the first weeks of a library. A phase that reads the videos ends
+	// after 15 minutes, and two programs that are cut off there differ.
+	Probed bool
 }
 
 // The small library has each hard title once and each form of a folder, and
@@ -34,7 +38,7 @@ type librarySize struct {
 var librarySizes = map[string]librarySize{
 	"small":      {Name: "small", Films: 64, Series: 12, Episodes: 70, People: 60},
 	"unreadable": {Name: "unreadable", Films: 20, Series: 4, Episodes: 12, People: 21, Unreadable: true},
-	"large":      {Name: "large", Films: 1750, Series: 150, Episodes: 8580, People: 6000},
+	"large":      {Name: "large", Films: 1750, Series: 150, Episodes: 8580, People: 6000, Probed: true},
 }
 
 type film struct {
@@ -128,6 +132,8 @@ type volume struct {
 	rng   *rand.Rand
 	files int
 	err   error
+	// The folders that get a probe.yaml once their videos have their times.
+	probed []string
 }
 
 // The people of a home who own the files on a share.
@@ -200,7 +206,16 @@ func (v *volume) settle() error {
 
 // makeVolume writes the claim `media`, which has one directory for each
 // library, as the Jobs in testdata/jobs.json name them.
-func makeVolume(w *world, root string) error { return w.write(root).settle() }
+func makeVolume(w *world, root string) error {
+	v := w.write(root)
+	if err := v.settle(); err != nil {
+		return err
+	}
+	for _, folder := range v.probed {
+		v.fail(writeProbes(folder))
+	}
+	return v.err
+}
 
 func (w *world) write(root string) *volume {
 	v := &volume{root: root, rng: rand.New(rand.NewPCG(w.Seed, 2))}
@@ -215,6 +230,9 @@ func (w *world) write(root string) *volume {
 	w.writeFranchises(v)
 	if w.Size.Unreadable {
 		w.writeUnreadable(v)
+	}
+	if w.Size.Probed {
+		v.placeProbes()
 	}
 	return v
 }

@@ -1,10 +1,14 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 // The bytes of a tree, by path. The owners need root, so they are left out.
@@ -91,5 +95,31 @@ func TestTheWalkCanReadEveryFileButInOneLibrary(t *testing.T) {
 		if (found > 0) != size.Unreadable {
 			t.Errorf("the library %s has %d folders with the name of an .nfo file", name, found)
 		}
+	}
+}
+
+func TestAProbeRecordHasTheSizeAndTheTimeOfItsVideo(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "A Film (1950)")
+	if err := os.MkdirAll(folder+"/.liken", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	when := time.Date(2021, 10, 22, 23, 8, 50, 0, time.UTC)
+	for name, text := range map[string]string{"A Film (1950).mkv": "a video", "movie.nfo": "no video", ".liken/probe.yaml": ""} {
+		if err := errors.Join(os.WriteFile(filepath.Join(folder, name), []byte(text), 0o644), os.Chtimes(filepath.Join(folder, name), when, when)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writeProbes(folder); err != nil {
+		t.Fatal(err)
+	}
+	text, err := os.ReadFile(folder + "/.liken/probe.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := fmt.Sprintf("modified: %d\n      size: 7\n", when.Unix()); strings.Count(string(text), want) != 1 || strings.Contains(string(text), "movie.nfo") {
+		t.Errorf("probe.yaml = %s, want one record with %q", text, want)
+	}
+	if info, err := os.Stat(folder + "/.liken/probe.yaml"); err != nil || !info.ModTime().Equal(when) {
+		t.Errorf("probe.yaml has the time %v, want %v: %v", info.ModTime(), when, err)
 	}
 }

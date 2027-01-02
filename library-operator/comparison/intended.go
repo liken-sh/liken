@@ -8,25 +8,31 @@ package main
 import (
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
+	"strings"
 )
 
 //go:embed testdata/intended.json
 var intendedText []byte
 
+// intended is one reason with the differences that it makes.
 type intended struct {
-	Kind  string `json:"kind"`
-	Where string `json:"where"`
-	// What the two sides have, or nothing where any value is as good.
-	Reference string `json:"reference,omitempty"`
-	Candidate string `json:"candidate,omitempty"`
-	// The containers that make the difference, as JOB/CONTAINER. The entry
-	// counts in a run where the candidate ran one of them, and the difference
-	// has to be there where it ran all of them.
+	Reason string `json:"reason"`
+	// The containers that make the differences, as JOB/CONTAINER. They count
+	// in a run where the candidate ran one of them, and they have to be there
+	// where it ran all of them.
 	Containers []string `json:"containers"`
-	Reason     string   `json:"reason"`
+	// The comparison that has the differences, such as "candidate after
+	// reference", or nothing for one that has them from the first run on.
+	In string `json:"in,omitempty"`
+	// Names of titles that the candidate leaves out, as the output writes them.
+	// Each difference that has one of them in it is intended.
+	Names       []string     `json:"names,omitempty"`
+	Differences []difference `json:"differences,omitempty"`
 }
 
 func readIntended(text []byte) ([]intended, error) {
@@ -34,16 +40,36 @@ func readIntended(text []byte) ([]intended, error) {
 	if err := json.Unmarshal(text, &list); err != nil {
 		return nil, fmt.Errorf("reading the intended differences: %w", err)
 	}
-	for _, one := range list {
-		if one.Kind == "" || one.Where == "" || one.Reason == "" || len(one.Containers) == 0 {
-			return nil, fmt.Errorf("an intended difference needs a kind, a place, its containers, and a reason: %+v", one)
+	for _, entry := range list {
+		if entry.Reason == "" || len(entry.Containers) == 0 || len(entry.Names)+len(entry.Differences) == 0 || slices.Contains(entry.Names, "") {
+			return nil, fmt.Errorf("an intended difference needs a reason, its containers, and the names or the differences: %+v", entry)
+		}
+		for _, one := range entry.Differences {
+			if one.Kind == "" || one.Where == "" {
+				return nil, fmt.Errorf("an intended difference needs a kind and a place: %+v", one)
+			}
 		}
 	}
 	return list, nil
 }
 
-func (i intended) is(one difference) bool {
-	return i.Kind == one.Kind && i.Where == one.Where && (i.Reference == "" || i.Reference == one.Want) && (i.Candidate == "" || i.Candidate == one.Got)
+// has returns the difference of the entry that this one is. Where the entry
+// doesn't say what a side has, any value is as good.
+func (i intended) has(found difference) bool {
+	return slices.ContainsFunc(i.Differences, func(one difference) bool { return one.covers(found) }) || slices.ContainsFunc(i.Names, found.names)
+}
+
+// names is whether the difference has the name of a title in it.
+func (d difference) names(title string) bool {
+	return strings.Contains(d.Where, title) || strings.Contains(listed(d.Want), title) || strings.Contains(listed(d.Got), title)
+}
+
+// listed is a text as the JSON of the list can have it. A request and a
+// message can have bytes that are no text.
+func listed(text string) string { return strings.ToValidUTF8(text, "\uFFFD") }
+
+func (d difference) covers(found difference) bool {
+	return d.Kind == found.Kind && d.Where == found.Where && (d.Want == "" || d.Want == listed(found.Want)) && (d.Got == "" || d.Got == listed(found.Got))
 }
 
 // allowed is the part of the list that counts for a run.
@@ -61,7 +87,7 @@ func (s *settings) allowedFor(steps []step, choose func(step) program) (allowed,
 	}
 	var ran []string
 	for _, one := range steps {
-		if p := choose(one); p.Name == "candidate" && p.Preload != "" {
+		if p := choose(one); p.Candidate && p.Preload != "" {
 			ran = append(ran, one.name())
 		}
 	}
@@ -82,10 +108,20 @@ func allowedBy(list []intended, ran []string, complete bool) allowed {
 	return a
 }
 
+// in returns what counts in a later comparison of a run. An entry of the
+// first run can still show there, and doesn't have to.
+func (a allowed) in(name string) allowed {
+	elsewhere := func(entry intended) bool { return entry.In != name }
+	return allowed{
+		list:     slices.DeleteFunc(slices.Clone(a.list), func(entry intended) bool { return entry.In != "" && elsewhere(entry) }),
+		required: slices.DeleteFunc(slices.Clone(a.required), elsewhere),
+	}
+}
+
 // rest returns the differences that nobody intended.
 func (a allowed) rest(found []difference) []difference {
 	return slices.DeleteFunc(slices.Clone(found), func(one difference) bool {
-		return slices.ContainsFunc(a.list, func(entry intended) bool { return entry.is(one) })
+		return slices.ContainsFunc(a.list, func(entry intended) bool { return entry.has(one) })
 	})
 }
 
@@ -94,10 +130,29 @@ func (a allowed) rest(found []difference) []difference {
 func (a allowed) gone(out io.Writer, found []difference) int {
 	count := 0
 	for _, entry := range a.required {
-		if !slices.ContainsFunc(found, entry.is) {
-			count++
-			fmt.Fprintf(out, "  an intended difference is not there, so delete it from testdata/intended.json: %s: %s\n", entry.Kind, entry.Where)
+		for _, title := range entry.Names {
+			if !slices.ContainsFunc(found, func(one difference) bool { return one.names(title) }) {
+				count++
+				fmt.Fprintf(out, "  no difference has this name, so delete it from testdata/intended.json: %s\n", title)
+			}
+		}
+		for _, one := range entry.Differences {
+			if !slices.ContainsFunc(found, one.covers) {
+				count++
+				fmt.Fprintf(out, "  an intended difference is not there, so delete it from testdata/intended.json: %s: %s\n", one.Kind, one.Where)
+			}
 		}
 	}
 	return count
+}
+
+// writeLeft writes the differences that nobody intended, as entries with no
+// reason and no containers. The list takes them only with both.
+func (s *settings) writeLeft() error {
+	if s.differences == "" {
+		return nil
+	}
+	left := slices.DeleteFunc(s.left, func(entry intended) bool { return len(entry.Differences) == 0 })
+	text, err := json.MarshalIndent(left, "", "  ")
+	return errors.Join(err, os.WriteFile(s.differences, text, 0o644))
 }
