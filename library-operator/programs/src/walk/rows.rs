@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 
 use volume::orphans::Orphan;
 
+use super::Folders;
 use super::franchises::Franchises;
 use crate::catalog::fact::Fact;
 use crate::catalog::files::{
@@ -19,6 +20,7 @@ use crate::catalog::people::{
 use crate::catalog::table::{Row, Statement, Stored};
 use crate::catalog::titles::{AttemptRow, GenreRow, ThemeRow, TrailerRow};
 use crate::catalog::{Catalog, files};
+use crate::log::Log;
 
 #[derive(Debug, Default)]
 pub struct Rows {
@@ -122,6 +124,14 @@ impl Rows {
             read_error: true,
             unread: vec![(folder.to_owned(), why)],
             ..Self::default()
+        }
+    }
+
+    /// Names in the log what could not be read, and why.
+    pub(super) fn log_unread(&self, folders: &Folders, log: &Log) {
+        for (folder, why) in &self.unread {
+            let named = folders.opaque(folder);
+            log.line(&format!("could not read {named}: {why}"));
         }
     }
 

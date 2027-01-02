@@ -4,7 +4,6 @@ use std::sync::Mutex;
 use std::time::{Duration, UNIX_EPOCH};
 
 use serde::Deserialize;
-use serde_json::Value as Json;
 use volume::Volume;
 
 use super::*;
@@ -32,23 +31,6 @@ fn write(at: &Path, name: &str, text: &[u8]) {
     let file = at.join(name);
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, text).unwrap();
-}
-
-/// A number with a point and one without are the same.
-fn plain(json: &Json) -> String {
-    match json {
-        Json::Number(number) => number.as_f64().unwrap().to_string(),
-        Json::Array(list) => format!("{:?}", list.iter().map(plain).collect::<Vec<_>>()),
-        Json::Object(map) => {
-            let map = map.iter().map(|(name, value)| (name, plain(value)));
-            format!("{:?}", map.collect::<BTreeMap<_, _>>())
-        }
-        other => other.to_string(),
-    }
-}
-
-fn plain_text(text: &str) -> String {
-    plain(&serde_json::from_str(text).unwrap())
 }
 
 #[test]
@@ -97,12 +79,7 @@ fn a_file_gives_the_recorded_rows() {
                 )
             })
             .collect();
-        let recorded: Vec<String> = case
-            .members
-            .iter()
-            .map(|member| plain_member(member))
-            .collect();
-        assert_eq!(members, recorded, "{}", case.file);
+        assert_eq!(members, case.members, "{}", case.file);
         let runs = found.runs.iter();
         let runs: Vec<String> = runs
             .map(|run| format!("{} {} {}", run.position, run.season, run.episode))
@@ -130,7 +107,7 @@ fn a_file_gives_the_recorded_rows() {
             assert!([".inf", ".nan"].iter().any(|name| case.file.contains(name)));
             assert!(body.contains("\"eras\":["), "{body}");
         } else {
-            assert_eq!(plain_text(&body), plain_text(&case.body), "{}", case.file);
+            assert_eq!(body, case.body, "{}", case.file);
         }
         assert!(header.art.is_empty() && header.arts.is_empty());
         let parsed = Franchise::parse(&bytes).unwrap();
@@ -138,14 +115,6 @@ fn a_file_gives_the_recorded_rows() {
         let links: Vec<String> = links.map(|(name, link)| format!("{name} {link}")).collect();
         assert_eq!(links, case.art);
     }
-}
-
-/// The recorded rows have the texts as Go quotes them, and `<`, `>` and `&` of a list escaped.
-fn plain_member(member: &str) -> String {
-    let hidden = [("\\u003c", "<"), ("\\u003e", ">"), ("\\u0026", "&")];
-    hidden
-        .iter()
-        .fold(member.to_owned(), |text, (from, to)| text.replace(from, to))
 }
 
 #[test]

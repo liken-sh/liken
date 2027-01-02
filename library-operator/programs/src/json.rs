@@ -1,6 +1,8 @@
-//! JSON in the form that the receivers of a webhook and the workers of a list get. A text has no
-//! `<`, `>` or `&`, so a page can have the document inside a script. A whole number has no point,
-//! also where the catalog has it as a real number.
+//! JSON in the one form that the columns of each catalog have. A walk writes the rows that differ, so
+//! another text for the same value would be a write of almost every title.
+//! The receivers of a webhook and the workers of a list get the same form. A text has no `<`, `>` or
+//! `&`, so a page can have the document inside a script. A whole number has no point, also where the
+//! catalog has it as a real number.
 
 use std::io::{self, Write};
 

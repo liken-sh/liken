@@ -322,17 +322,23 @@ impl Stored for MarkRow {
     }
 }
 
-/// The marks of every video in the list, as one set for each. A video with no mark loses those
-/// that it had.
+/// The marks of every video in the list, with the ordinals from 0 on. A video loses those that it has
+/// beyond its new ones. An ordinal below 0 is a mark that another program made from what it found, such
+/// as an estimate, so it stays.
 pub fn replace_marks(library: &str, files: &[FileRow], marks: &[MarkRow]) -> Vec<Statement> {
     videos(files)
         .flat_map(|video| {
-            let own = marks.iter().filter(|mark| mark.path == video.path);
-            MARKS.replace(
-                library,
-                &video.path,
-                own.map(|mark| mark.row(library)).collect(),
-            )
+            let own: Vec<&MarkRow> = marks
+                .iter()
+                .filter(|mark| mark.path == video.path)
+                .collect();
+            let others = Statement::new(
+                "DELETE FROM marks WHERE library = ? AND path = ? AND ordinal >= ?",
+                cells![library.to_owned(), video.path.clone(), own.len() as i64],
+            );
+            std::iter::once(others)
+                .chain(own.into_iter().map(|mark| mark.row(library).into()))
+                .collect::<Vec<_>>()
         })
         .collect()
 }

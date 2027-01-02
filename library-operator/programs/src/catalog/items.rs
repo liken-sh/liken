@@ -138,9 +138,10 @@ impl Header {
     }
 }
 
-/// The JSON of a value whose type always has one.
+/// The text of a column with JSON, for a value whose type always has one.
 pub(crate) fn json(value: &impl Serialize) -> String {
-    serde_json::to_string(value).unwrap_or_default()
+    let text = crate::json::text(value).unwrap_or_default();
+    String::from_utf8(text).unwrap_or_default()
 }
 
 /// A person and the part that they play.

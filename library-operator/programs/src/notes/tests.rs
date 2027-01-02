@@ -25,7 +25,7 @@ INSERT INTO streams (library, path, ordinal, kind) VALUES
 "#;
 
 struct Notes {
-    _database: Database,
+    database: Database,
     folder: tempfile::TempDir,
     catalog: Catalog,
     board: Board,
@@ -41,7 +41,7 @@ fn notes() -> Notes {
         catalog: Catalog::open(database.dir(), None, &ending).unwrap(),
         _end: end,
         board: Board::new(folder.path()),
-        _database: database,
+        database,
         folder,
     }
 }
@@ -58,6 +58,16 @@ fn a_walk_of_the_whole_library_notes_the_videos_alone() {
     assert!(read::<Json>(&notes.board, ROWS).unwrap().is_none());
     let back: BTreeMap<String, Video> = read(&notes.board, VIDEOS).unwrap().unwrap();
     assert_eq!(back, videos(&notes.catalog, LIBRARY).unwrap());
+}
+
+#[test]
+fn a_video_with_a_name_that_is_not_text_is_left_out() {
+    let notes = notes();
+    let before = videos(&notes.catalog, LIBRARY).unwrap();
+    let bad = "INSERT INTO files (library, path, type) \
+         VALUES ('house/films', CAST(x'436166E92E6D6B76' AS TEXT), 'video')";
+    notes.database.connect().execute_batch(bad).unwrap();
+    assert_eq!(videos(&notes.catalog, LIBRARY).unwrap(), before);
 }
 
 #[test]

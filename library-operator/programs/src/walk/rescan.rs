@@ -33,6 +33,7 @@ pub fn rescan(
     let Some(rows) = folders.read(folder) else {
         return Ok(Rescanned::default());
     };
+    rows.log_unread(folders, log);
     if rows.read_error {
         return Err(format!("could not read {named} in full"));
     }

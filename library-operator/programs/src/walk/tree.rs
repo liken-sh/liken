@@ -15,13 +15,18 @@ impl Folders {
     /// Reads one folder of the walk: the rows of a title, or the folders in one that groups others.
     ///
     /// A folder that can't be read is in the rows, because the titles below it are missing then, and
-    /// their rows have to stay in the catalog. A folder that is no longer there is a title that
-    /// somebody deleted during the walk.
+    /// their rows have to stay in the catalog. A folder of films that is no longer there is a title
+    /// that somebody deleted during the walk. One of series can as well have another name now, and
+    /// the next walk finds out.
     pub(super) fn read_tree(&self, folder: &Folder) -> Found {
         let Folder { path, depth } = folder;
         let listing = match listing::list(path) {
             Ok(listing) => listing,
-            Err(error) if *depth > 0 && error.kind() == ErrorKind::NotFound => {
+            Err(error)
+                if *depth > 0
+                    && self.kind == Kind::Movies
+                    && error.kind() == ErrorKind::NotFound =>
+            {
                 return (None, Vec::new());
             }
             Err(error) => return (Some(Rows::unread(path, error.to_string())), Vec::new()),

@@ -14,7 +14,8 @@ use volume::{Kind, Time};
 
 use super::changes::{ADDED, ByItem};
 use crate::catalog::identity::episode_id;
-use crate::close::{Close, json};
+use crate::close::Close;
+use crate::json;
 use crate::notes::{FOLDERS, FULL, FileRows, rows, rows_of_a_file};
 use crate::walk::asked_folders;
 

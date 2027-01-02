@@ -346,7 +346,7 @@ fn a_body_has_only_what_the_file_says() {
     assert_eq!(
         bodies,
         [
-            r#"{"plot":"A crew maps a coast <for years>.","tagline":"No map is finished.","providerIds":{"tmdb":"1001"},"contentRating":"PG","ratings":{"imdb":7.25,"themoviedb":8.0}}"#,
+            r#"{"plot":"A crew maps a coast \u003cfor years\u003e.","tagline":"No map is finished.","providerIds":{"tmdb":"1001"},"contentRating":"PG","ratings":{"imdb":7.25,"themoviedb":8}}"#,
             "{}"
         ]
     );
@@ -491,6 +491,38 @@ fn the_sets_of_a_file_go_with_its_rows() {
         held("SELECT path || language FROM dialogue ORDER BY 1"),
         ["ade"]
     );
+}
+
+/// The estimates and the places that a model found have ordinals below 0, and no walk reads them.
+#[test]
+fn a_walk_keeps_the_marks_that_others_made() {
+    let Opened { catalog, .. } = &opened();
+    let files = [FileRow {
+        path: "a".to_owned(),
+        category: VIDEO,
+        ..Default::default()
+    }];
+    let mark = |ordinal| MarkRow {
+        path: "a".to_owned(),
+        ordinal,
+        ..Default::default()
+    };
+    let made_by_others = [-3, -2, -1].map(|ordinal| mark(ordinal).row("films"));
+    catalog.write(made_by_others.to_vec()).unwrap();
+    let held = || {
+        let ordinals = "SELECT ordinal FROM marks ORDER BY ordinal";
+        catalog.column::<i64>(ordinals, &[]).unwrap()
+    };
+
+    for (marks, wanted) in [
+        (vec![mark(0), mark(1)], vec![-3, -2, -1, 0, 1]),
+        (vec![mark(0)], vec![-3, -2, -1, 0]),
+        (vec![], vec![-3, -2, -1]),
+    ] {
+        let walked = replace_marks("films", &files, &marks);
+        catalog.apply(&walked).unwrap();
+        assert_eq!(held(), wanted);
+    }
 }
 
 #[test]

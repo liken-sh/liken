@@ -1,13 +1,15 @@
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::time::{Duration, UNIX_EPOCH};
 
 use serde::Deserialize;
 use serde_json::{Map, Value};
-use sqlite_client::rusqlite::types::ValueRef;
+use sqlite_client::rusqlite::types::{Value as Cell, ValueRef};
 use sqlite_clienttest::Database;
 
 use super::*;
 use crate::catalog::Catalog;
+use crate::catalog::table::Statement;
 use crate::ending::{EndNow, Ending};
 use crate::log::Log;
 
@@ -100,7 +102,8 @@ impl Volume {
         rescan(&self.catalog, &folders, &path, &Log::in_memory().0)
     }
 
-    /// Every row of a table, in one order, with the JSON of a column by its value.
+    /// Every row of a table, in one order. A column with JSON has to be the recorded text and not only
+    /// its value, because a walk writes each row that differs.
     pub(crate) fn rows(&self, table: &str) -> Vec<Value> {
         let rows = self.catalog.read(|connection| {
             let mut select = connection.prepare(&format!("SELECT * FROM {table}"))?;
@@ -137,15 +140,6 @@ fn in_order(mut rows: Vec<Value>) -> Vec<Value> {
         // The size of a folder is that of its entry in the filesystem of the test.
         if row["type"] == "trickplay" {
             row["size_bytes"] = "of a folder".into();
-        }
-        for cell in row.as_object_mut().unwrap().values_mut() {
-            let text = cell
-                .as_str()
-                .filter(|text| text.starts_with(['{', '[']))
-                .map(str::to_owned);
-            if let Some(read) = text.and_then(|text| serde_json::from_str(&text).ok()) {
-                *cell = read;
-            }
         }
     }
     rows.sort_by_cached_key(Value::to_string);
@@ -342,6 +336,108 @@ fn a_walk_of_a_volume_that_cannot_be_read_deletes_nothing() {
     fs::create_dir(&films.root).unwrap();
     assert!(walk().is_err());
     assert_eq!(gone(), 0);
+}
+
+#[test]
+fn a_walk_names_the_ledger_that_it_cannot_read() {
+    let volume = Volume::new();
+    let (log, lines) = Log::in_memory();
+    let walked = full(
+        &volume.catalog,
+        &volume.folders("films"),
+        &volume.ending,
+        &log,
+    );
+    assert!(walked.is_err());
+    let lines = lines.take().join("\n");
+    assert!(
+        lines.contains(": .liken/probe.yaml has an error in line"),
+        "{lines}"
+    );
+    assert!(!lines.contains("No Ledger"), "{lines}");
+}
+
+#[test]
+fn a_rescan_names_the_ledger_that_it_cannot_read() {
+    let volume = Volume::new();
+    let films = volume.folders("films");
+    let (log, lines) = Log::in_memory();
+    let film = films.root.join("No Ledger (2005)");
+    rescan(&volume.catalog, &films, &film, &log).unwrap_err();
+    let lines = lines.take().join("\n");
+    assert!(
+        lines.contains(": .liken/probe.yaml has an error in line"),
+        "{lines}"
+    );
+}
+
+/// A row as the statement that writes it.
+fn insert(table: &str, row: &Map<String, Value>) -> Statement {
+    let cells = row.iter().map(|(column, cell)| match cell {
+        Value::Null => Cell::Null,
+        Value::Number(number) => number.as_i64().map_or_else(
+            || Cell::Real(number.as_f64().unwrap_or_default()),
+            Cell::Integer,
+        ),
+        // The size of a folder and the change time of a file are those of the test.
+        Value::String(_) if column == "size_bytes" => Cell::Integer(0),
+        Value::String(text) if text == "now" => Cell::Integer(1_750_000_001),
+        other => Cell::Text(other.as_str().unwrap_or_default().to_owned()),
+    });
+    let columns: Vec<&str> = row.keys().map(String::as_str).collect();
+    let places = vec!["?"; columns.len()].join(", ");
+    let columns = columns.join(", ");
+    Statement::new(
+        format!("INSERT INTO {table} ({columns}) VALUES ({places})"),
+        cells.collect(),
+    )
+}
+
+/// The catalog has rows that no walk makes, such as the estimates of the credits and the places that a
+/// model found. Another program would have to find them again.
+#[test]
+fn a_walk_after_a_finished_job_changes_no_row() {
+    let volume = Volume::new();
+    let films = volume.folders("films");
+    fs::remove_dir_all(films.root.join("No Ledger (2005)")).unwrap();
+    let finished: BTreeMap<String, Vec<Map<String, Value>>> =
+        serde_json::from_str(include_str!("../../testdata/walk/finished.json")).unwrap();
+    let rows = finished
+        .iter()
+        .flat_map(|(table, rows)| rows.iter().map(|row| insert(table, row)));
+    volume.catalog.apply(&rows.collect::<Vec<_>>()).unwrap();
+
+    for library in ["films", "shows"] {
+        let mut folders = volume.folders(library);
+        folders.subgenres.clear();
+        let log = Log::in_memory().0;
+        full(&volume.catalog, &folders, &volume.ending, &log).unwrap();
+    }
+
+    let different: Vec<String> = finished
+        .into_iter()
+        .flat_map(|(table, rows)| {
+            let wanted = in_order(rows.into_iter().map(Value::Object).collect());
+            differences(&table, &wanted, &volume.rows(&table))
+        })
+        .collect();
+    assert!(different.is_empty(), "{}", different.join("\n"));
+}
+
+/// A title can leave the volume, or get another name, after the walk listed the folder that it is in.
+#[test]
+fn a_series_that_left_during_the_walk_keeps_its_rows() {
+    let volume = Volume::new();
+    let gone = |library: &str| {
+        let folders = volume.folders(library);
+        let folder = pool::Folder {
+            path: folders.root.join("Gone"),
+            depth: 1,
+        };
+        folders.read_tree(&folder).0
+    };
+    assert!(gone("films").is_none());
+    assert!(gone("shows").unwrap().read_error);
 }
 
 #[test]

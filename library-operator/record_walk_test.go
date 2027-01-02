@@ -5,8 +5,10 @@ package main
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -190,6 +192,52 @@ func TestTheRecordedRowsOfTheVolumeAreCurrent(t *testing.T) {
 	}
 	made.Rows = rowsOfEveryTable(t, store)
 	keepRecorded(t, "walk/rows.json", made)
+}
+
+// The catalog of two libraries after every container of their Jobs, with the
+// rows that no walk makes: the estimates, the places that the titles model
+// found, and what the Jobs say of themselves. Another walk of the same volume
+// changes none of them.
+func TestTheRecordedCatalogOfAFinishedJobIsCurrent(t *testing.T) {
+	root := recordedVolume(t)
+	// A walk of films fails at the broken ledger of this one.
+	if err := os.RemoveAll(filepath.Join(root, "films", "No Ledger (2005)")); err != nil {
+		t.Fatal(err)
+	}
+	catalog, store := newSQLiteCatalog(t)
+	walk := func() {
+		for name, kind := range map[string]string{"films": libraryKindMovies, "shows": libraryKindSeries} {
+			scan := &scanner{root: filepath.Join(root, name), library: "house/" + name, kind: kind, catalog: catalog, log: io.Discard,
+				ignore: ignoreSet{"Extras": true}, dialogueLanguages: []string{"en", "de"}}
+			if err := scan.fullWalk(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	walk()
+	for _, library := range []string{"house/films", "house/shows"} {
+		for _, made := range []string{
+			`INSERT INTO marks (library, path, ordinal, kind, start_ms, source, confidence) ` +
+				`SELECT library, path, -3, 'credits-placement', 5000000, 'titles', 0.5 FROM files WHERE library = ? AND type = 'video'`,
+			`INSERT INTO runs (library, worker, job, started, finished) VALUES (?, 'enrich', 'walk-1', 1700000000, 1700000001)`,
+			`INSERT INTO confirmations (library, worker, job, confirmer, confirmed) VALUES (?, 'enrich', 'walk-1', 'node-1', 1700000002)`,
+			`INSERT INTO tallies (library, worker, job, container, started, metric, labels, value) ` +
+				`VALUES (?, 'enrich', 'walk-1', 'art', 1700000000, 'attempts', 'fact=art.poster,result=found', 1.5)`,
+		} {
+			if _, err := store.db.ExecContext(t.Context(), made, library); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := deriveMarkEstimates(t.Context(), catalog, library, []string{"en"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	finished := rowsOfEveryTable(t, store)
+	walk()
+	if again := rowsOfEveryTable(t, store); !reflect.DeepEqual(finished, again) {
+		t.Errorf("another walk changed the rows of a finished Job")
+	}
+	keepRecorded(t, "walk/finished.json", finished)
 }
 
 // The themes that a title is in, and why, for the signs of a title in every

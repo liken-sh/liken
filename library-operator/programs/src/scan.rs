@@ -149,6 +149,9 @@ impl<'a> Scan<'a> {
             Ok(ended) => ended,
             Err(error) => (Done::default(), Err(error)),
         };
+        if self.program.ending.came() {
+            return Ok(walked);
+        }
         let root = &self.folders.root;
         if is_noted {
             notes::write_scope(board, self.asked.is_empty() || done.is_whole, &self.log);
@@ -236,6 +239,8 @@ impl<'a> Scan<'a> {
 
         let mut done = Done::default();
         let walked = self.walk(&mut done);
+        // A walk that was told to stop read a part, so its run has no end.
+        program.ending.check().map_err(String::from)?;
         run.finished = seconds(program.clock.now());
         run.unidentified = i64::try_from(done.unidentified).unwrap_or(i64::MAX);
         run.removed = i64::try_from(done.removed).unwrap_or(i64::MAX);

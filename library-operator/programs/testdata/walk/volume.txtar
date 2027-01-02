@@ -6,13 +6,14 @@
   <year>1982</year>
   <premiered>1982-12-03</premiered>
   <runtime>94</runtime>
-  <plot>A crew maps a coast for years, and is home for Christmas once.</plot>
+  <plot>A crew maps rocks &amp; <![CDATA[<reefs>]]> for years, and is home for Christmas once.</plot>
   <tagline>No map is finished.</tagline>
   <mpaa>US:PG</mpaa>
   <uniqueid type="tmdb" default="true">1001</uniqueid>
   <uniqueid type="imdb">tt9001001</uniqueid>
   <uniqueid type="tvdb">800001</uniqueid>
-  <ratings><rating name="imdb" max="10"><value>7.1</value><votes>1200</votes></rating></ratings>
+  <ratings><rating name="imdb" max="10"><value>7.1</value><votes>1200</votes></rating>
+    <rating name="metacritic" max="100"><value>80</value></rating></ratings>
   <genre>Drama</genre>
   <genre>History</genre>
   <tag>surveyor</tag>

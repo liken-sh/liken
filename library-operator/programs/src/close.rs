@@ -11,7 +11,6 @@
 //! A phase that failed does not fail the Job. Its error goes into the run, and what it left open is
 //! work for the next Job.
 
-mod json;
 mod leftovers;
 mod webhooks;
 mod worklists;

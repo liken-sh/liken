@@ -9,6 +9,7 @@ pub mod dialogue;
 pub mod facts;
 pub mod http;
 pub mod jellyfin;
+pub mod json;
 pub mod language;
 pub mod letters;
 pub mod marks;

@@ -9,9 +9,10 @@ use sqlite_client::rusqlite::params_from_iter;
 use tokio::sync::mpsc;
 use tokio::time::{Instant, timeout_at};
 
-use super::{Close, counted, json};
+use super::{Close, counted};
 use crate::catalog::fact::Fact;
 use crate::catalog::gaps::{self, ReopenTimes};
+use crate::json;
 use crate::stop;
 
 const ADDRESS_VARIABLE: &str = "LIBRARY_BUS_ADDRESS";

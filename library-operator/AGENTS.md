@@ -85,6 +85,8 @@ a plan here and name the component that implements it.
   read, and `rows.json` beside it has every row that they become.
   Read rows with the methods of `src/catalog/reads.rs`. They leave out a row
   with a name that is not UTF-8, which would otherwise fail the whole query.
+  Write a column with JSON with `json` of `src/catalog/items.rs`. A write
+  compares the bytes, so another text for the same value writes the row again.
 - `programs/src/facts/` fills what the catalog lacks. `phase.rs` runs the facts
   of a container until their gaps are empty, `work.rs` is what a fact gets for
   its work, and `columns.rs` says which columns a fact writes. Each fact has a

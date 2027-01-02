@@ -79,12 +79,7 @@ impl<'a> Walk<'a> {
 
     /// Takes the rows of one folder, and writes those that wait once there are enough.
     fn take(&mut self, mut rows: Rows) -> Result<(), String> {
-        for (folder, why) in rows.unread.drain(..) {
-            self.log.line(&format!(
-                "could not read {}: {why}",
-                self.folders.opaque(&folder)
-            ));
-        }
+        rows.log_unread(self.folders, self.log);
         rows.reopened.log_folder(self.folders, self.log);
         self.sets.add(&rows.movies);
         self.items += rows.items();

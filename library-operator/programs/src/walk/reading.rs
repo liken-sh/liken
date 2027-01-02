@@ -65,6 +65,26 @@ impl<'a> Reading<'a> {
         })
     }
 
+    /// The same for a file of this project in a folder, whose name goes to the log. A person can
+    /// repair such a file, and each walk of the library is incomplete until then. The text of the
+    /// error can have a part of the file in it, so the log has only the line.
+    pub fn or_name<T: Default>(
+        &mut self,
+        folder: &Path,
+        file: &str,
+        read: Result<T, volume::Error>,
+    ) -> T {
+        if let Err(error) = &read {
+            let why = match error {
+                volume::Error::Io { source, .. } => format!("{file}: {source}"),
+                volume::Error::Yaml { line, .. } => format!("{file} has an error in line {line}"),
+                _ => file.to_owned(),
+            };
+            self.rows.unread.push((folder.to_owned(), why));
+        }
+        self.or_note(read)
+    }
+
     pub fn list(&mut self, folder: &Path) -> Rc<Listing> {
         if let Some(held) = self.listings.get(folder) {
             return Rc::clone(held);
@@ -106,7 +126,7 @@ impl<'a> Reading<'a> {
         } else {
             Ok(Ledger::default())
         };
-        let ledger = Rc::new(self.or_note(read));
+        let ledger = Rc::new(self.or_name(folder, &format!("{LIKEN}/{file}"), read));
         self.ledgers.insert(key, Rc::clone(&ledger));
         ledger
     }

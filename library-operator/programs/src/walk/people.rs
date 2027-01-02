@@ -89,7 +89,7 @@ impl Folders {
 impl Reading<'_> {
     fn contributor(&mut self, folder: &Path) {
         let read = volume::read_contributor(&folder.join(FILE));
-        let Some((person, _)) = self.or_note(read) else {
+        let Some((person, _)) = self.or_name(folder, FILE, read) else {
             return;
         };
         let path = self.folders.relative(folder);
