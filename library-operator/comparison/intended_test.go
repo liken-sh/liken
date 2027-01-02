@@ -37,6 +37,16 @@ func TestAnEntryCountsForTheContainersThatItNames(t *testing.T) {
 	}
 }
 
+func TestAnEntryWithoutAContainerDoesNotCountBesidesIt(t *testing.T) {
+	alone := leftOut
+	alone.Containers, alone.Without = []string{"films/probe"}, []string{"films/nfo"}
+	for _, ran := range [][]string{{"films/probe"}, {"films/probe", "films/nfo"}} {
+		if got := len(allowedBy([]intended{alone}, ran, true).required); got != 2-len(ran) {
+			t.Errorf("after %v: %d entries, want %d", ran, got, 2-len(ran))
+		}
+	}
+}
+
 func TestAnEntryThatIsGoneIsReported(t *testing.T) {
 	var out bytes.Buffer
 	a := allowedBy([]intended{leftOut}, leftOut.Containers, true)

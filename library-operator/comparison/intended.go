@@ -26,6 +26,9 @@ type intended struct {
 	// in a run where the candidate ran one of them, and they have to be there
 	// where it ran all of them.
 	Containers []string `json:"containers"`
+	// The differences don't show where the candidate ran one of these, because
+	// then they have another value, or an entry of their own.
+	Without []string `json:"without,omitempty"`
 	// The comparison that has the differences, such as "candidate after
 	// reference", or nothing for one that has them from the first run on.
 	In string `json:"in,omitempty"`
@@ -98,7 +101,7 @@ func allowedBy(list []intended, ran []string, complete bool) allowed {
 	var a allowed
 	for _, one := range list {
 		held := func(container string) bool { return slices.Contains(ran, container) }
-		if slices.ContainsFunc(one.Containers, held) {
+		if slices.ContainsFunc(one.Containers, held) && !slices.ContainsFunc(one.Without, held) {
 			a.list = append(a.list, one)
 			if complete && !slices.ContainsFunc(one.Containers, func(container string) bool { return !held(container) }) {
 				a.required = append(a.required, one)

@@ -745,5 +745,57 @@
         "candidate": "liken/libraries/media/films/missing/titles/films-walk-edwol75t6o00-again/count retained=true 57"
       }
     ]
+  },
+  {
+    "reason": "The counts of files, rows, and work that follow from the files with a name that is not UTF-8, which Rust leaves out.",
+    "containers": [
+      "films/probe"
+    ],
+    "without": [
+      "films/scan"
+    ],
+    "in": "reference after candidate",
+    "differences": [
+      {
+        "kind": "rows of tallies",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"probe\" 1893553445 \"attempts\" \"fact=probe,result=found\"",
+        "reference": "(nothing)"
+      }
+    ]
+  },
+  {
+    "reason": "The counts of files, rows, and work that follow from the files with a name that is not UTF-8, which Rust leaves out.",
+    "containers": [
+      "films/scan"
+    ],
+    "without": [
+      "films/art"
+    ],
+    "differences": [
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.attempts retained=true 2237",
+        "candidate": "liken/catalogs/media/totals#.tables.attempts retained=true 2229"
+      }
+    ]
+  },
+  {
+    "reason": "The counts of files, rows, and work that follow from the files with a name that is not UTF-8, which Rust leaves out.",
+    "containers": [
+      "films/scan"
+    ],
+    "without": [
+      "films/art"
+    ],
+    "differences": [
+      {
+        "kind": "messages on the bus",
+        "where": "report/reporter",
+        "reference": "liken/catalogs/media/totals#.tables.attempts retained=true 2270",
+        "candidate": "liken/catalogs/media/totals#.tables.attempts retained=true 2262"
+      }
+    ],
+    "in": "candidate after candidate"
   }
 ]

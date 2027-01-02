@@ -228,7 +228,7 @@ func (s *settings) compareFrom(ctx context.Context, out io.Writer, from string, 
 	}
 	printUsage(out, want.Steps, got.Steps, candidate, todo)
 	all := compare(want, got)
-	found := allow.in("").rest(all)
+	found := withoutUnfinished(out, want, got, allow.in("").rest(all))
 	fmt.Fprintf(out, "%sfirst run: %d differences (%d rows, %d files)%s\n", prefix, len(found), rowCount(want), len(want.Files), besides(all, found))
 	if reportStopped(out, want.Steps, got.Steps) {
 		report(out, found, 0)

@@ -104,7 +104,13 @@ func newSandbox(dir, hosts string, authority []byte) (*sandbox, error) {
 	return s, nil
 }
 
+// copyFile copies a file, which can be a program. Another goroutine that
+// starts a program meanwhile would give its child the open file for a moment,
+// and the kernel refuses to run a program that somebody has open for writing
+// ("text file busy"). So nothing starts until the file is closed.
 func copyFile(from, to string, mode os.FileMode) error {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
 	in, err := os.Open(from)
 	if err != nil {
 		return err
