@@ -19,6 +19,8 @@ unsafe_code = "deny"
 [dependencies]
 # The environment, the clock, the end, and the log of a program.
 container = { path = "../container" }
+# The blocks of a subtitle track that are compressed.
+flate2 = "=1.1.11"
 # The server that Jellyfin posts its events to.
 http-body-util = "=0.1.5"
 hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }

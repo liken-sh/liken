@@ -7,7 +7,10 @@
 
 mod arrival;
 mod columns;
+mod dialogue;
+mod marks;
 mod phase;
+pub mod probe;
 mod rows;
 mod tallies;
 mod work;
@@ -45,7 +48,7 @@ pub struct FactRun {
 }
 
 /// Every fact that a container can run, by the module that has it.
-const GROUPS: &[&[FactRun]] = &[arrival::RUNS];
+const GROUPS: &[&[FactRun]] = &[arrival::RUNS, probe::RUNS, dialogue::RUNS, marks::RUNS];
 
 fn run(program: &Program) -> Result<(), String> {
     let facts = named(&program.environment.names(FACTS_VARIABLE))?;

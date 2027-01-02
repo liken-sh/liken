@@ -1,7 +1,9 @@
 //! The text subtitles of a video: their cues, and the quiet stretches between them.
 
 pub mod cues;
+pub mod pictures;
 pub mod quiet;
+pub mod tracks;
 
 use std::fs::File;
 use std::io::{self, Read};

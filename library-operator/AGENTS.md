@@ -88,7 +88,9 @@ a plan here and name the component that implements it.
 - `programs/src/facts/` fills what the catalog lacks. `phase.rs` runs the facts
   of a container until their gaps are empty, `work.rs` is what a fact gets for
   its work, and `columns.rs` says which columns a fact writes. Each fact has a
-  module beside them, and `arrival.rs` is the smallest.
+  module beside them, and `arrival.rs` is the smallest. How a video, its
+  subtitles, and its marks are read is in `probe/`, `subtitles/`, `dialogue/`,
+  and `marks/` of `programs/src/`, which the walk uses too.
 - `comparison/` runs two builds of the programs of the `Job`s on copies of an
   invented library, with stand-ins for the providers, `ffprobe`, and
   `ffmpeg`, and it compares everything that they leave. `make test-comparison`
