@@ -140,8 +140,7 @@ fn an_error_says_what_was_refused() {
     assert!(std::error::Error::source(&Error::Raced(path)).is_none());
 }
 
-// A person can write the same value in more than one way, and a file name that
-// is no text arrives in base 64.
+// Somebody can also write a ledger by hand.
 #[test]
 fn the_values_that_a_field_refuses() {
     for text in [
@@ -151,7 +150,7 @@ fn the_values_that_a_field_refuses() {
         "probes: [{duration: long}]",
         "files: [{at: soon}]",
         "items: [{path: {a: 1}}]",
-        "items: [{path: !!binary gICA}]",
+        "items: [{path: !!binary g!CA}]",
         "items: [{path: *name}]",
         "items: [{<<: {path: a}}]",
         "items: {path: a}",
@@ -319,4 +318,46 @@ fn the_file_of_a_person_reads_back() {
     );
     let billing = Billing::parse(b"billing:\n  - name: Jo Doe\n").unwrap();
     assert_eq!(billing.billing[0].name, "Jo Doe");
+}
+
+// Old shares have names in other encodings. An earlier release wrote such a name
+// of a file in base 64. The other files of the folder keep their facts.
+#[test]
+fn a_file_name_that_is_not_utf_8_leaves_the_other_entries_of_its_folder() {
+    let ledger = volume::Ledger::parse(
+        b"items: [{path: !!binary Y2Fm6S5ta3Y=, duration: 60}, {path: plain.mkv, duration: 61}]",
+        "probe",
+    )
+    .unwrap();
+
+    let paths: Vec<&str> = ledger.items.iter().map(|item| item.path.as_str()).collect();
+    assert_eq!(paths, ["caf\u{fffd}.mkv", "plain.mkv"]);
+}
+
+// The name of a folder is in no ledger, so a title in a folder with such a name
+// has its facts like any other.
+#[test]
+fn a_folder_name_that_is_not_utf_8_has_a_ledger() {
+    use std::os::unix::ffi::OsStrExt;
+    let root = tempfile::tempdir().unwrap();
+    let folder = root
+        .path()
+        .join(std::ffi::OsStr::from_bytes(b"Caf\xe9 (1971)"));
+    std::fs::create_dir(&folder).unwrap();
+    let volume = Volume::new("films-scan-1-nfo");
+
+    volume
+        .update_ledger(&folder, "overview", |ledger| {
+            ledger.note_attempt(Attempt {
+                path: ".".into(),
+                result: "found".into(),
+                ..Attempt::default()
+            });
+        })
+        .unwrap();
+
+    let ledger = volume::read_ledger(&folder, "overview").unwrap();
+    assert_eq!(ledger.attempt_at(".").unwrap().result, "found");
+    let held = std::fs::read_dir(folder.join(".liken")).unwrap().count();
+    assert_eq!(held, 1, "a temporary file stayed");
 }

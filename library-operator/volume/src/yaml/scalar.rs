@@ -133,7 +133,9 @@ fn is_base_60(text: &str) -> bool {
     })
 }
 
-/// A text in base 64, which is how a text that is not UTF-8 is written.
+/// A text in base 64, which is how a text that is not UTF-8 is written. It is the name of a file.
+/// Its other bytes are replaced, because a file that no program can name must not cost the other
+/// files of the folder their facts.
 pub(super) fn binary(text: &str) -> Option<String> {
     let mut bytes = Vec::with_capacity(text.len());
     let (mut held, mut bits) = (0u32, 0);
@@ -153,5 +155,5 @@ pub(super) fn binary(text: &str) -> Option<String> {
             bytes.push(u8::try_from(held >> bits & 0xff).ok()?);
         }
     }
-    String::from_utf8(bytes).ok()
+    Some(String::from_utf8_lossy(&bytes).into_owned())
 }

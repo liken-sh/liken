@@ -95,7 +95,7 @@ share an identifier. The broker's log shows these identifiers:
 | Client | Identifier |
 | --- | --- |
 | The operator | `operator/<namespace>/library-operator`, and `operator/<namespace>/library-operator-sweep` for the session that clears work lists |
-| The reporter of the namespace's catalog | `report/<namespace>/<catalog>`, and `report/<namespace>/<catalog>-retained` for the session that reads a retained report |
+| The reporter of the namespace's catalog | `report/<namespace>/<catalog>` |
 | The progress recorder | `progress/<namespace>/<catalog>` |
 | The Jellyfin pod | `jellyfin/<namespace>/<catalog>` |
 | The Jellyfin backfill `Job` | `jellyfin-backfill/<namespace>/<catalog>` |
@@ -112,19 +112,13 @@ its will, and the two clients take the session from each other again
 and again. A program of your own that connects to the bus uses an
 identifier of the same form, with a role of its own.
 
-Of the copies of the stores, only the first connects: the first copy of
-the catalog runs the reporter, and the first copy of the progress store
-runs the recorder. When the address changes, the operator replaces the
-pods that connect and run for a long time, which are those two copies,
-the screens, and the Jellyfin pod, so they connect to the new address.
-A `Job` keeps the address it started with until it ends.
+The pods that connect and run for a long time are the reporter, the
+recorder, the screens, and the Jellyfin pod. When the address changes, the
+operator replaces them, so they connect to the new address. A `Job` keeps
+the address it started with until it ends.
 
 While the `Broker` does not exist or has no address, the operator
-creates no pod that connects. The pods that run keep running. When the
-first copy of a store is missing, or the kubelet ended it, the operator
-starts it without its reporter or its recorder, so the namespace keeps
-a copy of each store. When the `Broker` has an address again, the
-operator replaces that copy with the whole copy.
+creates no pod that connects. The pods that run keep running.
 
 ## The topic base
 

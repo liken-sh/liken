@@ -91,6 +91,10 @@ a plan here and name the component that implements it.
   before. After a change of what they do, `make record-comparison` writes the
   recording again. Both need root. The head of `comparison/main.go` says how
   to compare one fact.
+- The report of a library is JSON that the reporter writes (`report.go`, and
+  `programs/src/report/` in Rust) and the operator reads (`operate.go`).
+  `record_report_test.go` keeps the reports in `programs/testdata/report/`, and
+  the operator's own test reads them, so a field changes in all three.
 - `container/` is the crate that a program has its environment, its clock, the
   signal that ends it, and its log from.
 - `programs/src/jellyfin/` is the program of the Jellyfin pod and of its

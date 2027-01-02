@@ -1,0 +1,18 @@
+[
+  {
+    "at": "2026-03-01T12:00:00Z",
+    "sql": "first.sql",
+    "refresh": {}
+  },
+  {
+    "at": "2026-03-01T12:01:00.123456789Z",
+    "sql": "second.sql",
+    "refresh": {
+      "house/films": {
+        "refresh": { "credits": "2026-02-28T17:50:00Z", "trailer": "2026-03-01T00:00:00Z" },
+        "retry": { "credits": "2026-03-01T11:00:00Z" }
+      },
+      "house/empty": {}
+    }
+  }
+]

@@ -1,6 +1,6 @@
 //! The modes of the binary.
 
-use crate::Program;
+use crate::{Program, jellyfin, report};
 
 /// One mode: the argument that selects it, what it does, and its whole program.
 pub struct Mode {
@@ -15,6 +15,7 @@ pub const MODES: &[&Mode] = &[
     &crate::progress::MODE,
     &crate::jellyfin::MODE,
     &crate::jellyfin::backfill::MODE,
+    &crate::report::MODE,
 ];
 
 /// What the arguments ask for.

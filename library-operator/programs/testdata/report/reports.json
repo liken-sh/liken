@@ -1,0 +1,734 @@
+[
+  {
+    "totals": {
+      "tables": {
+        "aliases": 5,
+        "attempts": 15,
+        "contributor_aliases": 0,
+        "contributor_ids": 0,
+        "contributor_merges": 0,
+        "contributors": 1,
+        "credits": 1,
+        "dialogue": 0,
+        "episodes": 5,
+        "file_items": 7,
+        "files": 8,
+        "franchise_members": 0,
+        "franchise_runs": 0,
+        "franchises": 1,
+        "genres": 0,
+        "marks": 6,
+        "movies": 5,
+        "runs": 4,
+        "series": 2,
+        "sets": 1,
+        "streams": 0,
+        "tallies": 6,
+        "themes": 0,
+        "trailers": 0
+      }
+    },
+    "reports": {
+      "house/epics": {
+        "database": "catalog",
+        "titles": 1,
+        "unidentified": 0,
+        "lastWalk": "0001-01-01T00:00:00Z",
+        "lastChange": "0001-01-01T00:00:00Z",
+        "items": 1,
+        "files": 0,
+        "itemsByKind": {
+          "episodes": 0,
+          "franchises": 1,
+          "movies": 0,
+          "series": 0
+        },
+        "walking": false,
+        "removedLastSweep": 0,
+        "gaps": {
+          "alternate-titles": 0,
+          "appearances": 0,
+          "arrival": 0,
+          "backdrop": 0,
+          "banner": 0,
+          "certification": 0,
+          "clearart": 0,
+          "color": 0,
+          "contributor.biography": 0,
+          "contributor.deaths": 0,
+          "contributor.headshot": 0,
+          "contributor.ids": 0,
+          "contributor.merge": 0,
+          "credits": 0,
+          "credits.move": 0,
+          "dialogue": 0,
+          "discart": 0,
+          "episode-thumb": 0,
+          "identity": 0,
+          "keywords": 0,
+          "landscape": 0,
+          "logo": 0,
+          "marks": 0,
+          "overview": 0,
+          "poster": 0,
+          "probe": 0,
+          "rating.imdb": 0,
+          "rating.metacritic": 0,
+          "rating.rottentomatoes": 0,
+          "rating.tmdb": 0,
+          "season-banner": 0,
+          "season-poster": 0,
+          "tagline": 0,
+          "titles": 0,
+          "trailer": 0,
+          "trailerfile": 0,
+          "trickplay": 0
+        },
+        "episodeGaps": {
+          "rating.imdb": 0
+        },
+        "waiting": 0,
+        "unresolved": 0,
+        "fights": 0
+      },
+      "house/films": {
+        "database": "catalog",
+        "titles": 4,
+        "unidentified": 1,
+        "lastWalk": "2026-02-28T17:18:20Z",
+        "lastChange": "2026-02-28T17:18:20Z",
+        "items": 4,
+        "files": 6,
+        "itemsByKind": {
+          "episodes": 0,
+          "franchises": 0,
+          "movies": 4,
+          "series": 0
+        },
+        "walking": false,
+        "removedLastSweep": 9,
+        "runs": [
+          {
+            "worker": "enrich",
+            "job": "films-scan-1",
+            "started": "2026-02-28T17:16:40Z",
+            "finished": "2026-02-28T17:38:20Z",
+            "failure": "the phase art failed: \"<timeout>\" & more"
+          },
+          {
+            "worker": "rescan",
+            "job": "films-rescan-4",
+            "started": "2026-02-28T17:40:00Z",
+            "finished": "0001-01-01T00:00:00Z"
+          },
+          {
+            "worker": "scan",
+            "job": "films-scan-1",
+            "started": "2026-02-28T17:16:40Z",
+            "finished": "2026-02-28T17:18:20Z",
+            "unidentified": 1,
+            "removed": 9
+          }
+        ],
+        "gaps": {
+          "alternate-titles": 1,
+          "appearances": 0,
+          "arrival": 3,
+          "backdrop": 3,
+          "banner": 3,
+          "certification": 2,
+          "clearart": 3,
+          "color": 0,
+          "contributor.biography": 0,
+          "contributor.deaths": 1,
+          "contributor.headshot": 0,
+          "contributor.ids": 0,
+          "contributor.merge": 0,
+          "credits": 0,
+          "credits.move": 0,
+          "dialogue": 0,
+          "discart": 3,
+          "episode-thumb": 0,
+          "identity": 1,
+          "keywords": 3,
+          "landscape": 3,
+          "logo": 3,
+          "marks": 2,
+          "overview": 0,
+          "poster": 2,
+          "probe": 2,
+          "rating.imdb": 2,
+          "rating.metacritic": 3,
+          "rating.rottentomatoes": 3,
+          "rating.tmdb": 2,
+          "season-banner": 0,
+          "season-poster": 0,
+          "tagline": 2,
+          "titles": 0,
+          "trailer": 3,
+          "trailerfile": 0,
+          "trickplay": 0
+        },
+        "episodeGaps": {
+          "rating.imdb": 0
+        },
+        "oldestAttempts": {
+          "contributor.merge": "2026-02-28T17:33:20Z",
+          "credits": "2026-02-27T13:46:40Z",
+          "identity": "2026-02-28T17:33:20Z",
+          "overview": "2026-02-28T17:33:20Z",
+          "titles": "2026-02-26T10:00:00Z",
+          "trailer": "2026-02-19T11:20:00Z"
+        },
+        "oldestMisses": {
+          "contributor.merge": "2026-02-28T17:33:20Z",
+          "credits": "2026-02-27T13:46:40Z",
+          "identity": "2026-02-28T17:33:20Z",
+          "overview": "2026-02-28T17:33:20Z",
+          "titles": "2026-02-28T17:49:59Z",
+          "trailer": "2026-02-19T11:20:00Z"
+        },
+        "waiting": 1,
+        "unresolved": 1,
+        "fights": 2,
+        "titlesMarked": {
+          "videos": 1,
+          "groups": 1
+        },
+        "titlesReadings": {
+          "readings": 2,
+          "newestReading": "2026-02-28T17:35:23Z",
+          "placements": 1
+        },
+        "tallies": [
+          {
+            "worker": "enrich",
+            "job": "films-scan-0",
+            "container": "nfo",
+            "started": "2026-02-27T13:46:40Z",
+            "metric": "attempts",
+            "labels": {
+              "fact": "credits"
+            },
+            "value": 0.1
+          },
+          {
+            "worker": "enrich",
+            "job": "films-scan-1",
+            "container": "art",
+            "started": "2026-02-28T17:16:40Z",
+            "metric": "bytes",
+            "value": 12345678901
+          },
+          {
+            "worker": "enrich",
+            "job": "films-scan-1",
+            "container": "nfo",
+            "started": "2026-02-28T17:16:40Z",
+            "metric": "attempts",
+            "labels": {
+              "fact": "overview",
+              "result": "found"
+            },
+            "value": 3
+          },
+          {
+            "worker": "enrich",
+            "job": "films-scan-1",
+            "container": "nfo",
+            "started": "2026-02-28T17:16:40Z",
+            "metric": "request_seconds",
+            "labels": {
+              "provider": "tmdb"
+            },
+            "value": 1.25
+          },
+          {
+            "worker": "scan",
+            "job": "films-scan-1",
+            "container": "scan",
+            "started": "2026-02-28T17:16:40Z",
+            "metric": "files",
+            "value": 6
+          }
+        ]
+      },
+      "house/shows": {
+        "database": "catalog",
+        "titles": 2,
+        "unidentified": 0,
+        "lastWalk": "2026-02-28T17:18:20Z",
+        "lastChange": "2026-02-28T17:18:20Z",
+        "items": 7,
+        "files": 2,
+        "itemsByKind": {
+          "episodes": 5,
+          "franchises": 0,
+          "movies": 0,
+          "series": 2
+        },
+        "walking": true,
+        "removedLastSweep": 0,
+        "runs": [
+          {
+            "worker": "scan",
+            "job": "shows-scan-2",
+            "started": "2026-02-28T17:50:00Z",
+            "finished": "2026-02-28T17:18:20Z"
+          }
+        ],
+        "gaps": {
+          "alternate-titles": 0,
+          "appearances": 0,
+          "arrival": 2,
+          "backdrop": 0,
+          "banner": 0,
+          "certification": 1,
+          "clearart": 0,
+          "color": 0,
+          "contributor.biography": 0,
+          "contributor.deaths": 0,
+          "contributor.headshot": 0,
+          "contributor.ids": 0,
+          "contributor.merge": 0,
+          "credits": 1,
+          "credits.move": 0,
+          "dialogue": 0,
+          "discart": 0,
+          "episode-thumb": 0,
+          "identity": 2,
+          "keywords": 1,
+          "landscape": 0,
+          "logo": 0,
+          "marks": 2,
+          "overview": 0,
+          "poster": 0,
+          "probe": 0,
+          "rating.imdb": 2,
+          "rating.metacritic": 1,
+          "rating.rottentomatoes": 1,
+          "rating.tmdb": 1,
+          "season-banner": 0,
+          "season-poster": 0,
+          "tagline": 1,
+          "titles": 0,
+          "trailer": 1,
+          "trailerfile": 0,
+          "trickplay": 0
+        },
+        "episodeGaps": {
+          "rating.imdb": 1
+        },
+        "oldestAttempts": {
+          "titles": "2026-02-26T10:00:00Z"
+        },
+        "waiting": 0,
+        "unresolved": 0,
+        "fights": 0,
+        "titlesMarked": {
+          "videos": 2,
+          "groups": 1
+        },
+        "titlesReadings": {
+          "readings": 2,
+          "newestReading": "2026-02-26T10:00:00Z",
+          "placements": 0
+        }
+      }
+    }
+  },
+  {
+    "totals": {
+      "tables": {
+        "aliases": 5,
+        "attempts": 15,
+        "contributor_aliases": 0,
+        "contributor_ids": 0,
+        "contributor_merges": 0,
+        "contributors": 1,
+        "credits": 1,
+        "dialogue": 0,
+        "episodes": 6,
+        "file_items": 7,
+        "files": 8,
+        "franchise_members": 0,
+        "franchise_runs": 0,
+        "franchises": 1,
+        "genres": 0,
+        "marks": 6,
+        "movies": 5,
+        "runs": 3,
+        "series": 2,
+        "sets": 1,
+        "streams": 0,
+        "tallies": 6,
+        "themes": 0,
+        "trailers": 0
+      }
+    },
+    "reports": {
+      "house/empty": {
+        "database": "catalog",
+        "titles": 0,
+        "unidentified": 0,
+        "lastWalk": "0001-01-01T00:00:00Z",
+        "lastChange": "0001-01-01T00:00:00Z",
+        "items": 0,
+        "files": 0,
+        "itemsByKind": {
+          "episodes": 0,
+          "franchises": 0,
+          "movies": 0,
+          "series": 0
+        },
+        "walking": false,
+        "removedLastSweep": 0,
+        "gaps": {
+          "alternate-titles": 0,
+          "appearances": 0,
+          "arrival": 0,
+          "backdrop": 0,
+          "banner": 0,
+          "certification": 0,
+          "clearart": 0,
+          "color": 0,
+          "contributor.biography": 0,
+          "contributor.deaths": 0,
+          "contributor.headshot": 0,
+          "contributor.ids": 0,
+          "contributor.merge": 0,
+          "credits": 0,
+          "credits.move": 0,
+          "dialogue": 0,
+          "discart": 0,
+          "episode-thumb": 0,
+          "identity": 0,
+          "keywords": 0,
+          "landscape": 0,
+          "logo": 0,
+          "marks": 0,
+          "overview": 0,
+          "poster": 0,
+          "probe": 0,
+          "rating.imdb": 0,
+          "rating.metacritic": 0,
+          "rating.rottentomatoes": 0,
+          "rating.tmdb": 0,
+          "season-banner": 0,
+          "season-poster": 0,
+          "tagline": 0,
+          "titles": 0,
+          "trailer": 0,
+          "trailerfile": 0,
+          "trickplay": 0
+        },
+        "episodeGaps": {
+          "rating.imdb": 0
+        },
+        "waiting": 0,
+        "unresolved": 0,
+        "fights": 0
+      },
+      "house/epics": {
+        "database": "catalog",
+        "titles": 1,
+        "unidentified": 0,
+        "lastWalk": "0001-01-01T00:00:00Z",
+        "lastChange": "0001-01-01T00:00:00Z",
+        "items": 1,
+        "files": 0,
+        "itemsByKind": {
+          "episodes": 0,
+          "franchises": 1,
+          "movies": 0,
+          "series": 0
+        },
+        "walking": false,
+        "removedLastSweep": 0,
+        "gaps": {
+          "alternate-titles": 0,
+          "appearances": 0,
+          "arrival": 0,
+          "backdrop": 0,
+          "banner": 0,
+          "certification": 0,
+          "clearart": 0,
+          "color": 0,
+          "contributor.biography": 0,
+          "contributor.deaths": 0,
+          "contributor.headshot": 0,
+          "contributor.ids": 0,
+          "contributor.merge": 0,
+          "credits": 0,
+          "credits.move": 0,
+          "dialogue": 0,
+          "discart": 0,
+          "episode-thumb": 0,
+          "identity": 0,
+          "keywords": 0,
+          "landscape": 0,
+          "logo": 0,
+          "marks": 0,
+          "overview": 0,
+          "poster": 0,
+          "probe": 0,
+          "rating.imdb": 0,
+          "rating.metacritic": 0,
+          "rating.rottentomatoes": 0,
+          "rating.tmdb": 0,
+          "season-banner": 0,
+          "season-poster": 0,
+          "tagline": 0,
+          "titles": 0,
+          "trailer": 0,
+          "trailerfile": 0,
+          "trickplay": 0
+        },
+        "episodeGaps": {
+          "rating.imdb": 0
+        },
+        "waiting": 0,
+        "unresolved": 0,
+        "fights": 0
+      },
+      "house/films": {
+        "database": "catalog",
+        "titles": 4,
+        "unidentified": 1,
+        "lastWalk": "2026-02-28T17:18:20Z",
+        "lastChange": "2026-02-28T17:18:20Z",
+        "items": 4,
+        "files": 6,
+        "itemsByKind": {
+          "episodes": 0,
+          "franchises": 0,
+          "movies": 4,
+          "series": 0
+        },
+        "walking": false,
+        "removedLastSweep": 9,
+        "runs": [
+          {
+            "worker": "enrich",
+            "job": "films-scan-1",
+            "started": "2026-02-28T17:16:40Z",
+            "finished": "2026-02-28T17:38:20Z",
+            "failure": "the phase art failed: \"<timeout>\" & more"
+          },
+          {
+            "worker": "scan",
+            "job": "films-scan-1",
+            "started": "2026-02-28T17:16:40Z",
+            "finished": "2026-02-28T17:18:20Z",
+            "unidentified": 1,
+            "removed": 9
+          }
+        ],
+        "gaps": {
+          "alternate-titles": 1,
+          "appearances": 0,
+          "arrival": 3,
+          "backdrop": 3,
+          "banner": 3,
+          "certification": 2,
+          "clearart": 3,
+          "color": 0,
+          "contributor.biography": 0,
+          "contributor.deaths": 1,
+          "contributor.headshot": 0,
+          "contributor.ids": 0,
+          "contributor.merge": 0,
+          "credits": 3,
+          "credits.move": 0,
+          "dialogue": 0,
+          "discart": 3,
+          "episode-thumb": 0,
+          "identity": 1,
+          "keywords": 3,
+          "landscape": 3,
+          "logo": 3,
+          "marks": 2,
+          "overview": 0,
+          "poster": 2,
+          "probe": 2,
+          "rating.imdb": 2,
+          "rating.metacritic": 3,
+          "rating.rottentomatoes": 3,
+          "rating.tmdb": 2,
+          "season-banner": 0,
+          "season-poster": 0,
+          "tagline": 1,
+          "titles": 0,
+          "trailer": 3,
+          "trailerfile": 0,
+          "trickplay": 0
+        },
+        "episodeGaps": {
+          "rating.imdb": 0
+        },
+        "oldestAttempts": {
+          "contributor.merge": "2026-02-28T17:33:20Z",
+          "credits": "2026-02-27T13:46:40Z",
+          "identity": "2026-02-28T17:33:20Z",
+          "overview": "2026-02-28T17:33:20Z",
+          "titles": "2026-02-26T10:00:00Z",
+          "trailer": "2026-02-19T11:20:00Z"
+        },
+        "oldestMisses": {
+          "contributor.merge": "2026-02-28T17:33:20Z",
+          "credits": "2026-02-27T13:46:40Z",
+          "identity": "2026-02-28T17:33:20Z",
+          "overview": "2026-02-28T17:33:20Z",
+          "titles": "2026-02-28T17:49:59Z",
+          "trailer": "2026-02-19T11:20:00Z"
+        },
+        "waiting": 1,
+        "unresolved": 1,
+        "fights": 2,
+        "titlesMarked": {
+          "videos": 1,
+          "groups": 1
+        },
+        "titlesReadings": {
+          "readings": 2,
+          "newestReading": "2026-02-28T17:35:23Z",
+          "placements": 1
+        },
+        "tallies": [
+          {
+            "worker": "enrich",
+            "job": "films-scan-0",
+            "container": "nfo",
+            "started": "2026-02-27T13:46:40Z",
+            "metric": "attempts",
+            "labels": {
+              "fact": "credits"
+            },
+            "value": 0.1
+          },
+          {
+            "worker": "enrich",
+            "job": "films-scan-1",
+            "container": "art",
+            "started": "2026-02-28T17:16:40Z",
+            "metric": "bytes",
+            "value": 12345678901
+          },
+          {
+            "worker": "enrich",
+            "job": "films-scan-1",
+            "container": "nfo",
+            "started": "2026-02-28T17:16:40Z",
+            "metric": "attempts",
+            "labels": {
+              "fact": "overview",
+              "result": "found"
+            },
+            "value": 3
+          },
+          {
+            "worker": "enrich",
+            "job": "films-scan-1",
+            "container": "nfo",
+            "started": "2026-02-28T17:16:40Z",
+            "metric": "request_seconds",
+            "labels": {
+              "provider": "tmdb"
+            },
+            "value": 1.25
+          },
+          {
+            "worker": "scan",
+            "job": "films-scan-1",
+            "container": "scan",
+            "started": "2026-02-28T17:16:40Z",
+            "metric": "files",
+            "value": 6
+          }
+        ]
+      },
+      "house/shows": {
+        "database": "catalog",
+        "titles": 2,
+        "unidentified": 0,
+        "lastWalk": "2026-03-01T12:00:50Z",
+        "lastChange": "2026-03-01T12:01:00.123456789Z",
+        "items": 8,
+        "files": 2,
+        "itemsByKind": {
+          "episodes": 6,
+          "franchises": 0,
+          "movies": 0,
+          "series": 2
+        },
+        "walking": false,
+        "removedLastSweep": 0,
+        "runs": [
+          {
+            "worker": "scan",
+            "job": "shows-scan-2",
+            "started": "2026-02-28T17:50:00Z",
+            "finished": "2026-03-01T12:00:50Z"
+          }
+        ],
+        "gaps": {
+          "alternate-titles": 0,
+          "appearances": 0,
+          "arrival": 2,
+          "backdrop": 0,
+          "banner": 0,
+          "certification": 1,
+          "clearart": 0,
+          "color": 0,
+          "contributor.biography": 0,
+          "contributor.deaths": 0,
+          "contributor.headshot": 0,
+          "contributor.ids": 0,
+          "contributor.merge": 0,
+          "credits": 1,
+          "credits.move": 0,
+          "dialogue": 0,
+          "discart": 0,
+          "episode-thumb": 0,
+          "identity": 2,
+          "keywords": 1,
+          "landscape": 0,
+          "logo": 0,
+          "marks": 2,
+          "overview": 0,
+          "poster": 0,
+          "probe": 0,
+          "rating.imdb": 3,
+          "rating.metacritic": 1,
+          "rating.rottentomatoes": 1,
+          "rating.tmdb": 1,
+          "season-banner": 0,
+          "season-poster": 0,
+          "tagline": 1,
+          "titles": 0,
+          "trailer": 1,
+          "trailerfile": 0,
+          "trickplay": 0
+        },
+        "episodeGaps": {
+          "rating.imdb": 2
+        },
+        "oldestAttempts": {
+          "titles": "2026-02-26T10:00:00Z"
+        },
+        "waiting": 0,
+        "unresolved": 0,
+        "fights": 0,
+        "titlesMarked": {
+          "videos": 2,
+          "groups": 1
+        },
+        "titlesReadings": {
+          "readings": 2,
+          "newestReading": "2026-02-26T10:00:00Z",
+          "placements": 0
+        }
+      }
+    }
+  }
+]

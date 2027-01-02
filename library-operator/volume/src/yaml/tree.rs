@@ -274,7 +274,7 @@ impl Node {
         if tag.as_deref() != Some("binary") {
             return Ok(text.clone());
         }
-        scalar::binary(text).ok_or_else(|| Fault::at(self, "the !!binary text is not UTF-8"))
+        scalar::binary(text).ok_or_else(|| Fault::at(self, "the !!binary text is not in base 64"))
     }
 
     /// The fields of a map. The same name twice is a mistake, because one of the
