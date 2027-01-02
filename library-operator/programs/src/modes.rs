@@ -80,6 +80,20 @@ mod tests {
         }
     }
 
+    /// The operator's own test proves that its containers run these modes and no others.
+    #[test]
+    fn the_modes_are_those_that_the_containers_run() {
+        #[derive(serde::Deserialize)]
+        struct Containers {
+            modes: Vec<String>,
+        }
+        let text = include_str!("../testdata/containers.json");
+        let containers: Containers = serde_json::from_str(text).unwrap();
+        let mut modes: Vec<_> = MODES.iter().map(|mode| mode.name).collect();
+        modes.sort_unstable();
+        assert_eq!(modes, containers.modes);
+    }
+
     #[test]
     fn help_is_an_argument_of_its_own() {
         assert!(matches!(chosen_by(&["--help"]), Chosen::Help));

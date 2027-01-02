@@ -159,7 +159,7 @@ func TestAnAppearancesWorkerJob(t *testing.T) {
 			library.Spec.Appearances = LibraryAppearances{Enabled: true, GPUResourceClaimTemplate: test.template}
 
 			pod := buildFactWorkerJob(library, appearancesWorker,
-				jobImages{operator: testScannerImage, ffmpeg: testFFmpegImage, appearances: testAppearancesImage},
+				jobImages{programs: testProgramsImage, ffmpeg: testFFmpegImage, appearances: testAppearancesImage},
 				testJobBus, "", enrichedRun(), 3, testNow).Spec.Template.Spec
 
 			container := pod.Containers[0]

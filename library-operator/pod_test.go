@@ -15,7 +15,7 @@ import (
 // The images the tests stamp, named once so a change to one reads in
 // one place.
 const (
-	testScannerImage     = "ghcr.io/liken-sh/library-operator:test"
+	testOperatorImage    = "ghcr.io/liken-sh/library-operator:test"
 	testProgramsImage    = "ghcr.io/liken-sh/library-operator-programs:test"
 	testBrowserImage     = "ghcr.io/liken-sh/library-operator-media-browser:test"
 	testFFmpegImage      = "ghcr.io/liken-sh/library-operator-ffmpeg:test"
@@ -95,7 +95,7 @@ func TestScanPodRunsToCompletionAndStopsSlowly(t *testing.T) {
 	}
 }
 
-// The scanner runs this same image in its scan role, mounts the claim
+// The scanner runs the image of the programs in its scan role, mounts the claim
 // read-only beside the phases volume, and learns its Library from the
 // environment alone. The volume itself is read-write, because the phases
 // beside the scan write into it.
@@ -106,10 +106,10 @@ func TestScannerContainerReadsTheVolumeReadOnly(t *testing.T) {
 	if scanner.Name != scannerContainer {
 		t.Fatalf("first container = %q, want %s", scanner.Name, scannerContainer)
 	}
-	if scanner.Image != testScannerImage {
-		t.Errorf("image = %q, want %q", scanner.Image, testScannerImage)
+	if scanner.Image != testProgramsImage {
+		t.Errorf("image = %q, want %q", scanner.Image, testProgramsImage)
 	}
-	if strings.Join(scanner.Command, " ") != "/library-operator-pod scan" {
+	if strings.Join(scanner.Command, " ") != "/library-operator-programs scan" {
 		t.Errorf("command = %v, want the scan role", scanner.Command)
 	}
 	if len(scanner.VolumeMounts) != 2 || scanner.VolumeMounts[1].Name != phasesVolumeName {
@@ -198,10 +198,6 @@ func TestScannerContainerCarriesTheLibrarysEnvironment(t *testing.T) {
 		syncTimeoutVariable:              defaultSyncTimeout.String(),
 		// The first walk of a Database compares with nothing.
 		walkedBeforeVariable: "false",
-		// The Go runtime collects garbage before the heap reaches this
-		// soft limit, which sits under the container's limit, so the
-		// kernel does not kill a walk for garbage the collector frees.
-		goMemoryLimitVariable: "192MiB",
 	}
 	got := containerEnvironment(pod.Spec.Containers[0])
 	for name, value := range want {

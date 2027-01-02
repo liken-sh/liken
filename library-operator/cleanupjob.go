@@ -1,8 +1,8 @@
 package main
 
 // The cleanup Job is what a deleting Library becomes on its way
-// out: it runs the operator's image in its cleanup role on the catalog's
-// Database, and it mounts no media volume, because it reads no media.
+// out: it runs the image of the programs in its cleanup role on the
+// catalog's Database, and it mounts no media volume, because it reads no media.
 
 import (
 	"context"
@@ -21,7 +21,7 @@ func cleanupJobName(library string) string {
 
 // The Job that sweeps one library's rows, built from the Library
 // and the operator's own settings alone.
-func buildCleanupJob(library *Library, scannerImage string) *Job {
+func buildCleanupJob(library *Library, programsImage string) *Job {
 	backoff, ttl := int32(scanBackoffLimit), int32(scanJobTTL)
 	deadline := int64(libraryJobDeadline / time.Second)
 	return &Job{
@@ -38,7 +38,7 @@ func buildCleanupJob(library *Library, scannerImage string) *Job {
 			ActiveDeadlineSeconds:   &deadline,
 			TTLSecondsAfterFinished: &ttl,
 			Template: workerPodTemplate(library, workerCleanup,
-				cleanupSidecar(library, scannerImage)),
+				cleanupSidecar(library, programsImage)),
 		},
 	}
 }
@@ -50,7 +50,7 @@ func cleanupSidecar(library *Library, image string) Container {
 	return Container{
 		Name:    cleanupContainer,
 		Image:   image,
-		Command: []string{podBinary, cleanupMode},
+		Command: []string{programsBinary, cleanupMode},
 		Env: []EnvVar{
 			{Name: libraryNamespaceVariable, Value: library.Metadata.Namespace},
 			{Name: libraryNameVariable, Value: library.Metadata.Name},
@@ -77,7 +77,7 @@ func (o *operator) standCleanupJob(ctx context.Context, library *Library, jobs [
 		if !o.mayStandCleanup(libraryKey(namespace, name)) {
 			return nil, nil
 		}
-		job := buildCleanupJob(library, o.scannerImage)
+		job := buildCleanupJob(library, o.programsImage)
 		mountCatalog(job, o.databases[namespace].catalog.name)
 		created, err := o.createJob(ctx, job)
 		if errors.Is(err, apiclient.ErrConflict) {

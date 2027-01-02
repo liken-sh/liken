@@ -26,6 +26,7 @@ import (
 //     the smoke checks. It reads every Go file, also in docs/ and
 //     smoke/, because gofmt walks every directory. It reads data
 //     files, because a Go test can open any file by path.
+//   - A Go job with a crates list reads the Rust sources too.
 //   - A Rust job reads every file except Go sources, the manual, and
 //     the smoke checks.
 //   - A hugo job reads every file except Rust sources, because a manual
@@ -45,6 +46,9 @@ import (
 //     directives, and the deps check fails when a module of this
 //     repository would come from the proxy, so the job's go.mod lists
 //     every module of the repository that the job compiles.
+//   - A Go job with a crates list also reads the components that hold
+//     those crates and the crates that they depend on by path, with their
+//     Rust sources.
 //   - A Rust job reads the components that hold the crates its crate
 //     depends on by path, followed to the end of the chain. It reads
 //     every file of those components except Go sources, because a crate
@@ -94,7 +98,10 @@ func ownReads(c *Component, job Job, rest string) bool {
 	aside := manual || strings.HasPrefix(rest, "smoke/")
 	switch job.Toolchain {
 	case "go":
-		return !rustSource(rest) && (goSource(rest) || !aside)
+		if rustSource(rest) {
+			return len(job.Crates) > 0
+		}
+		return goSource(rest) || !aside
 	case "rust":
 		return !goSource(rest) && !aside
 	case "hugo":
@@ -118,6 +125,14 @@ func (s selector) jobDeps(c *Component, job Job) map[string]bool {
 		return s.codeqlDeps(c, job)
 	case "go":
 		deps, err = s.goReplaces(path.Join(c.Dir, orDefault(job.Module, job.Dir)))
+		for _, crate := range job.Crates {
+			if err != nil {
+				break
+			}
+			var holders map[string]bool
+			holders, err = s.cratePaths(path.Join(c.Dir, crate))
+			maps.Copy(deps, holders)
+		}
 	case "rust":
 		deps, err = s.cratePaths(path.Join(c.Dir, job.Dir))
 	case "hugo":
@@ -163,7 +178,9 @@ func (s selector) jobReads(c *Component, job Job, deps map[string]bool, file str
 		return false
 	}
 	switch job.Toolchain {
-	case "go", "hugo":
+	case "go":
+		return !rustSource(rest) || len(job.Crates) > 0
+	case "hugo":
 		return !rustSource(rest)
 	case "rust":
 		return !goSource(rest)

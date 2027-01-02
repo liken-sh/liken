@@ -108,6 +108,10 @@ so the install is the same every time it is applied:
       - name: ghcr.io/liken-sh/library-operator
         newTag: <tag>
 
+Without a pin the image is `:latest`. The pods and the `Job`s run other
+images with the operator's tag, so after each release restart the
+`Deployment`, or its `Job`s can fail.
+
 The operator's version is the release tag that last published it. The
 [GitHub release](https://github.com/liken-sh/liken/releases) for each
 tag lists every component and its version.

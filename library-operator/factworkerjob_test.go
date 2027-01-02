@@ -134,7 +134,7 @@ func trickplayWorkerJob(count, parallelism int) *Job {
 	library := trickplayMovies()
 	library.Spec.Trickplay.Parallelism = parallelism
 	return buildFactWorkerJob(library, trickplayWorker,
-		jobImages{operator: testScannerImage, ffmpeg: testFFmpegImage}, testJobBus,
+		jobImages{programs: testProgramsImage, ffmpeg: testFFmpegImage}, testJobBus,
 		"http://library-operator.liken-system.svc/webhook/house/movies", enrichedRun(), count, testNow)
 }
 

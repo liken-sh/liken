@@ -557,7 +557,7 @@ Every few months, or after the library has grown:
 | A movie is missing from a strip with `maxMinutes` | [Read its two lengths](#read-the-two-lengths-of-a-movie). One of them is over the limit, or the movie has neither yet. A series is never in the strip |
 | A feature film is in a strip with `maxMinutes` | Its video is cut short, or is not the movie, and its `movie.nfo` file has no `<runtime>` or a wrong one. Write the right one, and replace the video |
 | A season isn't on the home page | Today must be in its days, in the household's time zone, and it needs 4 titles. A shorter season that includes today has the strips |
-| The strips don't follow your list, or change from one scan to the next | `spec.movies.image` or `spec.series.image` of the `Library` names a scan image of its own. One from an older version ignores the list. Take it out, or use the operator's version |
+| The strips don't follow your list, or change from one scan to the next | `spec.movies.image` or `spec.series.image` of the `Library` names a scan image of its own, and its program ignores the list. Take it out, or use the project's image for [the scan](https://liken.sh/library/docs/guides/scanning/#when-a-scan-runs) with the operator's tag |
 | The scan `Job` ran and nothing changed | Read the log: `kubectl -n media logs job/<job> -c scan` |
 
 [Scanning](https://liken.sh/library/docs/guides/scanning/#a-job-that-does-not-start-or-that-fails)

@@ -194,7 +194,7 @@ func workerParallelism(library *Library, worker factWorker, count int) int32 {
 
 // The images every Job of this operator runs.
 func (o *operator) jobImages() jobImages {
-	return jobImages{operator: o.scannerImage, ffmpeg: o.ffmpegImage,
+	return jobImages{programs: o.programsImage, ffmpeg: o.ffmpegImage,
 		appearances: o.appearancesImage, titles: o.titlesImage}
 }
 

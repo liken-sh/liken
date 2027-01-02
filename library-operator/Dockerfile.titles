@@ -7,40 +7,17 @@
 # model runs `/titles fit`.
 #
 # The Job that places the end titles runs on this image too. Its container
-# runs the pod build of the Go program, which runs `/titles place` and
-# writes what it finds to the catalog. The image has the Go program for that
-# Job alone.
+# runs the program of library-operator-programs, which runs `/titles place`
+# and writes what it finds to the catalog.
 #
 # The build context is this component's directory, and
 # Dockerfile.titles.dockerignore names the files that the build reads. The
-# crate mqtt-client comes from outside it, as the named context mqtt-client,
-# and so do the modules that the Go program links. The bake file at the top
-# of the repository gives this build the ffmpeg image of the same commit as
-# the named context ffmpeg. Every file that comes from outside the
-# repository is pinned: the Go, Rust, Debian, and oras images by the digests
-# that toolchains/images.toml gives, OpenVINO by sha256, and the models by
-# the digest of their OCI artifact.
-
-# The pod program, built the way Dockerfile.ffmpeg builds it, which says
-# why each step is there.
-FROM golang AS pod
-ENV GOPROXY="https://proxy.golang.org|direct"
-WORKDIR /src
-COPY go.mod go.sum ./
-COPY --from=kubernetes go.mod go.sum /kubernetes/
-COPY --from=mqtt go.mod /mqtt-operator/
-COPY --from=sqlite go.mod /sqlite-operator/
-RUN go mod download
-COPY --from=kubernetes . /kubernetes/
-COPY --from=sqlite notify/ /sqlite-operator/notify/
-COPY *.go ./
-COPY subtitletracks/ ./subtitletracks/
-COPY schema/ ./schema/
-RUN CGO_ENABLED=0 go build -trimpath -tags pod -ldflags "-s -w" -o /library-operator-pod .
-# The license files of the Go standard library and of each module that
-# the binary links. notices/go.sh says why the image needs them.
-COPY --from=notices go.sh /
-RUN CGO_ENABLED=0 GOFLAGS=-tags=pod sh /go.sh /notices .
+# crate mqtt-client comes from outside it, as the named context mqtt-client.
+# The bake file at the top of the repository gives this build the images
+# ffmpeg and library-operator-programs of the same commit as named contexts.
+# Every file that comes from outside the repository is pinned: the Go, Rust,
+# Debian, and oras images by the digests that toolchains/images.toml gives,
+# OpenVINO by sha256, and the models by the digest of their OCI artifact.
 
 FROM rust AS build
 WORKDIR /library-operator/titles
@@ -159,9 +136,10 @@ COPY --from=build /notices /
 # The worker makes one kind of request, the rescan, over plain HTTP to the
 # operator's service inside the cluster, so the image needs no trust store.
 
-# The program of the Job that places the end titles.
-COPY --from=pod /library-operator-pod /library-operator-pod
-COPY --from=pod /notices /
+# The program of the Job that places the end titles, with its license files.
+# A crate that both programs of this image link has the same file in both.
+COPY --from=library-operator-programs /library-operator-programs /library-operator-programs
+COPY --from=library-operator-programs /usr/share/doc /usr/share/doc
 
 # The OpenVINO runtime is outside the directories that the loader
 # searches, and the binary searches LD_LIBRARY_PATH for

@@ -18,7 +18,6 @@ image=$1
 # The image must hold the notices of the third-party software in it,
 # as notices/check.sh describes.
 "$(dirname "$0")/../../notices/check.sh" "$image" \
-  usr/share/doc/go/LICENSE \
   usr/share/doc/rust/COPYRIGHT-library.html \
   usr/share/doc/mozilla-ca/copyright
 
@@ -67,6 +66,14 @@ if ! read -r -t 5 port <&"$ready"; then
   exit 1
 fi
 exec {ready}<&-
+
+# The program of the phases that open a media file reads its work from its
+# environment. Without a catalog it says what it needs and ends.
+if run --env LIBRARY_KIND=movies --env LIBRARY_FACTS=probe "$image" facts > "$work/facts.txt" 2>&1; then
+  echo "$image: the facts ran with no catalog" >&2
+  exit 1
+fi
+grep -q LIBRARY_CATALOG_DATABASE "$work/facts.txt"
 
 run --network host \
   --env LIBRARY_FACT=trickplay --env LIBRARY_KIND=movies --env LIBRARY_ROOT= \

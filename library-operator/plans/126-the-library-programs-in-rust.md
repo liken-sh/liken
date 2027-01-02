@@ -1,9 +1,7 @@
 # 126, The library programs in Rust
 
-Proposed on 2027-01-02. Partly built: the shared crates exist, the modes `progress`, `jellyfin`, and
-`jellyfin-backfill` run in pods from the image `library-operator-programs`, and the workers of the
-heavy facts are programs of their own. The modes `report` and `titles-place` are there too, and wait
-for the other programs that write the catalog. This is the part of `library-operator` in [root plan
+Proposed on 2027-01-02. Partly built: every pod and `Job` runs the programs in Rust, and the Go
+program is still in the image of the operator. This is the part of `library-operator` in [root plan
 112](../../plans/112-go-for-the-operators-and-rust-for-their-programs.md).
 
 ## The problem
@@ -59,9 +57,6 @@ their own program again for each pass that loads OpenVINO. An inference can hang
 crash. The worker has no other way to end a pass after its time, or to record a crash in the ledger.
 Without a record, the same video would come first in each later list. The worker itself keeps less
 than 1 MB of its own beside the model.
-
-Until `titles-place` is a mode of the program, the titles image has the Go pod program for it. The
-change that moves `titles-place` takes the Go program out of `Dockerfile.titles`.
 
 With an image of its own, a machine that only runs a phase doesn't pull the operator. The operator
 finds each image by its own tag, as it does now.

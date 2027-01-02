@@ -79,14 +79,14 @@ func nodesOf(selector *LabelSelector) *Affinity {
 const catalogNameVariable = "LIBRARY_CATALOG_NAME"
 
 // The container that reads the catalog and publishes each library's report over
-// the bus. It runs this operator's own image in its report role, and it learns
+// the bus. It runs the image of the programs in its report role, and it learns
 // the namespace it reports on from its environment alone, because it holds no
 // API credential.
 func reporterContainerOf(catalog *NamespaceCatalog, database, image, busAddress, topicBase string) Container {
 	return Container{
 		Name:    reporterContainer,
 		Image:   image,
-		Command: []string{podBinary, reportMode},
+		Command: []string{programsBinary, reportMode},
 		Env: []EnvVar{
 			{Name: libraryNamespaceVariable, Value: catalog.Metadata.Namespace},
 			{Name: catalogNameVariable, Value: catalog.Metadata.Name},
@@ -110,7 +110,7 @@ func (o *operator) standReporter(ctx context.Context, catalog *NamespaceCatalog,
 	if !databases.stand() {
 		return o.keptPod(ctx, catalog.Metadata.Namespace, reporterPodName(catalog.Metadata.Name))
 	}
-	return o.standPod(ctx, buildReporterPod(catalog, databases.catalog, o.scannerImage, o.broker.address, o.topicBase), now)
+	return o.standPod(ctx, buildReporterPod(catalog, databases.catalog, o.programsImage, o.broker.address, o.topicBase), now)
 }
 
 // storePodBlocker is why a pod of the Catalog is not up. what names the pod:

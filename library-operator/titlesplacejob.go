@@ -110,7 +110,7 @@ func buildTitlesPlaceJob(library *Library, images jobImages, bus busEndpoint, la
 	}
 	return buildTitlesJob(library, images, titlesJobSpec{
 		mode:        titlesPlaceMode,
-		command:     []string{podBinary, titlesPlaceMode},
+		command:     []string{programsBinary, titlesPlaceMode},
 		timeout:     titlesPlaceTimeout,
 		annotations: map[string]string{titlesPlacingAnnotation: string(started)},
 		scratch:     titlesPlaceScratch,

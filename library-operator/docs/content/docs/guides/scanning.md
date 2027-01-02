@@ -346,6 +346,19 @@ describes the phases. The `scan` container runs a person's own image
 when the kind's settings block names one, and it always mounts the
 library volume read-only.
 
+The operator starts `/library-operator-programs scan` in that image, so
+the scanner needs a program at that path, and it gets its settings from
+the environment of the container. Release `2027.01.02-002` and the
+releases before it started `/library-operator-pod scan`, so an image that
+was built for them needs the new path. The project's own image for the
+scan is `ghcr.io/liken-sh/library-operator-programs:<tag>`, with the
+operator's tag. In an image without the program, the `scan` container
+doesn't start, and the phases wait for it until the
+[deadline of the `Job`](#a-job-that-does-not-start-or-that-fails). Then
+`Ready` is `False` with the reason `JobFailed`, and its message names the
+deadline and not the image. `kubectl describe pod` names the missing
+program while the pod is there.
+
 The walk writes a `runs` row under the `scan` worker when it starts,
 and again when it finishes. A walk of folders writes its row under the
 `rescan` worker, so the full walk's counts stay beside it. The `Job`'s

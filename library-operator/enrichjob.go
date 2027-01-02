@@ -78,11 +78,11 @@ func (j libraryJob) described() string {
 	return "a full walk with " + phases
 }
 
-// The images a library Job and the worker Jobs run: the operator's own, the
+// The images a library Job and the worker Jobs run: that of the programs, the
 // one with ffmpeg for the phases that open a media file, and those of the
 // appearances and titles workers.
 type jobImages struct {
-	operator    string
+	programs    string
 	ffmpeg      string
 	appearances string
 	titles      string
@@ -149,14 +149,13 @@ func libraryPodTemplate(library *Library, providers providerSet, languages []str
 	included := plan.included()
 	var containers []Container
 	if plan.mode == jobModeWalk {
-		containers = append(containers, walkContainer(library, plan, languages, images.operator))
+		containers = append(containers, walkContainer(library, plan, languages, images.programs))
 	}
 	for _, phase := range plan.phases {
 		containers = append(containers, phaseContainer(library, providers, languages, plan, phase,
 			phaseNeedsOf(phase.name, included), images))
 	}
-	closing := enrichContainer(library, closeMode, closeMode, plan.paths, images.operator)
-	closing.Env = withGoMemoryLimit(closing.Env, closing.Resources)
+	closing := enrichContainer(library, closeMode, closeMode, plan.paths, images.programs)
 	withPhaseEnv(&closing, plan, included)
 	if len(plan.subtitleLanguages) > 0 {
 		closing.Env = append(closing.Env, EnvVar{Name: librarySubtitleLanguagesVariable,
@@ -259,7 +258,7 @@ func walkContainer(library *Library, plan libraryJob, languages []string, image 
 // image, and each takes the memory line its work needs.
 func phaseContainer(library *Library, providers providerSet, languages []string, plan libraryJob,
 	phase servedPhase, needs []string, images jobImages) Container {
-	image := images.operator
+	image := images.programs
 	if phase.name == factProbe || phase.name == trailerFileContainerName {
 		image = images.ffmpeg
 	}
@@ -297,7 +296,7 @@ func withPhaseEnv(container *Container, plan libraryJob, waits []string) {
 		VolumeMount{Name: phasesVolumeName, MountPath: phasesMountPath})
 }
 
-// One container of the operator's image. Its name is the phase and its
+// One container of the image of the programs. Its name is the phase and its
 // command is the role, and it learns everything else from the environment,
 // because it holds no credential to look a Library up with. The kind's own
 // image is the scanner's alone: a scanner a person supplies runs no phase.
@@ -305,7 +304,7 @@ func enrichContainer(library *Library, name, role string, paths []string, image 
 	return Container{
 		Name:    name,
 		Image:   image,
-		Command: []string{podBinary, role},
+		Command: []string{programsBinary, role},
 		Env: []EnvVar{
 			{Name: libraryContainerVariable, Value: name},
 			{Name: libraryNamespaceVariable, Value: library.Metadata.Namespace},

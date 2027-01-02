@@ -156,7 +156,7 @@ func TestATitlesWorkerJob(t *testing.T) {
 			library.Spec.Titles = LibraryTitles{Enabled: true, GPUResourceClaimTemplate: test.template, Parallelism: 2}
 
 			job := buildFactWorkerJob(library, titlesWorker,
-				jobImages{operator: testScannerImage, ffmpeg: testFFmpegImage, titles: testTitlesImage},
+				jobImages{programs: testProgramsImage, ffmpeg: testFFmpegImage, titles: testTitlesImage},
 				testJobBus, "", enrichedRun(), 3, testNow)
 
 			pod := job.Spec.Template.Spec

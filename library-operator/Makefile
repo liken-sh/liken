@@ -154,10 +154,12 @@ coverage-report:
 # The libraries, the saved states, and the last runs are under COMPARISON, in
 # a directory for each checkout. REFERENCE is the program that is right, and
 # PORTED is what CANDIDATE runs: modes and facts, all, or present for those
-# that it has. REFERENCE runs the other containers.
+# that it has. REFERENCE runs the other containers. What cargo builds for
+# CANDIDATE is under CANDIDATE_TARGET.
 COMPARISON := /work/comparison/$(notdir $(abspath ..))
 REFERENCE := /work/reference/library-operator-pod-fixed-clock
-CANDIDATE := $(COMPARISON)/target/release/library-operator-programs
+CANDIDATE_TARGET := $(COMPARISON)/target
+CANDIDATE = $(CANDIDATE_TARGET)/release/library-operator-programs
 PORTED := present
 FLAGS :=
 COMPARE := $(COMPARISON)/comparison -work $(COMPARISON) -reference $(REFERENCE) -candidate '$(CANDIDATE)'
@@ -184,7 +186,7 @@ $(REFERENCE): | comparison-program
 .PHONY: comparison-candidate
 comparison-candidate:
 	cd programs && RUSTFLAGS='-C target-feature=-crt-static --cfg=rustix_use_libc' \
-		cargo build --release --locked --target-dir $(COMPARISON)/target
+		cargo build --release --locked --target-dir $(CANDIDATE_TARGET)
 
 .PHONY: compare
 compare:
@@ -213,7 +215,7 @@ RECORDING := comparison/testdata/small.json.gz
 AS_ROOT := $(if $(filter 0,$(shell id -u)),,sudo)
 
 .PHONY: test-comparison
-test-comparison: comparison-program $(REFERENCE)
+test-comparison: comparison-program comparison-candidate
 	$(AS_ROOT) $(COMPARE) -recording $(RECORDING) -plant
 
 .PHONY: record-comparison

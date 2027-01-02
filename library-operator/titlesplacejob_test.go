@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -61,7 +62,8 @@ func TestThePassStartsAPlacingForANewModel(t *testing.T) {
 		"to place the end titles, because no placing has run with the model fitted at 2026-11-14T12:00:00Z")
 	pod := created.Spec.Template.Spec
 	container := pod.Containers[0]
-	if container.Image != operator.titlesImage || container.Command[1] != titlesPlaceMode {
+	if container.Image != operator.titlesImage ||
+		!slices.Equal(container.Command, []string{"/library-operator-programs", "titles-place"}) {
 		t.Errorf("container = %+v, want the placing on the titles image", container)
 	}
 	if !container.VolumeMounts[0].ReadOnly || !pod.Volumes[0].PersistentVolumeClaim.ReadOnly ||

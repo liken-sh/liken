@@ -1639,7 +1639,7 @@ descenders touch, and it counts in neither number.
 After the header read, a video with an image subtitle stream gets a
 second `ffprobe` read of the packets of every subtitle stream in a window
 of 300 seconds that starts at a quarter of the video's duration, after
-the opening titles. The probe decodes the pictures in Go and keeps a few
+the opening titles. The probe decodes the pictures and keeps a few
 numbers for each cue and no picture. It stops `ffprobe` when every image
 stream has 20 cues in the lower half of its canvas. A stream with fewer
 than 10 such cues gets a second window at half the duration, and a

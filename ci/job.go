@@ -42,6 +42,12 @@ type Job struct {
 	// components share. A change to one of them runs the job. It does
 	// not release the component, because no output is built from it.
 	Reads []string `toml:"reads"`
+	// Crates lists the directories of the crates, relative to the
+	// component, that the command of a go job builds besides its Go code.
+	// The job sets up Rust and keeps what cargo builds under target/ of
+	// each crate. It reads the Rust sources too, so a change to a crate
+	// runs it.
+	Crates []string `toml:"crates"`
 	// Shards splits a slow test run across parallel jobs. The workflow
 	// runs ShardRun in Shards jobs, each with SHARD set to its number,
 	// counting from 1, and SHARDS to the total, and each uploads its
@@ -79,6 +85,9 @@ func (c *Component) validateJob(path string, job Job) error {
 	}
 	if len(job.Skip) > 0 && job.Toolchain != "prek" {
 		return fmt.Errorf("%s: job %q: only a prek job skips hooks", path, job.Name)
+	}
+	if len(job.Crates) > 0 && job.Toolchain != "go" {
+		return fmt.Errorf("%s: job %q: only a go job lists crates, and a rust job builds the crate in its dir", path, job.Name)
 	}
 	if (job.Shards > 1) != (job.ShardRun != "") {
 		return fmt.Errorf("%s: job %q: shards above one need a shard-run command, and a shard-run command needs shards above one", path, job.Name)

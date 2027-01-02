@@ -216,6 +216,9 @@ type jobData struct {
 	// directory has a go.mod and a hook that the job runs calls go or
 	// gofmt.
 	Go bool
+	// Workspaces are the crates whose target/ the job keeps: the crate of
+	// a rust job, and the crates list of a go job.
+	Workspaces []string
 	// Cache is the job's Go cache, when Go is true.
 	Cache goCache
 	// Category is the code scanning category of a CodeQL job.
@@ -250,6 +253,9 @@ func componentData(root string, c *Component) (map[string]any, error) {
 		switch job.Toolchain {
 		case "go", "hugo":
 			d.Go = true
+			for _, crate := range job.Crates {
+				d.Workspaces = append(d.Workspaces, path.Join(c.Dir, crate))
+			}
 		case "prek":
 			runsGo, err := hooksRunGo(root, c, job.Skip)
 			if err != nil {
@@ -262,6 +268,7 @@ func componentData(root string, c *Component) (map[string]any, error) {
 			d.Category = codeqlCategory(c, job)
 		case "rust":
 			d.Env = rustEnv(job.Env)
+			d.Workspaces = []string{d.WorkDir}
 		}
 		d.Cache = jobCache(c, d)
 		for _, file := range job.Coverage {

@@ -120,7 +120,6 @@ func TestStartProcessRefusesWhatItCannotName(t *testing.T) {
 }
 
 func TestOperateRefusesOutsideACluster(t *testing.T) {
-	t.Setenv(scannerImageVariable, testScannerImage)
 	t.Setenv(programsImageVariable, testProgramsImage)
 	t.Setenv(browserImageVariable, testBrowserImage)
 	t.Setenv(brokerVariable, "liken-system/bus")
@@ -142,7 +141,6 @@ func TestOperateRefusesOutsideACluster(t *testing.T) {
 // process leads, and the same client refuses a write once it has
 // stepped down.
 func TestTheOperatorProcessRunsUntilTheStop(t *testing.T) {
-	t.Setenv(scannerImageVariable, "")
 	t.Setenv(programsImageVariable, "")
 	t.Setenv(browserImageVariable, "")
 	// The operator derives its images from its own pod, which the
@@ -151,7 +149,7 @@ func TestTheOperatorProcessRunsUntilTheStop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cluster := newFakeCluster()
 		boundHouse(cluster)
-		cluster.pods[testOperatorPod] = operatorPod(testScannerImage)
+		cluster.pods[testOperatorPod] = operatorPod(testOperatorImage)
 		leases := newLeaseServer()
 		cluster.leases = leases
 		server := cluster.start(t)

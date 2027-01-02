@@ -97,27 +97,7 @@ func TestALibraryThatNamesNothingBuildsTheBuildsNumbers(t *testing.T) {
 	}
 }
 
-// SQLite takes its memory outside of the Go heap, so the soft limit of a Go
-// container leaves room for it.
-func TestTheSoftLimitSits64MiUnderTheMemoryLimit(t *testing.T) {
-	containers := testWalkContainers(studioMovies())
-	for _, want := range []struct{ container, soft string }{
-		{scannerContainer, "192MiB"},
-		{closeMode, "128MiB"},
-	} {
-		if got := envValueOf(containers, want.container, goMemoryLimitVariable); got != want.soft {
-			t.Errorf("%s has %s=%q, want %q", want.container, goMemoryLimitVariable, got, want.soft)
-		}
-	}
-	// A container that is not Go takes no soft limit, and neither does one
-	// whose limit leaves no room for the headroom.
-	if got := envValueOf(containers, factProbe, goMemoryLimitVariable); got != "" {
-		t.Errorf("the probe has %s=%q, want none", goMemoryLimitVariable, got)
-	}
-}
-
-// A Library's numbers reach the pod of its Job, and the soft limit follows
-// the limit it names.
+// A Library's numbers reach the pod of its Job.
 func TestALibrarysNumbersReachItsJob(t *testing.T) {
 	library := studioMovies()
 	library.Spec.Containers.Scan = ContainerResources{
@@ -133,27 +113,9 @@ func TestALibrarysNumbersReachItsJob(t *testing.T) {
 	if scan.Limits["memory"] != "256Mi" {
 		t.Errorf("the scan may take %v, want 256Mi", scan.Limits["memory"])
 	}
-	if got := envValueOf(containers, scannerContainer, goMemoryLimitVariable); got != "192MiB" {
-		t.Errorf("the scan has %s=%q, want 192MiB", goMemoryLimitVariable, got)
-	}
 	// The containers the Library does not name keep the build's numbers.
 	if got := resourcesOf(t, containers, factProbe).Limits["memory"]; got != "640Mi" {
 		t.Errorf("the probe may take %q, want the build's 640Mi", got)
-	}
-}
-
-// A limit that leaves less room than the headroom takes no soft limit, so
-// the kernel's limit alone bounds the container.
-func TestALimitWithNoRoomTakesNoSoftLimit(t *testing.T) {
-	library := studioMovies()
-	library.Spec.Containers.Close = ContainerResources{Limits: ContainerLimits{Memory: "48Mi"}}
-
-	containers := testWalkContainers(library)
-	if got := resourcesOf(t, containers, closeMode).Limits["memory"]; got != "48Mi" {
-		t.Fatalf("the close may take %q, want 48Mi", got)
-	}
-	if got := envValueOf(containers, closeMode, goMemoryLimitVariable); got != "" {
-		t.Errorf("the close has %s=%q, want none", goMemoryLimitVariable, got)
 	}
 }
 
@@ -187,7 +149,7 @@ func TestALibrarysNumbersReachEveryContainerOfEveryJob(t *testing.T) {
 			testNow).Spec.Template.Spec.Containers,
 		"titles-place": buildTitlesPlaceJob(library, testJobImages, testJobBus, nil, false,
 			testNow, titlesReadings{}, testNow).Spec.Template.Spec.Containers,
-		"cleanup": buildCleanupJob(library, testScannerImage).Spec.Template.Spec.Containers,
+		"cleanup": buildCleanupJob(library, testProgramsImage).Spec.Template.Spec.Containers,
 	}
 
 	seen := map[string]bool{}
@@ -374,21 +336,4 @@ func containerWithCPU(cpu, memory string) map[string]any {
 		return map[string]any{}
 	}
 	return map[string]any{"requests": requests}
-}
-
-// The soft limit is written in the units the Go runtime reads, which end in
-// B where a Kubernetes quantity's do not.
-func TestTheSoftLimitIsWrittenInTheRuntimesUnits(t *testing.T) {
-	for _, want := range []struct{ limit, soft string }{
-		{"256Mi", "192MiB"},
-		{"1Gi", "960MiB"},
-		{"128Mi", "64MiB"},
-		{"96Mi", ""},
-		{"1000M", "932891136"},
-	} {
-		resources := ResourceRequirements{Limits: map[string]string{"memory": want.limit}}
-		if got := goMemoryLimit(resources); got != want.soft {
-			t.Errorf("a limit of %s gives %q, want %q", want.limit, got, want.soft)
-		}
-	}
 }

@@ -32,6 +32,8 @@ func providerOfBlock(name, block string) *MetadataProvider {
 		provider.Spec.IntroDB = &ProviderIntroDB{}
 	case providerBlockWikidata:
 		provider.Spec.Wikidata = &ProviderWikidata{}
+	case providerBlockIMDb:
+		provider.Spec.IMDb = &ProviderIMDb{}
 	}
 	provider.Status.Conditions = []Condition{
 		{Type: conditionReady, Status: ConditionTrue, Reason: reasonReachable},
@@ -105,10 +107,10 @@ func TestWhichProvidersServeEachFact(t *testing.T) {
 		{fact: factOverview, want: []string{providerBlockTMDb, providerBlockOMDb, providerBlockTVmaze}},
 		{fact: factCertification, want: []string{providerBlockTMDb, providerBlockOMDb}},
 		{fact: factRatingTMDb, want: []string{providerBlockTMDb}},
-		{fact: factRatingIMDb, want: []string{providerBlockOMDb}},
+		{fact: factRatingIMDb, want: []string{providerBlockOMDb, providerBlockIMDb}},
 		{fact: factRatingRottenTomatoes, want: []string{providerBlockOMDb}},
 		{fact: factRatingMetacritic, want: []string{providerBlockOMDb}},
-		{fact: factCredits, want: []string{providerBlockTMDb, providerBlockTVmaze}},
+		{fact: factCredits, want: []string{providerBlockTMDb, providerBlockTVmaze, providerBlockIMDb}},
 		{fact: factPoster, want: []string{providerBlockTMDb, providerBlockFanart, providerBlockTVmaze}},
 		{fact: factBackdrop, want: []string{providerBlockTMDb, providerBlockFanart, providerBlockTVmaze}},
 		{fact: factLogo, want: []string{providerBlockTMDb, providerBlockFanart}},

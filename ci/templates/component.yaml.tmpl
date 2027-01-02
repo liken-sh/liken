@@ -149,7 +149,7 @@ jobs:{% range .Jobs %}
       - name: install {% join .Apt ", " %}
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends {% join .Apt " " %}{% end %}{% if eq .Toolchain "rust" %}
+          sudo apt-get install -y --no-install-recommends {% join .Apt " " %}{% end %}{% if .Workspaces %}
 
       # rustup reads the toolchain pin from rust-toolchain.toml.
       - name: install the toolchain
@@ -161,10 +161,11 @@ jobs:{% range .Jobs %}
       # main's out of the repository's 10 GB.
       - uses: {% action "Swatinem/rust-cache" %}
         with:
-          workspaces: {% .WorkDir %}
+          workspaces: {% if eq (len .Workspaces) 1 %}{% index .Workspaces 0 %}{% else %}|{% range .Workspaces %}
+            {% . %}{% end %}{% end %}
           key: {% .Component %}
           save-if: ${{ github.ref == 'refs/heads/main' }}
-          cache-on-failure: true
+          cache-on-failure: true{% end %}{% if eq .Toolchain "rust" %}
 
       - uses: {% action "taiki-e/install-action" %}
         with:

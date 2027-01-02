@@ -111,6 +111,31 @@ run = "make test"
 	}
 }
 
+// A Go job with crates gets the Rust toolchain and keeps what cargo builds of
+// each crate. It gets no coverage tool, which only a Rust job's tests use.
+func TestAGoJobWithCratesKeepsTheirBuilds(t *testing.T) {
+	root := writeTree(t, map[string]string{
+		"app/package.toml": "[package]\nname = \"app\"\n[[jobs]]\nname = \"check\"\ntoolchain = \"go\"\nmodule = \"check\"\ncrates = [\"programs\", \"tools\"]\nrun = \"make check\"\n",
+	})
+	components, err := LoadComponents(root)
+	if err != nil {
+		t.Fatalf("loading the components: %v", err)
+	}
+	files, err := Workflows(root, components)
+	if err != nil {
+		t.Fatalf("generating the workflows: %v", err)
+	}
+	job := string(files[".github/workflows/component-app.yaml"])
+	for _, want := range []string{"go-version-file: app/check/go.mod", "run: rustup show", "workspaces: |\n            app/programs\n            app/tools\n"} {
+		if !strings.Contains(job, want) {
+			t.Errorf("the job has no %q", want)
+		}
+	}
+	if strings.Contains(job, "cargo-llvm-cov") {
+		t.Error("the job installs the coverage tool of a rust job")
+	}
+}
+
 // A build cache's key hashes the files that decide what the job
 // compiles and with which flags: the go.sum and Makefile of the job's
 // directory, and the component's package.toml and hooks.

@@ -117,15 +117,6 @@ limit is wide because the art container holds an image while it writes
 it. The `scan` limit is wide because the walk reads eight title folders
 at once and holds each whole, so eight long series set its peak.
 
-`scan` and `close` set `GOMEMLIMIT` to `64Mi` under their memory limit,
-so the Go runtime collects its garbage before the kernel's limit:
-`192MiB` at the default limit of `256Mi` of `scan`, and `128MiB` at the
-default limit of `192Mi` of `close`. The soft limit follows the limit
-you set, and the operator leaves it unset when the limit is below
-`128Mi`, because the soft limit would be smaller than the `64Mi` of
-headroom. No other container sets `GOMEMLIMIT`, and `cleanup` sets none,
-although it has the numbers of `close`.
-
 ## The worker pods
 
 A worker is a pod of its own, with one container, and it runs beside the

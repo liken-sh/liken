@@ -26,7 +26,6 @@ image=$1
 # models, and the SBOM record of OpenVINO and the models, in which syft
 # finds no package of its own.
 "$(dirname "$0")/../../notices/check.sh" "$image" \
-  usr/share/doc/go/LICENSE \
   usr/share/doc/rust/COPYRIGHT-library.html \
   usr/share/doc/openvino/EULA.txt \
   usr/share/titles/models/NOTICE \
@@ -128,11 +127,11 @@ run --network host \
 grep -q '^liken/library/libraries/smoke/movies/titles-fit .*"result":"fitted"' "$work/published"
 test -s "$work/fit/.liken/titles/model.json"
 
-# The Job that places the end titles runs the Go program of this image,
-# which reads its work from its environment. Without one it says what it
-# needs and ends.
-if run --entrypoint /library-operator-pod "$image" titles-place > "$work/place.txt" 2>&1; then
-  echo "$image: the placing of the end titles ran with no environment" >&2
+# The Job that places the end titles runs the other program of this image,
+# which reads its work from its environment. Without a catalog it says what
+# it needs and ends.
+if run --env LIBRARY_KIND=movies --entrypoint /library-operator-programs "$image" titles-place > "$work/place.txt" 2>&1; then
+  echo "$image: the placing of the end titles ran with no catalog" >&2
   exit 1
 fi
 grep -q LIBRARY_CATALOG_DATABASE "$work/place.txt"

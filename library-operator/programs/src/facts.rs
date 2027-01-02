@@ -112,6 +112,24 @@ mod tests {
         assert_eq!(facts, [Fact::Arrival, Fact::Arrival]);
     }
 
+    /// The operator's own test proves that its containers ask for these facts and no others.
+    #[test]
+    fn the_facts_are_those_that_the_containers_run() {
+        #[derive(serde::Deserialize)]
+        struct Containers {
+            facts: Vec<String>,
+        }
+        let text = include_str!("../testdata/containers.json");
+        let containers: Containers = serde_json::from_str(text).unwrap();
+        let mut facts: Vec<_> = GROUPS
+            .iter()
+            .flat_map(|group| group.iter())
+            .map(|run| run.fact.name())
+            .collect();
+        facts.sort_unstable();
+        assert_eq!(facts, containers.facts);
+    }
+
     #[test]
     fn a_container_without_a_fact_that_it_can_run_is_an_error() {
         for (names, want) in [

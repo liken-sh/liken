@@ -139,7 +139,7 @@ func TestEachWatchAnswersThePassWithItsCollection(t *testing.T) {
 				boundHouse(cluster)
 				cluster.pods["movies-walk-a-x"] = &Pod{Metadata: ObjectMeta{Name: "movies-walk-a-x", Namespace: "house",
 					Labels: workerLabels("movies", jobModeWalk)}}
-				cluster.pods[testOperatorPod] = operatorPod(testScannerImage)
+				cluster.pods[testOperatorPod] = operatorPod(testOperatorImage)
 				seedPlayer(cluster, "den", "house", screenController)
 				cluster.preferences = &MediaPreferences{Metadata: ObjectMeta{Name: "default"},
 					Spec: MediaPreferencesSpec{TimeZone: "Europe/Lisbon"}}

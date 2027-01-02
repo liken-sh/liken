@@ -22,7 +22,7 @@ func readyProvider(name, namespace string, facts ...string) *MetadataProvider {
 }
 
 // The images a test Job runs.
-var testJobImages = jobImages{operator: testScannerImage, ffmpeg: testFFmpegImage}
+var testJobImages = jobImages{programs: testProgramsImage, ffmpeg: testFFmpegImage}
 
 // The walk Job of one Library, built the way a pass builds it, with every
 // phase its sources serve. Every provider named here is a source of the
@@ -497,7 +497,7 @@ func TestThePhasesThatOpenAFileTakeTheirOwnImageAndMemory(t *testing.T) {
 		phase, image, memory string
 	}{
 		{phase: factProbe, image: testFFmpegImage, memory: probeMemoryLimit},
-		{phase: artContainerName, image: testScannerImage, memory: artMemoryLimit},
+		{phase: artContainerName, image: testProgramsImage, memory: artMemoryLimit},
 		{phase: trailerFileContainerName, image: testFFmpegImage, memory: trailersMemoryLimit},
 	}
 	for _, one := range cases {
@@ -639,18 +639,5 @@ func TestRefreshValueSendsTheFactsAlone(t *testing.T) {
 	}
 	if _, held := sent.Refresh[refreshWalk]; held {
 		t.Errorf("refreshValue sent %+v, want no walk", sent)
-	}
-}
-
-// The close container builds a walk's whole webhook body in memory, so its Go
-// runtime collects garbage before the heap reaches a soft limit under the
-// container's limit, as the scan container's does.
-func TestTheCloseContainerCollectsGarbageUnderItsLimit(t *testing.T) {
-	job := testEnrichJob(studioMovies(), "", readyProvider("tmdb", "house"))
-
-	closing := jobContainer(job, closeMode)
-
-	if got := containerEnvironment(*closing)[goMemoryLimitVariable]; got != "128MiB" {
-		t.Errorf("%s = %q, want 64Mi under the limit of %s", goMemoryLimitVariable, got, closing.Resources.Limits["memory"])
 	}
 }

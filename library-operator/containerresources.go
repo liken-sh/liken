@@ -1,9 +1,8 @@
 package main
 
 // containerresources.go is what each container of a Library's Jobs asks
-// for and may take: the numbers the operator's build uses, the Library's
-// overrides of them (spec.containers), and the soft limit that follows a
-// memory limit.
+// for and may take: the numbers the operator's build uses, and the Library's
+// overrides of them (spec.containers).
 //
 // The numbers are measurements of what each container held on a real
 // volume, so they live here and not in the CRD's defaults. A default
@@ -17,17 +16,7 @@ package main
 // container at. There is no CPU limit anywhere, because a limit only
 // throttles a decode that the volume already bounds.
 
-import (
-	"strconv"
-
-	"k8s.io/apimachinery/pkg/api/resource"
-)
-
-// The memory a Go container keeps free below its limit. The heap passes
-// the soft limit by a little before a collection ends, and the kernel
-// charges the container for memory the runtime does not count: that of
-// SQLite, and the directory and inode caches of a walk.
-const goMemoryHeadroom = "64Mi"
+import "k8s.io/apimachinery/pkg/api/resource"
 
 // What the build gives one container: the CPU and memory it asks for,
 // and the memory it may take.
@@ -190,57 +179,4 @@ func firstNumber(named, build string) string {
 		return named
 	}
 	return build
-}
-
-// withGoMemoryLimit adds the soft limit that follows a container's memory
-// limit, where the limit leaves room for it.
-func withGoMemoryLimit(env []EnvVar, resources ResourceRequirements) []EnvVar {
-	soft := goMemoryLimit(resources)
-	if soft == "" {
-		return env
-	}
-	return append(env, EnvVar{Name: goMemoryLimitVariable, Value: soft})
-}
-
-// goMemoryLimit is the soft limit a Go container gets for the memory it may
-// take, which is GOMEMLIMIT: 64Mi under the limit.
-//
-// A limit that leaves less room than the headroom gets no soft limit at
-// all. GOMEMLIMIT counts only what the runtime manages, so a soft limit at
-// half the container's limit would make the collector work far harder than
-// the kernel's limit requires.
-func goMemoryLimit(resources ResourceRequirements) string {
-	limit, err := resource.ParseQuantity(resources.Limits["memory"])
-	if err != nil {
-		return ""
-	}
-	headroom := resource.MustParse(goMemoryHeadroom)
-	soft := limit.DeepCopy()
-	soft.Sub(headroom)
-	if soft.Cmp(headroom) < 0 {
-		return ""
-	}
-	// GOMEMLIMIT takes a byte count or a suffix the runtime knows, and the
-	// runtime's suffixes end in B where a Kubernetes quantity's do not: the
-	// runtime reads 96MiB and refuses 96Mi.
-	return runtimeBytes(soft.Value())
-}
-
-// runtimeBytes writes a byte count in the units the Go runtime reads, and
-// as a plain count of bytes when no unit divides it evenly.
-func runtimeBytes(bytes int64) string {
-	for _, unit := range []struct {
-		size   int64
-		suffix string
-	}{
-		{1 << 40, "TiB"},
-		{1 << 30, "GiB"},
-		{1 << 20, "MiB"},
-		{1 << 10, "KiB"},
-	} {
-		if bytes%unit.size == 0 {
-			return strconv.FormatInt(bytes/unit.size, 10) + unit.suffix
-		}
-	}
-	return strconv.FormatInt(bytes, 10)
 }

@@ -219,3 +219,39 @@ func TestAJobReadsOnlyAFileOfAnotherComponent(t *testing.T) {
 		})
 	}
 }
+
+// A Go job that builds crates, such as one that runs a Rust program and
+// compares what it does, runs for a change to either language. Its crate's
+// own dependencies by path count too.
+func TestAGoJobWithCratesReadsBothLanguages(t *testing.T) {
+	cases := []struct {
+		name string
+		file string
+		jobs []string
+	}{
+		{"its Go source", "operator/check/main.go", []string{"check", "codeql-check"}},
+		{"the source of its crate", "operator/programs/src/main.rs", []string{"check"}},
+		{"the source of a crate that its crate takes by path", "screen/src/lib.rs", []string{"check"}},
+		{"a component that neither uses", "kubernetes/watch.go", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRepo(t, map[string]string{
+				"screen/package.toml":            "[package]\nname = \"screen\"\n",
+				"screen/Cargo.toml":              "[package]\nname = \"screen\"\n",
+				"kubernetes/package.toml":        "[package]\nname = \"kubernetes\"\n",
+				"operator/package.toml":          "[package]\nname = \"operator\"\n[depends]\ncomponents = [\"kubernetes\", \"screen\"]\n[[jobs]]\nname = \"check\"\ntoolchain = \"go\"\nmodule = \"check\"\ncrates = [\"programs\"]\nrun = \"make check\"\n",
+				"operator/check/go.mod":          "module example.com/operator/check\n",
+				"operator/programs/Cargo.toml":   "[package]\nname = \"programs\"\n[dependencies]\nscreen = { path = \"../../screen\" }\n",
+				"operator/programs/src/main.rs":  "fn main() {}\n",
+				"operator/check/testdata/a.json": "{}\n",
+			})
+			before := r.run("rev-parse", "HEAD")
+			r.write(c.file, "changed\n")
+			r.commit("the change")
+			if d := planGate(t, r, nil, Event{Name: "push", Ref: "refs/heads/topic", Before: before, Head: "HEAD"})["operator"]; !reflect.DeepEqual(d.Jobs, c.jobs) {
+				t.Errorf("operator: jobs %v, want %v", d.Jobs, c.jobs)
+			}
+		})
+	}
+}

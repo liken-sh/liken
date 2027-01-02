@@ -31,7 +31,8 @@ coverage = ["coverage.out"]
 [[jobs]]
 name = "comparison"
 toolchain = "go"
-run = "go list -deps -test ./... tool > /dev/null && make test-comparison COMPARISON=/tmp/comparison REFERENCE=/tmp/comparison/program CANDIDATE=/tmp/comparison/program"
+crates = ["programs"]
+run = "go list -deps -test ./... tool > /dev/null && make test-comparison COMPARISON=/tmp/comparison CANDIDATE_TARGET=$PWD/programs/target/comparison"
 
 # The link check, the generated skills, and the site build.
 [[jobs]]
@@ -171,9 +172,9 @@ smoke = "library-operator/smoke/library-operator-programs.sh"
 
 [[outputs.images]]
 name = "library-operator-ffmpeg"
-description = "library-operator's pod program and its trickplay worker on the ffmpeg image, for the Jobs that probe a media file and make its trickplay images."
+description = "The programs of library-operator's pods and the trickplay worker on the ffmpeg image, for the Jobs that probe a media file and make its trickplay images."
 file = "Dockerfile.ffmpeg"
-contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", sqlite = "sqlite-operator", mqtt-client = "mqtt-client", notices = "notices", toolchains = "toolchains" }
+contexts = { mqtt-client = "mqtt-client", notices = "notices", toolchains = "toolchains" }
 smoke = "library-operator/smoke/library-operator-ffmpeg.sh"
 
 [[outputs.images]]
@@ -197,13 +198,13 @@ smoke = "library-operator/smoke/library-operator-appearances.sh"
 
 # The image of `titles` builds on the ffmpeg base and pulls the text
 # models as an OCI artifact by digest, as the image of `appearances`
-# does. It has the pod program too, for the Job that places the end titles,
-# so it builds from this module's Go files like the ffmpeg image.
+# does. It has the program of library-operator-programs too, for the Job that
+# places the end titles.
 [[outputs.images]]
 name = "library-operator-titles"
 description = "The titles tool, OpenVINO, and two text models on the ffmpeg image, for the Job that reads the text at the end of each video."
 file = "Dockerfile.titles"
-contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", sqlite = "sqlite-operator", mqtt-client = "mqtt-client", notices = "notices", toolchains = "toolchains", manifest = "toolchains/manifest" }
+contexts = { mqtt-client = "mqtt-client", notices = "notices", toolchains = "toolchains", manifest = "toolchains/manifest" }
 smoke = "library-operator/smoke/library-operator-titles.sh"
 
 # The CLI image carries the same version as the operator, so the base

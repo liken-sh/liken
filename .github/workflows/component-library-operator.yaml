@@ -278,7 +278,22 @@ jobs:
           key: go-build-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-library-operator-${{ github.job }}-${{ hashFiles('library-operator/go.sum', 'library-operator/Makefile', 'library-operator/package.toml', 'library-operator/.pre-commit-config.yaml') }}
           restore-keys: go-build-${{ runner.os }}-${{ steps.setup-go.outputs.go-version }}-library-operator-${{ github.job }}-
 
-      - run: go list -deps -test ./... tool > /dev/null && make test-comparison COMPARISON=/tmp/comparison REFERENCE=/tmp/comparison/program CANDIDATE=/tmp/comparison/program
+      # rustup reads the toolchain pin from rust-toolchain.toml.
+      - name: install the toolchain
+        run: rustup show
+
+      # The key holds the component, so a workspace never restores
+      # another component's target directory. Only a push to main
+      # saves, so a branch never writes an entry that pushes one of
+      # main's out of the repository's 10 GB.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: library-operator/programs
+          key: library-operator
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
+
+      - run: go list -deps -test ./... tool > /dev/null && make test-comparison COMPARISON=/tmp/comparison CANDIDATE_TARGET=$PWD/programs/target/comparison
 
       - if: ${{ github.ref == 'refs/heads/main' && steps.go-modules.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

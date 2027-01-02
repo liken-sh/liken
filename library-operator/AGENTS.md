@@ -11,9 +11,10 @@ replica acts at a time. The operator is the only process of this
 component that has a Kubernetes credential. It writes every status
 and creates every pod, `Job`, and `Play`. It serves the webhook that
 Radarr, Sonarr, and Jellyfin post to, and it starts a scan of the
-folder that each post names. The pods and `Job`s run the pod build of
-this program, which is the same code built with the tag `pod`, except for
-the workers of the heavy facts, which are Rust programs of their own.
+folder that each post names. The pods and `Job`s run
+`library-operator-programs`, a Rust program with a mode for each
+(`programs/`), except for the workers of the heavy facts and the screens,
+which are Rust programs of their own.
 
 Each `Catalog` has two `Database`s of `sqlite-operator`: one for the
 catalog, and one for the progress store, the database of each person's
@@ -73,9 +74,10 @@ a plan here and name the component that implements it.
   it yet. `xmledit.go` and `nfoedit.go` make the same edits in Go, and
   `nfo/testdata/recorded.json` has their answers to hard documents.
 - `programs/` is a Rust binary for the programs of the pods and the `Job`s,
-  with a mode for each. The Jellyfin pod and its backfill run it, and the other
-  pods run the Go program until their modes are there (root plan 112 and plan
-  126). `src/modes.rs` lists the modes,
+  with a mode for each. `testdata/containers.json` names the modes and the facts
+  that the operator's containers ask for. A Go test and a Rust test read it, so
+  a container never asks for something that the program lacks.
+  `src/modes.rs` lists the modes,
   `src/catalog/` holds the tables, the keys of an item, and the gaps of the
   facts, `src/walk/` reads the folders of a library into rows, and
   `src/scan.rs` is the first container of a library `Job`, which runs the walk.

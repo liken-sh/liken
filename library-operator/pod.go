@@ -23,8 +23,7 @@ const (
 
 // scannerGracePeriod is how long the kubelet waits between the SIGTERM and the
 // kill of the reporter, the recorder, the Jellyfin pods, and each pod of a Job.
-// A container that is stopping finishes the write to the catalog that it is in,
-// which catalogWriteTimeout bounds.
+// A container that is stopping finishes the write to the catalog that it is in.
 const scannerGracePeriod = 90
 
 // The room each container asks for. The requests are what the
@@ -35,18 +34,16 @@ const scannerGracePeriod = 90
 // the volume it reads.
 //
 // SQLite runs inside each program that opens a Database, and its memory counts
-// for the container. The numbers were measured with 1,750 films, 8,580
-// episodes, and 62,000 files, which is 380,000 rows. They are the anonymous
-// memory, because the kernel can take the page cache back:
+// for the container. In a library of 1,750 films and one of 8,580 episodes, the
+// largest resident memory was 41 MB for the walk, 30 to 42 MB for each phase,
+// 42 MB for the close container, 46 MB for the placing of the end titles, and
+// 31 MB for the reporter. The large library of the comparison measures it again
+// (comparison/). It has stand-ins for ffprobe and ffmpeg, so what those take
+// comes on top.
 //
-//   - A walk took up to 75 MiB, and up to 102 MiB on a real machine.
-//   - The reporter took 47 MiB, and 74 MiB while two walks wrote.
-//   - A phase took 20 MiB while it waited, and 29 to 53 MiB when it read its
-//     gap. The work of the phase comes on top.
-//   - The close container took 32 MiB with no list to publish for a worker.
-//
-// A Job has up to twelve containers, and most of them wait at any one time, so
-// each asks for less than it can take.
+// The requests are above that, and the CRD names them: the descriptions of
+// spec.containers state each one, and a limit below the request is refused. So
+// a lower request is a change of the API.
 //
 // A Library changes any of these numbers in spec.containers, and
 // containerresources.go holds the table they come from.
@@ -68,36 +65,16 @@ const (
 // holds grows with the longest series on the volume, and the close
 // container of a library Job has the scanner's limit, because it builds
 // the whole document a walk posts to its webhooks. The walk reads eight
-// title folders at once (walkWorkers), and a worker holds the rows of its
+// title folders at once, and a worker holds the rows of its
 // whole folder: for a series, every episode, file, and stream under it.
 // The collector then holds one write batch and the last folder it took.
 // So eight long series in flight at once set the peak, and the number of
 // folders on the volume does not.
 //
-// The Go runtime also lets its heap grow to about twice what is live
-// before it collects, so garbage was about half of the long series' peak
-// below. GOMEMLIMIT makes the collector work harder as the heap nears the
-// soft limit. The soft limit counts the Go runtime's own memory, and sits
-// 32Mi under the container's limit for what it does not count: the
-// amount the heap passes the soft limit by before a collection ends, and
-// the kernel memory the container is charged for, such as the directory
-// and inode caches of the walk.
-//
-// A walk of synthetic series trees in a container measured the
-// anonymous memory, which the kernel cannot reclaim:
-//
-//   - A thousand series of 100 episodes each peaked at 23Mi.
-//   - Two dozen series of 1,500 episodes each peaked at 78Mi with no
-//     soft limit, and the kernel killed the walk at a limit of 64Mi. With
-//     a soft limit of 48MiB the same walk peaked at 40Mi.
-//   - At these settings, the same two dozen series peaked at 77Mi, and a
-//     dozen series of 3,000 episodes each peaked at 87Mi.
-//
 // The page cache of the files the walk reads counts toward the container's
-// usage as well, and filled the rest of the limit in each run. The kernel
-// reclaims that cache before it kills a container, so a usage that shows
-// near the limit is not a walk about to fail.
-const goMemoryLimitVariable = "GOMEMLIMIT"
+// usage as well, and can fill the rest of the limit. The kernel reclaims that
+// cache before it kills a container, so a usage near the limit is not a walk
+// about to fail.
 
 // The pod shape of a Job with one container and no volume but the Database. The
 // cleanup Job runs it.
@@ -137,7 +114,7 @@ func libraryOwner(library *Library) OwnerReference {
 }
 
 // ScannerSidecar builds the container that walks the volume. It runs
-// this operator's own image in its scan role, unless the kind's
+// the image of the programs in its scan role, unless the kind's
 // settings block names an image of its own, which is how a person
 // supplies a scanner the project does not ship.
 //
@@ -175,8 +152,8 @@ func scannerSidecar(library *Library, paths []string, image string) Container {
 	return Container{
 		Name:            scannerContainer,
 		Image:           image,
-		Command:         []string{podBinary, scanMode},
-		Env:             withGoMemoryLimit(env, resources),
+		Command:         []string{programsBinary, scanMode},
+		Env:             env,
 		VolumeMounts:    scannerMounts(library),
 		Resources:       resources,
 		SecurityContext: unprivileged(),

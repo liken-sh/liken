@@ -2,9 +2,9 @@
   "cleanup-films": [
     {
       "Name": "cleanup",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "cleanup"
       ],
       "Env": {
@@ -26,9 +26,9 @@
   "cleanup-franchises": [
     {
       "Name": "cleanup",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "cleanup"
       ],
       "Env": {
@@ -50,9 +50,9 @@
   "cleanup-shows": [
     {
       "Name": "cleanup",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "cleanup"
       ],
       "Env": {
@@ -74,13 +74,12 @@
   "films": [
     {
       "Name": "scan",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "scan"
       ],
       "Env": {
-        "GOMEMLIMIT": "192MiB",
         "JOB_NAME": "films-walk-edwol75t6o00",
         "LIBRARY_ART": "",
         "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
@@ -122,7 +121,7 @@
       "Name": "probe",
       "Image": "library-operator-ffmpeg",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -177,9 +176,9 @@
     },
     {
       "Name": "arrival",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -234,9 +233,9 @@
     },
     {
       "Name": "identity",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -291,9 +290,9 @@
     },
     {
       "Name": "nfo",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -360,9 +359,9 @@
     },
     {
       "Name": "art",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -417,9 +416,9 @@
     },
     {
       "Name": "trailer",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -474,9 +473,9 @@
     },
     {
       "Name": "marks",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -531,9 +530,9 @@
     },
     {
       "Name": "color",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -588,9 +587,9 @@
     },
     {
       "Name": "dialogue",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -645,9 +644,9 @@
     },
     {
       "Name": "contributors",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -704,7 +703,7 @@
       "Name": "trailer-files",
       "Image": "library-operator-ffmpeg",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -759,13 +758,12 @@
     },
     {
       "Name": "close",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "close"
       ],
       "Env": {
-        "GOMEMLIMIT": "128MiB",
         "HANDOFF_TIMEOUT": "30m0s",
         "JOB_NAME": "films-walk-edwol75t6o00",
         "LIBRARY_BUS_ADDRESS": "mqtt://broker.example:1883",
@@ -813,13 +811,12 @@
   "franchises": [
     {
       "Name": "scan",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "scan"
       ],
       "Env": {
-        "GOMEMLIMIT": "192MiB",
         "JOB_NAME": "franchises-walk-edwol75t6o00",
         "LIBRARY_ART": "/art",
         "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
@@ -865,7 +862,7 @@
       "Name": "probe",
       "Image": "library-operator-ffmpeg",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -915,9 +912,9 @@
     },
     {
       "Name": "arrival",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -967,9 +964,9 @@
     },
     {
       "Name": "dialogue",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -1019,13 +1016,12 @@
     },
     {
       "Name": "close",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "close"
       ],
       "Env": {
-        "GOMEMLIMIT": "128MiB",
         "HANDOFF_TIMEOUT": "30m0s",
         "JOB_NAME": "franchises-walk-edwol75t6o00",
         "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
@@ -1068,9 +1064,9 @@
   "report": [
     {
       "Name": "reporter",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "report"
       ],
       "Env": {
@@ -1094,13 +1090,12 @@
   "shows": [
     {
       "Name": "scan",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "scan"
       ],
       "Env": {
-        "GOMEMLIMIT": "192MiB",
         "JOB_NAME": "shows-walk-edwol75t6o00",
         "LIBRARY_ART": "",
         "LIBRARY_CATALOG_DATABASE": "/var/lib/library-catalog",
@@ -1142,7 +1137,7 @@
       "Name": "probe",
       "Image": "library-operator-ffmpeg",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -1197,9 +1192,9 @@
     },
     {
       "Name": "arrival",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -1254,9 +1249,9 @@
     },
     {
       "Name": "identity",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -1311,9 +1306,9 @@
     },
     {
       "Name": "nfo",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -1380,9 +1375,9 @@
     },
     {
       "Name": "art",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -1437,9 +1432,9 @@
     },
     {
       "Name": "trailer",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -1494,9 +1489,9 @@
     },
     {
       "Name": "marks",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -1551,9 +1546,9 @@
     },
     {
       "Name": "dialogue",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -1608,9 +1603,9 @@
     },
     {
       "Name": "contributors",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -1667,7 +1662,7 @@
       "Name": "trailer-files",
       "Image": "library-operator-ffmpeg",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "facts"
       ],
       "Env": {
@@ -1722,13 +1717,12 @@
     },
     {
       "Name": "close",
-      "Image": "library-operator",
+      "Image": "library-operator-programs",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "close"
       ],
       "Env": {
-        "GOMEMLIMIT": "128MiB",
         "HANDOFF_TIMEOUT": "30m0s",
         "JOB_NAME": "shows-walk-edwol75t6o00",
         "LIBRARY_BUS_ADDRESS": "mqtt://broker.example:1883",
@@ -1778,7 +1772,7 @@
       "Name": "titles-place",
       "Image": "library-operator-titles",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "titles-place"
       ],
       "Env": {
@@ -1821,7 +1815,7 @@
       "Name": "titles-place",
       "Image": "library-operator-titles",
       "Command": [
-        "/library-operator-pod",
+        "/library-operator-programs",
         "titles-place"
       ],
       "Env": {

@@ -11,10 +11,3 @@
 !trickplay/src
 !trickplay/Cargo.lock
 !trickplay/rust-toolchain.toml
-# The sources of the Go program.
-!go.mod
-!go.sum
-!*.go
-!subtitletracks
-!schema
-**/*_test.go

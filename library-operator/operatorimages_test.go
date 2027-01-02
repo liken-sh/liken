@@ -63,7 +63,7 @@ func TestDerivingTheCompanionImages(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := images{scanner: one.reference, programs: one.programs, browser: one.browser,
+			want := images{programs: one.programs, browser: one.browser,
 				ffmpeg: one.ffmpeg, appearances: one.appearances, titles: one.titles, version: one.version}
 			if derived != want {
 				t.Errorf("images = %+v, want %+v", derived, want)
@@ -116,7 +116,6 @@ func operatorPod(image string) *Pod {
 func testImageClient(t *testing.T, cluster *fakeCluster) *apiclient.Client {
 	t.Helper()
 	server := cluster.start(t)
-	t.Setenv(scannerImageVariable, "")
 	t.Setenv(programsImageVariable, "")
 	t.Setenv(browserImageVariable, "")
 	t.Setenv(ffmpegImageVariable, "")
@@ -136,7 +135,6 @@ func TestTheImagesComeFromTheOperatorsOwnPod(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := images{
-		scanner:     "ghcr.io/liken-sh/library-operator:2026.09.03-007",
 		programs:    "ghcr.io/liken-sh/library-operator-programs:2026.09.03-007",
 		browser:     "ghcr.io/liken-sh/library-operator-media-browser:2026.09.03-007",
 		ffmpeg:      "ghcr.io/liken-sh/library-operator-ffmpeg:2026.09.03-007",
@@ -163,7 +161,6 @@ func TestOneImageVariableWinsAndTheRestDerive(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := images{
-		scanner:     "ghcr.io/liken-sh/library-operator:2026.09.03-007",
 		programs:    "ghcr.io/liken-sh/library-operator-programs:2026.09.03-007",
 		browser:     "ghcr.io/liken-sh/library-operator-media-browser:mine",
 		ffmpeg:      "ghcr.io/liken-sh/library-operator-ffmpeg:mine",
@@ -179,7 +176,6 @@ func TestOneImageVariableWinsAndTheRestDerive(t *testing.T) {
 func TestEveryImageVariableSetReadsNoPod(t *testing.T) {
 	cluster := newFakeCluster()
 	client := testImageClient(t, cluster)
-	t.Setenv(scannerImageVariable, testScannerImage)
 	t.Setenv(programsImageVariable, testProgramsImage)
 	t.Setenv(browserImageVariable, testBrowserImage)
 	t.Setenv(ffmpegImageVariable, testFFmpegImage)
@@ -192,7 +188,7 @@ func TestEveryImageVariableSetReadsNoPod(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := images{scanner: testScannerImage, programs: testProgramsImage,
+	want := images{programs: testProgramsImage,
 		browser: testBrowserImage, ffmpeg: testFFmpegImage, appearances: testAppearancesImage,
 		titles: testTitlesImage}
 	if got != want {
@@ -238,7 +234,7 @@ func TestTheImagesFailWhenThePodCannotBeRead(t *testing.T) {
 }
 
 // The phases that open a media file run on the ffmpeg image, and every other
-// container of the Job runs on the operator's own.
+// container of the Job runs on that of the programs.
 func TestTheFileFactsRunOnTheFFmpegImage(t *testing.T) {
 	library := studioMovies()
 	library.Spec.Trickplay.Enabled = true
@@ -255,9 +251,9 @@ func TestTheFileFactsRunOnTheFFmpegImage(t *testing.T) {
 		}
 	}
 	for _, name := range []string{scannerContainer, arrivalContainerName, factIdentity, closeMode} {
-		if stamped[name] != testScannerImage {
-			t.Errorf("%s runs on %q, want the operator's own image %q",
-				name, stamped[name], testScannerImage)
+		if stamped[name] != testProgramsImage {
+			t.Errorf("%s runs on %q, want the image of the programs %q",
+				name, stamped[name], testProgramsImage)
 		}
 	}
 }

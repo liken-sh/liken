@@ -15,12 +15,5 @@
 !titles/models/digest
 !titles/models/models.sha256
 !titles/models/pin.toml
-# The sources of the Go program.
-!go.mod
-!go.sum
-!*.go
-!subtitletracks
-!schema
-**/*_test.go
 # The manifest of the pins of OpenVINO.
 !pin.toml
