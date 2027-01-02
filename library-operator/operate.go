@@ -30,11 +30,12 @@ import (
 	"github.com/liken-sh/liken/kubernetes/failurelog"
 )
 
-// The five image overrides. A variable that is set wins over the
+// The six image overrides. A variable that is set wins over the
 // image operatorimages.go derives from the operator's own pod, and
 // one that is unset derives.
 const (
 	scannerImageVariable     = "SCANNER_IMAGE"
+	programsImageVariable    = "PROGRAMS_IMAGE"
 	browserImageVariable     = "BROWSER_IMAGE"
 	ffmpegImageVariable      = "FFMPEG_IMAGE"
 	appearancesImageVariable = "APPEARANCES_IMAGE"
@@ -99,7 +100,9 @@ type operator struct {
 	// it in operatorprocess.go, and a nil recorder posts nothing.
 	recorder     *events.Recorder
 	scannerImage string
-	browserImage string
+	// The image of programs/ (operatorimages.go).
+	programsImage string
+	browserImage  string
 	// The image the containers that open a media file run on: the probe and
 	// the trailer files phases, and the trickplay worker.
 	ffmpegImage string
@@ -302,6 +305,7 @@ func newOperator(client *apiclient.Client, stamped images,
 		client:           client,
 		versions:         newObjectVersions(),
 		scannerImage:     stamped.scanner,
+		programsImage:    stamped.programs,
 		browserImage:     stamped.browser,
 		ffmpegImage:      stamped.ffmpeg,
 		appearancesImage: stamped.appearances,

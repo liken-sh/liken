@@ -2,7 +2,7 @@ package main
 
 // the Job half of plan 50. A Catalog that names a Jellyfin server runs the
 // backfill once, as a Job of the jellyfin role's container with the backfill
-// subcommand on it, and the Catalog's status says where that run stands. The
+// mode of the same program, and the Catalog's status says where that run stands. The
 // Job listens on no port and holds no Kubernetes credential, like the role
 // beside it.
 
@@ -13,6 +13,9 @@ import (
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
 )
+
+// the worker name that the Job is labeled with.
+const workerJellyfinBackfill = "jellyfin-backfill"
 
 // the Job takes the Catalog's name with the suffix -jellyfin-backfill, so
 // every pass names the same Job and the operator keeps no record of it.
@@ -26,7 +29,7 @@ func jellyfinBackfillJobName(catalog string) string {
 // pass reads it out of the one Job list it already made. Its pod runs to
 // completion and holds no Kubernetes credential: everything it publishes
 // crosses the bus.
-func buildJellyfinBackfillJob(catalog *NamespaceCatalog, operatorImage, busAddress, topicBase, mediaBase string) *Job {
+func buildJellyfinBackfillJob(catalog *NamespaceCatalog, programsImage, busAddress, topicBase, mediaBase string) *Job {
 	backoff, ttl := int32(scanBackoffLimit), int32(scanJobTTL)
 	grace := int64(scannerGracePeriod)
 	noToken := false
@@ -52,7 +55,7 @@ func buildJellyfinBackfillJob(catalog *NamespaceCatalog, operatorImage, busAddre
 					TerminationGracePeriodSeconds: &grace,
 					AutomountServiceAccountToken:  &noToken,
 					Containers: []Container{
-						jellyfinBackfillRole(catalog, operatorImage, busAddress, topicBase, mediaBase),
+						jellyfinBackfillRole(catalog, programsImage, busAddress, topicBase, mediaBase),
 					},
 				},
 			},
@@ -62,11 +65,11 @@ func buildJellyfinBackfillJob(catalog *NamespaceCatalog, operatorImage, busAddre
 
 // the jellyfin role with the standing half taken off it. It runs the same
 // image against the same server on the same environment, in the backfill
-// subcommand, and it takes no port, no readiness probe, and no listen
+// mode, and it takes no port, no readiness probe, and no listen
 // address, because nothing posts to it.
 func jellyfinBackfillRole(catalog *NamespaceCatalog, image, busAddress, topicBase, mediaBase string) Container {
 	role := jellyfinRole(catalog, image, busAddress, topicBase, mediaBase)
-	role.Command = []string{podBinary, jellyfinBackfillMode}
+	role.Command = []string{programsBinary, jellyfinBackfillMode}
 	role.Env = jellyfinEnv(catalog, busAddress, topicBase, mediaBase)
 	role.Ports = nil
 	role.ReadinessProbe = nil
@@ -116,7 +119,7 @@ func (o *operator) standJellyfinBackfill(ctx context.Context, catalog *Namespace
 	if !runs(recorder) || !o.mayStandBackfill(key, now) {
 		return &CatalogJellyfinStatus{Server: server, Backfill: backfillPending}
 	}
-	created := buildJellyfinBackfillJob(catalog, o.scannerImage, o.broker.address, o.topicBase, o.mediaTopicBase)
+	created := buildJellyfinBackfillJob(catalog, o.programsImage, o.broker.address, o.topicBase, o.mediaTopicBase)
 	_, err := o.createJob(ctx, created)
 	if err != nil && !errors.Is(err, apiclient.ErrConflict) {
 		o.logf("catalog %s/%s: could not create the job %s: %v", namespace, name, created.Metadata.Name, err)

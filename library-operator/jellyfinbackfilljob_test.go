@@ -12,7 +12,7 @@ import (
 )
 
 func testJellyfinBackfillJob(catalog *NamespaceCatalog) *Job {
-	return buildJellyfinBackfillJob(catalog, testScannerImage, testBusAddress,
+	return buildJellyfinBackfillJob(catalog, testProgramsImage, testBusAddress,
 		defaultTopicBase, defaultMediaTopicBase)
 }
 
@@ -70,10 +70,10 @@ func TestJellyfinBackfillJobRunsOnceWithNoCredential(t *testing.T) {
 func TestJellyfinBackfillJobRunsTheRoleWithNothingListening(t *testing.T) {
 	container := testJellyfinBackfillJob(jellyfinCatalog()).Spec.Template.Spec.Containers[0]
 
-	if container.Name != jellyfinContainer || container.Image != testScannerImage {
+	if container.Name != jellyfinContainer || container.Image != testProgramsImage {
 		t.Errorf("container = %+v, want the operator image in its backfill", container)
 	}
-	if want := "/library-operator-pod " + jellyfinBackfillMode; strings.Join(container.Command, " ") != want {
+	if want := "/library-operator-programs " + jellyfinBackfillMode; strings.Join(container.Command, " ") != want {
 		t.Errorf("command = %v, want %q", container.Command, want)
 	}
 	if len(container.Ports) != 0 {

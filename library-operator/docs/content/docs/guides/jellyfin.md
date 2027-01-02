@@ -239,6 +239,11 @@ date can fill a gap in the history but cannot establish a newer play.
 A start of either role runs one reconcile. The pod log has one line for
 each, with the users read and the items published and skipped.
 
+When Jellyfin does not answer a read, or refuses it, the role reads the
+rest again after 5 seconds, and then after longer waits of up to a
+minute, until it has everything. It does not read a user that it has
+read already. The pod log says how long each wait is.
+
 The listener comes up before the read, so a toggle made during the read
 can arrive as a post. The reconcile writes nothing to Jellyfin. It skips
 a position the role itself wrote in the last five minutes. The webhook
@@ -274,10 +279,11 @@ says more, by the rule in [what crosses](#3-what-crosses).
 
 The `Job` counts a play only when the bus took it. While the broker
 reads slower than the `Job` publishes, each publish waits for room, up
-to 30 seconds. The `Job` fails when a publish waits longer than that,
-and when its connection to the broker ends during the run, because it
-cannot name the plays that the connection lost. The operator then runs
-the `Job` again.
+to 30 seconds. When the connection to the broker ends during the run,
+the `Job` connects again and sends the plays that the broker had not
+confirmed. The `Job` fails when a publish waits longer than 30 seconds,
+or when the broker has not confirmed the last plays 30 seconds after the
+end of the reading. The operator then runs the `Job` again.
 
 The reconcile reads the same two lists at every start. The backfill
 keeps one job of its own: it reports in `status.jellyfin` that the whole

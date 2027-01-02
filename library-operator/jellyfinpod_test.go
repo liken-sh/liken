@@ -22,7 +22,7 @@ func jellyfinCatalog() *NamespaceCatalog {
 }
 
 func testJellyfinPod(catalog *NamespaceCatalog) *Pod {
-	return buildJellyfinPod(catalog, testScannerImage, testBusAddress,
+	return buildJellyfinPod(catalog, testProgramsImage, testBusAddress,
 		defaultTopicBase, defaultMediaTopicBase)
 }
 
@@ -75,10 +75,10 @@ func TestJellyfinPodStandsWithNoCredential(t *testing.T) {
 func TestJellyfinPodRunsTheJellyfinRole(t *testing.T) {
 	role := testJellyfinPod(jellyfinCatalog()).Spec.Containers[0]
 
-	if role.Name != jellyfinContainer || role.Image != testScannerImage {
+	if role.Name != jellyfinContainer || role.Image != testProgramsImage {
 		t.Errorf("container = %+v, want the operator image in its jellyfin role", role)
 	}
-	if want := "/library-operator-pod " + jellyfinMode; strings.Join(role.Command, " ") != want {
+	if want := "/library-operator-programs " + jellyfinMode; strings.Join(role.Command, " ") != want {
 		t.Errorf("command = %v, want %q", role.Command, want)
 	}
 }

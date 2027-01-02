@@ -95,7 +95,7 @@ func endedPods() []endedPod {
 		{
 			name: "the Jellyfin pod", ownerKind: "Catalog", ownerName: "house", reason: reasonPodRecreated,
 			build: func(o *operator) *Pod {
-				return buildJellyfinPod(jellyfinCatalog(), o.scannerImage, o.broker.address,
+				return buildJellyfinPod(jellyfinCatalog(), o.programsImage, o.broker.address,
 					o.topicBase, o.mediaTopicBase)
 			},
 			stand: func(t *testing.T, o *operator, now time.Time) {

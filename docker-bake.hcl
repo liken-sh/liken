@@ -157,6 +157,7 @@ group "default" {
     "sqlite-operator",
     "sqlite-operator-cli",
     "library-operator",
+    "library-operator-programs",
     "library-operator-ffmpeg",
     "library-operator-media-browser",
     "library-operator-appearances",
@@ -1187,6 +1188,31 @@ target "library-operator" {
   tags       = ["ghcr.io/liken-sh/library-operator:${VERSION}"]
   cache-from = ["type=registry,ref=ghcr.io/liken-sh/library-operator:buildcache"]
   cache-to   = CACHE_WRITE == "library-operator" ? ["type=registry,ref=ghcr.io/liken-sh/library-operator:buildcache,mode=max,ignore-error=true"] : []
+}
+
+target "library-operator-programs" {
+  description = "The programs of the pods that library-operator creates, such as the one that keeps the watch history and a Jellyfin server in step."
+  context    = "library-operator/programs"
+  dockerfile = "Dockerfile"
+  platforms  = ["linux/amd64"]
+  contexts = {
+    "container" = "library-operator/container"
+    "mqtt-client" = "mqtt-client"
+    "nfo" = "library-operator/nfo"
+    "notices" = "notices"
+    "progress" = "library-operator/progress"
+    "progress-clock" = "progress-clock"
+    "rust" = "docker-image://rust:1.100.1-trixie@sha256:d8efef4176c256ac3b3a94cb964ce570e37906df5a818b4e8a0993a886b5932f"
+    "sqlite-client" = "sqlite-operator/client"
+    "toolchains" = "toolchains"
+    "trust" = PUBLISHED_TRUST != "" ? "docker-image://${PUBLISHED_TRUST}" : "target:trust"
+  }
+  args = {
+    VERSION = VERSION
+  }
+  tags       = ["ghcr.io/liken-sh/library-operator-programs:${VERSION}"]
+  cache-from = ["type=registry,ref=ghcr.io/liken-sh/library-operator-programs:buildcache"]
+  cache-to   = CACHE_WRITE == "library-operator-programs" ? ["type=registry,ref=ghcr.io/liken-sh/library-operator-programs:buildcache,mode=max,ignore-error=true"] : []
 }
 
 target "library-operator-ffmpeg" {

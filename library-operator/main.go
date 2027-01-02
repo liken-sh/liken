@@ -58,12 +58,6 @@ func main() {
 		case progressMode:
 			runProgress()
 			return
-		case jellyfinMode:
-			runJellyfin()
-			return
-		case jellyfinBackfillMode:
-			runJellyfinBackfill()
-			return
 		}
 	}
 

@@ -1198,7 +1198,7 @@ func testOperator(t *testing.T, cluster *fakeCluster) *operator {
 	t.Helper()
 	server := cluster.start(t)
 	operator := newOperator(apiclient.New(apiservertest.Host, server.Client(), ""),
-		images{scanner: testScannerImage, browser: testBrowserImage,
+		images{scanner: testScannerImage, programs: testProgramsImage, browser: testBrowserImage,
 			ffmpeg: testFFmpegImage, appearances: testAppearancesImage},
 		testBrokerName, defaultTopicBase, testOperatorNamespace, testWebhookAddress)
 	// The broker is in plaintext, so a pod gets only the URL. The tests of

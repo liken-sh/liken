@@ -19,8 +19,18 @@ unsafe_code = "deny"
 [dependencies]
 # The environment, the clock, the end, and the log of a program.
 container = { path = "../container" }
+# The server that Jellyfin posts its events to.
+http-body-util = "=0.1.5"
+hyper = { version = "=1.13.1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["http1", "server-graceful", "tokio"] }
+# The dates of Jellyfin.
+jiff = { version = "=1.1.1", default-features = false, features = ["std"] }
 # mallopt, which main.rs calls once.
 libc = "=0.2.192"
+mqtt-client = { path = "../../mqtt-client" }
+nfo = { path = "../nfo" }
+progress = { path = "../progress" }
+progress-clock = { path = "../../progress-clock" }
 # The patterns of file names. Every one is over ASCII letters and digits.
 regex-lite = "=0.1.9"
 rustix = { version = "=1.1.7", default-features = false, features = ["event", "fs", "std"] }
@@ -36,8 +46,8 @@ serde = { version = "=1.0.230", features = ["derive"] }
 # With float_roundtrip, a number that is read and written again stays the same.
 serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
 sha2 = { version = "=0.11.3", default-features = false }
-nfo = { path = "../nfo" }
 sqlite-client = { path = "../../sqlite-operator/client" }
+tokio = { version = "=1.55.0", default-features = false, features = ["net", "rt", "time"] }
 # It trusts the CA bundle of the image, which http/agent.rs reads.
 ureq = { version = "=3.6.0", default-features = false, features = [
     "gzip",
@@ -45,6 +55,7 @@ ureq = { version = "=3.6.0", default-features = false, features = [
 ] }
 
 [dev-dependencies]
+mqtt-client = { path = "../../mqtt-client", features = ["fake-broker"] }
 rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
 sqlite-clienttest = { path = "../../sqlite-operator/client/clienttest" }
 tempfile = "=3.27.0"
@@ -59,3 +70,4 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 panic = "abort"
+strip = "symbols"

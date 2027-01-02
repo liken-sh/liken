@@ -5,7 +5,7 @@ name = "library-operator"
 license = "MIT"
 
 [depends]
-components = ["brand", "ffmpeg", "fonts", "kubernetes", "media-screen", "mqtt-client", "mqtt-operator", "notices", "sqlite-operator", "toolchains", "trust", "vulkan"]
+components = ["brand", "ffmpeg", "fonts", "kubernetes", "media-screen", "mqtt-client", "mqtt-operator", "notices", "progress-clock", "sqlite-operator", "toolchains", "trust", "vulkan"]
 
 [docs]
 prefix = "library"
@@ -42,6 +42,10 @@ timeout = 20
 env = { WLR_RENDERER = "pixman" }
 apt = ["cage", "wlr-randr", "mesa-vulkan-drivers", "libvulkan1", "libwayland-client0", "libxkbcommon0"]
 coverage = ["coverage-media-browser.xml"]
+# The browser marks the subtitle track a play will show with the rule
+# that media-operator's command sidecar applies. Both programs' tests read
+# the rule's cases from this one file, so a change to it runs both.
+reads = ["media-operator/testdata/subtitle-rule.json"]
 
 # `progress`, the messages and the rules about what people watched, which the
 # recorder and the media browser link.
@@ -130,6 +134,16 @@ description = "library-operator, which keeps a catalog of films and series and p
 file = "Dockerfile"
 contexts = { kubernetes = "kubernetes", mqtt = "mqtt-operator", sqlite = "sqlite-operator", notices = "notices" }
 
+# The programs in Rust. The crates that they link are directories beside
+# programs/, so the image takes each as a named context.
+[[outputs.images]]
+name = "library-operator-programs"
+description = "The programs of the pods that library-operator creates, such as the one that keeps the watch history and a Jellyfin server in step."
+context = "programs"
+file = "programs/Dockerfile"
+contexts = { container = "library-operator/container", mqtt-client = "mqtt-client", nfo = "library-operator/nfo", notices = "notices", progress = "library-operator/progress", progress-clock = "progress-clock", sqlite-client = "sqlite-operator/client", toolchains = "toolchains" }
+smoke = "library-operator/smoke/library-operator-programs.sh"
+
 [[outputs.images]]
 name = "library-operator-ffmpeg"
 description = "library-operator's pod program on the ffmpeg image, for the Jobs that probe a media file and make its trickplay images."
@@ -142,7 +156,7 @@ name = "library-operator-media-browser"
 description = "The media browser, which shows a namespace's catalog on a Player's screen and starts playback, on the vulkan image."
 context = "media-browser"
 file = "media-browser/Dockerfile"
-contexts = { brand = "brand", media-screen = "media-screen", mqtt-client = "mqtt-client", notices = "notices", toolchains = "toolchains" }
+contexts = { brand = "brand", media-screen = "media-screen", notices = "notices", toolchains = "toolchains" }
 smoke = "library-operator/smoke/library-operator-media-browser.sh"
 
 # The image of `appearances` builds on the ffmpeg base and pulls the face

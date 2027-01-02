@@ -278,14 +278,14 @@ jobs:
             --skip fonts/
             --skip git-csi-driver/
             --skip htdemucs/
-            --skip mqtt-client/
             --skip media-screen/
+            --skip mqtt-client/
             --skip mqtt-operator/
+            --skip progress-clock/
             --skip sqlite-operator/
             --skip library-operator/
             --skip liken/
             --skip mpv/
-            --skip progress-clock/
             --skip media-operator/
             --skip midi-operator/
             --skip people-operator/
@@ -1390,21 +1390,6 @@ jobs:
       security-events: write
       id-token: write
 
-  mqtt-client:
-    needs: [plan]
-    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['mqtt-client'].check }}
-    uses: ./.github/workflows/component-mqtt-client.yaml
-    with:
-      stage: check
-      dryrun: ${{ fromJSON(needs.plan.outputs.components)['mqtt-client'].dryrun }}
-      version: ${{ fromJSON(needs.plan.outputs.components)['mqtt-client'].version }}
-      publish: ${{ fromJSON(needs.plan.outputs.components)['mqtt-client'].publish }}
-      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['mqtt-client'].jobs) }}
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-
   media-screen:
     needs: [plan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['media-screen'].check }}
@@ -1415,6 +1400,21 @@ jobs:
       version: ${{ fromJSON(needs.plan.outputs.components)['media-screen'].version }}
       publish: ${{ fromJSON(needs.plan.outputs.components)['media-screen'].publish }}
       jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['media-screen'].jobs) }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+
+  mqtt-client:
+    needs: [plan]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['mqtt-client'].check }}
+    uses: ./.github/workflows/component-mqtt-client.yaml
+    with:
+      stage: check
+      dryrun: ${{ fromJSON(needs.plan.outputs.components)['mqtt-client'].dryrun }}
+      version: ${{ fromJSON(needs.plan.outputs.components)['mqtt-client'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['mqtt-client'].publish }}
+      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['mqtt-client'].jobs) }}
     permissions:
       contents: read
       packages: write
@@ -1455,6 +1455,21 @@ jobs:
       packages: write
       security-events: write
       id-token: write
+
+  progress-clock:
+    needs: [plan]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['progress-clock'].check }}
+    uses: ./.github/workflows/component-progress-clock.yaml
+    with:
+      stage: check
+      dryrun: ${{ fromJSON(needs.plan.outputs.components)['progress-clock'].dryrun }}
+      version: ${{ fromJSON(needs.plan.outputs.components)['progress-clock'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['progress-clock'].publish }}
+      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['progress-clock'].jobs) }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
 
   sqlite-operator:
     needs: [plan, trust]
@@ -1511,7 +1526,7 @@ jobs:
       id-token: write
 
   library-operator-publish:
-    needs: [plan, library-operator, brand, ffmpeg, fonts, kubernetes, media-screen, mqtt-client, mqtt-operator, notices, sqlite-operator, toolchains, trust, vaapi, vulkan, trivy-db]
+    needs: [plan, library-operator, brand, ffmpeg, fonts, kubernetes, media-screen, mqtt-client, mqtt-operator, notices, progress-clock, sqlite-operator, toolchains, trust, vaapi, vulkan, trivy-db]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['library-operator'].publish != 'none' }}
     uses: ./.github/workflows/component-library-operator.yaml
     with:
@@ -1598,21 +1613,6 @@ jobs:
       security-events: write
       id-token: write
 
-  progress-clock:
-    needs: [plan]
-    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['progress-clock'].check }}
-    uses: ./.github/workflows/component-progress-clock.yaml
-    with:
-      stage: check
-      dryrun: ${{ fromJSON(needs.plan.outputs.components)['progress-clock'].dryrun }}
-      version: ${{ fromJSON(needs.plan.outputs.components)['progress-clock'].version }}
-      publish: ${{ fromJSON(needs.plan.outputs.components)['progress-clock'].publish }}
-      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['progress-clock'].jobs) }}
-    permissions:
-      contents: read
-      packages: write
-      security-events: write
-
   media-operator:
     needs: [plan, ffmpeg, fonts, mpv, trust, vaapi, vulkan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['media-operator'].check }}
@@ -1632,7 +1632,7 @@ jobs:
       id-token: write
 
   media-operator-publish:
-    needs: [plan, media-operator, brand, evdev, ffmpeg, fonts, kubernetes, media-screen, mpv, mqtt-client, mqtt-operator, notices, progress-clock, toolchains, trust, vaapi, vulkan, trivy-db]
+    needs: [plan, media-operator, brand, ffmpeg, fonts, kubernetes, media-screen, mpv, mqtt-operator, notices, toolchains, trust, vaapi, vulkan, trivy-db]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['media-operator'].publish != 'none' }}
     uses: ./.github/workflows/component-media-operator.yaml
     with:
@@ -1921,7 +1921,7 @@ jobs:
   # and not for the publish jobs, and it deploys while they run. This
   # job builds the tree and uploads it, and site-deploy deploys it.
   site:
-    needs: [plan, kubernetes, notices, toolchains, trust, indi, sky, vulkan, weston, observatory-operator, plate-solver, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, evdev, firmware-operator, fonts, git-csi-driver, htdemucs, mqtt-client, media-screen, mqtt-operator, sqlite-operator, library-operator, liken, mpv, progress-clock, media-operator, midi-operator, people-operator, per-node-csi-driver, studio-operator, recording-operator, star-catalog, theater-operator]
+    needs: [plan, kubernetes, notices, toolchains, trust, indi, sky, vulkan, weston, observatory-operator, plate-solver, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, evdev, firmware-operator, fonts, git-csi-driver, htdemucs, media-screen, mqtt-client, mqtt-operator, progress-clock, sqlite-operator, library-operator, liken, mpv, media-operator, midi-operator, people-operator, per-node-csi-driver, studio-operator, recording-operator, star-catalog, theater-operator]
     if: ${{ !failure() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH == 'true' && needs.plan.outputs.site == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -2056,12 +2056,6 @@ jobs:
           path: audio-operator
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ fromJSON(needs.plan.outputs.components)['audio-operator'].check && contains(fromJSON(needs.plan.outputs.components)['audio-operator'].jobs, 'rust-capture') }}
-        with:
-          name: coverage-audio-operator-rust-capture
-          path: audio-operator
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['audio-operator'].check && contains(fromJSON(needs.plan.outputs.components)['audio-operator'].jobs, 'rust-daemons') }}
         with:
           name: coverage-audio-operator-rust-daemons
@@ -2122,22 +2116,28 @@ jobs:
           path: git-csi-driver
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ fromJSON(needs.plan.outputs.components)['mqtt-client'].check && contains(fromJSON(needs.plan.outputs.components)['mqtt-client'].jobs, 'rust') }}
-        with:
-          name: coverage-mqtt-client-rust
-          path: mqtt-client
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['media-screen'].check && contains(fromJSON(needs.plan.outputs.components)['media-screen'].jobs, 'rust') }}
         with:
           name: coverage-media-screen-rust
           path: media-screen
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['mqtt-client'].check && contains(fromJSON(needs.plan.outputs.components)['mqtt-client'].jobs, 'rust') }}
+        with:
+          name: coverage-mqtt-client-rust
+          path: mqtt-client
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['mqtt-operator'].check && contains(fromJSON(needs.plan.outputs.components)['mqtt-operator'].jobs, 'go') }}
         with:
           name: coverage-mqtt-operator-go
           path: mqtt-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['progress-clock'].check && contains(fromJSON(needs.plan.outputs.components)['progress-clock'].jobs, 'rust') }}
+        with:
+          name: coverage-progress-clock-rust
+          path: progress-clock
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['sqlite-operator'].check && contains(fromJSON(needs.plan.outputs.components)['sqlite-operator'].jobs, 'go') }}
@@ -2200,12 +2200,6 @@ jobs:
           path: liken
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ fromJSON(needs.plan.outputs.components)['progress-clock'].check && contains(fromJSON(needs.plan.outputs.components)['progress-clock'].jobs, 'rust') }}
-        with:
-          name: coverage-progress-clock-rust
-          path: progress-clock
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['media-operator'].check && contains(fromJSON(needs.plan.outputs.components)['media-operator'].jobs, 'go') }}
         with:
           name: coverage-media-operator-go
@@ -2221,12 +2215,6 @@ jobs:
         if: ${{ fromJSON(needs.plan.outputs.components)['media-operator'].check && contains(fromJSON(needs.plan.outputs.components)['media-operator'].jobs, 'rust-player') }}
         with:
           name: coverage-media-operator-rust-player
-          path: media-operator
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: ${{ fromJSON(needs.plan.outputs.components)['media-operator'].check && contains(fromJSON(needs.plan.outputs.components)['media-operator'].jobs, 'rust-sidecar') }}
-        with:
-          name: coverage-media-operator-rust-sidecar
           path: media-operator
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -2507,7 +2495,7 @@ jobs:
   # component and its version at this tag, whether this tag published
   # it or an earlier one did.
   record:
-    needs: [plan, kubernetes, notices, toolchains, trust, trust-publish, indi, indi-publish, sky, sky-publish, vulkan, vulkan-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, plate-solver, plate-solver-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, evdev, firmware-operator, firmware-operator-publish, fonts, fonts-publish, git-csi-driver, git-csi-driver-publish, htdemucs, htdemucs-publish, mqtt-client, media-screen, mqtt-operator, mqtt-operator-publish, sqlite-operator, sqlite-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, progress-clock, media-operator, media-operator-publish, midi-operator, midi-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, studio-operator, studio-operator-publish, recording-operator, recording-operator-publish, star-catalog, star-catalog-publish, theater-operator, theater-operator-publish]
+    needs: [plan, kubernetes, notices, toolchains, trust, trust-publish, indi, indi-publish, sky, sky-publish, vulkan, vulkan-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, plate-solver, plate-solver-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, evdev, firmware-operator, firmware-operator-publish, fonts, fonts-publish, git-csi-driver, git-csi-driver-publish, htdemucs, htdemucs-publish, media-screen, mqtt-client, mqtt-operator, mqtt-operator-publish, progress-clock, sqlite-operator, sqlite-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, midi-operator, midi-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, studio-operator, studio-operator-publish, recording-operator, recording-operator-publish, star-catalog, star-catalog-publish, theater-operator, theater-operator-publish]
     if: ${{ !cancelled() && github.ref_type == 'tag' && vars.PUBLISH == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10

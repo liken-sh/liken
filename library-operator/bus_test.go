@@ -497,8 +497,6 @@ func TestEachClientConnectsWithItsRoleNamespaceAndName(t *testing.T) {
 			role, _ := newProgress(io.Discard)
 			return role.bus
 		}, "progress/den-tv/left"},
-		{"the Jellyfin role", func() *Bus { return newJellyfin(io.Discard).bus }, "jellyfin/den-tv/left"},
-		{"the Jellyfin backfill", func() *Bus { return newJellyfinBackfill(io.Discard).bus }, "jellyfin-backfill/den-tv/left"},
 		{"the operator", func() *Bus {
 			return newOperator(nil, images{}, testBrokerName, defaultTopicBase, "liken-system", "").bus
 		}, "operator/liken-system/library-operator"},

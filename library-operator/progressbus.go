@@ -88,6 +88,13 @@ type playAudience struct {
 	Credits []creditsSpan `json:"credits,omitempty"`
 }
 
+// One credits span, in seconds from the start of the file. An absent start
+// is the start of the file, and an absent end is its end.
+type creditsSpan struct {
+	Start *float64 `json:"start,omitempty"`
+	End   *float64 `json:"end,omitempty"`
+}
+
 // One play that ran outside this cluster, published by the jellyfin role and
 // recorded by the progress role.
 // The message is not retained, and the newer at wins over what the row holds.
@@ -297,12 +304,6 @@ func playOutsideFilter(base, namespace string) string {
 // the jellyfin role sends on to Jellyfin.
 func playMarkFilter(base, namespace string) string {
 	return base + "/plays/" + namespace + "/+/" + playMarkKind
-}
-
-// Reaches every record of a sent mark in one namespace, which the jellyfin
-// role reads back when it subscribes.
-func playMarkSentFilter(base, namespace string) string {
-	return base + "/plays/" + namespace + "/+/" + playMarkSentKind
 }
 
 // Carries the operator's request to forget one person, to every

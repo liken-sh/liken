@@ -4,6 +4,7 @@
 pub mod allocator;
 pub mod catalog;
 pub mod http;
+pub mod jellyfin;
 pub mod modes;
 pub mod phases;
 pub mod providers;

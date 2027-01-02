@@ -11,7 +11,7 @@ pub struct Mode {
 }
 
 /// A mode is a constant in the module that has its program, and one line here.
-pub const MODES: &[&Mode] = &[];
+pub const MODES: &[&Mode] = &[&crate::jellyfin::MODE, &crate::jellyfin::backfill::MODE];
 
 /// What the arguments ask for.
 pub enum Chosen {

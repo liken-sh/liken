@@ -16,6 +16,7 @@ import (
 // one place.
 const (
 	testScannerImage     = "ghcr.io/liken-sh/library-operator:test"
+	testProgramsImage    = "ghcr.io/liken-sh/library-operator-programs:test"
 	testBrowserImage     = "ghcr.io/liken-sh/library-operator-media-browser:test"
 	testFFmpegImage      = "ghcr.io/liken-sh/library-operator-ffmpeg:test"
 	testAppearancesImage = "ghcr.io/liken-sh/library-operator-appearances:test"

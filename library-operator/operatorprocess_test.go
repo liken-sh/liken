@@ -121,6 +121,7 @@ func TestStartProcessRefusesWhatItCannotName(t *testing.T) {
 
 func TestOperateRefusesOutsideACluster(t *testing.T) {
 	t.Setenv(scannerImageVariable, testScannerImage)
+	t.Setenv(programsImageVariable, testProgramsImage)
 	t.Setenv(browserImageVariable, testBrowserImage)
 	t.Setenv(brokerVariable, "liken-system/bus")
 	t.Setenv(operatorNamespaceVariable, testOperatorNamespace)
@@ -142,6 +143,7 @@ func TestOperateRefusesOutsideACluster(t *testing.T) {
 // stepped down.
 func TestTheOperatorProcessRunsUntilTheStop(t *testing.T) {
 	t.Setenv(scannerImageVariable, "")
+	t.Setenv(programsImageVariable, "")
 	t.Setenv(browserImageVariable, "")
 	// The operator derives its images from its own pod, which the
 	// downward API variable names.

@@ -11,7 +11,9 @@ package main
 //
 // The pod holds no Kubernetes credential, like every pod this operator
 // stands. It reads the server address and the API key from its environment,
-// and everything else it needs crosses the bus.
+// and everything else it needs crosses the bus. Its program is the mode
+// jellyfin of programs/, and the backfill Job runs the mode
+// jellyfin-backfill.
 
 import (
 	"context"
@@ -21,6 +23,25 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/kubernetes/apiclient"
+)
+
+// The binary of programs/, which the image library-operator-programs has,
+// and the two modes of it that read a Jellyfin server. The argument selects
+// the mode.
+const (
+	programsBinary       = "/library-operator-programs"
+	jellyfinMode         = "jellyfin"
+	jellyfinBackfillMode = "jellyfin-backfill"
+)
+
+// The variables that both modes read their Jellyfin server from: its address
+// and the API key of an administrator. The role also reads the address that
+// its webhook server listens on.
+const (
+	jellyfinURLVariable    = "LIBRARY_JELLYFIN_URL"
+	jellyfinAPIKeyVariable = "LIBRARY_JELLYFIN_API_KEY"
+	jellyfinListenVariable = "LIBRARY_JELLYFIN_LISTEN"
+	defaultJellyfinListen  = ":8080"
 )
 
 // The container name a person reads in kubectl logs, and the name label that
@@ -41,8 +62,8 @@ const (
 
 // The resources the role requests. The role has limits of its own, not
 // the scanner's, because the two workloads have nothing in common and a
-// change to the scanner must not move these. An index build peaks at
-// about 13.6 MiB, far under the 64 MiB limit.
+// change to the scanner must not move these. The role peaked at 27 MiB and
+// the backfill at 16 MiB with 35,000 invented works and 30,000 plays.
 const (
 	jellyfinCPURequest    = "10m"
 	jellyfinMemoryRequest = "32Mi"
@@ -66,7 +87,7 @@ func jellyfinLabels() map[string]string {
 // Catalog and the operator's own settings alone, so two passes over an
 // unchanged Catalog build the same pod, which is what makes the template hash
 // mean anything.
-func buildJellyfinPod(catalog *NamespaceCatalog, operatorImage, busAddress, topicBase, mediaBase string) *Pod {
+func buildJellyfinPod(catalog *NamespaceCatalog, programsImage, busAddress, topicBase, mediaBase string) *Pod {
 	grace := int64(scannerGracePeriod)
 	// The role holds no Kubernetes credential. It reads the bus and the
 	// Jellyfin server, and the operator alone reads the API.
@@ -87,13 +108,12 @@ func buildJellyfinPod(catalog *NamespaceCatalog, operatorImage, busAddress, topi
 			RestartPolicy:                 "Always",
 			TerminationGracePeriodSeconds: &grace,
 			AutomountServiceAccountToken:  &noToken,
-			Containers:                    []Container{jellyfinRole(catalog, operatorImage, busAddress, topicBase, mediaBase)},
+			Containers:                    []Container{jellyfinRole(catalog, programsImage, busAddress, topicBase, mediaBase)},
 		},
 	}
 }
 
-// The container that reads the bus and the Jellyfin server. It runs this
-// operator's own image in its jellyfin role, and it learns the namespace,
+// The container that reads the bus and the Jellyfin server. It learns the namespace,
 // both topic trees, the broker, the server, and the port it listens on from
 // its environment alone. The API key arrives through a secretKeyRef, the way
 // a provider key reaches an enricher, so the key never passes through the
@@ -102,7 +122,7 @@ func jellyfinRole(catalog *NamespaceCatalog, image, busAddress, topicBase, media
 	return Container{
 		Name:    jellyfinContainer,
 		Image:   image,
-		Command: []string{podBinary, jellyfinMode},
+		Command: []string{programsBinary, jellyfinMode},
 		Env: append(jellyfinEnv(catalog, busAddress, topicBase, mediaBase),
 			EnvVar{Name: jellyfinListenVariable, Value: defaultJellyfinListen}),
 		Ports: []ContainerPort{
@@ -187,7 +207,7 @@ func (o *operator) standJellyfin(ctx context.Context, catalog *NamespaceCatalog,
 // from another template is deleted and stood again on the next pass, the rule
 // every pod this operator stands follows.
 func (o *operator) standJellyfinPod(ctx context.Context, catalog *NamespaceCatalog, now time.Time) (*Pod, error) {
-	desired := buildJellyfinPod(catalog, o.scannerImage, o.broker.address, o.topicBase, o.mediaTopicBase)
+	desired := buildJellyfinPod(catalog, o.programsImage, o.broker.address, o.topicBase, o.mediaTopicBase)
 	return o.standPod(ctx, desired, now)
 }
 

@@ -1,5 +1,5 @@
-// The one rule that says a play finished its work. `library-operator`'s
-// `watched.go` states the same rule for the marks it writes to Jellyfin,
+// The one rule that says a play finished its work. `watched.rs` of the crate
+// `progress` states the same rule for the marks that go to Jellyfin,
 // and `watched.json` beside this file holds the cases both sides test
 // against, so the browser and the Jellyfin marks agree on every play.
 
@@ -41,7 +41,7 @@ pub fn finished(position: i64, duration: i64, credits: &[Credits]) -> bool {
 /// The start of the credits, or nothing when the work has none. The
 /// operator writes one credits span for a file, in the second half of the
 /// work, and the catalog read gives that span alone, so the rule ranks and
-/// merges nothing. `watched.go` reads the spans of a Play, which another
+/// merges nothing. The crate `progress` reads the spans of a Play, which another
 /// client can write with several, so both sides take the earliest span that
 /// starts in the second half: a credits span in the first half is an
 /// opening title sequence and moves nothing. A span with a negative edge is
