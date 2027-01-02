@@ -93,7 +93,7 @@ func (s *settings) runAlone(ctx context.Context, name, from string, one step, ch
 	}
 	for phase := range strings.SplitSeq(one.Env["LIBRARY_PHASE_NEEDS"], ",") {
 		if phase != "" {
-			if err := os.WriteFile(filepath.Join(its.at("/phases"), phase+".done"), nil, 0o644); err != nil {
+			if err := its.endPhase(phase); err != nil {
 				return outcome{}, err
 			}
 		}

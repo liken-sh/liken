@@ -6,6 +6,7 @@ package main
 // no longer has, so the list can't hide more than it says.
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,9 @@ var intendedText []byte
 // intended is one reason with the differences that it makes.
 type intended struct {
 	Reason string `json:"reason"`
+	// The size of the library that has the differences. Empty is the small one.
+	// Only the library with the seed 1 has what the list describes.
+	Library string `json:"library,omitempty"`
 	// The containers that make the differences, as JOB/CONTAINER. They count
 	// in a run where the candidate ran one of them, and they have to be there
 	// where it ran all of them.
@@ -94,16 +98,22 @@ func (s *settings) allowedFor(steps []step, choose func(step) program) (allowed,
 			ran = append(ran, one.name())
 		}
 	}
-	return allowedBy(list, ran, s.size == "small" && s.seed == 1), nil
+	if s.seed != 1 {
+		return allowed{}, nil
+	}
+	return allowedBy(list, s.size, ran), nil
 }
 
-func allowedBy(list []intended, ran []string, complete bool) allowed {
+func allowedBy(list []intended, library string, ran []string) allowed {
 	var a allowed
 	for _, one := range list {
+		if cmp.Or(one.Library, "small") != library {
+			continue
+		}
 		held := func(container string) bool { return slices.Contains(ran, container) }
 		if slices.ContainsFunc(one.Containers, held) && !slices.ContainsFunc(one.Without, held) {
 			a.list = append(a.list, one)
-			if complete && !slices.ContainsFunc(one.Containers, func(container string) bool { return !held(container) }) {
+			if !slices.ContainsFunc(one.Containers, func(container string) bool { return !held(container) }) {
 				a.required = append(a.required, one)
 			}
 		}

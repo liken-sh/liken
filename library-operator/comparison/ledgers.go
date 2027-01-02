@@ -37,10 +37,8 @@ func (w *world) writeLedgers(v *volume, folder, video string, n int, isFilm bool
 			put("identity.yaml", "items: [oh: {: no\n")
 		}
 	case 4:
-		// The small library shows what a program does with a field that it doesn't
-		// know. In a large one it would be one difference for each such film.
 		text := attemptLedger(".", "error") + "      reason: \"yes\"\n"
-		if w.Size.Name != "large" {
+		if w.hasIntended() {
 			text += "      aFieldOfALaterRelease: {deep: [1, 2]}\nanother: 7\n"
 		}
 		put("poster.yaml", text)

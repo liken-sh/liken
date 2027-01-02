@@ -43,3 +43,20 @@ func TestAReportHasALineForEachField(t *testing.T) {
 		t.Errorf("messagesOf = %q, want %q", got, want)
 	}
 }
+
+func TestTheNameOfATemporaryFileIsNoDifferenceInACall(t *testing.T) {
+	for name, pair := range map[string][2]string{
+		"a random number":  {`["-y","/a/.pull.liken-tmp-job-7-trailer-files","/a/.remux.liken-tmp-job-7-trailer-files.mp4"]`, `["-y","/a/.pull.liken-tmp-job-7-trailer-files-488883516","/a/.remux.liken-tmp-job-7-trailer-files-488883516.mp4"]`},
+		"another Job's":    {`["a.liken-tmp-one.srt"]`, `["a.liken-tmp-two-3.srt"]`},
+		"no name of these": {`["-12","/a/b-12.mp4"]`, `["-12","/a/b-12.mp4"]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if one, other := callText([]byte(pair[0])), callText([]byte(pair[1])); one != other {
+				t.Errorf("%s is not %s", one, other)
+			}
+		})
+	}
+	if one, other := callText([]byte(`["/a/.pull.liken-tmp-job"]`)), callText([]byte(`["/b/.pull.liken-tmp-job"]`)); one == other {
+		t.Errorf("both are %s", one)
+	}
+}

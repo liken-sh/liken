@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -172,6 +173,13 @@ func (s *side) do(ctx context.Context, todo []step, choose func(step) program, b
 		if err != nil {
 			return done, fmt.Errorf("%s of %s: %w", one.name(), s.name, err)
 		}
+		if result.Code != 0 {
+			// Kubernetes would start the container again. Here it stays as it is,
+			// and the containers that wait for it have to go on all the same.
+			if err := s.endPhase(one.Name); err != nil {
+				return done, err
+			}
+		}
 		// The walk reads many folders at once and writes the rows as it gets
 		// them, so the phases after it take the titles in another order in each
 		// run. The order counts where one container starts from a saved state.
@@ -183,6 +191,11 @@ func (s *side) do(ctx context.Context, todo []step, choose func(step) program, b
 		done = append(done, result)
 	}
 	return done, nil
+}
+
+// endPhase writes the mark that the containers after a phase wait for.
+func (s *side) endPhase(phase string) error {
+	return os.WriteFile(filepath.Join(s.at("/phases"), phase+".done"), nil, 0o644)
 }
 
 // emptyJobVolumes gives a Job new volumes of the kind that lives as long as
@@ -240,9 +253,18 @@ func (s *side) step(ctx context.Context, one step, p program) (stepOutcome, erro
 		return stepOutcome{}, err
 	}
 	for line := range bytes.Lines(calls) {
-		result.Tools = append(result.Tools, string(bytes.TrimSpace(line)))
+		result.Tools = append(result.Tools, callText(line))
 	}
 	return result, nil
+}
+
+// A program can add a number to the name of a temporary file, so that two
+// writers never have the same one. The file is gone when the program ends.
+var temporaryName = regexp.MustCompile(`\.liken-tmp-[^"/.]*`)
+
+// callText is the call of a tool, as a list of its arguments.
+func callText(line []byte) string {
+	return string(temporaryName.ReplaceAll(bytes.TrimSpace(line), []byte(".liken-tmp-NAME")))
 }
 
 // failures reads the marks of the phases that failed.
@@ -275,12 +297,12 @@ func inOrder(asked []request) []string {
 }
 
 // reported returns when the reporter has said all it has to say about a
-// catalog that does not change. It counts the rows between two messages, which
-// takes seconds in a large catalog.
+// catalog that does not change. In a large library it has the real clock, and
+// then its messages come up to 10 seconds apart.
 func (s *side) reported(ctx context.Context) {
 	enough := time.Second
 	if s.settings.size == "large" {
-		enough = 15 * time.Second
+		enough = 20 * time.Second
 	}
 	for ctx.Err() == nil {
 		if count, last := s.broker.quiet(); count > 1 && time.Since(last) > enough {

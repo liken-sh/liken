@@ -113,10 +113,14 @@ func (w *world) writeOddFolders(v *volume) {
 		w.writeBrokenNFO(v, folder+"/movie.nfo", w.filmNFO(&one), form)
 	}
 	// Names with bytes that are not UTF-8, as an old share holds them.
-	v.write("films/Caf\xe9 Latin (1971)/Caf\xe9 Latin (1971).mkv", videoFile(v.rng, 80, 0))
-	v.text("films/Caf\xe9 Latin (1971)/movie.nfo", "<movie><title>Café Latin</title><year>1971</year></movie>")
-	v.write("films/Plain Folder (1972)/caf\xe9.mkv", videoFile(v.rng, 80, 0))
-	v.write("films/Plain Folder (1972)/caf\xe9.fr.srt", []byte("1\n00:00:01,000 --> 00:00:02,000\n\xe9t\xe9\n"))
+	e := "\xe9"
+	if !w.hasIntended() {
+		e = "é"
+	}
+	v.write("films/Caf"+e+" Latin (1971)/Caf"+e+" Latin (1971).mkv", videoFile(v.rng, 80, 0))
+	v.text("films/Caf"+e+" Latin (1971)/movie.nfo", "<movie><title>Café Latin</title><year>1971</year></movie>")
+	v.write("films/Plain Folder (1972)/caf"+e+".mkv", videoFile(v.rng, 80, 0))
+	v.write("films/Plain Folder (1972)/caf"+e+".fr.srt", []byte("1\n00:00:01,000 --> 00:00:02,000\n\xe9t\xe9\n"))
 	// Two folders of one film, which share every id.
 	for _, folder := range []string{"films/Twice (1990)", "films/Other/Twice (1990)"} {
 		v.write(folder+"/Twice (1990).mkv", videoFile(v.rng, 100, 0))

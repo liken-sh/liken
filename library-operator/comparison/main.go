@@ -66,12 +66,13 @@ type settings struct {
 // speedOf is how fast the monotonic clock of a container runs. A phase with a
 // limit on its time would reach it at a high speed on a busy machine, and then
 // leave work that the other side does. So in a large library the phases that
-// read the videos have the real clock, and their limit of 15 minutes.
+// read the videos have the real clock, and their limit of 15 minutes. So does
+// the reporter, which gives up a read of the catalog after 30 seconds.
 func (s *settings) speedOf(one step) int {
 	limited := 5
 	phases := []string{"color", "dialogue"}
 	if s.size == "large" {
-		limited, phases = 1, append(phases, "probe", "trailer-files")
+		limited, phases = 1, append(phases, "probe", "trailer-files", "reporter")
 	}
 	if slices.Contains(phases, one.Name) {
 		return min(s.speed, limited)

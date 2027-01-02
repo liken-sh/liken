@@ -83,6 +83,12 @@ type world struct {
 	Series []series
 }
 
+// hasIntended says whether the library has the files with a name that isn't
+// UTF-8 and the ledgers of a later release. The two programs treat those
+// differently on purpose, and testdata/intended.json lists each count that
+// follows from them, so only one library has them.
+func (w *world) hasIntended() bool { return w.Size.Name == "small" && w.Seed == 1 }
+
 func makeWorld(size librarySize, seed uint64) *world {
 	rng := rand.New(rand.NewPCG(seed, 1))
 	w := &world{Size: size, Seed: seed, People: inventPeople(rng, size.People)}

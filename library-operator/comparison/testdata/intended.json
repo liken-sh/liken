@@ -797,5 +797,467 @@
       }
     ],
     "in": "candidate after candidate"
+  },
+  {
+    "reason": "The identity.yaml of the title is not valid YAML. Go handles the title, leaves no row for it in the catalog, and asks the providers again in the same container. Rust asks once, and keeps the rows until the next walk.",
+    "library": "unreadable",
+    "containers": [
+      "films/color"
+    ],
+    "in": "alone on a finished catalog",
+    "differences": [
+      {
+        "kind": "rows of attempts",
+        "where": "\"media/films\" \"movie:path:cafe-noir-1985\" \"color\"",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"color\" 1893553445 \"attempts\" \"fact=color,result=found\"",
+        "reference": "real 4",
+        "candidate": "real 3"
+      }
+    ]
+  },
+  {
+    "reason": "The identity.yaml of the title is not valid YAML. Go handles the title, leaves no row for it in the catalog, and asks the providers again in the same container. Rust asks once, and keeps the rows until the next walk.",
+    "library": "unreadable",
+    "containers": [
+      "films/dialogue"
+    ],
+    "in": "alone on a finished catalog",
+    "differences": [
+      {
+        "kind": "rows of attempts",
+        "where": "\"media/films\" \"Action & Adventure/Café Noir [1985]/Café Noir [1985].mkv\" \"dialogue\"",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "rows of dialogue",
+        "where": "\"media/films\" \"Action & Adventure/Café Noir [1985]/Café Noir [1985].mkv\" \"fr\"",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"dialogue\" 1893553445 \"attempts\" \"fact=dialogue,result=found\"",
+        "reference": "real 12",
+        "candidate": "real 11"
+      }
+    ]
+  },
+  {
+    "reason": "The identity.yaml of the title is not valid YAML. Go handles the title, leaves no row for it in the catalog, and asks the providers again in the same container. Rust asks once, and keeps the rows until the next walk.",
+    "library": "unreadable",
+    "containers": [
+      "shows/nfo"
+    ],
+    "in": "alone on a finished catalog",
+    "differences": [
+      {
+        "kind": "requests",
+        "where": "shows/nfo",
+        "reference": "GET https://api.tvmaze.com/shows/4003/cast [Accept: application/json] -> 200",
+        "candidate": "(nothing)"
+      },
+      {
+        "kind": "rows of attempts",
+        "where": "\"media/shows\" \"series:tvdb:800003\" \"credits\"",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "rows of attempts",
+        "where": "\"media/shows\" \"series:tvdb:800003\" \"keywords\"",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "rows of attempts",
+        "where": "\"media/shows\" \"series:tvdb:800003\" \"rating.imdb\"",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "rows of attempts",
+        "where": "\"media/shows\" \"series:tvdb:800003\" \"rating.metacritic\"",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "rows of attempts",
+        "where": "\"media/shows\" \"series:tvdb:800003\" \"rating.rottentomatoes\"",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "rows of attempts",
+        "where": "\"media/shows\" \"series:tvdb:800003\" \"rating.tmdb\"",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "rows of credits",
+        "where": "\"media/shows\" \"series:tvdb:800003\" 0",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "rows of credits",
+        "where": "\"media/shows\" \"series:tvdb:800003\" 1",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "rows of credits",
+        "where": "\"media/shows\" \"series:tvdb:800003\" 2",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "rows of credits",
+        "where": "\"media/shows\" \"series:tvdb:800003\" 3",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "rows of credits",
+        "where": "\"media/shows\" \"series:tvdb:800003\" 4",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/shows\" \"enrich\" \"shows-walk-edwol75t6o00-again\" \"nfo\" 1893553445 \"attempts\" \"fact=credits,result=found\"",
+        "reference": "real 5",
+        "candidate": "real 4"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/shows\" \"enrich\" \"shows-walk-edwol75t6o00-again\" \"nfo\" 1893553445 \"attempts\" \"fact=keywords,result=nothing\"",
+        "reference": "real 3",
+        "candidate": "real 2"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/shows\" \"enrich\" \"shows-walk-edwol75t6o00-again\" \"nfo\" 1893553445 \"attempts\" \"fact=rating.imdb,result=nothing\"",
+        "reference": "real 9",
+        "candidate": "real 8"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/shows\" \"enrich\" \"shows-walk-edwol75t6o00-again\" \"nfo\" 1893553445 \"attempts\" \"fact=rating.metacritic,result=nothing\"",
+        "reference": "real 5",
+        "candidate": "real 4"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/shows\" \"enrich\" \"shows-walk-edwol75t6o00-again\" \"nfo\" 1893553445 \"attempts\" \"fact=rating.rottentomatoes,result=nothing\"",
+        "reference": "real 5",
+        "candidate": "real 4"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/shows\" \"enrich\" \"shows-walk-edwol75t6o00-again\" \"nfo\" 1893553445 \"attempts\" \"fact=rating.tmdb,result=nothing\"",
+        "reference": "real 3",
+        "candidate": "real 2"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/shows\" \"enrich\" \"shows-walk-edwol75t6o00-again\" \"nfo\" 1893553445 \"provider_requests\" \"provider=tvmaze,status=2xx\"",
+        "reference": "real 10",
+        "candidate": "real 9"
+      }
+    ]
+  },
+  {
+    "reason": "The identity.yaml of the title is not valid YAML. Go handles the title, leaves no row for it in the catalog, and asks the providers again in the same container. Rust asks once, and keeps the rows until the next walk.",
+    "library": "unreadable",
+    "containers": [
+      "shows/trailer"
+    ],
+    "in": "alone on a finished catalog",
+    "differences": [
+      {
+        "kind": "requests",
+        "where": "shows/trailer",
+        "reference": "GET https://archive.org/advancedsearch.php?fl[]=identifier,title,year,date,licenseurl,mediatype&output=json&q=collection:movie_trailers AND title:(\"2047\")&rows=20 [Accept: application/json] -> 200",
+        "candidate": "(nothing)"
+      },
+      {
+        "kind": "requests",
+        "where": "shows/trailer",
+        "reference": "GET https://peertube.example/api/v1/search/videos?count=20&search=2047&sort=-publishedAt [Accept: application/json] -> 200",
+        "candidate": "(nothing)"
+      },
+      {
+        "kind": "rows of attempts",
+        "where": "\"media/shows\" \"series:tvdb:800003\" \"trailer\"",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/shows\" \"enrich\" \"shows-walk-edwol75t6o00-again\" \"trailer\" 1893553445 \"attempts\" \"fact=trailer,result=nothing\"",
+        "reference": "real 5",
+        "candidate": "real 4"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/shows\" \"enrich\" \"shows-walk-edwol75t6o00-again\" \"trailer\" 1893553445 \"provider_requests\" \"provider=archive,status=2xx\"",
+        "reference": "real 5",
+        "candidate": "real 4"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/shows\" \"enrich\" \"shows-walk-edwol75t6o00-again\" \"trailer\" 1893553445 \"provider_requests\" \"provider=peertube,status=2xx\"",
+        "reference": "real 5",
+        "candidate": "real 4"
+      }
+    ]
+  },
+  {
+    "reason": "The counts of files, rows, and work that follow from the files with a name that is not UTF-8, which Rust leaves out.",
+    "containers": [
+      "films/arrival"
+    ],
+    "without": [
+      "films/scan"
+    ],
+    "in": "reference after candidate",
+    "differences": [
+      {
+        "kind": "rows of tallies",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"arrival\" 1893553445 \"attempts\" \"fact=arrival,result=found\"",
+        "reference": "(nothing)"
+      }
+    ]
+  },
+  {
+    "reason": "The counts of files, rows, and work that follow from the files with a name that is not UTF-8, which Rust leaves out.",
+    "containers": [
+      "films/identity"
+    ],
+    "without": [
+      "films/scan"
+    ],
+    "differences": [
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"identity\" 1893553445 \"attempts\" \"fact=identity,result=nothing\"",
+        "reference": "real 14",
+        "candidate": "real 13"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00\" \"identity\" 1893553445 \"provider_requests\" \"provider=tmdb,status=2xx\"",
+        "reference": "real 115",
+        "candidate": "real 112"
+      }
+    ]
+  },
+  {
+    "reason": "The counts of files, rows, and work that follow from the files with a name that is not UTF-8, which Rust leaves out.",
+    "containers": [
+      "films/identity"
+    ],
+    "without": [
+      "films/scan"
+    ],
+    "in": "reference after candidate",
+    "differences": [
+      {
+        "kind": "requests",
+        "where": "films/identity",
+        "reference": "(nothing)",
+        "candidate": "GET https://api.themoviedb.org/3/search/movie?query=夜の灯台&year=1965 [Authorization: Bearer secret-of-tmdb, Accept: application/json] -> 200"
+      },
+      {
+        "kind": "requests",
+        "where": "films/identity",
+        "reference": "(nothing)",
+        "candidate": "GET https://api.themoviedb.org/3/movie/1004/external_ids [Authorization: Bearer secret-of-tmdb, Accept: application/json] -> 200"
+      },
+      {
+        "kind": "requests",
+        "where": "films/identity",
+        "reference": "(nothing)",
+        "candidate": "GET https://api.themoviedb.org/3/search/movie?query=The Forgotten Almanac II&year=1943 [Authorization: Bearer secret-of-tmdb, Accept: application/json] -> 200"
+      },
+      {
+        "kind": "requests",
+        "where": "films/identity",
+        "reference": "(nothing)",
+        "candidate": "GET https://api.themoviedb.org/3/movie/1034/external_ids [Authorization: Bearer secret-of-tmdb, Accept: application/json] -> 200"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"identity\" 1893553445 \"attempts\" \"fact=identity,result=found\"",
+        "reference": "real 19",
+        "candidate": "real 38"
+      },
+      {
+        "kind": "rows of tallies",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"identity\" 1893553445 \"attempts\" \"fact=identity,result=nothing\"",
+        "reference": "(nothing)"
+      },
+      {
+        "kind": "tallies.value",
+        "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"identity\" 1893553445 \"provider_requests\" \"provider=tmdb,status=2xx\"",
+        "reference": "real 4",
+        "candidate": "real 11"
+      }
+    ]
+  },
+  {
+    "reason": "Go takes the titles of the library one more time, because it gets another result for the film with a name that is not UTF-8. Each time, both programs write or remove default=\"true\" in the .nfo files of the titles that have an id.",
+    "containers": [
+      "films/identity"
+    ],
+    "without": [
+      "films/scan"
+    ],
+    "in": "reference after candidate",
+    "differences": [
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"2047 (1931)/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Action & Adventure/Crimson Monsoon in Exile [1970]/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Action & Adventure/Ж [1955]/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Borrowed.Telegraph.-.Redux.47.1945.1080p.BluRay.x264-GROUP/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Forgotten.Ledger's.Wake.2020.1080p.BluRay.x264-GROUP/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Ninth Lighthouse (2014)/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Restless.Pharmacy,.Actually.1943.1080p.BluRay.x264-GROUP/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Salted Archive 40 (1939) [imdbid-tt9000040]/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Sets/Quarry Collection/100% Wolf & <Daughter> (2020)/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Sets/Quarry Collection/Ends with a Dot. (1937)/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Sets/Quarry Collection/منارة المساء (1971)/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Straße der Uhren (2011)/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"The Forgotten Almanac II (1943)/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"The Gilded Ledger & Sons (1989)/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Zero\\u200bWidth (2014) [imdbid-tt9000031]/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"ǅungla (1998)/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Полночный паром/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"夜の灯台 (1965) [imdbid-tt9000004]/movie.nfo\""
+      },
+      {
+        "kind": "files.size_bytes",
+        "where": "\"media/films\" \"Ｗｉｄｅ Ｌｅｔｔｅｒｓ (1957) [imdbid-tt9000022]/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/2047 (1931)/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Action & Adventure/Crimson Monsoon in Exile [1970]/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Action & Adventure/Ж [1955]/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Borrowed.Telegraph.-.Redux.47.1945.1080p.BluRay.x264-GROUP/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Forgotten.Ledger's.Wake.2020.1080p.BluRay.x264-GROUP/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Ninth Lighthouse (2014)/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Restless.Pharmacy,.Actually.1943.1080p.BluRay.x264-GROUP/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Salted Archive 40 (1939) [imdbid-tt9000040]/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Sets/Quarry Collection/100% Wolf & <Daughter> (2020)/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Sets/Quarry Collection/Ends with a Dot. (1937)/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Sets/Quarry Collection/منارة المساء (1971)/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Straße der Uhren (2011)/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/The Forgotten Almanac II (1943)/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/The Gilded Ledger & Sons (1989)/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Zero\\u200bWidth (2014) [imdbid-tt9000031]/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/ǅungla (1998)/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Полночный паром/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/夜の灯台 (1965) [imdbid-tt9000004]/movie.nfo\""
+      },
+      {
+        "kind": "bytes of files",
+        "where": "\"media/films/Ｗｉｄｅ Ｌｅｔｔｅｒｓ (1957) [imdbid-tt9000022]/movie.nfo\""
+      }
+    ]
   }
 ]
