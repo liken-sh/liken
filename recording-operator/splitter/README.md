@@ -246,9 +246,13 @@ or to the image, run the smoke check by hand. It plays 40 seconds of noise
 through the splitter in a PipeWire of its own, with a model whose parts are known
 shares of the song, and compares every sample. Then it kills the splitter four
 times while the recorder records the same `Source`, and checks that the recording
-has no gap. It can't reach a sound card:
+has no gap. It can't reach a sound card. The image `recorder-smoke` has `pw-cat`,
+which plays and records the noise:
 
 ```sh
-docker buildx bake recording-operator-splitter recording-operator-recorder --load
-recording-operator/splitter/smoke/run.sh <splitter image> <recorder image> <audio-operator image>
+docker buildx bake recording-operator-splitter recording-operator-recorder audio-operator --load
+docker buildx bake recording-operator-recorder --load \
+  --set recording-operator-recorder.target=smoke \
+  --set recording-operator-recorder.tags=recorder-smoke
+recording-operator/splitter/smoke/run.sh <splitter image> <recorder image> recorder-smoke <audio-operator image>
 ```

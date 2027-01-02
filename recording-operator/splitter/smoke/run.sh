@@ -3,11 +3,13 @@
 # comes back with it. Then it kills the splitter again and again while the
 # recorder records the same Source, and checks that the recording has no gap.
 #
-# Usage: run.sh <splitter image> <recorder image> <audio-operator image>
+# Usage: run.sh <splitter image> <recorder image> <smoke image> <audio-operator image>
 #
 #   <splitter image>        built from the target recording-operator-splitter
 #   <recorder image>        built from the target recording-operator-recorder
-#   <audio-operator image>  the PipeWire and WirePlumber daemons, and pw-cat
+#   <smoke image>           built from the target smoke of ../../recorder/Dockerfile,
+#                           which has pw-cat. ../../recorder/README.md says how
+#   <audio-operator image>  the PipeWire and WirePlumber daemons, and pw-cli
 #
 # Run this by hand after a change to src/client.rs, ../playback, src/engine.rs,
 # or the image. No test in `cargo test` covers them. It needs docker, curl, jq, and
@@ -26,7 +28,8 @@ export LC_ALL=C
 
 splitter=$1
 recorder=$2
-daemons=$3
+smoke=$3
+daemons=$4
 here=$(cd "$(dirname "$0")" && pwd)
 
 # Fails when the image lacks the license notices of the third-party
@@ -87,7 +90,7 @@ cat_pipewire() {
   channels=$2
   properties=$3
   shift 3
-  start "$name" --user "$(id -u):$(id -g)" --entrypoint /usr/bin/pw-cat "$daemons" \
+  start "$name" --user "$(id -u):$(id -g)" --entrypoint /usr/bin/pw-cat "$smoke" \
     --raw --format f32 --rate 48000 --channels "$channels" \
     --channel-map "$(cut -d , -f "1-$channels" <<< "$positions")" -P "$properties" "$@"
 }

@@ -894,8 +894,9 @@ docker buildx bake audio-operator recording-operator-recorder --load
 
 The script's third argument is the `audio-operator` image, because the
 recorder's own image has only PipeWire's client library. The `smoke`
-stage of the `Dockerfile` has the program that plays the signal. Build it
-with the same contexts and arguments as the `recorder` stage:
+stage of the `Dockerfile` has the program that plays the signal, the virtual
+mixer, and `pw-cat`. Build it with the same contexts and arguments as the
+`recorder` stage:
 
 ```sh
 docker buildx bake recording-operator-recorder --load \

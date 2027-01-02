@@ -117,8 +117,8 @@ USER 1000:1000
 RUN ["/recorder", "--help"]
 ENTRYPOINT ["/recorder"]
 
-# The virtual source and the virtual mixer of the smoke checks, on the recorder's image so that
-# it uses the same client library. No release publishes this stage.
+# The virtual source and the virtual mixer of the smoke checks. The stage smoke has them on the
+# recorder's image, so that they use the same client library. No release publishes that stage.
 FROM build AS build-smoke
 COPY smoke/signal.rs smoke/mixer.rs smoke/slow_disk.c smoke/
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
@@ -128,10 +128,15 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     && cp target/release/examples/signal target/release/examples/mixer / \
     && cc -shared -fPIC -O2 -Wall -Werror -o /slow_disk.so smoke/slow_disk.c
 
+# The smoke checks play and record files with pw-cat, which needs libsndfile
+# and its codecs. The mixer mixes several streams, and libpipewire needs the
+# plugin audiomixer for that. Without it, only the first stream is heard. No
+# program of the recorder has more than one link to a port.
+FROM closure AS closure-smoke
+RUN . /closure.sh \
+    && collect /out "/usr/bin/pw-cat $lib/spa-0.2/audiomixer/libspa-audiomixer.so" ""
+
 FROM recorder AS smoke
-# The mixer mixes several streams, and libpipewire needs this plugin for that.
-# Without it, only the first stream is heard. No program of the recorder has
-# more than one link to a port.
-COPY --from=closure /usr/lib/x86_64-linux-gnu/spa-0.2/audiomixer /usr/lib/x86_64-linux-gnu/spa-0.2/audiomixer
+COPY --from=closure-smoke /out /
 COPY --from=build-smoke /signal /mixer /slow_disk.so /
 ENTRYPOINT ["/signal"]

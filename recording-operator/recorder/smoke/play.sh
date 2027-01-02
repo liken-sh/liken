@@ -6,7 +6,7 @@
 # Usage: play.sh <recorder image> <smoke image> <audio-operator image>
 #
 #   <recorder image>        built from the target recording-operator-recorder
-#   <smoke image>           built from the target smoke, which has the mixer
+#   <smoke image>           built from the target smoke, which has the mixer and pw-cat
 #   <audio-operator image>  the PipeWire and WirePlumber daemons, and pw-cli
 #
 # Run this by hand after a change to src/player/, to ../playback, or to the
@@ -206,7 +206,7 @@ with open(sys.argv[1], "wb") as song:
         song.write(frames.tobytes())
 ' "$work/song"
 channels=$(seq -s , -f 'AUX%g' 0 17)
-start song --user "$(id -u):$(id -g)" --entrypoint /usr/bin/pw-cat "$daemons" \
+start song --user "$(id -u):$(id -g)" --entrypoint /usr/bin/pw-cat "$smoke" \
   --playback --raw --format f32 --rate 48000 --channels 18 --channel-map "$channels" \
   -P '{ stream.dont-remix = true }' --target smoke-mixer /work/song
 sleep 1
