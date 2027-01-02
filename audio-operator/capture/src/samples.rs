@@ -8,6 +8,7 @@
 use crate::graph::Found;
 use bytes::Bytes;
 use rustix::event::{EventfdFlags, eventfd};
+use std::collections::VecDeque;
 use std::io;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -16,6 +17,9 @@ use tokio::sync::Notify;
 
 /// How much sound waits for a slow client, in seconds.
 const HELD: usize = 2;
+
+/// The most bytes that go to the client at a time.
+pub const PIECE: usize = 32 << 10;
 
 /// The part of the sound that the client asked for.
 #[derive(Clone, Copy, Debug)]
@@ -26,9 +30,40 @@ pub struct Span {
     pub length: Option<Duration>,
 }
 
+/// The samples that wait for the client, in pieces of at most [`PIECE`] bytes. So what the client
+/// takes makes room a little at a time, and only a few pieces are on their way to it.
+#[derive(Debug, Default)]
+struct Held {
+    pieces: VecDeque<Vec<u8>>,
+    size: usize,
+}
+
+impl Held {
+    fn add(&mut self, mut block: &[u8]) {
+        self.size += block.len();
+        while !block.is_empty() {
+            if self.pieces.back().is_none_or(|last| last.len() == PIECE) {
+                self.pieces.push_back(Vec::new());
+            }
+            let Some(last) = self.pieces.back_mut() else {
+                return;
+            };
+            let (now, later) = block.split_at(block.len().min(PIECE - last.len()));
+            last.extend_from_slice(now);
+            block = later;
+        }
+    }
+
+    fn take(&mut self) -> Option<Vec<u8>> {
+        let piece = self.pieces.pop_front()?;
+        self.size -= piece.len();
+        Some(piece)
+    }
+}
+
 #[derive(Debug, Default)]
 struct State {
-    held: Vec<u8>,
+    held: Held,
     /// The thread adds nothing more.
     is_over: bool,
     /// The whole span was in the samples.
@@ -107,11 +142,11 @@ impl Writer {
             Some(left) => &block[..block.len().min(usize::try_from(left).unwrap_or(usize::MAX))],
             None => block,
         };
-        if state.held.len() + wanted.len() > self.capacity {
+        if state.held.size + wanted.len() > self.capacity {
             state.lost += wanted.len() as u64;
             return true;
         }
-        state.held.extend_from_slice(wanted);
+        state.held.add(wanted);
         if let Some(left) = &mut self.left {
             *left -= wanted.len() as u64;
             state.is_whole = *left == 0;
@@ -141,8 +176,8 @@ impl Reader {
         loop {
             {
                 let mut state = self.0.state();
-                if !state.held.is_empty() {
-                    return Some(std::mem::take(&mut state.held).into());
+                if let Some(piece) = state.held.take() {
+                    return Some(piece.into());
                 }
                 if state.is_over || state.is_whole {
                     return None;
@@ -156,7 +191,7 @@ impl Reader {
     pub fn account(&self) -> Account {
         let state = self.0.state();
         Account {
-            is_whole: state.is_whole && state.held.is_empty(),
+            is_whole: state.is_whole && state.held.size == 0,
             discarded: state.discarded,
             lost: state.lost,
         }
@@ -252,6 +287,33 @@ mod tests {
         assert_eq!(reader.account().lost, 4000);
         assert!(writer.push_at(now, &[9; 4]));
         assert_eq!(reader.next().await.expect("samples"), [9; 4].as_slice());
+    }
+
+    #[tokio::test]
+    async fn a_large_block_arrives_in_small_pieces() {
+        let (mut writer, mut reader, _) = open(Duration::ZERO, None);
+        writer.capacity = 4 * PIECE;
+        let block: Vec<u8> = (0..3 * PIECE + 4).map(|at| at as u8).collect();
+        assert!(writer.push(&block));
+        drop(writer);
+        let mut read = Vec::new();
+        while let Some(piece) = reader.next().await {
+            assert!(piece.len() <= PIECE, "a piece has {} bytes", piece.len());
+            read.extend_from_slice(&piece);
+        }
+        assert!(read == block, "other bytes arrived");
+    }
+
+    #[tokio::test]
+    async fn a_piece_that_the_client_takes_makes_room_for_no_more_than_itself() {
+        let (mut writer, mut reader, _) = open(Duration::ZERO, None);
+        writer.capacity = 4 * PIECE;
+        assert!(writer.push(&vec![1; 4 * PIECE]));
+        reader.next().await.expect("a piece");
+        assert!(writer.push(&vec![2; 2 * PIECE]));
+        assert_eq!(reader.account().lost, 2 * PIECE as u64);
+        assert!(writer.push(&vec![3; PIECE]));
+        assert_eq!(reader.account().lost, 2 * PIECE as u64);
     }
 
     #[tokio::test]

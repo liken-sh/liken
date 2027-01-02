@@ -7,7 +7,7 @@ use crate::log;
 use crate::metrics::Cause;
 use crate::recorder::{Fault, Job, Recording};
 use crate::request::Request;
-use crate::samples::{self, Account, Reader, Span};
+use crate::samples::{self, Account, PIECE, Reader, Span};
 use crate::server::{Body, Server};
 use crate::wav;
 use bytes::Bytes;
@@ -20,9 +20,6 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::{ChildStdin, ChildStdout};
 use tokio::sync::{OwnedSemaphorePermit, mpsc, oneshot};
 use tokio::task::{JoinHandle, spawn_blocking};
-
-/// How much of the output of an encoder goes to the client at a time.
-const PIECE: usize = 32 << 10;
 
 /// The part of a body that the client gets next, or the error that breaks the response off.
 pub type Piece = io::Result<Bytes>;

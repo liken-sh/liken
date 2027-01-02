@@ -2774,7 +2774,7 @@
             }
           }
         },
-        "description": "The capture pod returned a response that is not HTTP, or an error response that is not a problem document."
+        "description": "The capture pod returned a response that is not HTTP, or an error response that this API cannot read."
       },
       "badRequest": {
         "content": {

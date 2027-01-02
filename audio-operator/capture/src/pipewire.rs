@@ -42,9 +42,6 @@ const ANSWERS_WITHIN: Duration = Duration::from_secs(10);
 /// How long WirePlumber can take to link the stream.
 const LINKS_WITHIN: Duration = Duration::from_secs(3);
 
-/// The errno on the core object when the daemon has closed the connection.
-const EPIPE: i32 = 32;
-
 /// The PipeWire of this node, at the socket that the environment names.
 pub struct PipeWire;
 
@@ -116,10 +113,11 @@ impl<'a> Connection<'a> {
             })
             .error({
                 let news = news.clone();
-                move |id, _, result, message| {
-                    // An error on another object needs no answer. A node that doesn't play has no
-                    // format, and an error of the stream is in the stream's state.
-                    if id == PW_ID_CORE && result == -EPIPE {
+                move |id, _, _, message| {
+                    // An error on the core object is one of the connection. An error on another
+                    // object needs no answer: a node that doesn't play has no format, and an error
+                    // of the stream is in the stream's state.
+                    if id == PW_ID_CORE {
                         news.closed.replace(Some(message.to_string()));
                     }
                 }

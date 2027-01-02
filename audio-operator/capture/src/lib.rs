@@ -68,6 +68,8 @@ pub async fn serve(settings: Settings, captures: TcpListener, probes: TcpListene
                 async move { Ok::<_, Infallible>(answer.await) }
             });
             let _ = http1::Builder::new()
+                // Without a limit, 400 KB of a slow client wait here too.
+                .max_buf_size(2 * samples::PIECE)
                 .timer(TokioTimer::new())
                 .header_read_timeout(IDLE)
                 .serve_connection(TokioIo::new(stream), service)

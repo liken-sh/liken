@@ -11,10 +11,11 @@ that the offset is added so that a tap that starts with a discard is
 not cut off before the container responds.
 
 The capture container sends its headers before the discard ends.
-`stream` in `tap.go` sends them after `confirm` and before the first
-sample of the span, and
-`TestTheContainerSendsItsHeadersBeforeTheDiscardIsOver` in
-`capture_test.go` checks it. So the offset does not delay the headers,
+`run` in `capture/src/tap.rs` sends them when the stream has its link,
+and before the first sample of the span.
+`a_client_that_leaves_before_the_begin_ends_the_recording` in
+`capture/src/server/tests.rs` gets a `200` for a tap that begins 60 s
+later. So the offset does not delay the headers,
 and it only lengthens the wait for a container that sends none. A tap
 with the largest offset that the API accepts, `captureBeginMax`, 60 s,
 waits 70 s before the caller gets a 504.
@@ -37,6 +38,6 @@ The test is not in the tree, because a failing test cannot land on
 Should a capture container that sends no headers fail after 10 s for
 every tap, or after 10 s plus the begin offset, as today? Keeping the
 offset needs a case in which the container waits for audio before it
-sends headers. `confirm` waits for
-the link to the node before the headers, so a slow link is a
-candidate, but that wait does not depend on the offset.
+sends headers. It waits up to 3 s for the link to the node before the
+headers, so a slow link is a candidate, but that wait does not depend
+on the offset.

@@ -6,7 +6,7 @@ package main
 //
 // This registry holds only the API container's series. The capture
 // containers serve their own audio_capture_* series from
-// capturemetrics.go, so a tap is not counted twice.
+// capture/src/metrics.rs, so a tap is not counted twice.
 
 import (
 	"fmt"

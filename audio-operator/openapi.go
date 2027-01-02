@@ -425,7 +425,7 @@ func openAPIResponses() map[string]any {
 		"notModified": "`If-None-Match` matches the `ETag` of this document.",
 		"wrongTarget": "The tap connected to a node other than the one that the request asked for.",
 		"badGateway": "The capture pod returned a response that is not HTTP, or an " +
-			"error response that is not a problem document.",
+			"error response that this API cannot read.",
 		"unavailable": "The API could not read the `Sink` or `Source` from the API server, " +
 			"the node has no Ready capture pod, or the capture pod is at its tap limit, " +
 			"refused the connection or this API's leaf, has no leaf for its node that " +

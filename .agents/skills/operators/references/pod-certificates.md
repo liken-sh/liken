@@ -341,13 +341,20 @@ in the current pools.
 A server that accepts only one caller, such as a capture server that
 accepts only its API, requires a certificate with
 `RequireAndVerifyClientCert`, and in `VerifyConnection` accepts only a
-leaf whose URI SAN is that caller's.
+leaf whose URI SAN is that caller's. The Rust crate `podtls` does this
+for a server in Rust.
 
 ## `podtls`
 
 `kubernetes/podtls` builds the TLS configuration of a Go program that
 uses a pod's certificate. It links no `k8s.io` package, so a small
-program such as a capture server can use it.
+program can use it.
+
+The same directory has the Rust crate `podtls`, which the capture
+servers use. It is the server of a connection with one caller. Its
+settings are fixed, and it also reads the files of the pod again at each
+handshake. An API dials such a server with `DefaultSettings`, which are
+the same. The list below is about the Go package.
 
 - `ReadSettings` reads `TLS_MIN_VERSION` and
   `TLS_KEY_EXCHANGE_GROUPS`. The default is TLS 1.3 with

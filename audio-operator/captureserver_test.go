@@ -401,3 +401,34 @@ func TestADeviceThatGoesAwayBreaksTheBodyOff(t *testing.T) {
 		t.Errorf("the metrics are %v, want a failure", series)
 	}
 }
+
+// A connection to PipeWire that breaks is a failed graph read at once, and
+// not a wait for an answer that can't come. The stand-in for PipeWire
+// answers with a message that the protocol doesn't allow.
+func TestAConnectionThatBreaksEndsTheRequestAtOnce(t *testing.T) {
+	scene := t.TempDir()
+	socket, err := net.Listen("unix", filepath.Join(scene, "pipewire-0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = socket.Close() })
+	go func() {
+		for {
+			connection, err := socket.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = connection.Write(bytes.Repeat([]byte{0xff}, 16))
+			// The connection stays open, so that only the message breaks it.
+			t.Cleanup(func() { _ = connection.Close() })
+		}
+	}()
+	run := runCaptureServer(t, scene, os.Getenv("PATH"))
+
+	response := run.api.call(t, http.MethodGet, "/v1/audio/sinks/kitchen/audio.wav?t=,1", nil)
+
+	body, _ := io.ReadAll(response.Body)
+	if response.StatusCode != http.StatusServiceUnavailable || strings.Contains(string(body), "no answer within") {
+		t.Errorf("the API answered %s: %s, want a 503 for the broken connection", response.Status, body)
+	}
+}

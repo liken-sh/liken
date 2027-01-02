@@ -388,7 +388,7 @@ extension routes, with their URLs (RFC 9110 section 15.5.7).
 | `406` | `Accept` excludes every representation the route can serve | `application/problem+json` with `acceptable` | RFC 9110 sections 12.5.1 and 15.5.7 |
 | `409` | the object is away, which means it has no `status.node`. `detail` tells you to power on or connect the device | `application/problem+json`, type `away` | RFC 9110 section 15.5.10 |
 | `500` | the tap connected to a node other than the one that you asked for | `application/problem+json`, type `wrong-target` | RFC 9110 section 15.6.1 |
-| `502` | the capture pod returned a response that is not HTTP, or an error response that is not a problem document | `application/problem+json` | RFC 9110 section 15.6.3 |
+| `502` | the capture pod returned a response that is not HTTP, or an error response that this API cannot read | `application/problem+json` | RFC 9110 section 15.6.3 |
 | `503` | the API could not read the object from the API server, the node has no Ready capture pod, the capture pod is at its tap limit, refused the connection, presented a leaf that does not name its node, or could not read the PipeWire graph, or PipeWire refused the recording | `Retry-After: 5`, `application/problem+json` | RFC 9110 sections 15.6.4 and 10.2.3 |
 | `504` | the capture pod sent no response headers within the header timeout | `application/problem+json` | RFC 9110 section 15.6.5 |
 
