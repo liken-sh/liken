@@ -17,7 +17,7 @@
 .DELETE_ON_ERROR:
 
 .PHONY: test
-test: test-go test-media-browser test-nfo test-progress test-container test-programs test-docs
+test: test-go test-media-browser test-nfo test-progress test-container test-programs test-volume test-docs
 
 # One run of the tests gives both the race check and the coverage
 # profile, because -race with -covermode=atomic does both.
@@ -70,6 +70,10 @@ test-container:
 .PHONY: test-programs
 test-programs:
 	$(MAKE) -C programs test
+
+.PHONY: test-volume
+test-volume:
+	$(MAKE) -C volume test
 
 .PHONY: test-docs
 test-docs:

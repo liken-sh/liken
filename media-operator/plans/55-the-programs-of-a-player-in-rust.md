@@ -1,7 +1,6 @@
 # 55, The programs of a player in Rust
 
-Proposed on 2027-01-02. The three programs and their crates are built, and what only hardware
-shows is open (see [Proof](#proof)). This is the part of `media-operator` in [root plan
+Proposed on 2027-01-02. Partly built: `player` has moved. This is the part of `media-operator` in [root plan
 112](../../plans/112-go-for-the-operators-and-rust-for-their-programs.md), and it designs the crates
 `mqtt-client`, `evdev`, and `progress-clock`, which other components use too.
 

@@ -1,6 +1,6 @@
 # 112, Go for the operators and Rust for their programs
 
-Proposed on 2027-01-02. Nothing is built. [Root plan 111](completed/111-the-studio-in-rust.md) gave
+Proposed on 2027-01-02. Partly built: the plans in the table below say which programs have moved. [Root plan 111](completed/111-the-studio-in-rust.md) gave
 each language one job in the studio. This plan does the same for the rest of `liken`.
 
 ## The problem
