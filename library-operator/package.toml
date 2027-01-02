@@ -47,6 +47,15 @@ coverage = ["coverage-media-browser.xml"]
 # the rule's cases from this one file, so a change to it runs both.
 reads = ["media-operator/testdata/subtitle-rule.json"]
 
+# `progress`, the messages and the rules about what people watched, which the
+# recorder and the media browser link.
+[[jobs]]
+name = "rust-progress"
+toolchain = "rust"
+dir = "progress"
+run = "make test"
+coverage = ["coverage-progress.xml"]
+
 # `appearances`, the tool that finds the credited people on screen. Its
 # unit tests load no model, so the job needs no OpenVINO and no GPU.
 # The crate has no coverage floor yet.

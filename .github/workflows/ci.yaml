@@ -287,6 +287,7 @@ jobs:
             --skip midi-operator/
             --skip people-operator/
             --skip per-node-csi-driver/
+            --skip progress-clock/
             --skip studio-operator/
             --skip recording-operator/
             --skip celestial/star-catalog/
@@ -1709,6 +1710,21 @@ jobs:
       security-events: write
       id-token: write
 
+  progress-clock:
+    needs: [plan]
+    if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['progress-clock'].check }}
+    uses: ./.github/workflows/component-progress-clock.yaml
+    with:
+      stage: check
+      dryrun: ${{ fromJSON(needs.plan.outputs.components)['progress-clock'].dryrun }}
+      version: ${{ fromJSON(needs.plan.outputs.components)['progress-clock'].version }}
+      publish: ${{ fromJSON(needs.plan.outputs.components)['progress-clock'].publish }}
+      jobs: ${{ toJSON(fromJSON(needs.plan.outputs.components)['progress-clock'].jobs) }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+
   studio-operator:
     needs: [plan]
     if: ${{ !failure() && !cancelled() && fromJSON(needs.plan.outputs.components)['studio-operator'].check }}
@@ -1873,7 +1889,7 @@ jobs:
   # and not for the publish jobs, and it deploys while they run. This
   # job builds the tree and uploads it, and site-deploy deploys it.
   site:
-    needs: [plan, kubernetes, notices, toolchains, trust, indi, sky, vulkan, weston, observatory-operator, plate-solver, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, fonts, git-csi-driver, htdemucs, media-screen, mqtt-operator, sqlite-operator, library-operator, liken, mpv, media-operator, midi-operator, people-operator, per-node-csi-driver, studio-operator, recording-operator, star-catalog, theater-operator]
+    needs: [plan, kubernetes, notices, toolchains, trust, indi, sky, vulkan, weston, observatory-operator, plate-solver, astrophotography-operator, audio-operator, userland, bluetooth-operator, brand, ci, vaapi, ffmpeg, display-operator, equipment-operator, firmware-operator, fonts, git-csi-driver, htdemucs, media-screen, mqtt-operator, sqlite-operator, library-operator, liken, mpv, media-operator, midi-operator, people-operator, per-node-csi-driver, progress-clock, studio-operator, recording-operator, star-catalog, theater-operator]
     if: ${{ !failure() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH == 'true' && needs.plan.outputs.site == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
@@ -2050,6 +2066,12 @@ jobs:
           path: library-operator
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['library-operator'].check && contains(fromJSON(needs.plan.outputs.components)['library-operator'].jobs, 'rust-progress') }}
+        with:
+          name: coverage-library-operator-rust-progress
+          path: library-operator
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['liken'].check && contains(fromJSON(needs.plan.outputs.components)['liken'].jobs, 'go') }}
         with:
           name: coverage-liken-go
@@ -2132,6 +2154,12 @@ jobs:
         with:
           name: coverage-per-node-csi-driver-go
           path: per-node-csi-driver
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ fromJSON(needs.plan.outputs.components)['progress-clock'].check && contains(fromJSON(needs.plan.outputs.components)['progress-clock'].jobs, 'rust') }}
+        with:
+          name: coverage-progress-clock-rust
+          path: progress-clock
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: ${{ fromJSON(needs.plan.outputs.components)['studio-operator'].check && contains(fromJSON(needs.plan.outputs.components)['studio-operator'].jobs, 'go') }}
@@ -2345,7 +2373,7 @@ jobs:
   # component and its version at this tag, whether this tag published
   # it or an earlier one did.
   record:
-    needs: [plan, kubernetes, notices, toolchains, trust, trust-publish, indi, indi-publish, sky, sky-publish, vulkan, vulkan-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, plate-solver, plate-solver-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, fonts, fonts-publish, git-csi-driver, git-csi-driver-publish, htdemucs, htdemucs-publish, media-screen, mqtt-operator, mqtt-operator-publish, sqlite-operator, sqlite-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, midi-operator, midi-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, studio-operator, studio-operator-publish, recording-operator, recording-operator-publish, star-catalog, star-catalog-publish, theater-operator, theater-operator-publish]
+    needs: [plan, kubernetes, notices, toolchains, trust, trust-publish, indi, indi-publish, sky, sky-publish, vulkan, vulkan-publish, weston, weston-publish, observatory-operator, observatory-operator-publish, plate-solver, plate-solver-publish, astrophotography-operator, astrophotography-operator-publish, audio-operator, audio-operator-publish, userland, bluetooth-operator, bluetooth-operator-publish, brand, ci, vaapi, vaapi-publish, ffmpeg, ffmpeg-publish, display-operator, display-operator-publish, equipment-operator, equipment-operator-publish, firmware-operator, firmware-operator-publish, fonts, fonts-publish, git-csi-driver, git-csi-driver-publish, htdemucs, htdemucs-publish, media-screen, mqtt-operator, mqtt-operator-publish, sqlite-operator, sqlite-operator-publish, library-operator, library-operator-publish, liken, liken-publish, mpv, mpv-publish, media-operator, media-operator-publish, midi-operator, midi-operator-publish, people-operator, people-operator-publish, per-node-csi-driver, per-node-csi-driver-publish, progress-clock, studio-operator, studio-operator-publish, recording-operator, recording-operator-publish, star-catalog, star-catalog-publish, theater-operator, theater-operator-publish]
     if: ${{ !cancelled() && github.ref_type == 'tag' && vars.PUBLISH == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10

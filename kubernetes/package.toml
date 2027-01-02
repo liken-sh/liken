@@ -9,6 +9,12 @@ toolchain = "go"
 run = "make test"
 timeout = 15
 coverage = ["coverage.out"]
+# The cases that progressclock shares with the Rust crate progress-clock.
+reads = [
+  "progress-clock/testdata/clock.json",
+  "progress-clock/testdata/historical.json",
+  "progress-clock/testdata/versions.json",
+]
 
 [[jobs]]
 name = "prek"

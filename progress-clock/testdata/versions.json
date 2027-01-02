@@ -1,0 +1,114 @@
+[
+  {
+    "text": "",
+    "now": 1800000000000,
+    "valid": false,
+    "acceptable": false,
+    "millis": null
+  },
+  {
+    "text": "bad",
+    "now": 1800000000000,
+    "valid": false,
+    "acceptable": false,
+    "millis": null
+  },
+  {
+    "text": "00000000000000000000000000000000000000000000000000000000",
+    "now": 1800000000000,
+    "valid": true,
+    "acceptable": true,
+    "millis": 0
+  },
+  {
+    "text": "00000000000000010000000000000000000000000000000000000000",
+    "now": 1800000000000,
+    "valid": true,
+    "acceptable": true,
+    "millis": 1
+  },
+  {
+    "text": "000001a3185c50000000000000000000000000000000000000000000",
+    "now": 1800000000000,
+    "valid": true,
+    "acceptable": true,
+    "millis": 1800000000000
+  },
+  {
+    "text": "000001a31860e3e00000000000000000000000000000000000000000",
+    "now": 1800000000000,
+    "valid": true,
+    "acceptable": true,
+    "millis": 1800000300000
+  },
+  {
+    "text": "000001a31860e3e10000000000000000000000000000000000000000",
+    "now": 1800000000000,
+    "valid": true,
+    "acceptable": false,
+    "millis": 1800000300001
+  },
+  {
+    "text": "0000e677d21fdbff0000000000000000000000000000000000000000",
+    "now": 1800000000000,
+    "valid": true,
+    "acceptable": false,
+    "millis": 253402300799999
+  },
+  {
+    "text": "0000e677d21fdc000000000000000000000000000000000000000000",
+    "now": 1800000000000,
+    "valid": false,
+    "acceptable": false,
+    "millis": null
+  },
+  {
+    "text": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+    "now": 1800000000000,
+    "valid": false,
+    "acceptable": false,
+    "millis": null
+  },
+  {
+    "text": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "now": 1800000000000,
+    "valid": false,
+    "acceptable": false,
+    "millis": null
+  },
+  {
+    "text": "000001a3185c5000000000000000000000000000000000000000000",
+    "now": 1800000000000,
+    "valid": false,
+    "acceptable": false,
+    "millis": null
+  },
+  {
+    "text": "000001a3185c500000000000000000000000000000000000000000000",
+    "now": 1800000000000,
+    "valid": false,
+    "acceptable": false,
+    "millis": null
+  },
+  {
+    "text": "+00001a3185c50000000000000000000000000000000000000000000",
+    "now": 1800000000000,
+    "valid": false,
+    "acceptable": false,
+    "millis": null
+  },
+  {
+    "text": "000001a3185c50000000000000000000000000000000000000000é",
+    "now": 1800000000000,
+    "valid": false,
+    "acceptable": false,
+    "millis": null
+  },
+  {
+    "text": "0000e677d21fdbffffffffffffffffffffffffffffffffffffffffff",
+    "now": 1800000000000,
+    "valid": true,
+    "acceptable": false,
+    "millis": 253402300799999
+  }
+]

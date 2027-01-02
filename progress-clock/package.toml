@@ -1,0 +1,20 @@
+# A Rust library that publishes no output. The programs that read or write a
+# position link it by path, so each lists it in its own `components`.
+[package]
+name = "progress-clock"
+license = "MIT"
+
+[[jobs]]
+name = "rust"
+toolchain = "rust"
+run = "make test"
+coverage = ["coverage-progress-clock.xml"]
+# The order of two versions, which the Go tests of library-operator read too.
+reads = ["media-operator/testdata/progress-order.json"]
+
+# Runs the hooks of .pre-commit-config.yaml.
+[[jobs]]
+name = "prek"
+toolchain = "prek"
+# The rust job already runs `cargo fmt --check`.
+skip = ["cargo-fmt"]

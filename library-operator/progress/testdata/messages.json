@@ -1,0 +1,248 @@
+{
+  "audience": [
+    {
+      "player": ""
+    },
+    {
+      "playUID": "uid-1",
+      "attempt": 2,
+      "pod": "pod-1",
+      "player": "tv",
+      "library": "films",
+      "people": [
+        "ada",
+        "bo"
+      ],
+      "aliases": {
+        "imdb": "tt9002101",
+        "tmdb": "2101"
+      },
+      "season": 1,
+      "episode": 2,
+      "credits": [
+        {
+          "start": 5420.5,
+          "end": 5500.25
+        },
+        {
+          "end": 5500.25
+        },
+        {}
+      ]
+    }
+  ],
+  "lastStatus": [
+    {
+      "phase": "",
+      "item": 0,
+      "position": "",
+      "duration": ""
+    },
+    {
+      "positionVersion": "v1",
+      "playUID": "uid-1",
+      "attempt": 2,
+      "pod": "pod-1",
+      "phase": "Finished",
+      "item": 1,
+      "position": "1:30:00",
+      "duration": "1:30:00"
+    }
+  ],
+  "mark": [
+    {
+      "mark": "cleared",
+      "player": "",
+      "people": null,
+      "aliases": null,
+      "season": 0,
+      "episode": 0,
+      "position": 0,
+      "duration": 0,
+      "at": 0
+    },
+    {
+      "positionVersion": "v1",
+      "mark": "watched",
+      "player": "tv",
+      "people": [
+        "ada"
+      ],
+      "aliases": {
+        "imdb": "tt9002101",
+        "tmdb": "2101"
+      },
+      "season": 1,
+      "episode": 2,
+      "position": 5400,
+      "duration": 5400,
+      "at": 1790000000,
+      "episodes": [
+        {
+          "season": 1,
+          "episode": 2,
+          "position": 5400,
+          "duration": 5400
+        },
+        {
+          "mark": "cleared",
+          "season": 2,
+          "episode": 1,
+          "position": 0,
+          "duration": 60
+        }
+      ]
+    }
+  ],
+  "markRows": [
+    {
+      "press": {
+        "player": "",
+        "people": null,
+        "aliases": null,
+        "season": 0,
+        "episode": 0,
+        "position": 0,
+        "duration": 0,
+        "ended": true,
+        "at": 0
+      }
+    },
+    {
+      "press-cleared-s0002e0001": {
+        "positionVersion": "v1",
+        "player": "tv",
+        "people": [
+          "ada"
+        ],
+        "aliases": {
+          "imdb": "tt9002101",
+          "tmdb": "2101"
+        },
+        "season": 2,
+        "episode": 1,
+        "position": 0,
+        "duration": 60,
+        "ended": true,
+        "at": 1790000000
+      },
+      "press-s0001e0002": {
+        "positionVersion": "v1",
+        "player": "tv",
+        "people": [
+          "ada"
+        ],
+        "aliases": {
+          "imdb": "tt9002101",
+          "tmdb": "2101"
+        },
+        "season": 1,
+        "episode": 2,
+        "position": 5400,
+        "duration": 5400,
+        "ended": true,
+        "at": 1790000000
+      }
+    }
+  ],
+  "outside": [
+    {
+      "player": "",
+      "people": null,
+      "aliases": null,
+      "season": 0,
+      "episode": 0,
+      "position": 0,
+      "duration": 0,
+      "ended": false,
+      "at": 0
+    },
+    {
+      "positionVersion": "v1",
+      "player": "jellyfin",
+      "people": [
+        "ada"
+      ],
+      "aliases": {
+        "imdb": "tt9002101",
+        "tmdb": "2101"
+      },
+      "season": 1,
+      "episode": 2,
+      "position": 600,
+      "duration": 5400,
+      "ended": true,
+      "at": 1790000000
+    }
+  ],
+  "recorded": [
+    {
+      "item": 0,
+      "position": "",
+      "ended": false,
+      "at": ""
+    },
+    {
+      "positionVersion": "v1",
+      "playUID": "uid-1",
+      "attempt": 2,
+      "duration": "1:30:00",
+      "item": 1,
+      "position": "1:30:00",
+      "ended": true,
+      "at": "2026-01-02T03:04:05Z"
+    }
+  ],
+  "report": [
+    {
+      "item": 0,
+      "position": "",
+      "duration": ""
+    },
+    {
+      "positionVersion": "v1",
+      "playUID": "uid-1",
+      "attempt": 2,
+      "pod": "pod-1",
+      "item": 1,
+      "position": "0:10:00",
+      "duration": "1:30:00"
+    }
+  ],
+  "storeReport": [
+    {
+      "database": "",
+      "waitsForImport": false
+    },
+    {
+      "database": "house-progress",
+      "waitsForImport": true
+    }
+  ],
+  "topics": {
+    "audience": "liken/library/plays/den/film/audience",
+    "availability": "liken/library/progress/den/availability",
+    "forget": "liken/library/people/ada/forget",
+    "forgotten": "liken/library/people/ada/forgotten/den",
+    "lastStatus": "liken/library/plays/den/film/final",
+    "mark": "liken/library/plays/den/film/mark",
+    "markSent": "liken/library/plays/den/film/sent",
+    "outside": "liken/library/plays/den/film/outside",
+    "recommendation": "liken/library/recommendations/den/film",
+    "recorded": "liken/library/plays/den/film/recorded",
+    "status": "liken/media/plays/den/film/status",
+    "store": "liken/library/progress/den/store",
+    "totals": "liken/library/progress/den/totals"
+  },
+  "totals": [
+    {
+      "tables": {}
+    },
+    {
+      "tables": {
+        "play_people": 0,
+        "plays": 3
+      }
+    }
+  ]
+}

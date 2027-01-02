@@ -5,6 +5,7 @@
 /media-browser/target/
 /appearances/target/
 /titles/target/
+/progress/target/
 
 # Hugo's build output, once the site exists.
 /docs/dist/
@@ -16,6 +17,7 @@
 # reads them once; they never belong to the tree.
 /coverage.out
 /coverage-media-browser.xml
+/coverage-progress.xml
 /coverage.html
 
 # State that local/titles writes: models, readings, and labels.

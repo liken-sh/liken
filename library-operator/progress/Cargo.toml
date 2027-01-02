@@ -1,0 +1,19 @@
+# What the programs of library-operator say to each other about the progress of
+# people in films and series: the messages on the bus and their topics, and the
+# rule for what is watched. The recorder, the jellyfin role, and the media
+# browser link it.
+[package]
+name = "progress"
+version = "0.1.0"
+edition = "2024"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[dependencies]
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+
+# The crate is its own workspace, so its tests and its coverage gate run here.
+[workspace]
+resolver = "3"

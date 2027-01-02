@@ -17,7 +17,7 @@
 .DELETE_ON_ERROR:
 
 .PHONY: test
-test: test-go test-media-browser test-docs
+test: test-go test-media-browser test-progress test-docs
 
 # One run of the tests gives both the race check and the coverage
 # profile, because -race with -covermode=atomic does both.
@@ -55,6 +55,10 @@ test-go:
 test-media-browser:
 	$(MAKE) -C media-browser test
 
+.PHONY: test-progress
+test-progress:
+	$(MAKE) -C progress test
+
 .PHONY: test-docs
 test-docs:
 # The reference pages are generated and committed, so a checkout
@@ -84,8 +88,8 @@ test-docs:
 
 # The report is the coverage data as one page the site publishes at
 # /coverage.html. It reads what the gates already wrote: the Go
-# profile from test-go, and the Cobertura file from
-# test-media-browser. Run `make test` first, or the inputs are stale
+# profile from test-go, and the Cobertura files from
+# test-media-browser and test-progress. Run `make test` first, or the inputs are stale
 # or missing.
 #
 # `test` does not depend on this, because a gate and a report are
@@ -96,11 +100,11 @@ test-docs:
 # the docs module the way Hugo and crdref are, so it runs from docs/
 # and needs nothing installed. -root names the tree the inputs
 # describe, which is this directory.
-COVERAGE_INPUTS := coverage.out coverage-media-browser.xml
+COVERAGE_INPUTS := coverage.out coverage-media-browser.xml coverage-progress.xml
 
 .PHONY: coverage-report
 coverage-report:
 	cd docs && go tool coverage -title library-operator -root .. \
-		-label Go -label "Rust (media-browser)" \
+		-label Go -label "Rust (media-browser)" -label "Rust (progress)" \
 		-out ../coverage.html \
 		$(addprefix ../,$(COVERAGE_INPUTS))

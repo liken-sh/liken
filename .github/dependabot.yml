@@ -99,11 +99,13 @@ updates:
       - /celestial/sky
       - /library-operator/appearances
       - /library-operator/media-browser
+      - /library-operator/progress
       - /library-operator/titles
       - /media-operator
       - /media-screen
       - /midi-operator
       - /midi-operator/chord
+      - /progress-clock
       - /recording-operator/chord-ear
       - /recording-operator/control
       - /recording-operator/hearing
