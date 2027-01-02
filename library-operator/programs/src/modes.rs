@@ -1,6 +1,6 @@
 //! The modes of the binary.
 
-use crate::{Program, jellyfin, report};
+use crate::Program;
 
 /// One mode: the argument that selects it, what it does, and its whole program.
 pub struct Mode {
