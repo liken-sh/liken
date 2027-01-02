@@ -107,8 +107,10 @@ updates:
       - /kubernetes/podtls
       - /kubernetes/supervise
       - /library-operator/appearances
+      - /library-operator/container
       - /library-operator/media-browser
       - /library-operator/nfo
+      - /library-operator/programs
       - /library-operator/progress
       - /library-operator/titles
       - /media-operator

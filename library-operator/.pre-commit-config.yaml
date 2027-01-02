@@ -51,3 +51,15 @@ repos:
         language: system
         files: ^media-browser/.*\.rs$
         pass_filenames: false
+      - id: cargo-fmt-container
+        name: cargo fmt (container)
+        entry: bash -c 'cd container && cargo fmt --check'
+        language: system
+        files: ^container/.*\.rs$|^container/rust-toolchain\.toml$
+        pass_filenames: false
+      - id: cargo-fmt-programs
+        name: cargo fmt (programs)
+        entry: bash -c 'cd programs && cargo fmt --check'
+        language: system
+        files: ^programs/.*\.rs$|^programs/rust-toolchain\.toml$
+        pass_filenames: false

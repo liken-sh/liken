@@ -1,0 +1,61 @@
+# The programs of the pods and the Jobs that library-operator creates, as one
+# binary with a mode for each.
+[package]
+name = "library-operator-programs"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "library_programs"
+path = "src/lib.rs"
+
+[[bin]]
+name = "library-operator-programs"
+path = "src/main.rs"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[dependencies]
+# The environment, the clock, the end, and the log of a program.
+container = { path = "../container" }
+# mallopt, which main.rs calls once.
+libc = "=0.2.192"
+# The patterns of file names. Every one is over ASCII letters and digits.
+regex-lite = "=0.1.9"
+rustix = { version = "=1.1.7", default-features = false, features = ["event", "fs", "std"] }
+# ureq's `rustls` feature builds the ring provider. rustls-no-provider takes the
+# aws-lc-rs provider of the rustls below.
+rustls = { version = "=0.23.49", default-features = false, features = [
+    "aws_lc_rs",
+    "prefer-post-quantum",
+    "std",
+    "tls12",
+] }
+serde = { version = "=1.0.230", features = ["derive"] }
+# With float_roundtrip, a number that is read and written again stays the same.
+serde_json = { version = "=1.0.157", features = ["float_roundtrip"] }
+sha2 = { version = "=0.11.3", default-features = false }
+nfo = { path = "../nfo" }
+sqlite-client = { path = "../../sqlite-operator/client" }
+# It trusts the CA bundle of the image, which http/agent.rs reads.
+ureq = { version = "=3.6.0", default-features = false, features = [
+    "gzip",
+    "rustls-no-provider",
+] }
+
+[dev-dependencies]
+rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+sqlite-clienttest = { path = "../../sqlite-operator/client/clienttest" }
+tempfile = "=3.27.0"
+
+# The crate is its own workspace, so cargo doesn't look for one in a directory
+# above it.
+[workspace]
+resolver = "3"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"

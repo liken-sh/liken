@@ -7,6 +7,8 @@
 /titles/target/
 /nfo/target/
 /progress/target/
+/container/target/
+/programs/target/
 
 # Hugo's build output, once the site exists.
 /docs/dist/
@@ -20,6 +22,8 @@
 /coverage-media-browser.xml
 /coverage-nfo.xml
 /coverage-progress.xml
+/coverage-container.xml
+/coverage-programs.xml
 /coverage.html
 
 # State that local/titles writes: models, readings, and labels.

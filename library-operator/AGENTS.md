@@ -71,6 +71,14 @@ a plan here and name the component that implements it.
 - `nfo/` is the Rust crate that reads and edits `.nfo` files. No program uses
   it yet. `xmledit.go` and `nfoedit.go` make the same edits in Go, and
   `nfo/testdata/recorded.json` has their answers to hard documents.
+- `programs/` is a Rust binary for the programs of the pods and the `Job`s,
+  with a mode for each. No pod runs it yet: the Go program stays until every
+  mode is there (root plan 112 and plan 126). `src/modes.rs` lists the modes,
+  and `src/catalog/` holds the tables, the keys of an item, and the gaps of the
+  facts. `record_catalog_test.go` writes what the Go program answers into
+  `programs/testdata/`, and the tests of both read it, so change both together.
+- `container/` is the crate that a program has its environment, its clock, the
+  signal that ends it, and its log from.
 - `storefile.go` is a store in the SQLite file that `sqlite-operator` keeps
   on the machine. A writer gives each statement one text for all rows,
   because a statement is slow only the first time (`filewriter.go`).

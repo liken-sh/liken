@@ -1,0 +1,579 @@
+{
+  "alternate-titles": {
+    "sql": "SELECT id FROM (SELECT library, id FROM movies WHERE id NOT LIKE 'movie:path:%' UNION ALL SELECT library, id FROM series WHERE id NOT LIKE 'series:path:%') AS items WHERE library = ?1 AND id IN (SELECT item FROM aliases WHERE aliases.library = ?1 AND (alias GLOB 'movie:imdb:*' OR alias GLOB 'series:imdb:*')) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'alternate-titles' AND result = 'found') OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'alternate-titles' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'alternate-titles' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR id IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, id AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'alternate-titles' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "aliases",
+      "movies",
+      "series"
+    ]
+  },
+  "appearances": {
+    "sql": "SELECT path, size_bytes, duration_ms, arrived FROM files WHERE library = ?1 AND type = 'video' AND present = 1 AND role = 'primary' AND duration_ms > 0 AND video_codec != '' AND path IN (SELECT path FROM file_items WHERE library = ?1 AND item IN (SELECT c.item FROM credits AS c JOIN contributors AS p ON p.library = c.library AND p.path = c.contributor WHERE c.library = ?1 AND c.part = 'actor' AND p.headshot = 1 UNION ALL SELECT id FROM episodes WHERE library = ?1 AND series IN (SELECT c.item FROM credits AS c JOIN contributors AS p ON p.library = c.library AND p.path = c.contributor WHERE c.library = ?1 AND c.part = 'actor' AND p.headshot = 1))) AND (path NOT IN (SELECT item FROM attempts WHERE library = ?1 AND concern = 'appearances' AND result = 'found') OR path IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'appearances' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (path NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'appearances' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "contributors",
+      "credits",
+      "episodes",
+      "file_items",
+      "files"
+    ]
+  },
+  "arrival": {
+    "sql": "SELECT path FROM files WHERE library = ?1 AND type = 'video' AND present = 1 AND (arrived = 0 OR path IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'arrival' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (path NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'arrival' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "files"
+    ]
+  },
+  "backdrop": {
+    "sql": "SELECT file, tmdb, 0, 0 FROM (SELECT t.library AS library, t.path || '/fanart.jpg' AS file, substr(a.alias, length('movie:tmdb:') + 1) AS tmdb FROM movies AS t JOIN aliases AS a ON a.library = t.library AND a.item = t.id AND a.alias LIKE 'movie:tmdb:%' UNION ALL SELECT t.library AS library, t.path || '/fanart.jpg' AS file, substr(a.alias, length('series:tmdb:') + 1) AS tmdb FROM series AS t JOIN aliases AS a ON a.library = t.library AND a.item = t.id AND a.alias LIKE 'series:tmdb:%') AS wanted WHERE library = ?1 AND (file NOT IN (SELECT path FROM files WHERE files.library = ?1) OR file IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'backdrop' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (file NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'backdrop' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR file IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, path || '/fanart.jpg' AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, path || '/fanart.jpg', released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'backdrop' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "aliases",
+      "files",
+      "movies",
+      "series"
+    ]
+  },
+  "banner": {
+    "sql": "SELECT file, tmdb, 0, 0 FROM (SELECT t.library AS library, t.path || '/banner.jpg' AS file, substr(a.alias, length('movie:tmdb:') + 1) AS tmdb FROM movies AS t JOIN aliases AS a ON a.library = t.library AND a.item = t.id AND a.alias LIKE 'movie:tmdb:%' UNION ALL SELECT t.library AS library, t.path || '/banner.jpg' AS file, substr(a.alias, length('series:tmdb:') + 1) AS tmdb FROM series AS t JOIN aliases AS a ON a.library = t.library AND a.item = t.id AND a.alias LIKE 'series:tmdb:%') AS wanted WHERE library = ?1 AND (file NOT IN (SELECT path FROM files WHERE files.library = ?1) OR file IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'banner' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (file NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'banner' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR file IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, path || '/banner.jpg' AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, path || '/banner.jpg', released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'banner' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "aliases",
+      "files",
+      "movies",
+      "series"
+    ]
+  },
+  "certification": {
+    "sql": "SELECT id FROM (SELECT library, id, nfo_facts FROM movies WHERE id NOT LIKE 'movie:path:%' UNION ALL SELECT library, id, nfo_facts FROM series WHERE id NOT LIKE 'series:path:%') AS items WHERE library = ?1 AND (instr(nfo_facts, ',certification,') = 0 OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'certification' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'certification' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR id IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, id AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'certification' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "movies",
+      "series"
+    ]
+  },
+  "clearart": {
+    "sql": "SELECT file, tmdb, 0, 0 FROM (SELECT t.library AS library, t.path || '/clearart.png' AS file, substr(a.alias, length('movie:tmdb:') + 1) AS tmdb FROM movies AS t JOIN aliases AS a ON a.library = t.library AND a.item = t.id AND a.alias LIKE 'movie:tmdb:%' UNION ALL SELECT t.library AS library, t.path || '/clearart.png' AS file, substr(a.alias, length('series:tmdb:') + 1) AS tmdb FROM series AS t JOIN aliases AS a ON a.library = t.library AND a.item = t.id AND a.alias LIKE 'series:tmdb:%') AS wanted WHERE library = ?1 AND (file NOT IN (SELECT path FROM files WHERE files.library = ?1) OR file IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'clearart' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (file NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'clearart' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR file IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, path || '/clearart.png' AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, path || '/clearart.png', released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'clearart' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "aliases",
+      "files",
+      "movies",
+      "series"
+    ]
+  },
+  "color": {
+    "sql": "SELECT id FROM movies WHERE library = ?1 AND id IN (SELECT item FROM file_items WHERE file_items.library = ?1 AND path IN (SELECT path FROM files WHERE files.library = ?1 AND type = 'video' AND role = 'primary' AND present = 1 AND trickplay != '')) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'color' AND result = 'found') OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'color' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'color' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3)))) ORDER BY added DESC, id",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "file_items",
+      "files",
+      "movies"
+    ]
+  },
+  "contributor.biography": {
+    "sql": "SELECT c.path, a.id, '' FROM contributors AS c JOIN contributor_ids AS a ON a.library = c.library AND a.path = c.path AND a.scheme = 'tmdb' WHERE c.library = ?1 AND (c.biography = 0 OR c.path IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'contributor.biography' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (c.path NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'contributor.biography' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "contributor_ids",
+      "contributors"
+    ]
+  },
+  "contributor.deaths": {
+    "sql": "SELECT '.contributors' WHERE EXISTS (SELECT 1 FROM contributors WHERE library = ?1) AND NOT EXISTS (SELECT 1 FROM attempts WHERE library = ?1 AND item = '.contributors' AND concern = 'contributor.deaths' AND at >= ?3 AND at >= ?4 AND (result = 'found' OR at >= ?5))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "contributors"
+    ]
+  },
+  "contributor.headshot": {
+    "sql": "SELECT c.path, a.id, '' FROM contributors AS c JOIN contributor_ids AS a ON a.library = c.library AND a.path = c.path AND a.scheme = 'tmdb' WHERE c.library = ?1 AND (c.headshot = 0 OR c.path IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'contributor.headshot' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (c.path NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'contributor.headshot' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "contributor_ids",
+      "contributors"
+    ]
+  },
+  "contributor.ids": {
+    "sql": "SELECT c.path, coalesce(t.id, ''), coalesce(i.id, ''), CASE WHEN (t.id IS NULL OR c.born = '' OR NOT EXISTS (SELECT 1 FROM contributor_ids AS o WHERE o.library = c.library AND o.path = c.path AND o.scheme != 'tmdb') OR c.path IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'contributor.ids' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (c.path NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'contributor.ids' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3)))) THEN 0 ELSE 1 END FROM contributors AS c LEFT JOIN contributor_ids AS t ON t.library = c.library AND t.path = c.path AND t.scheme = 'tmdb' LEFT JOIN contributor_ids AS i ON i.library = c.library AND i.path = c.path AND i.scheme = 'imdb' WHERE c.library = ?1 AND (t.id IS NOT NULL OR i.id IS NOT NULL) AND (((t.id IS NULL OR c.born = '' OR NOT EXISTS (SELECT 1 FROM contributor_ids AS o WHERE o.library = c.library AND o.path = c.path AND o.scheme != 'tmdb') OR c.path IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'contributor.ids' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (c.path NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'contributor.ids' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))))) OR c.path IN (SELECT d.item FROM attempts AS d LEFT JOIN attempts AS a ON a.library = d.library AND a.item = d.item AND a.concern = 'contributor.ids' WHERE d.library = ?1 AND d.concern = 'contributor.deaths' AND d.item != '.contributors' AND (a.at IS NULL OR a.at < d.at)))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "contributor_ids",
+      "contributors"
+    ]
+  },
+  "contributor.merge": {
+    "sql": "SELECT path FROM (SELECT a.path AS path FROM contributor_ids AS a JOIN (SELECT scheme, id FROM contributor_ids WHERE library = ?1 GROUP BY scheme, id HAVING count(*) > 1) AS shared ON shared.scheme = a.scheme AND shared.id = a.id WHERE a.library = ?1 UNION SELECT path FROM contributor_merges WHERE library = ?1 AND path NOT IN (SELECT contributor FROM credits WHERE credits.library = ?1)) AS entries WHERE (1 = 1 OR path IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'contributor.merge' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (path NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'contributor.merge' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "contributor_ids",
+      "contributor_merges",
+      "credits"
+    ]
+  },
+  "credits": {
+    "sql": "SELECT id FROM (SELECT library, id FROM movies WHERE id NOT LIKE 'movie:path:%' UNION ALL SELECT library, id FROM series WHERE id NOT LIKE 'series:path:%') AS items WHERE library = ?1 AND (id NOT IN (SELECT item FROM credits WHERE credits.library = ?1) OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'credits' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'credits' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR id IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, id AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'credits' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "credits",
+      "movies",
+      "series"
+    ]
+  },
+  "credits.move": {
+    "sql": "SELECT DISTINCT c.item FROM contributor_merges AS m JOIN credits AS c ON c.library = m.library AND c.contributor = m.path WHERE m.library = ?1 AND (1 = 1 OR c.item IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'credits.move' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (c.item NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'credits.move' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "contributor_merges",
+      "credits"
+    ]
+  },
+  "dialogue": {
+    "sql": "SELECT path FROM files WHERE library = ?1 AND type = 'video' AND role = 'primary' AND present = 1 AND (path IN (SELECT path FROM streams WHERE streams.library = ?1 AND kind = 'subtitle' AND codec IN ('subrip','srt','ass','ssa','webvtt','mov_text','text')) OR path IN (SELECT path FROM dialogue WHERE dialogue.library = ?1)) AND (path NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'dialogue' AND result = 'found') OR path IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'dialogue' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (path NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'dialogue' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3)))) ORDER BY arrived DESC, path",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "dialogue",
+      "files",
+      "streams"
+    ]
+  },
+  "discart": {
+    "sql": "SELECT file, tmdb, 0, 0 FROM (SELECT t.library AS library, t.path || '/disc.png' AS file, substr(a.alias, length('movie:tmdb:') + 1) AS tmdb FROM movies AS t JOIN aliases AS a ON a.library = t.library AND a.item = t.id AND a.alias LIKE 'movie:tmdb:%') AS wanted WHERE library = ?1 AND (file NOT IN (SELECT path FROM files WHERE files.library = ?1) OR file IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'discart' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (file NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'discart' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR file IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, path || '/disc.png' AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, path || '/disc.png', released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'discart' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "aliases",
+      "files",
+      "movies",
+      "series"
+    ]
+  },
+  "episode-thumb": {
+    "sql": "SELECT video, tmdb, season, episode FROM (SELECT e.library AS library, e.path AS video, e.id AS item, substr(a.alias, length('series:tmdb:') + 1) AS tmdb, e.season AS season, e.episode AS episode FROM episodes AS e JOIN series AS s ON s.library = e.library AND s.id = e.series JOIN aliases AS a ON a.library = s.library AND a.item = s.id AND a.alias LIKE 'series:tmdb:%') AS wanted WHERE library = ?1 AND (item NOT IN (SELECT fi.item FROM file_items AS fi JOIN files AS f ON f.library = fi.library AND f.path = fi.path WHERE fi.library = ?1 AND f.type = 'image' AND f.role IN ('thumb', 'still')) OR video IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'episode-thumb' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (video NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'episode-thumb' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR video IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, path AS item, released FROM episodes WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'episode-thumb' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "aliases",
+      "episodes",
+      "file_items",
+      "files",
+      "series"
+    ]
+  },
+  "identity": {
+    "sql": "SELECT id FROM (SELECT library, id FROM movies UNION ALL SELECT library, id FROM series) AS items WHERE library = ?1 AND ((id LIKE 'movie:%' AND id NOT IN (SELECT item FROM aliases WHERE aliases.library = ?1 AND alias LIKE 'movie:tmdb:%')) OR (id LIKE 'movie:%' AND id NOT IN (SELECT item FROM aliases WHERE aliases.library = ?1 AND alias LIKE 'movie:imdb:%')) OR (id LIKE 'series:%' AND id NOT IN (SELECT item FROM aliases WHERE aliases.library = ?1 AND alias LIKE 'series:tvdb:%')) OR (id LIKE 'series:%' AND id NOT IN (SELECT item FROM aliases WHERE aliases.library = ?1 AND alias LIKE 'series:tmdb:%')) OR (id LIKE 'series:%' AND id NOT IN (SELECT item FROM aliases WHERE aliases.library = ?1 AND alias LIKE 'series:imdb:%')) OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'identity' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'identity' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR id IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, id AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'identity' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "aliases",
+      "movies",
+      "series"
+    ]
+  },
+  "keywords": {
+    "sql": "SELECT id FROM (SELECT library, id FROM movies WHERE id NOT LIKE 'movie:path:%' UNION ALL SELECT library, id FROM series WHERE id NOT LIKE 'series:path:%') AS items WHERE library = ?1 AND (1 OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'keywords' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'keywords' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR id IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, id AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'keywords' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "movies",
+      "series"
+    ]
+  },
+  "landscape": {
+    "sql": "SELECT file, tmdb, 0, 0 FROM (SELECT t.library AS library, t.path || '/landscape.jpg' AS file, substr(a.alias, length('movie:tmdb:') + 1) AS tmdb FROM movies AS t JOIN aliases AS a ON a.library = t.library AND a.item = t.id AND a.alias LIKE 'movie:tmdb:%' UNION ALL SELECT t.library AS library, t.path || '/landscape.jpg' AS file, substr(a.alias, length('series:tmdb:') + 1) AS tmdb FROM series AS t JOIN aliases AS a ON a.library = t.library AND a.item = t.id AND a.alias LIKE 'series:tmdb:%') AS wanted WHERE library = ?1 AND (file NOT IN (SELECT path FROM files WHERE files.library = ?1) OR file IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'landscape' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (file NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'landscape' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR file IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, path || '/landscape.jpg' AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, path || '/landscape.jpg', released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'landscape' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "aliases",
+      "files",
+      "movies",
+      "series"
+    ]
+  },
+  "logo": {
+    "sql": "SELECT file, tmdb, 0, 0 FROM (SELECT t.library AS library, t.path || '/clearlogo.png' AS file, substr(a.alias, length('movie:tmdb:') + 1) AS tmdb FROM movies AS t JOIN aliases AS a ON a.library = t.library AND a.item = t.id AND a.alias LIKE 'movie:tmdb:%' UNION ALL SELECT t.library AS library, t.path || '/clearlogo.png' AS file, substr(a.alias, length('series:tmdb:') + 1) AS tmdb FROM series AS t JOIN aliases AS a ON a.library = t.library AND a.item = t.id AND a.alias LIKE 'series:tmdb:%') AS wanted WHERE library = ?1 AND (file NOT IN (SELECT path FROM files WHERE files.library = ?1) OR file IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'logo' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (file NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'logo' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR file IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, path || '/clearlogo.png' AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, path || '/clearlogo.png', released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'logo' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "aliases",
+      "files",
+      "movies",
+      "series"
+    ]
+  },
+  "marks": {
+    "sql": "SELECT path FROM files WHERE library = ?1 AND type = 'video' AND present = 1 AND role = 'primary' AND duration_ms > 0 AND path IN (SELECT path FROM file_items WHERE library = ?1 AND item IN (SELECT id FROM movies WHERE library = ?1 AND id NOT LIKE 'movie:path:%' UNION ALL SELECT e.id FROM episodes AS e JOIN series AS s ON s.library = e.library AND s.id = e.series WHERE e.library = ?1 AND s.id NOT LIKE 'series:path:%')) AND (path NOT IN (SELECT a.item FROM attempts AS a LEFT JOIN (SELECT links.library, links.path AS item, MAX(works.released) AS released FROM file_items AS links JOIN (SELECT library, id, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM episodes WHERE library = ?1) AS works ON works.library = links.library AND works.id = links.item WHERE links.library = ?1 AND works.released != '' GROUP BY links.library, links.path) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'marks' AND a.at >= ?4 AND (a.result = 'found' OR a.at >= ?5) AND ((a.result IN ('error', 'partial') AND a.at >= ?3) OR (a.result NOT IN ('error', 'partial') AND a.at >= CASE WHEN r.released >= date(?6, '-7 days') THEN ?7 WHEN r.released >= date(?6, '-90 days') THEN ?8 ELSE ?2 END))) OR path IN (SELECT a.item FROM attempts AS a JOIN (SELECT links.library, links.path AS item, MAX(works.released) AS released FROM file_items AS links JOIN (SELECT library, id, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM episodes WHERE library = ?1) AS works ON works.library = links.library AND works.id = links.item WHERE links.library = ?1 AND works.released != '' GROUP BY links.library, links.path) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'marks' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02",
+      1772339400,
+      1771821000
+    ],
+    "tables": [
+      "episodes",
+      "file_items",
+      "files",
+      "movies",
+      "series"
+    ]
+  },
+  "overview": {
+    "sql": "SELECT id FROM (SELECT library, id, nfo_facts FROM movies WHERE id NOT LIKE 'movie:path:%' UNION ALL SELECT library, id, nfo_facts FROM series WHERE id NOT LIKE 'series:path:%') AS items WHERE library = ?1 AND (instr(nfo_facts, ',overview,') = 0 OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'overview' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'overview' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR id IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, id AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'overview' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "movies",
+      "series"
+    ]
+  },
+  "poster": {
+    "sql": "SELECT file, tmdb, 0, 0 FROM (SELECT t.library AS library, t.path || '/poster.jpg' AS file, substr(a.alias, length('movie:tmdb:') + 1) AS tmdb FROM movies AS t JOIN aliases AS a ON a.library = t.library AND a.item = t.id AND a.alias LIKE 'movie:tmdb:%' UNION ALL SELECT t.library AS library, t.path || '/poster.jpg' AS file, substr(a.alias, length('series:tmdb:') + 1) AS tmdb FROM series AS t JOIN aliases AS a ON a.library = t.library AND a.item = t.id AND a.alias LIKE 'series:tmdb:%') AS wanted WHERE library = ?1 AND (file NOT IN (SELECT path FROM files WHERE files.library = ?1) OR file IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'poster' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (file NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'poster' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR file IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, path || '/poster.jpg' AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, path || '/poster.jpg', released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'poster' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "aliases",
+      "files",
+      "movies",
+      "series"
+    ]
+  },
+  "probe": {
+    "sql": "SELECT path FROM files WHERE library = ?1 AND (type IN ('video','audio') OR (type = 'subtitle' AND (lower(path) LIKE '%.ass' OR lower(path) LIKE '%.srt' OR lower(path) LIKE '%.ssa' OR lower(path) LIKE '%.vtt'))) AND present = 1 AND (probed != modified OR path IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'probe' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (path NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'probe' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "files"
+    ]
+  },
+  "rating.imdb": {
+    "sql": "SELECT id FROM (SELECT library, id, nfo_facts FROM movies WHERE id NOT LIKE 'movie:path:%' UNION ALL SELECT library, id, nfo_facts FROM series WHERE id NOT LIKE 'series:path:%' UNION ALL SELECT library, id, nfo_facts FROM episodes WHERE ?8 = 1 AND library = ?1 AND series NOT LIKE 'series:path:%' AND path NOT IN (SELECT path FROM episodes WHERE library = ?1 GROUP BY path HAVING count(*) > 1)) AS items WHERE library = ?1 AND (instr(nfo_facts, ',rating.imdb,') = 0 OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'rating.imdb' AND at < ?2 AND dataset_modified < ?7) OR (?7 > 0 AND id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'rating.imdb')) OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'rating.imdb' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'rating.imdb' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR id IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, id AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'rating.imdb' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02",
+      0,
+      1
+    ],
+    "tables": [
+      "episodes",
+      "movies",
+      "series"
+    ]
+  },
+  "rating.metacritic": {
+    "sql": "SELECT id FROM (SELECT library, id, nfo_facts FROM movies WHERE id NOT LIKE 'movie:path:%' UNION ALL SELECT library, id, nfo_facts FROM series WHERE id NOT LIKE 'series:path:%') AS items WHERE library = ?1 AND (instr(nfo_facts, ',rating.metacritic,') = 0 OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'rating.metacritic' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'rating.metacritic' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR id IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, id AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'rating.metacritic' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "movies",
+      "series"
+    ]
+  },
+  "rating.rottentomatoes": {
+    "sql": "SELECT id FROM (SELECT library, id, nfo_facts FROM movies WHERE id NOT LIKE 'movie:path:%' UNION ALL SELECT library, id, nfo_facts FROM series WHERE id NOT LIKE 'series:path:%') AS items WHERE library = ?1 AND (instr(nfo_facts, ',rating.rottentomatoes,') = 0 OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'rating.rottentomatoes' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'rating.rottentomatoes' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR id IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, id AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'rating.rottentomatoes' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "movies",
+      "series"
+    ]
+  },
+  "rating.tmdb": {
+    "sql": "SELECT id FROM (SELECT library, id, nfo_facts FROM movies WHERE id NOT LIKE 'movie:path:%' UNION ALL SELECT library, id, nfo_facts FROM series WHERE id NOT LIKE 'series:path:%') AS items WHERE library = ?1 AND (instr(nfo_facts, ',rating.tmdb,') = 0 OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'rating.tmdb' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'rating.tmdb' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR id IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, id AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'rating.tmdb' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "movies",
+      "series"
+    ]
+  },
+  "season-banner": {
+    "sql": "SELECT file, tmdb, season, 0 FROM (SELECT DISTINCT s.library AS library, s.path || '/' || CASE WHEN e.season = 0 THEN 'season-specials-banner.jpg' ELSE printf('season%02d-banner.jpg', e.season) END AS file, substr(a.alias, length('series:tmdb:') + 1) AS tmdb, e.season AS season FROM episodes AS e JOIN series AS s ON s.library = e.library AND s.id = e.series JOIN aliases AS a ON a.library = s.library AND a.item = s.id AND a.alias LIKE 'series:tmdb:%') AS wanted WHERE library = ?1 AND (file NOT IN (SELECT path FROM files WHERE files.library = ?1) OR file IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'season-banner' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (file NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'season-banner' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR file IN (SELECT a.item FROM attempts AS a JOIN (SELECT e.library AS library, s.path || '/' || CASE WHEN e.season = 0 THEN 'season-specials-banner.jpg' ELSE printf('season%02d-banner.jpg', e.season) END AS item, min(nullif(e.released, '')) AS released FROM episodes AS e JOIN series AS s ON s.library = e.library AND s.id = e.series WHERE e.library = ?1 GROUP BY e.library, s.path, e.season) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'season-banner' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "aliases",
+      "episodes",
+      "files",
+      "series"
+    ]
+  },
+  "season-poster": {
+    "sql": "SELECT file, tmdb, season, 0 FROM (SELECT DISTINCT s.library AS library, s.path || '/' || CASE WHEN e.season = 0 THEN 'season-specials-poster.jpg' ELSE printf('season%02d-poster.jpg', e.season) END AS file, substr(a.alias, length('series:tmdb:') + 1) AS tmdb, e.season AS season FROM episodes AS e JOIN series AS s ON s.library = e.library AND s.id = e.series JOIN aliases AS a ON a.library = s.library AND a.item = s.id AND a.alias LIKE 'series:tmdb:%') AS wanted WHERE library = ?1 AND (file NOT IN (SELECT path FROM files WHERE files.library = ?1) OR file IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'season-poster' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (file NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'season-poster' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR file IN (SELECT a.item FROM attempts AS a JOIN (SELECT e.library AS library, s.path || '/' || CASE WHEN e.season = 0 THEN 'season-specials-poster.jpg' ELSE printf('season%02d-poster.jpg', e.season) END AS item, min(nullif(e.released, '')) AS released FROM episodes AS e JOIN series AS s ON s.library = e.library AND s.id = e.series WHERE e.library = ?1 GROUP BY e.library, s.path, e.season) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'season-poster' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "aliases",
+      "episodes",
+      "files",
+      "series"
+    ]
+  },
+  "tagline": {
+    "sql": "SELECT id FROM (SELECT library, id, nfo_facts FROM movies WHERE id NOT LIKE 'movie:path:%' UNION ALL SELECT library, id, nfo_facts FROM series WHERE id NOT LIKE 'series:path:%') AS items WHERE library = ?1 AND (instr(nfo_facts, ',tagline,') = 0 OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'tagline' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'tagline' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR id IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, id AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'tagline' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "movies",
+      "series"
+    ]
+  },
+  "titles": {
+    "sql": "SELECT path, size_bytes, duration_ms, arrived FROM files WHERE library = ?1 AND type = 'video' AND present = 1 AND role = 'primary' AND duration_ms > 0 AND video_codec != '' AND (path NOT IN (SELECT item FROM attempts WHERE library = ?1 AND concern = 'titles' AND result = 'found') OR path IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'titles' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (path NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'titles' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "files"
+    ]
+  },
+  "trailer": {
+    "sql": "SELECT id FROM (SELECT library, id FROM movies WHERE id NOT LIKE 'movie:path:%' UNION ALL SELECT library, id FROM series WHERE id NOT LIKE 'series:path:%') AS items WHERE library = ?1 AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'trailer' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))) OR id IN (SELECT a.item FROM attempts AS a JOIN (SELECT library, id AS item, released FROM movies WHERE library = ?1 UNION ALL SELECT library, id, released FROM series WHERE library = ?1) AS r ON r.library = a.library AND r.item = a.item WHERE a.library = ?1 AND a.concern = 'trailer' AND r.released != '' AND date(a.at, 'unixepoch') < r.released AND ?6 >= r.released))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0,
+      "2026-03-02"
+    ],
+    "tables": [
+      "movies",
+      "series"
+    ]
+  },
+  "trailerfile": {
+    "sql": "SELECT id FROM (SELECT library, id, path FROM movies WHERE id NOT LIKE 'movie:path:%' AND path NOT IN ('', '.') UNION ALL SELECT library, id, path FROM series WHERE id NOT LIKE 'series:path:%' AND path NOT IN ('', '.')) AS titles WHERE library = ?1 AND id NOT IN (SELECT folders.id FROM (SELECT library, id, path FROM movies WHERE id NOT LIKE 'movie:path:%' AND path NOT IN ('', '.') UNION ALL SELECT library, id, path FROM series WHERE id NOT LIKE 'series:path:%' AND path NOT IN ('', '.')) AS folders JOIN files ON files.library = folders.library AND (files.path = folders.path OR (files.path >= folders.path || '/' AND files.path < folders.path || '0')) WHERE folders.library = ?1 AND files.present = 1 AND files.role = 'trailer') AND (id IN (SELECT item FROM trailers WHERE trailers.library = ?1 AND site IN ('archive','peertube')) OR id IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'trailerfile' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (id NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'trailerfile' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "files",
+      "movies",
+      "series",
+      "trailers"
+    ]
+  },
+  "trickplay": {
+    "sql": "SELECT path, size_bytes, duration_ms, arrived FROM files WHERE library = ?1 AND type = 'video' AND present = 1 AND role = 'primary' AND duration_ms > 0 AND video_codec != '' AND (trickplay = '' OR (path IN (SELECT path FROM streams WHERE library = ?1 AND kind = 'video' AND (color_transfer IN ('smpte2084', 'arib-std-b67') OR (dolby_vision = 1 AND color_transfer = '' AND depth > 8))) AND path NOT IN (SELECT item FROM attempts WHERE library = ?1 AND concern = 'trickplay' AND result = 'found')) OR path IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'trickplay' AND (at < ?4 OR NOT (result = 'found' OR at >= ?5)))) AND (path NOT IN (SELECT item FROM attempts WHERE attempts.library = ?1 AND concern = 'trickplay' AND at >= ?4 AND (result = 'found' OR at >= ?5) AND ((result NOT IN ('error', 'partial') AND at >= ?2) OR (result IN ('error', 'partial') AND at >= ?3))))",
+    "params": [
+      "films",
+      1769833800,
+      1772339400,
+      1772422200,
+      0
+    ],
+    "tables": [
+      "files",
+      "streams"
+    ]
+  }
+}

@@ -1,0 +1,87 @@
+//! The modes of the binary.
+
+use crate::Program;
+
+/// One mode: the argument that selects it, what it does, and its whole program.
+pub struct Mode {
+    pub name: &'static str,
+    pub does: &'static str,
+    /// An error ends the process with a failure, and main writes it to the log.
+    pub run: fn(&Program) -> Result<(), String>,
+}
+
+/// A mode is a constant in the module that has its program, and one line here.
+pub const MODES: &[&Mode] = &[];
+
+/// What the arguments ask for.
+pub enum Chosen {
+    Mode(&'static Mode),
+    Help,
+    Unknown,
+}
+
+/// Reads the arguments after the name of the program. A mode takes its settings from the
+/// environment, so there is exactly one argument.
+pub fn chosen(arguments: impl IntoIterator<Item = String>) -> Chosen {
+    let mut arguments = arguments.into_iter();
+    let (Some(first), None) = (arguments.next(), arguments.next()) else {
+        return Chosen::Unknown;
+    };
+    if first == "--help" {
+        return Chosen::Help;
+    }
+    match MODES.iter().find(|mode| mode.name == first) {
+        Some(mode) => Chosen::Mode(mode),
+        None => Chosen::Unknown,
+    }
+}
+
+/// The text of `--help`.
+pub fn usage() -> String {
+    let widest = MODES.iter().map(|mode| mode.name.len()).max().unwrap_or(0);
+    let lines: String = MODES
+        .iter()
+        .map(|mode| format!("  {:widest$}  {}\n", mode.name, mode.does))
+        .collect();
+    format!(
+        "usage: library-operator-programs MODE\n\nlibrary-operator writes the mode and its environment.\n\n{lines}"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn chosen_by(arguments: &[&str]) -> Chosen {
+        chosen(arguments.iter().map(ToString::to_string))
+    }
+
+    #[test]
+    fn each_mode_is_chosen_by_its_name_and_is_in_the_usage() {
+        for mode in MODES {
+            assert!(
+                matches!(chosen_by(&[mode.name]), Chosen::Mode(found) if found.name == mode.name)
+            );
+            assert!(
+                usage().contains(&format!("  {}", mode.name)),
+                "{}",
+                mode.name
+            );
+        }
+    }
+
+    #[test]
+    fn help_is_an_argument_of_its_own() {
+        assert!(matches!(chosen_by(&["--help"]), Chosen::Help));
+    }
+
+    #[test]
+    fn everything_else_is_unknown() {
+        for arguments in [&[][..], &["walk"], &["scan", "twice"], &["--help", "scan"]] {
+            assert!(
+                matches!(chosen_by(arguments), Chosen::Unknown),
+                "{arguments:?}"
+            );
+        }
+    }
+}

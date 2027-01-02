@@ -60,6 +60,23 @@ dir = "nfo"
 run = "make test"
 coverage = ["coverage-nfo.xml"]
 
+# `container`, what each program of the operator's pods has from its container:
+# the environment, the clock, the signal that ends it, and the log.
+[[jobs]]
+name = "rust-container"
+toolchain = "rust"
+dir = "container"
+run = "make test"
+coverage = ["coverage-container.xml"]
+
+# `programs`, the programs of the operator's pods and Jobs as one binary.
+[[jobs]]
+name = "rust-programs"
+toolchain = "rust"
+dir = "programs"
+run = "make test"
+coverage = ["coverage-programs.xml"]
+
 # `appearances`, the tool that finds the credited people on screen. Its
 # unit tests load no model, so the job needs no OpenVINO and no GPU.
 # The crate has no coverage floor yet.
@@ -85,7 +102,7 @@ run = "make test"
 name = "prek"
 toolchain = "prek"
 # The go and rust jobs run the same checks as these hooks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-media-browser"]
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-media-browser", "cargo-fmt-container", "cargo-fmt-programs"]
 
 [outputs]
 deploy = "deploy"

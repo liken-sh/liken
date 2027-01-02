@@ -1,0 +1,688 @@
+[
+  {
+    "scope": "movie",
+    "ids": null,
+    "folder": "",
+    "id": "movie:path:",
+    "episode": "episode:path::s02e105",
+    "aliases": [
+      [
+        "movie:path:",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "movie",
+    "ids": null,
+    "folder": "the-long-survey-1982",
+    "id": "movie:path:the-long-survey-1982",
+    "episode": "episode:path:the-long-survey-1982:s02e105",
+    "aliases": [
+      [
+        "movie:path:the-long-survey-1982",
+        "folder"
+      ]
+    ]
+  },
+  {
+    "scope": "movie",
+    "ids": {
+      "tmdb": "1001"
+    },
+    "folder": "",
+    "id": "movie:tmdb:1001",
+    "episode": "episode:tmdb:1001:s02e105",
+    "aliases": [
+      [
+        "movie:tmdb:1001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "movie",
+    "ids": {
+      "tmdb": "1001"
+    },
+    "folder": "the-long-survey-1982",
+    "id": "movie:tmdb:1001",
+    "episode": "episode:tmdb:1001:s02e105",
+    "aliases": [
+      [
+        "movie:tmdb:1001",
+        "provider"
+      ],
+      [
+        "movie:path:the-long-survey-1982",
+        "folder"
+      ]
+    ]
+  },
+  {
+    "scope": "movie",
+    "ids": {
+      "imdb": "tt9001001"
+    },
+    "folder": "",
+    "id": "movie:imdb:tt9001001",
+    "episode": "episode:imdb:tt9001001:s02e105",
+    "aliases": [
+      [
+        "movie:imdb:tt9001001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "movie",
+    "ids": {
+      "imdb": "tt9001001"
+    },
+    "folder": "the-long-survey-1982",
+    "id": "movie:imdb:tt9001001",
+    "episode": "episode:imdb:tt9001001:s02e105",
+    "aliases": [
+      [
+        "movie:imdb:tt9001001",
+        "provider"
+      ],
+      [
+        "movie:path:the-long-survey-1982",
+        "folder"
+      ]
+    ]
+  },
+  {
+    "scope": "movie",
+    "ids": {
+      "tvdb": "800001"
+    },
+    "folder": "",
+    "id": "movie:path:",
+    "episode": "episode:path::s02e105",
+    "aliases": [
+      [
+        "movie:path:",
+        "provider"
+      ],
+      [
+        "movie:tvdb:800001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "movie",
+    "ids": {
+      "tvdb": "800001"
+    },
+    "folder": "the-long-survey-1982",
+    "id": "movie:path:the-long-survey-1982",
+    "episode": "episode:path:the-long-survey-1982:s02e105",
+    "aliases": [
+      [
+        "movie:path:the-long-survey-1982",
+        "folder"
+      ],
+      [
+        "movie:tvdb:800001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "movie",
+    "ids": {
+      "tmdb": ""
+    },
+    "folder": "",
+    "id": "movie:path:",
+    "episode": "episode:path::s02e105",
+    "aliases": [
+      [
+        "movie:path:",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "movie",
+    "ids": {
+      "tmdb": ""
+    },
+    "folder": "the-long-survey-1982",
+    "id": "movie:path:the-long-survey-1982",
+    "episode": "episode:path:the-long-survey-1982:s02e105",
+    "aliases": [
+      [
+        "movie:path:the-long-survey-1982",
+        "folder"
+      ]
+    ]
+  },
+  {
+    "scope": "movie",
+    "ids": {
+      "imdb": "tt9001001",
+      "other": "1",
+      "tmdb": "1001",
+      "tvdb": "800001"
+    },
+    "folder": "",
+    "id": "movie:tmdb:1001",
+    "episode": "episode:tmdb:1001:s02e105",
+    "aliases": [
+      [
+        "movie:tmdb:1001",
+        "provider"
+      ],
+      [
+        "movie:imdb:tt9001001",
+        "provider"
+      ],
+      [
+        "movie:other:1",
+        "provider"
+      ],
+      [
+        "movie:tvdb:800001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "movie",
+    "ids": {
+      "imdb": "tt9001001",
+      "other": "1",
+      "tmdb": "1001",
+      "tvdb": "800001"
+    },
+    "folder": "the-long-survey-1982",
+    "id": "movie:tmdb:1001",
+    "episode": "episode:tmdb:1001:s02e105",
+    "aliases": [
+      [
+        "movie:tmdb:1001",
+        "provider"
+      ],
+      [
+        "movie:imdb:tt9001001",
+        "provider"
+      ],
+      [
+        "movie:path:the-long-survey-1982",
+        "folder"
+      ],
+      [
+        "movie:other:1",
+        "provider"
+      ],
+      [
+        "movie:tvdb:800001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "series",
+    "ids": null,
+    "folder": "",
+    "id": "series:path:",
+    "episode": "episode:path::s02e105",
+    "aliases": [
+      [
+        "series:path:",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "series",
+    "ids": null,
+    "folder": "the-long-survey-1982",
+    "id": "series:path:the-long-survey-1982",
+    "episode": "episode:path:the-long-survey-1982:s02e105",
+    "aliases": [
+      [
+        "series:path:the-long-survey-1982",
+        "folder"
+      ]
+    ]
+  },
+  {
+    "scope": "series",
+    "ids": {
+      "tmdb": "1001"
+    },
+    "folder": "",
+    "id": "series:tmdb:1001",
+    "episode": "episode:tmdb:1001:s02e105",
+    "aliases": [
+      [
+        "series:tmdb:1001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "series",
+    "ids": {
+      "tmdb": "1001"
+    },
+    "folder": "the-long-survey-1982",
+    "id": "series:tmdb:1001",
+    "episode": "episode:tmdb:1001:s02e105",
+    "aliases": [
+      [
+        "series:tmdb:1001",
+        "provider"
+      ],
+      [
+        "series:path:the-long-survey-1982",
+        "folder"
+      ]
+    ]
+  },
+  {
+    "scope": "series",
+    "ids": {
+      "imdb": "tt9001001"
+    },
+    "folder": "",
+    "id": "series:imdb:tt9001001",
+    "episode": "episode:imdb:tt9001001:s02e105",
+    "aliases": [
+      [
+        "series:imdb:tt9001001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "series",
+    "ids": {
+      "imdb": "tt9001001"
+    },
+    "folder": "the-long-survey-1982",
+    "id": "series:imdb:tt9001001",
+    "episode": "episode:imdb:tt9001001:s02e105",
+    "aliases": [
+      [
+        "series:imdb:tt9001001",
+        "provider"
+      ],
+      [
+        "series:path:the-long-survey-1982",
+        "folder"
+      ]
+    ]
+  },
+  {
+    "scope": "series",
+    "ids": {
+      "tvdb": "800001"
+    },
+    "folder": "",
+    "id": "series:tvdb:800001",
+    "episode": "episode:tvdb:800001:s02e105",
+    "aliases": [
+      [
+        "series:tvdb:800001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "series",
+    "ids": {
+      "tvdb": "800001"
+    },
+    "folder": "the-long-survey-1982",
+    "id": "series:tvdb:800001",
+    "episode": "episode:tvdb:800001:s02e105",
+    "aliases": [
+      [
+        "series:tvdb:800001",
+        "provider"
+      ],
+      [
+        "series:path:the-long-survey-1982",
+        "folder"
+      ]
+    ]
+  },
+  {
+    "scope": "series",
+    "ids": {
+      "tmdb": ""
+    },
+    "folder": "",
+    "id": "series:path:",
+    "episode": "episode:path::s02e105",
+    "aliases": [
+      [
+        "series:path:",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "series",
+    "ids": {
+      "tmdb": ""
+    },
+    "folder": "the-long-survey-1982",
+    "id": "series:path:the-long-survey-1982",
+    "episode": "episode:path:the-long-survey-1982:s02e105",
+    "aliases": [
+      [
+        "series:path:the-long-survey-1982",
+        "folder"
+      ]
+    ]
+  },
+  {
+    "scope": "series",
+    "ids": {
+      "imdb": "tt9001001",
+      "other": "1",
+      "tmdb": "1001",
+      "tvdb": "800001"
+    },
+    "folder": "",
+    "id": "series:tvdb:800001",
+    "episode": "episode:tvdb:800001:s02e105",
+    "aliases": [
+      [
+        "series:tvdb:800001",
+        "provider"
+      ],
+      [
+        "series:tmdb:1001",
+        "provider"
+      ],
+      [
+        "series:imdb:tt9001001",
+        "provider"
+      ],
+      [
+        "series:other:1",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "series",
+    "ids": {
+      "imdb": "tt9001001",
+      "other": "1",
+      "tmdb": "1001",
+      "tvdb": "800001"
+    },
+    "folder": "the-long-survey-1982",
+    "id": "series:tvdb:800001",
+    "episode": "episode:tvdb:800001:s02e105",
+    "aliases": [
+      [
+        "series:tvdb:800001",
+        "provider"
+      ],
+      [
+        "series:tmdb:1001",
+        "provider"
+      ],
+      [
+        "series:imdb:tt9001001",
+        "provider"
+      ],
+      [
+        "series:path:the-long-survey-1982",
+        "folder"
+      ],
+      [
+        "series:other:1",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "episode",
+    "ids": null,
+    "folder": "",
+    "id": "episode:path:",
+    "episode": "episode:path::s02e105",
+    "aliases": [
+      [
+        "episode:path:",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "episode",
+    "ids": null,
+    "folder": "the-long-survey-1982",
+    "id": "episode:path:the-long-survey-1982",
+    "episode": "episode:path:the-long-survey-1982:s02e105",
+    "aliases": [
+      [
+        "episode:path:the-long-survey-1982",
+        "folder"
+      ]
+    ]
+  },
+  {
+    "scope": "episode",
+    "ids": {
+      "tmdb": "1001"
+    },
+    "folder": "",
+    "id": "episode:path:",
+    "episode": "episode:path::s02e105",
+    "aliases": [
+      [
+        "episode:path:",
+        "provider"
+      ],
+      [
+        "episode:tmdb:1001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "episode",
+    "ids": {
+      "tmdb": "1001"
+    },
+    "folder": "the-long-survey-1982",
+    "id": "episode:path:the-long-survey-1982",
+    "episode": "episode:path:the-long-survey-1982:s02e105",
+    "aliases": [
+      [
+        "episode:path:the-long-survey-1982",
+        "folder"
+      ],
+      [
+        "episode:tmdb:1001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "episode",
+    "ids": {
+      "imdb": "tt9001001"
+    },
+    "folder": "",
+    "id": "episode:path:",
+    "episode": "episode:path::s02e105",
+    "aliases": [
+      [
+        "episode:path:",
+        "provider"
+      ],
+      [
+        "episode:imdb:tt9001001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "episode",
+    "ids": {
+      "imdb": "tt9001001"
+    },
+    "folder": "the-long-survey-1982",
+    "id": "episode:path:the-long-survey-1982",
+    "episode": "episode:path:the-long-survey-1982:s02e105",
+    "aliases": [
+      [
+        "episode:path:the-long-survey-1982",
+        "folder"
+      ],
+      [
+        "episode:imdb:tt9001001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "episode",
+    "ids": {
+      "tvdb": "800001"
+    },
+    "folder": "",
+    "id": "episode:path:",
+    "episode": "episode:path::s02e105",
+    "aliases": [
+      [
+        "episode:path:",
+        "provider"
+      ],
+      [
+        "episode:tvdb:800001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "episode",
+    "ids": {
+      "tvdb": "800001"
+    },
+    "folder": "the-long-survey-1982",
+    "id": "episode:path:the-long-survey-1982",
+    "episode": "episode:path:the-long-survey-1982:s02e105",
+    "aliases": [
+      [
+        "episode:path:the-long-survey-1982",
+        "folder"
+      ],
+      [
+        "episode:tvdb:800001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "episode",
+    "ids": {
+      "tmdb": ""
+    },
+    "folder": "",
+    "id": "episode:path:",
+    "episode": "episode:path::s02e105",
+    "aliases": [
+      [
+        "episode:path:",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "episode",
+    "ids": {
+      "tmdb": ""
+    },
+    "folder": "the-long-survey-1982",
+    "id": "episode:path:the-long-survey-1982",
+    "episode": "episode:path:the-long-survey-1982:s02e105",
+    "aliases": [
+      [
+        "episode:path:the-long-survey-1982",
+        "folder"
+      ]
+    ]
+  },
+  {
+    "scope": "episode",
+    "ids": {
+      "imdb": "tt9001001",
+      "other": "1",
+      "tmdb": "1001",
+      "tvdb": "800001"
+    },
+    "folder": "",
+    "id": "episode:path:",
+    "episode": "episode:path::s02e105",
+    "aliases": [
+      [
+        "episode:path:",
+        "provider"
+      ],
+      [
+        "episode:imdb:tt9001001",
+        "provider"
+      ],
+      [
+        "episode:other:1",
+        "provider"
+      ],
+      [
+        "episode:tmdb:1001",
+        "provider"
+      ],
+      [
+        "episode:tvdb:800001",
+        "provider"
+      ]
+    ]
+  },
+  {
+    "scope": "episode",
+    "ids": {
+      "imdb": "tt9001001",
+      "other": "1",
+      "tmdb": "1001",
+      "tvdb": "800001"
+    },
+    "folder": "the-long-survey-1982",
+    "id": "episode:path:the-long-survey-1982",
+    "episode": "episode:path:the-long-survey-1982:s02e105",
+    "aliases": [
+      [
+        "episode:path:the-long-survey-1982",
+        "folder"
+      ],
+      [
+        "episode:imdb:tt9001001",
+        "provider"
+      ],
+      [
+        "episode:other:1",
+        "provider"
+      ],
+      [
+        "episode:tmdb:1001",
+        "provider"
+      ],
+      [
+        "episode:tvdb:800001",
+        "provider"
+      ]
+    ]
+  }
+]
