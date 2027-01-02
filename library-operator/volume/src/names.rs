@@ -25,7 +25,7 @@ pub(crate) const DIALOGUE: &str = "dialogue";
 pub const MOVIE_GROUPING_DEPTH: usize = 8;
 
 // The mark in the name of a file that a tool is still writing, before the name
-// of its host and the number of its process.
+// of its host and a number: that of its process, or a random one.
 const PARTIAL_MARK: &str = ".partial-";
 
 const VIDEOS: [&str; 12] = [
@@ -145,7 +145,7 @@ pub fn is_partial(name: &str) -> bool {
             .is_some_and(|(_, writer)| names_a_writer(writer))
 }
 
-// A host and the number of a process. A host can have a hyphen, so the number is
+// A host and a number. A host can have a hyphen, so the number is
 // after the last one.
 fn names_a_writer(writer: &str) -> bool {
     writer.rsplit_once('-').is_some_and(|(host, process)| {
@@ -155,9 +155,9 @@ fn names_a_writer(writer: &str) -> bool {
 
 /// The name of a file that a tool writes before it lands on its target, with
 /// [`Volume::land_partial`](crate::Volume::land_partial).
-pub fn partial(target: &Path, host: &str, pid: u32) -> PathBuf {
+pub fn partial(target: &Path, host: &str, number: u32) -> PathBuf {
     let mut name = target.as_os_str().to_owned();
-    name.push(format!("{PARTIAL_MARK}{host}-{pid}"));
+    name.push(format!("{PARTIAL_MARK}{host}-{number}"));
     name.into()
 }
 

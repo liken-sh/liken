@@ -42,14 +42,18 @@ impl Words {
 
     /// Every line that was kept, or the end of them where they are long.
     pub fn reason(&self) -> String {
-        let lines = self.lines.borrow();
-        let text = lines.trim();
-        let mut from = text.len().saturating_sub(MOST);
-        while !text.is_char_boundary(from) {
-            from += 1;
-        }
-        text[from..].to_string()
+        end_of(&self.lines.borrow()).into()
     }
+}
+
+/// What an attempt keeps of a text: all of it, or the end of a long one.
+pub fn end_of(text: &str) -> &str {
+    let text = text.trim();
+    let mut from = text.len().saturating_sub(MOST);
+    while !text.is_char_boundary(from) {
+        from += 1;
+    }
+    &text[from..]
 }
 
 #[cfg(test)]

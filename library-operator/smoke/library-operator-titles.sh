@@ -68,73 +68,12 @@ grep -q '"00:00:0' "$reading"
 rm "$reading"
 size=$(stat -c %s "$work/$video")
 
-# The stand-in broker: it accepts the pod's connection, answers its
-# subscription with the one retained message of the list, and answers its
-# ping, which tells the pod that no more retained messages follow.
+# The stand-in broker, which has the one retained message of the list.
 list=smoke-walk-1
 topic="liken/library/libraries/smoke/movies/missing/titles/$list/0"
 # Read the port from this broker. Another run may already be listening
 # on the same host, so a successful connection alone cannot prove readiness.
-exec {ready}< <(exec python3 - "$topic" "$video" "$size" <<'PYTHON'
-import json, socket, struct, sys
-topic, path, size = sys.argv[1:]
-payload = json.dumps({"path": path, "size": int(size), "durationMs": 8000}).encode()
-
-def length(n):
-    out = bytearray()
-    while True:
-        digit, n = n % 128, n // 128
-        out.append(digit | (0x80 if n else 0))
-        if not n:
-            return bytes(out)
-
-def packet(first, body):
-    return bytes([first]) + length(len(body)) + body
-
-def read(conn):
-    first = conn.recv(1)
-    if not first:
-        return None, None
-    n, shift = 0, 0
-    while True:
-        digit = conn.recv(1)[0]
-        n += (digit & 0x7F) << shift
-        shift += 7
-        if not digit & 0x80:
-            break
-    body = b""
-    while len(body) < n:
-        body += conn.recv(n - len(body))
-    return first[0], body
-
-server = socket.socket()
-server.bind(("127.0.0.1", 0))
-server.listen()
-print(server.getsockname()[1], flush=True)
-while True:
-    conn, _ = server.accept()
-    with conn:
-        while True:
-            first, body = read(conn)
-            if first is None:
-                break
-            kind = first & 0xF0
-            if kind == 0x10:
-                conn.sendall(packet(0x20, b"\x00\x00"))
-            elif kind == 0x80:
-                conn.sendall(packet(0x90, body[:2] + b"\x00"))
-                filter_length = struct.unpack(">H", body[2:4])[0]
-                if body[4:4 + filter_length].decode() == topic:
-                    name = topic.encode()
-                    conn.sendall(packet(0x31, struct.pack(">H", len(name)) + name + payload))
-            elif kind == 0xA0:
-                conn.sendall(packet(0xB0, body[:2]))
-            elif kind == 0xC0:
-                conn.sendall(packet(0xD0, b""))
-            elif kind == 0xE0:
-                break
-PYTHON
-)
+exec {ready}< <(exec python3 "$(dirname "$0")/broker.py" "$topic" "$video" "$size" 8000 "$work/published")
 broker=$!
 cleanup() {
   kill "$broker" 2>/dev/null || true
@@ -155,6 +94,39 @@ run --network host \
   --env JOB_COMPLETION_INDEX=0 --env JOB_NAME=smoke "$image" worker
 grep -q 'result: found' "$work/$title/.liken/titles.yaml"
 test -s "$reading"
+
+# The fit, on copies of the reading and a mark for each. The titles of each
+# copy start at another second. They are a library of their own,
+# so the video of the worker is not in the fit.
+python3 - "$reading" "$work/fit" <<'PYTHON'
+import json, sys
+from pathlib import Path
+
+lines = Path(sys.argv[1]).read_text().splitlines()
+header, row = json.loads(lines[0]), json.loads(lines[1])
+row.pop("lines", None)
+for n in range(10):
+    name = f"Film {n:02} (2026)"
+    start = 30 + n * 7 % 20
+    folder = Path(sys.argv[2], name, ".liken/titles")
+    folder.mkdir(parents=True)
+    Path(sys.argv[2], name, f"{name}.mkv").write_text("video")
+    header.update(video=f"{name}.mkv", size=5, duration=60.0, ranges=[[0.0, 60.0]])
+    rows = [header]
+    for second in range(60):
+        text = second >= start
+        box = [[0.5, 0.5, 0.4, 0.05]] if text else []
+        rows.append({**row, "t": float(second), "boxes": box, "coverage": 0.02 if text else 0.0, "dark": 0.9 if text else 0.2})
+    (folder / f"{name}.mkv.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    mark = f"marks:\n    - path: {name}.mkv\n      kind: credits\n      start: {start * 1000}\n      source: theintrodb\n"
+    (folder.parent / "marks.yaml").write_text(mark)
+PYTHON
+run --network host \
+  --env LIBRARY_KIND=movies --env LIBRARY_ROOT=fit \
+  --env LIBRARY_NAMESPACE=smoke --env LIBRARY_NAME=movies \
+  --env LIBRARY_BUS_ADDRESS="mqtt://127.0.0.1:$port" --env JOB_NAME=smoke "$image" fit
+grep -q '^liken/library/libraries/smoke/movies/titles-fit .*"result":"fitted"' "$work/published"
+test -s "$work/fit/.liken/titles/model.json"
 
 # The Job that places the end titles runs the Go program of this image,
 # which reads its work from its environment. Without one it says what it

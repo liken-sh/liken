@@ -2,6 +2,7 @@
 
 use std::fmt::Display;
 use std::fs::File;
+use std::hash::{BuildHasher, RandomState};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
@@ -28,8 +29,9 @@ impl Pass<'_> {
     }
 
     /// Writes a large file line by line. It has the name of a partial file until `write` has
-    /// returned, so no reader takes the start of one for the whole. A partial file is named for
-    /// its pod and process, so two clusters that share a volume never write into each other's.
+    /// returned, so no reader takes the start of one for the whole. Its name has the name of its
+    /// pod and a random number. The pods of one index have the same name, and a process has the
+    /// same number in each, so without it a pod could write into the file of the one before.
     pub fn write_lines<T>(
         &self,
         target: &Path,
@@ -37,7 +39,7 @@ impl Pass<'_> {
     ) -> Result<T, Error> {
         let folder = target.parent().ok_or("the file has no folder")?;
         self.volume.make_directory(folder)?;
-        let partial = volume::names::partial(target, self.host, std::process::id());
+        let partial = volume::names::partial(target, self.host, random());
         let written = self.fill(&partial, write).and_then(|done| {
             match self.volume.land_partial(&partial, target) {
                 Ok(()) => Ok(done),
@@ -62,6 +64,11 @@ impl Pass<'_> {
         file.flush()?;
         Ok(done)
     }
+}
+
+/// A number that the next process doesn't have: the keys of a hasher come from the kernel.
+fn random() -> u32 {
+    RandomState::new().hash_one(()) as u32
 }
 
 /// The last line of an error, for a log. What ffmpeg says can come before it.
@@ -130,6 +137,20 @@ mod tests {
             assert_eq!(failed.unwrap_err().to_string(), "the video ended");
             assert_eq!(fs::read_to_string(&target).unwrap(), "earlier");
             assert_eq!(names(folder), ["film.mkv.jsonl"]);
+        });
+    }
+
+    #[test]
+    fn two_pods_of_one_index_write_to_partial_files_of_their_own() {
+        with_pass(|pass, folder| {
+            let target = folder.join(".liken/titles/film.mkv.jsonl");
+            let partial = |_: &mut _| Ok(names(folder));
+            let first = pass.write_lines(&target, partial).unwrap();
+            fs::remove_file(&target).unwrap();
+            let second = pass.write_lines(&target, partial).unwrap();
+            assert!(volume::names::is_partial(&first[0]), "{first:?}");
+            assert!(first[0].starts_with("film.mkv.jsonl.partial-a1-"));
+            assert_ne!(first, second);
         });
     }
 

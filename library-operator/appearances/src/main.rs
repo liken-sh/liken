@@ -2,8 +2,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use appearances::matcher::{self, Rule};
-use appearances::worker::{self, OpenVino};
-use appearances::{detect, matches, review, runtime::Error};
+use appearances::{detect, matches, review, runtime::Error, worker};
 use container::clock::Clock;
 use container::ending::Ending;
 use container::environment::Environment;
@@ -12,6 +11,7 @@ use volume::Volume;
 use work::decode::DEVICES;
 use work::limit::Limit;
 use work::pass::Pass;
+use work::tool::Tool;
 use work::words::Words;
 
 const USAGE: &str = "usage:
@@ -25,7 +25,8 @@ const USAGE: &str = "usage:
   appearances worker
 
 worker is the container of a worker Job's pod. It takes its video and its settings from the
-environment that library-operator gives it, runs detect and match, and writes the ledger.
+environment that library-operator gives it, runs detect and match as processes of their own, and
+writes the ledger.
 
 --models defaults to $APPEARANCES_MODELS. --device defaults to auto, which takes an Intel GPU
 when OpenVINO finds one. --threads sets the CPU's inference threads and defaults to 1.
@@ -157,16 +158,14 @@ fn run(ending: &Ending) -> Result<(), Error> {
 fn work(ending: &Ending) -> Result<(), String> {
     let environment = Environment::of_the_process();
     let models = PathBuf::from(environment.text("APPEARANCES_MODELS"));
-    let passes = OpenVino {
-        models: models.clone(),
-    };
+    let tool = Tool::of_this_program("appearances");
     work::worker::run(
         &environment,
         &Log::to_stdout(),
         ending,
         &Clock::of_the_machine(),
         worker::FACT,
-        |worker, video| worker::work(worker, video, &passes, &models, DEVICES.as_ref()),
+        |worker, video| worker::work(worker, video, &tool, &models, DEVICES.as_ref()),
     )
 }
 

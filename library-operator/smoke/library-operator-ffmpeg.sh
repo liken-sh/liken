@@ -8,8 +8,9 @@
 #            The image must be in the local Docker daemon.
 #
 # The runner has no GPU, so nothing here decodes on hardware. What can
-# break invisibly is the dynamic closure, so each binary proves that it
-# loads its libraries by answering one flag.
+# break invisibly is the dynamic closure, so each binary of ffmpeg proves
+# that it loads its libraries by answering one flag, and the trickplay
+# worker makes the tiles of a short video.
 set -euo pipefail
 
 image=$1
@@ -33,11 +34,44 @@ docker run --rm --entrypoint /usr/bin/ffmpeg "$image" -version
 docker run --rm --entrypoint /usr/bin/ffmpeg "$image" -hwaccels > "$work/hwaccels.txt"
 grep -q vaapi "$work/hwaccels.txt"
 
-# The trickplay worker reads its work from its environment, and it has no
-# flag. Without an environment it says what it needs and ends, which
-# proves that it loads its libraries.
-if docker run --rm --entrypoint /trickplay "$image" > "$work/trickplay.txt" 2>&1; then
-  echo "$image: /trickplay ran with no environment" >&2
+# The trickplay worker, on a short test video that the image's own ffmpeg
+# makes. It reads its one video from the bus, decodes it in software, and
+# writes the tiles and the ledger.
+title="Test Pattern (2026)"
+video="$title/$title.mkv"
+mkdir -p "$work/$title"
+# The containers run as this user, so the files they write in the work
+# directory are this user's to delete.
+run() {
+  docker run --rm --user "$(id -u):$(id -g)" --volume "$work:/library" "$@"
+}
+run --entrypoint /usr/bin/ffmpeg "$image" -hide_banner -loglevel error \
+  -f lavfi -i testsrc2=duration=30:size=640x360:rate=24 -c:v mpeg4 -g 24 "/library/$video"
+size=$(stat -c %s "$work/$video")
+
+# The stand-in broker, which has the one retained message of the list.
+list=smoke-walk-1
+topic="liken/library/libraries/smoke/movies/missing/trickplay/$list/0"
+# Read the port from this broker. Another run may already be listening
+# on the same host, so a successful connection alone cannot prove readiness.
+exec {ready}< <(exec python3 "$(dirname "$0")/broker.py" "$topic" "$video" "$size" 30000 "$work/published")
+broker=$!
+cleanup() {
+  kill "$broker" 2>/dev/null || true
+  wait "$broker" 2>/dev/null || true
+  rm -rf "$work"
+}
+trap cleanup EXIT
+if ! read -r -t 5 port <&"$ready"; then
+  echo "$image: the broker did not report a listening port" >&2
   exit 1
 fi
-grep -q LIBRARY_FACT "$work/trickplay.txt"
+exec {ready}<&-
+
+run --network host \
+  --env LIBRARY_FACT=trickplay --env LIBRARY_KIND=movies --env LIBRARY_ROOT= \
+  --env LIBRARY_NAMESPACE=smoke --env LIBRARY_NAME=movies \
+  --env LIBRARY_BUS_ADDRESS="mqtt://127.0.0.1:$port" --env LIBRARY_WORK_LIST="$list" \
+  --env JOB_COMPLETION_INDEX=0 --env JOB_NAME=smoke --entrypoint /trickplay "$image"
+grep -q 'result: found' "$work/$title/.liken/trickplay.yaml"
+test -n "$(find "$work/$title/$title.trickplay" -name 0.jpg -size +0)"

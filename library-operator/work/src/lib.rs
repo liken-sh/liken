@@ -12,5 +12,6 @@ pub mod pass;
 #[cfg(feature = "recorded")]
 pub mod recorded;
 pub mod rescan;
+pub mod tool;
 pub mod words;
 pub mod worker;

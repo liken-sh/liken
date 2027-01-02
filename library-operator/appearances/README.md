@@ -24,9 +24,11 @@ of [plan 75](../plans/completed/75-scene-level-cast-appearances.md).
   credits file, because the credits fact records the cast at the
   series level.
 - `appearances worker` is the container of a worker `Job`'s pod. It reads
-  its video from the bus, runs both passes on it, writes the attempt and
-  the summary to `.liken/appearances.yaml`, and asks the operator to
-  rescan the title folder. It reads its settings from the environment that
+  its video from the bus, runs `detect` and `match` on it, writes the
+  attempt and the summary to `.liken/appearances.yaml`, and asks the
+  operator to rescan the title folder. Each pass is a process of its own,
+  which the worker ends after 6 hours for `detect` and 15 minutes for
+  `match`, and the ledger gets what a pass wrote before it failed. It reads its settings from the environment that
   the operator sets.
 - `appearances review <title folder>` is a development tool. It runs no
   model and writes nothing into the title's folder.

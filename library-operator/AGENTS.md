@@ -132,7 +132,9 @@ a plan here and name the component that implements it.
 - `work/` is the crate that the workers of the heavy facts share: the video
   from the bus, the decision to pass over it, the attempt in the ledger, and
   the rescan. `trickplay/`, `appearances/`, and `titles/` are the workers,
-  one program each, and the fit of the titles model is `titles fit`. The
+  one program each, and the fit of the titles model is `titles fit`. A pass
+  that loads OpenVINO runs as a child of the worker (`work/src/tool.rs`), so
+  a hang or a crash in the library becomes an attempt in the ledger. The
   operator names the command of each in `factworkers.go` and
   `titlesfitjob.go`. Their `testdata/worker.json` has runs of a worker with
   the files before and after, and `workerledgers_test.go` reads the same

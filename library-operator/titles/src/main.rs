@@ -6,12 +6,12 @@ use container::clock::Clock;
 use container::ending::Ending;
 use container::environment::Environment;
 use container::log::Log;
-use titles::worker::{self, OpenVino};
-use titles::{Error, fit, place, read, train, trees};
+use titles::{Error, fit, place, read, train, trees, worker};
 use volume::Volume;
 use work::decode::DEVICES;
 use work::limit::Limit;
 use work::pass::Pass;
+use work::tool::Tool;
 use work::words::Words;
 
 const USAGE: &str = "usage:
@@ -26,9 +26,9 @@ const USAGE: &str = "usage:
   titles fit
 
 worker is the container of a worker Job's pod. It takes its video and its settings from the
-environment that library-operator gives it, runs read, and writes the ledger. fit is the container
-of a Library's fit Job. It runs train on the marks and the readings of the Library, and publishes
-what it fitted.
+environment that library-operator gives it, runs read as a process of its own, and writes the
+ledger. fit is the container of a Library's fit Job. It runs train on the marks and the readings of
+the Library, and publishes what it fitted.
 
 read decodes the last --window seconds of each video (900 by default), and writes the text it
 finds in each second to .liken/titles/<video>.jsonl beside the video. --records names a
@@ -193,16 +193,14 @@ fn run(ending: &Ending) -> Result<(), Error> {
 
 // The container of a worker Job's pod, which the operator configures.
 fn work(environment: &Environment, log: &Log, ending: &Ending) -> Result<(), String> {
-    let passes = OpenVino {
-        models: environment.text("TITLES_MODELS").into(),
-    };
+    let tool = Tool::of_this_program("titles");
     work::worker::run(
         environment,
         log,
         ending,
         &Clock::of_the_machine(),
         worker::FACT,
-        |worker, video| worker::work(worker, video, &passes, DEVICES.as_ref()),
+        |worker, video| worker::work(worker, video, &tool, DEVICES.as_ref()),
     )
 }
 

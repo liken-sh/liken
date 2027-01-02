@@ -28,9 +28,10 @@ the design.
 Two more commands are the containers of a `Job`'s pod, and read their
 settings from the environment that the operator sets:
 
-- `titles worker` reads its video from the bus, does what `read` does,
-  writes the attempt to `.liken/titles.yaml`, and asks the operator to
-  rescan the title folder.
+- `titles worker` reads its video from the bus, runs `read` on it, writes
+  the attempt to `.liken/titles.yaml`, and asks the operator to rescan the
+  title folder. The read is a process of its own, which the worker ends
+  after an hour, and the ledger gets what it wrote before it failed.
 - `titles fit` makes the labels from the marks ledgers of a library, does
   what `train` does, writes the model to `.liken/titles/model.json` under
   the library's root when it places enough videos, and publishes the

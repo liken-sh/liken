@@ -33,7 +33,7 @@ Nobody has measured the Rust programs with a large library yet.
 | `library-operator/volume/` | The only way to write to a media volume: a temporary file and a rename, the owner, the locks, the ledgers in `.liken/` | The programs, `trickplay`, `appearances`, `titles` |
 | `library-operator/nfo/` | Reads and edits `.nfo` files | The programs |
 | `library-operator/progress/` | The messages of plays, marks, and recommendations, and the rule for what is watched | The recorder, `jellyfin`, the media browser |
-| `library-operator/work/` | One item of an indexed `Job`: reads it from the bus, decides to pass over it, notes the attempt, and asks for the rescan | `trickplay`, `appearances`, `titles` |
+| `library-operator/work/` | One item of an indexed `Job`: reads it from the bus, decides to pass over it, runs a pass as a process with a time limit, notes the attempt, and asks for the rescan | `trickplay`, `appearances`, `titles` |
 | `library-operator/trickplay/` | The worker that makes the thumbnails, as a program of its own: it needs no store and no `.nfo` file | |
 | `library-operator/programs/` | The program, with a mode for each role | |
 
@@ -51,8 +51,14 @@ would store it many times. What a mode doesn't run is never read into memory.
 | `library-operator` | The operator alone |
 | `library-operator-programs`, new | The program, on `scratch`: for the recorder, `jellyfin`, the reporter, the walk, and most phases |
 | `library-operator-ffmpeg` | ffmpeg, the same program for `probe` and `trailer-files`, and `trickplay` |
-| `library-operator-appearances` | One program, the tool and its worker in one process |
-| `library-operator-titles` | The tool with its worker and `titles-fit`, and the program for `titles-place`, which writes the catalog |
+| `library-operator-appearances` | `appearances`: the worker, and the tool that it runs |
+| `library-operator-titles` | `titles`: the worker, the tool that it runs, and `titles-fit`. And the program for `titles-place`, which writes the catalog |
+
+**A model runs in a process of its own.** The worker of `appearances` and that of `titles` start
+their own program again for each pass that loads OpenVINO. An inference can hang, and OpenVINO can
+crash. The worker has no other way to end a pass after its time, or to record a crash in the ledger.
+Without a record, the same video would come first in each later list. The worker itself keeps less
+than 1 MB of its own beside the model.
 
 Until `titles-place` is a mode of the program, the titles image has the Go pod program for it. The
 change that moves `titles-place` takes the Go program out of `Dockerfile.titles`.

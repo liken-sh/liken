@@ -1,8 +1,8 @@
-// The worker and the fit on the libraries of recorded runs, with passes that
-// load no model and fit none in the place of the real ones.
+// The worker and the fit on the libraries of recorded runs, with a shell
+// script that loads no model in the place of the program, and a trainer that
+// fits none.
 
-use std::cell::RefCell;
-use std::path::Path;
+use std::fs;
 use std::time::{Duration, SystemTime};
 
 use container::clock::Clock;
@@ -10,70 +10,44 @@ use container::ending::Ending;
 use container::log::Log;
 use serde::Deserialize;
 use serde_json::Value;
-use titles::Error;
 use titles::fit::fit;
 use titles::model::{END_TITLES, FORMAT, Model, Score, Trained};
-use titles::read::Settings;
 use titles::signals;
 use titles::train::Label;
 use titles::trees::Forest;
-use titles::worker::{self, FACT, Passes};
+use titles::worker::{self, FACT};
 use volume::names::Kind;
 use work::job::Library;
 use work::pass::Pass;
-use work::recorded::{File, Place, Run, runs};
+use work::recorded::{File, Place, runs};
+use work::tool::Tool;
 
-struct StandIn<'a> {
-    run: &'a Run,
-    calls: RefCell<Vec<String>>,
-}
-
-impl Passes for StandIn<'_> {
-    fn read(&self, video: &Path, settings: &Settings, pass: &Pass) -> Result<(), Error> {
-        pass.limit.check()?;
-        let mut call = format!(
-            "read --window {} --threads {} --decode-threads {}",
-            settings.window, settings.threads, settings.decode_threads
-        );
-        if let Some(decoder) = &settings.hwaccel {
-            call += &format!(" --hwaccel {decoder}");
-        }
-        self.calls
-            .borrow_mut()
-            .push(format!("{call} {}", video.display()));
-        // The recorded text is everything that a tool wrote, its error last.
-        match self.run.tool.trim_end().rsplit_once("titles: ") {
-            None => Ok(()),
-            Some((before, error)) => {
-                before.lines().for_each(|line| pass.say(line));
-                Err(error.into())
-            }
-        }
-    }
-}
-
-// The words that a recorded line and a line of the program have in common.
-// The recorded runs started the passes as another program, whose end is in
+// The recorded fits started the trainer as another program, whose end is in
 // the log.
 fn as_now(line: &str) -> String {
-    line.replace("titles read: exit status 1: titles: ", "")
-        .replace("titles train: exit status 1: titles: ", "")
+    line.replace("titles train: exit status 1: titles: ", "")
 }
 
 #[test]
 fn each_recorded_run_gives_the_same_files_calls_and_lines() {
     for run in runs(include_str!("../testdata/worker.json")) {
-        run.replay(FACT, as_now, |work, video, place| {
-            let passes = StandIn {
-                run: &run,
-                calls: RefCell::default(),
-            };
+        run.replay(FACT, str::to_string, |work, video, place| {
+            let calls = place.scratch.join("calls");
+            let words = place.scratch.join("words");
+            fs::write(&words, &run.tool).unwrap();
+            // It notes its call, and fails where the recorded tool left words.
+            let script = format!(
+                "echo \"$*\" >> '{}'\ncat '{words}' >&2\n[ ! -s '{words}' ]",
+                calls.display(),
+                words = words.display(),
+            );
+            let tool = Tool::at(FACT, place.script("titles", &script));
 
-            worker::work(work, video, &passes, &place.devices);
+            worker::work(work, video, &tool, &place.devices);
 
-            let calls = passes.calls.borrow();
-            let calls: Vec<_> = calls.iter().map(|call| place.hide(call)).collect();
-            assert_eq!(calls, run.calls, "{}: the calls", run.name);
+            let called = fs::read_to_string(&calls).unwrap_or_default();
+            let called: Vec<_> = called.lines().map(|line| place.hide(line)).collect();
+            assert_eq!(called, run.calls, "{}: the calls", run.name);
         });
     }
 }

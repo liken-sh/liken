@@ -6,15 +6,14 @@ use trickplay::tiles::{self, Tools};
 use work::recorded::runs;
 
 /// The words that the recorded log and the program's log have in common. Errors of the system
-/// and of the YAML reader, and the names of signals, read in another way.
+/// and of the YAML reader read in another way.
 fn as_now(line: &str) -> String {
     for start in ["could not read the sheets of ", ": reading "] {
         if let Some(at) = line.find(start) {
             return line[..at + start.len()].into();
         }
     }
-    line.replace("signal: killed", "signal 9")
-        .replace("context canceled: ", "the container was told to stop")
+    line.replace("context canceled: ", "the container was told to stop")
 }
 
 #[test]

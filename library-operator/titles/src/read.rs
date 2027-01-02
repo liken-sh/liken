@@ -18,7 +18,6 @@ use crate::networks::{self, Detector, Reader};
 use crate::picture;
 use crate::reading::{self, Header, Line, Range, Second};
 
-#[derive(Clone)]
 pub struct Settings {
     pub models: PathBuf,
     pub device: String,

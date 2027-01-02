@@ -39,6 +39,16 @@ impl std::error::Error for Failed {}
 
 /// Runs a command to its end and returns what it wrote. The limit kills it.
 pub fn output(command: &mut Command, limit: &Limit) -> Result<Output, Failed> {
+    let (output, cut) = until(command, limit)?;
+    cut.map_or(Ok(output), |cut| Err(Failed::Cut(cut)))
+}
+
+/// Runs a command until it ends or the limit kills it, and returns what it wrote until then.
+pub fn run(command: &mut Command, limit: &Limit) -> Result<Output, Failed> {
+    until(command, limit).map(|(output, _)| output)
+}
+
+fn until(command: &mut Command, limit: &Limit) -> Result<(Output, Option<Cut>), Failed> {
     limit.check().map_err(Failed::Cut)?;
     let mut child = Killed(
         command
@@ -51,15 +61,20 @@ pub fn output(command: &mut Command, limit: &Limit) -> Result<Output, Failed> {
     // Each pipe has a reader of its own, so the command never waits for a full one.
     let stdout = reader(child.0.stdout.take());
     let stderr = reader(child.0.stderr.take());
-    let ended = pidfd_open(Pid::from_child(&child.0), PidfdFlags::empty())
-        .map_err(|error| Failed::Start(error.into()))?;
-    limit.ready(&ended).map_err(Failed::Cut)?;
-    let status = child.0.wait().map_err(Failed::Start)?;
-    Ok(Output {
+    let (status, cut) = match child.wait(limit) {
+        Ok(status) => (status, None),
+        Err(Failed::Cut(cut)) => {
+            child.0.kill().map_err(Failed::Start)?;
+            (child.0.wait().map_err(Failed::Start)?, Some(cut))
+        }
+        Err(failed) => return Err(failed),
+    };
+    let output = Output {
         status,
         stdout: stdout.join().unwrap_or_default(),
         stderr: String::from_utf8_lossy(&stderr.join().unwrap_or_default()).into(),
-    })
+    };
+    Ok((output, cut))
 }
 
 fn reader(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8>> {
@@ -76,6 +91,16 @@ fn reader(pipe: Option<impl Read + Send + 'static>) -> thread::JoinHandle<Vec<u8
 /// memory beside the next one.
 pub struct Killed(pub Child);
 
+impl Killed {
+    /// Waits for the end of the child inside the limit.
+    pub fn wait(&mut self, limit: &Limit) -> Result<ExitStatus, Failed> {
+        let ended = pidfd_open(Pid::from_child(&self.0), PidfdFlags::empty())
+            .map_err(|error| Failed::Start(error.into()))?;
+        limit.ready(&ended).map_err(Failed::Cut)?;
+        self.0.wait().map_err(Failed::Start)
+    }
+}
+
 impl Drop for Killed {
     fn drop(&mut self) {
         let _ = self.0.kill();
@@ -83,14 +108,28 @@ impl Drop for Killed {
     }
 }
 
-/// How a command ended, for a message: `exit status 1`, or `signal 9` for one that the kernel
-/// killed.
+/// How a command ended, for a message: `exit status 1`, or `signal: killed`. The kernel kills one
+/// for its memory, and a library ends its own process with `aborted` or `segmentation fault`.
 pub fn ended(status: ExitStatus) -> String {
-    match (status.code(), status.signal()) {
-        (Some(code), _) => format!("exit status {code}"),
-        (None, Some(signal)) => format!("signal {signal}"),
-        (None, None) => status.to_string(),
-    }
+    let Some(signal) = status.signal() else {
+        return format!("exit status {}", status.code().unwrap_or_default());
+    };
+    let name = match signal {
+        4 => "illegal instruction",
+        6 => "aborted",
+        7 => "bus error",
+        8 => "floating point exception",
+        9 => "killed",
+        11 => "segmentation fault",
+        13 => "broken pipe",
+        15 => "terminated",
+        _ => return format!("signal: signal {signal}"),
+    };
+    let core = match status.core_dumped() {
+        true => " (core dumped)",
+        false => "",
+    };
+    format!("signal: {name}{core}")
 }
 
 #[cfg(test)]
@@ -111,7 +150,12 @@ mod tests {
         let limit = Limit::until_the_end(&ending);
         for (script, text) in [
             ("echo out; echo err >&2; exit 3", "exit status 3"),
-            ("echo out; echo err >&2; kill -KILL $$", "signal 9"),
+            ("echo out; echo err >&2; kill -KILL $$", "signal: killed"),
+            (
+                "echo out; echo err >&2; kill -TERM $$",
+                "signal: terminated",
+            ),
+            ("echo out; echo err >&2; kill -USR1 $$", "signal: signal 10"),
         ] {
             let output = output(&mut shell(script), &limit).unwrap();
 

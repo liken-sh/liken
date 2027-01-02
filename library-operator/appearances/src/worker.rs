@@ -1,6 +1,9 @@
 // The worker of the appearances fact: both passes over one video, and the
-// answer in the ledger of its folder.
+// answer in the ledger of its folder. Each pass is a process of its own that
+// holds the models, so a pass that hangs or crashes in OpenVINO ends with a
+// recorded error.
 
+use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -11,17 +14,14 @@ use volume::ledger;
 use work::decode::{decoder, render_node};
 use work::job::{counted, length};
 use work::limit::Limit;
-use work::pass::{Pass, last_line};
-use work::words::Words;
+use work::tool::{Failed, Tool};
 use work::worker::{Outcome, Video, Worker};
 
-use crate::detect::{self, Settings, record_path};
+use crate::detect::record_path;
 use crate::faceless;
-use crate::matcher::{self, Rule};
-use crate::matches::{self, Unmatched};
+use crate::matches::Unmatched;
 use crate::models;
 use crate::record::{self, Model};
-use crate::runtime::Error;
 use crate::summary::Summary;
 
 pub const FACT: &str = "appearances";
@@ -35,60 +35,16 @@ const MATCH_TIME: Duration = Duration::from_secs(15 * 60);
 // Where the GPU's compiled kernels stay between two pods of a node.
 const CACHE: &str = "/var/cache/appearances";
 
-// The two passes. A test gives its own, because a real one needs the models.
-pub trait Passes {
-    fn detect(&self, video: &Path, settings: &Settings, pass: &Pass) -> Result<(), Error>;
-    fn matched(&self, folder: &Path, credits: &Path, pass: &Pass) -> Result<Summary, Error>;
-}
-
-// The passes of the image, with its models.
-pub struct OpenVino {
-    pub models: PathBuf,
-}
-
-impl Passes for OpenVino {
-    fn detect(&self, video: &Path, settings: &Settings, pass: &Pass) -> Result<(), Error> {
-        detect::run(video, settings, pass).map(drop)
-    }
-
-    // The match runs on the CPU. It embeds a few dozen headshots in about a
-    // second there, and a GPU would compile its kernels first.
-    fn matched(&self, folder: &Path, credits: &Path, pass: &Pass) -> Result<Summary, Error> {
-        let rule = Rule {
-            threshold: matcher::THRESHOLD,
-            margin: matcher::MARGIN,
-        };
-        matches::run(folder, Some(credits), &self.models, "cpu", 1, rule, pass)
-    }
-}
-
-// Why there is no answer: what the ledger gets, and the error that the log
-// gets.
-struct Failed {
-    reason: String,
-    error: String,
-}
-
-impl Failed {
-    fn of(error: impl ToString) -> Self {
-        let error = error.to_string();
-        Failed {
-            reason: error.clone(),
-            error,
-        }
-    }
-}
-
 // Works on one video. detect runs unless the record of this file is on the
 // volume already, and then match runs on the folder of the file. The answer
 // and the attempt go into the ledger in one write. An attempt that failed
 // leaves the answer of an earlier one, because the ledger says what the fact
 // last found.
-pub fn work(worker: &Worker, video: &Video, passes: &dyn Passes, models: &Path, devices: &Path) {
+pub fn work(worker: &Worker, video: &Video, tool: &Tool, models: &Path, devices: &Path) {
     let run = Run {
         worker,
         video,
-        passes,
+        tool,
         models,
         node: render_node(devices),
         named: worker.named(&video.path),
@@ -113,7 +69,7 @@ pub fn work(worker: &Worker, video: &Video, passes: &dyn Passes, models: &Path, 
 struct Run<'a> {
     worker: &'a Worker,
     video: &'a Video,
-    passes: &'a dyn Passes,
+    tool: &'a Tool,
     models: &'a Path,
     node: Option<PathBuf>,
     named: String,
@@ -129,13 +85,10 @@ impl Run<'_> {
                 self.fail(format!("could not find the faces in {named}"), failed)
             })?;
         }
-        let folder = path.parent().unwrap_or(Path::new("/"));
-        let summary = self
-            .pass(MATCH_TIME, |pass| {
-                self.passes.matched(folder, &self.credits(), pass)
-            })
+        let printed = self
+            .pass(MATCH_TIME, "match", &self.match_arguments())
             .map_err(|failed| self.fail(format!("could not match the faces of {named}"), failed))?;
-        let mut answer = answer(&summary, self.video).map_err(|error| {
+        let mut answer = answer(&printed, self.video).map_err(|error| {
             self.fail(
                 format!("could not read the match of {named}"),
                 Failed::of(error),
@@ -174,10 +127,8 @@ impl Run<'_> {
             decoder(self.node.as_deref())
         ));
         let once = |hardware| {
-            let settings = self.settings(hardware);
-            self.pass(DETECT_TIME, |pass| {
-                self.passes.detect(&self.video.path, &settings, pass)
-            })
+            self.pass(DETECT_TIME, "detect", &self.detect_arguments(hardware))
+                .map(drop)
         };
         let hardware = self.node.is_some();
         match once(hardware) {
@@ -194,41 +145,40 @@ impl Run<'_> {
 
     // Two decode threads bound the memory of ffmpeg, which otherwise starts
     // one for each core of the node, and each holds its own frames.
-    fn settings(&self, hardware: bool) -> Settings {
-        Settings {
-            models: self.models.into(),
-            device: "auto".into(),
-            threads: 1,
-            cache: self.node.as_ref().map(|_| CACHE.into()),
-            decode_width: detect::WIDTH,
-            detect_width: detect::WIDTH,
-            hwaccel: hardware.then(|| "vaapi".into()),
-            decode_threads: 2,
+    fn detect_arguments(&self, hardware: bool) -> Vec<&OsStr> {
+        let mut arguments = vec!["--device", "auto", "--decode-threads", "2"];
+        if hardware {
+            arguments.extend(["--hwaccel", "vaapi"]);
         }
+        if self.node.is_some() {
+            arguments.extend(["--cache", CACHE]);
+        }
+        let mut arguments: Vec<_> = arguments.into_iter().map(OsStr::new).collect();
+        arguments.push(self.video.path.as_os_str());
+        arguments
     }
 
-    // Runs one pass. The ledger gets everything that the pass said, and its
-    // error last.
-    fn pass<T>(
+    // The match runs on the CPU. It embeds a few dozen headshots in about a
+    // second there, and a GPU would compile its kernels first.
+    fn match_arguments(&self) -> [OsString; 5] {
+        let folder = self.video.path.parent().unwrap_or(Path::new("/"));
+        [
+            "--device".into(),
+            "cpu".into(),
+            "--credits".into(),
+            self.credits().into(),
+            folder.into(),
+        ]
+    }
+
+    fn pass(
         &self,
         time: Duration,
-        pass: impl FnOnce(&Pass) -> Result<T, Error>,
-    ) -> Result<T, Failed> {
-        let words = Words::kept();
+        pass: &str,
+        arguments: &[impl AsRef<OsStr>],
+    ) -> Result<Vec<u8>, Failed> {
         let limit = Limit::of(&self.worker.ending, time);
-        pass(&Pass {
-            volume: &self.worker.volume,
-            host: &self.worker.host,
-            limit: &limit,
-            words: &words,
-        })
-        .map_err(|error| {
-            words.say(&format!("appearances: {error}"));
-            Failed {
-                reason: words.reason(),
-                error: last_line(&error),
-            }
-        })
+        self.tool.run(pass, arguments, &limit)
     }
 
     // The credits of the title. Those of an episode are in the folder of the
@@ -281,7 +231,9 @@ fn current(video: &Path, size: i64, models: &Path) -> bool {
 
 // The ledger's entry of one file. A summary without the file, or of a file of
 // another size, has no answer for the file on the volume.
-fn answer(summary: &Summary, video: &Video) -> Result<ledger::Appearances, String> {
+fn answer(printed: &[u8], video: &Video) -> Result<ledger::Appearances, String> {
+    let summary: Summary = serde_json::from_slice(printed)
+        .map_err(|error| format!("reading the match document: {error}"))?;
     let name = video.path.file_name().unwrap_or_default().to_string_lossy();
     let file = summary
         .files

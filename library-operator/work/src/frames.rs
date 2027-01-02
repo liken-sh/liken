@@ -59,9 +59,11 @@ impl Frames {
         Ok(whole.then_some(frame))
     }
 
-    /// Waits for the end of an ffmpeg that has written its last frame, and for its last line.
+    /// Waits for the end of an ffmpeg that has written its last frame, and for its last line. The
+    /// limit ends one that goes on.
     pub fn finish(mut self) -> Result<(), String> {
-        let status = self.child.0.wait().map_err(|error| error.to_string())?;
+        let ended = self.child.wait(&self.limit);
+        let status = ended.map_err(|failed| failed.to_string())?;
         if let Some(stderr) = self.stderr.take() {
             let _ = stderr.join();
         }
@@ -77,6 +79,7 @@ mod tests {
     use super::*;
     use container::ending::Ending;
     use std::sync::mpsc::channel;
+    use std::time::Duration;
 
     fn open(script: &str, limit: &Limit) -> (Frames, std::sync::mpsc::Receiver<String>) {
         let (send, lines) = channel();
@@ -123,5 +126,27 @@ mod tests {
         drop(frames);
         // The thread that reads stderr ends with the process, and its sender goes with it.
         assert!(lines.recv().is_err());
+    }
+
+    #[test]
+    fn the_limit_ends_an_ffmpeg_that_goes_on_after_its_last_frame() {
+        let (ending, _end_now) = Ending::by_hand().unwrap();
+        let limit = Limit::of(&ending, Duration::from_millis(200));
+        let (mut frames, lines) = open("exec >&-; exec sleep 5", &limit);
+
+        assert_eq!(frames.read(2).unwrap(), None);
+        assert_eq!(frames.finish().unwrap_err(), "it took longer than 0s");
+        assert!(lines.recv().is_err());
+    }
+
+    #[test]
+    fn the_end_of_the_container_ends_an_ffmpeg_that_goes_on_after_its_last_frame() {
+        let (ending, end_now) = Ending::by_hand().unwrap();
+        let (mut frames, _lines) = open("exec >&-; exec sleep 5", &Limit::until_the_end(&ending));
+
+        assert_eq!(frames.read(2).unwrap(), None);
+        drop(end_now);
+        let stopped = frames.finish().unwrap_err();
+        assert_eq!(stopped, "the container was told to stop");
     }
 }
