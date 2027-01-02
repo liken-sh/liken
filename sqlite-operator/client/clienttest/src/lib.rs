@@ -30,6 +30,12 @@ impl Database {
         let dir = tempfile::tempdir().expect("the test needs a directory");
         let file = dir.path().join("database.sqlite");
         let connection = Connection::open(&file).expect("the test needs a file");
+        // Each statement is a transaction, and to wait for the disk after each
+        // one takes seconds on a busy machine. This holds for this connection
+        // alone.
+        connection
+            .pragma_update(None, "synchronous", "off")
+            .expect("the connection takes the setting");
         connection
             .execute_batch(sql)
             .expect("the SQL of a copy makes a copy");

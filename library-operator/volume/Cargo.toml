@@ -1,0 +1,28 @@
+# volume is the one door to a media volume of library-operator. It writes each
+# file through a temporary one and a rename, gives it the owner of its folder,
+# and reads and writes the ledgers in .liken/.
+[package]
+name = "volume"
+version = "0.1.0"
+edition = "2024"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+# The constant O_NOFOLLOW.
+libc = { version = "=0.2.192", default-features = false }
+# Reads YAML into events. The types and the writer are this crate's own,
+# because a ledger has to stay the same, byte for byte.
+saphyr-parser = "=0.5.0"
+# The names of the locks, and the hash of a contributor.yaml.
+sha2 = { version = "=0.11.3", default-features = false }
+
+[dev-dependencies]
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+tempfile = "=3.27.0"
+
+# The crate is its own workspace, so its tests and its coverage gate run here.
+[workspace]
+resolver = "3"

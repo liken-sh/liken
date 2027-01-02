@@ -9,6 +9,7 @@
 /progress/target/
 /container/target/
 /programs/target/
+/volume/target/
 
 # Hugo's build output, once the site exists.
 /docs/dist/
@@ -24,6 +25,7 @@
 /coverage-progress.xml
 /coverage-container.xml
 /coverage-programs.xml
+/coverage-volume.xml
 /coverage.html
 
 # State that local/titles writes: models, readings, and labels.

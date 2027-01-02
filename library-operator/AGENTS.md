@@ -85,6 +85,13 @@ a plan here and name the component that implements it.
   A program that needs a write on another machine before it goes on
   waits with `untilDurable` in `durablewrite.go`. Its transaction must be
   safe to repeat, and the repeat also writes rows with equal contents.
+- `volumewrite.go` and the Rust crate `volume/` are the only code that
+  writes to a media volume. The ledgers in `.liken/` have hours of
+  computation and the edits of people, so both write the same bytes, and
+  neither changes a ledger that has a field it doesn't know. When you add a
+  field to a ledger, add it to both, and run
+  `go test . -run TestTheRecordedYAML -write-volume`. The tests of the crate
+  read the answers of the Go code from `volume/testdata/`.
 - `jobcopy.go` is how the containers of a Job know that they all write
   into one copy, `reportercopy.go` how a report waits for the rows of a
   finished run, `reporterpace.go` when the reporter builds one, and

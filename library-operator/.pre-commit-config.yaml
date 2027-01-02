@@ -63,3 +63,9 @@ repos:
         language: system
         files: ^programs/.*\.rs$|^programs/rust-toolchain\.toml$
         pass_filenames: false
+      - id: cargo-fmt-volume
+        name: cargo fmt (volume)
+        entry: bash -c 'cd volume && cargo fmt --check'
+        language: system
+        files: ^volume/.*\.rs$
+        pass_filenames: false

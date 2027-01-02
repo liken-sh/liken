@@ -77,6 +77,14 @@ dir = "programs"
 run = "make test"
 coverage = ["coverage-programs.xml"]
 
+# `volume`, which writes every file on a media volume for the Rust programs.
+[[jobs]]
+name = "rust-volume"
+toolchain = "rust"
+dir = "volume"
+run = "make test"
+coverage = ["coverage-volume.xml"]
+
 # `appearances`, the tool that finds the credited people on screen. Its
 # unit tests load no model, so the job needs no OpenVINO and no GPU.
 # The crate has no coverage floor yet.
@@ -102,7 +110,7 @@ run = "make test"
 name = "prek"
 toolchain = "prek"
 # The go and rust jobs run the same checks as these hooks.
-skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-media-browser", "cargo-fmt-container", "cargo-fmt-programs"]
+skip = ["gofmt", "go-vet", "go-mod-tidy", "cargo-fmt-media-browser", "cargo-fmt-container", "cargo-fmt-programs", "cargo-fmt-volume"]
 
 [outputs]
 deploy = "deploy"
