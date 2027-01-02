@@ -18,6 +18,7 @@ mod phase;
 pub mod probe;
 mod rows;
 mod tallies;
+mod trailers;
 mod work;
 
 #[cfg(test)]
@@ -62,6 +63,9 @@ const GROUPS: &[&[FactRun]] = &[
     imdb::RUNS,
     keywords::RUNS,
     contributors::RUNS,
+    art::RUNS,
+    color::RUNS,
+    trailers::RUNS,
     probe::RUNS,
     dialogue::RUNS,
     marks::RUNS,

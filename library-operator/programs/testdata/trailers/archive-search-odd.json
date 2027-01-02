@@ -1,0 +1,14 @@
+{"response":{"numFound":12,"docs":[
+{"identifier":"a_long_name","title":"Grey Morning Parade |1968| WebRip US (HD 1080p)","year":["1968"]},
+{"identifier":"bare_name","title":"Grey Morning Parade","year":1968.0},
+{"identifier":"wrong_year","title":"Grey Morning Parade","year":"2009"},
+{"identifier":"no_year","title":"Grey Morning Parade [4K] official trailer","year":null,"date":"1968"},
+{"identifier":"broken_year","title":"grey morning parade teaser","year":"circa 1968","date":["1968-05-02"]},
+{"identifier":"spot","title":"Grey Morning Parade TV spot","year":-4},
+{"identifier":"song","title":"Grey Morning Parade theme song (1968)"},
+{"identifier":"clip","title":"Grey Morning Parade clip (1968)"},
+{"identifier":"quoted","title":"The studio's \"Grey Morning Parade\" | 1968 | HD","year":{"odd":1}},
+{"identifier":"other","title":"Grey Evening Parade (1968) trailer"},
+{"identifier":null,"title":null},
+{"title":["Grey Morning Parade (1968) trailer","second"],"date":true}
+]}}

@@ -3,11 +3,13 @@
 
 mod access;
 mod answer;
+pub mod archive;
 pub mod credited;
 pub mod dates;
 pub mod imdb;
 pub mod introdb;
 pub mod omdb;
+pub mod peertube;
 pub mod theintrodb;
 pub mod tmdb;
 pub mod tvmaze;
