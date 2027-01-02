@@ -427,6 +427,38 @@ fn a_program_hears_of_changes_in_its_tables() {
     assert_eq!(silent.unwrap_err().ended(), Some(Ended::Deadline));
 }
 
+// The agent says each change once, so a read that failed has to come again
+// without another one.
+#[test]
+fn a_change_is_not_lost_when_its_read_fails() {
+    let database = database();
+    let store = open(&database);
+    let mut changes = store.changes(&["plays"], Cursor::default());
+    let rename = |from: &str, to: &str| {
+        let sql = format!("ALTER TABLE {from} RENAME TO {to}");
+        database.connect().execute_batch(&sql).unwrap();
+    };
+
+    rename("liken_sync_plays", "away");
+    changes.next(&soon()).unwrap_err();
+    rename("away", "liken_sync_plays");
+    let first = changes
+        .next(&soon().within(Duration::from_secs(2)))
+        .unwrap();
+
+    saved(&store, "film-1", 1);
+    rename("liken_sync_plays", "away");
+    database.agent().changed();
+    changes.next(&soon()).unwrap_err();
+    rename("away", "liken_sync_plays");
+    let second = changes
+        .next(&soon().within(Duration::from_secs(2)))
+        .unwrap();
+
+    assert!(first.first && first.tables.is_empty());
+    assert_eq!(second.tables, ["plays"]);
+}
+
 #[test]
 fn a_follower_of_no_table_hears_of_every_change() {
     let database = database();

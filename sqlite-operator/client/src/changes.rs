@@ -29,6 +29,8 @@ pub struct Changes {
     tables: Vec<String>,
     since: Cursor,
     first: bool,
+    // The agent announced a change, and no read of the copy worked since then.
+    unread: bool,
 }
 
 impl Changes {
@@ -39,21 +41,30 @@ impl Changes {
             tables: tables.iter().map(|table| (*table).to_owned()).collect(),
             since,
             first: true,
+            unread: false,
         }
     }
 
     /// Returns once one of the tables has an edit that no earlier answer was
     /// about. The first call returns as soon as the agent answers. Several
     /// changes can be one answer.
+    ///
+    /// After an error, the next call says what this one could not. When it was
+    /// the read of the copy that failed, the next call reads at once and does not
+    /// wait for another change.
     pub fn next(&mut self, until: &Until) -> Result<News, Error> {
         loop {
-            self.follow
-                .next(until)
-                .map_err(|error| self.store.during("following", error))?;
+            if !self.unread {
+                self.follow
+                    .next(until)
+                    .map_err(|error| self.store.during("following", error))?;
+                self.unread = true;
+            }
             let (tables, cursor) = self.store.read(|connection| {
                 let now = Cursor::of(connection)?;
                 changed(connection, &self.tables, self.since, now)
             })?;
+            self.unread = false;
             let moved = cursor != self.since;
             self.since = cursor;
             let first = std::mem::take(&mut self.first);
