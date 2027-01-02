@@ -14,11 +14,14 @@
 //!   `.contributors/`. A file with a field that this version does not know is
 //!   never written again, because the write would lose the field.
 //!
+//! [`franchise`] reads the file that a franchise has in its repository.
+//!
 //! The text of an error can have a path, and a path has a title. A program hides
 //! it before it logs the error.
 
 pub mod contributor;
 mod error;
+pub mod franchise;
 pub mod identity;
 pub mod ledger;
 pub mod names;

@@ -9,6 +9,7 @@ pub mod jellyfin;
 pub mod language;
 pub mod letters;
 pub mod modes;
+pub mod notes;
 pub mod phases;
 pub mod probe;
 pub mod providers;

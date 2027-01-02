@@ -3,6 +3,7 @@
 
 pub mod classes;
 mod dialogue;
+pub mod franchises;
 mod full;
 mod ledgers;
 pub mod listing;

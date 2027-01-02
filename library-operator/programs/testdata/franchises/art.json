@@ -1,0 +1,233 @@
+{
+  "again": {
+    "file": "name: Kestrel\nart:\n  poster: https://art.test/p\norder:\n  - movie: tmdb:1101\n",
+    "files": {
+      ".liken/art.yaml": "items:\n    - path: poster\n      source: https://art.test/p\n      written: 2026-01-02T03:04:05Z\n",
+      "poster.jpg": "held"
+    },
+    "answers": null,
+    "requests": null,
+    "after": {
+      "Kestrel/.liken/art.yaml": "items:\n    - path: poster\n      source: https://art.test/p\n      written: 2026-01-02T03:04:05Z\n",
+      "Kestrel/poster.jpg": "held"
+    },
+    "log": null,
+    "wrote": 0
+  },
+  "all": {
+    "file": "name: Kestrel\nart:\n  banner: https://art.test/b\n  poster: https://art.test/p?size=1\n  logo: https://art.test/l\n  fanart: https://art.test/f\n  landscape: https://art.test/t\norder:\n  - movie: tmdb:1101\n",
+    "files": null,
+    "answers": {
+      "/b": [
+        "200",
+        "image/jpeg",
+        "the image"
+      ],
+      "/f": [
+        "404",
+        "image/jpeg",
+        "gone"
+      ],
+      "/l": [
+        "200",
+        " image/png ",
+        ""
+      ],
+      "/p": [
+        "200",
+        "image/png; charset=binary",
+        "png"
+      ],
+      "/t": [
+        "200",
+        "image/webp",
+        "webp"
+      ]
+    },
+    "requests": [
+      "GET /p?size=1 HTTP/1.1\r\nHost: art.test\r\nUser-Agent: liken-library-operator (+https://liken.sh/library/)\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n",
+      "GET /f HTTP/1.1\r\nHost: art.test\r\nUser-Agent: liken-library-operator (+https://liken.sh/library/)\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n",
+      "GET /t HTTP/1.1\r\nHost: art.test\r\nUser-Agent: liken-library-operator (+https://liken.sh/library/)\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n",
+      "GET /l HTTP/1.1\r\nHost: art.test\r\nUser-Agent: liken-library-operator (+https://liken.sh/library/)\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n",
+      "GET /b HTTP/1.1\r\nHost: art.test\r\nUser-Agent: liken-library-operator (+https://liken.sh/library/)\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n"
+    ],
+    "after": {
+      "Kestrel/.liken/art.yaml": "items:\n    - path: poster\n      source: https://art.test/p?size=1\n      written: 2000-01-01T00:00:00Z\n    - path: clearlogo\n      source: https://art.test/l\n      written: 2000-01-01T00:00:00Z\n    - path: banner\n      source: https://art.test/b\n      written: 2000-01-01T00:00:00Z\n",
+      "Kestrel/banner.jpg": "the image",
+      "Kestrel/clearlogo.png": "",
+      "Kestrel/poster.png": "png"
+    },
+    "log": [
+      "could not read the fanart of Kestrel: https://art.test/f answered 404 Status",
+      "the landscape of Kestrel answered image/webp, which is neither a jpeg nor a png"
+    ],
+    "wrote": 3
+  },
+  "broken": {
+    "file": "name: Kestrel\nart:\n  poster: https://art.test/p\norder:\n  - movie: tmdb:1101\n",
+    "files": {
+      ".liken/art.yaml": "items: ["
+    },
+    "answers": {
+      "/p": [
+        "200",
+        "image/jpeg",
+        "the image"
+      ]
+    },
+    "requests": null,
+    "after": {
+      "Kestrel/.liken/art.yaml": "items: ["
+    },
+    "log": [
+      "could not read the art ledger of Kestrel: reading art.yaml: yaml: line 1: did not find expected node content"
+    ],
+    "wrote": 0
+  },
+  "changed": {
+    "file": "name: Kestrel\nart:\n  poster: https://art.test/new\norder:\n  - movie: tmdb:1101\n",
+    "files": {
+      ".liken/art.yaml": "items:\n    - path: poster\n      source: https://art.test/p\n      written: 2026-01-02T03:04:05Z\n",
+      "poster.jpg": "held"
+    },
+    "answers": {
+      "/new": [
+        "200",
+        "image/png",
+        "other"
+      ]
+    },
+    "requests": [
+      "GET /new HTTP/1.1\r\nHost: art.test\r\nUser-Agent: liken-library-operator (+https://liken.sh/library/)\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n"
+    ],
+    "after": {
+      "Kestrel/.liken/art.yaml": "items:\n    - path: poster\n      source: https://art.test/new\n      written: 2000-01-01T00:00:00Z\n",
+      "Kestrel/poster.jpg": "held",
+      "Kestrel/poster.png": "other"
+    },
+    "log": [
+      "the poster of Kestrel is now poster.png, and poster.jpg stands beside it"
+    ],
+    "wrote": 1
+  },
+  "gone": {
+    "file": "name: Kestrel\nart:\n  poster: https://art.test/p\norder:\n  - movie: tmdb:1101\n",
+    "files": {
+      ".liken/art.yaml": "items:\n    - path: poster\n      source: https://art.test/p\n      written: 2026-01-02T03:04:05Z\n"
+    },
+    "answers": {
+      "/p": [
+        "200",
+        "image/jpeg",
+        "the image"
+      ]
+    },
+    "requests": [
+      "GET /p HTTP/1.1\r\nHost: art.test\r\nUser-Agent: liken-library-operator (+https://liken.sh/library/)\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n"
+    ],
+    "after": {
+      "Kestrel/.liken/art.yaml": "items:\n    - path: poster\n      source: https://art.test/p\n      written: 2000-01-01T00:00:00Z\n",
+      "Kestrel/poster.jpg": "the image"
+    },
+    "log": null,
+    "wrote": 1
+  },
+  "moved": {
+    "file": "name: Kestrel\nart:\n  poster: https://art.test/p\norder:\n  - movie: tmdb:1101\n",
+    "files": null,
+    "answers": {
+      "/p": [
+        "302 /q",
+        "",
+        ""
+      ],
+      "/q": [
+        "200",
+        "image/jpeg",
+        "the image"
+      ]
+    },
+    "requests": [
+      "GET /p HTTP/1.1\r\nHost: art.test\r\nUser-Agent: liken-library-operator (+https://liken.sh/library/)\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n",
+      "GET /q HTTP/1.1\r\nHost: art.test\r\nUser-Agent: liken-library-operator (+https://liken.sh/library/)\r\nReferer: https://art.test/p\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n"
+    ],
+    "after": {
+      "Kestrel/.liken/art.yaml": "items:\n    - path: poster\n      source: https://art.test/p\n      written: 2000-01-01T00:00:00Z\n",
+      "Kestrel/poster.jpg": "the image"
+    },
+    "log": null,
+    "wrote": 1
+  },
+  "no type": {
+    "file": "name: Kestrel\nart:\n  poster: https://art.test/p\norder:\n  - movie: tmdb:1101\n",
+    "files": null,
+    "answers": {
+      "/p": [
+        "200",
+        "",
+        "x"
+      ]
+    },
+    "requests": [
+      "GET /p HTTP/1.1\r\nHost: art.test\r\nUser-Agent: liken-library-operator (+https://liken.sh/library/)\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n"
+    ],
+    "after": {},
+    "log": [
+      "the poster of Kestrel answered , which is neither a jpeg nor a png"
+    ],
+    "wrote": 0
+  },
+  "refused": {
+    "file": "name: Kestrel\nart:\n  poster: https://art.test/p\n",
+    "files": null,
+    "answers": {
+      "/p": [
+        "200",
+        "image/jpeg",
+        "the image"
+      ]
+    },
+    "requests": null,
+    "after": {},
+    "log": null,
+    "wrote": 0
+  },
+  "the owner": {
+    "file": "name: Kestrel\nart:\n  poster: https://art.test/p\norder:\n  - movie: tmdb:1101\n",
+    "files": {
+      "poster.png": "mine"
+    },
+    "answers": {
+      "/p": [
+        "200",
+        "image/jpeg",
+        "the image"
+      ]
+    },
+    "requests": null,
+    "after": {
+      "Kestrel/poster.png": "mine"
+    },
+    "log": null,
+    "wrote": 0
+  },
+  "upper": {
+    "file": "name: Kestrel\nart:\n  poster: https://art.test/p\norder:\n  - movie: tmdb:1101\n",
+    "files": null,
+    "answers": {
+      "/p": [
+        "200",
+        "Image/JPEG",
+        "x"
+      ]
+    },
+    "requests": [
+      "GET /p HTTP/1.1\r\nHost: art.test\r\nUser-Agent: liken-library-operator (+https://liken.sh/library/)\r\nAccept-Encoding: gzip\r\nConnection: close\r\n\r\n"
+    ],
+    "after": {},
+    "log": [
+      "the poster of Kestrel answered Image/JPEG, which is neither a jpeg nor a png"
+    ],
+    "wrote": 0
+  }
+}

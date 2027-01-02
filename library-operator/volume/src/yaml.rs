@@ -8,7 +8,7 @@ mod tree;
 mod write;
 
 pub(crate) use scalar::Plain;
-pub(crate) use tree::{Content, Node, parse};
+pub(crate) use tree::{Content, Node, parse, parse_with_aliases};
 pub(crate) use write::{Value, text_of};
 
 use std::collections::BTreeMap;

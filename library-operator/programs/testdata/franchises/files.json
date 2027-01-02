@@ -1,0 +1,1928 @@
+[
+  {
+    "file": "",
+    "held": false
+  },
+  {
+    "file": "   \n",
+    "held": false
+  },
+  {
+    "file": "# nothing\n",
+    "held": false
+  },
+  {
+    "file": "---\n",
+    "held": false
+  },
+  {
+    "file": "---\n...\n",
+    "held": false
+  },
+  {
+    "file": "~\n",
+    "held": false
+  },
+  {
+    "file": "[]\n",
+    "held": false
+  },
+  {
+    "file": "name\n",
+    "held": false
+  },
+  {
+    "file": "{}\n",
+    "held": false
+  },
+  {
+    "file": "{name: A, order: [{movie: tmdb:1}]}\n",
+    "held": true,
+    "title": "A",
+    "sortKey": "A",
+    "slug": "a",
+    "body": "{}",
+    "members": [
+      "1 movie movie:tmdb:1 \"\" \"\" 0 0 0 0 []"
+    ]
+  },
+  {
+    "file": "name: A\norder:\n- series: tvdb:5\n  seasons:\n  - season: 2\n",
+    "held": true,
+    "title": "A",
+    "sortKey": "A",
+    "slug": "a",
+    "body": "{}",
+    "members": [
+      "1 series series:tvdb:5 \"\" \"\" 0 0 0 0 []"
+    ],
+    "runs": [
+      "1 2 0"
+    ]
+  },
+  {
+    "file": "{\"name\":\"A\",\"order\":[{\"movie\":\"tmdb:1\"}]}",
+    "held": true,
+    "title": "A",
+    "sortKey": "A",
+    "slug": "a",
+    "body": "{}",
+    "members": [
+      "1 movie movie:tmdb:1 \"\" \"\" 0 0 0 0 []"
+    ]
+  },
+  {
+    "file": "name: A\norder: [{movie: tmdb:1}]\n---\nname: B\n",
+    "held": true,
+    "title": "A",
+    "sortKey": "A",
+    "slug": "a",
+    "body": "{}",
+    "members": [
+      "1 movie movie:tmdb:1 \"\" \"\" 0 0 0 0 []"
+    ]
+  },
+  {
+    "file": "name: A\norder: [{movie: tmdb:1}]\n---\nname: [\n",
+    "held": true,
+    "title": "A",
+    "sortKey": "A",
+    "slug": "a",
+    "body": "{}",
+    "members": [
+      "1 movie movie:tmdb:1 \"\" \"\" 0 0 0 0 []"
+    ]
+  },
+  {
+    "file": "name: A\norder: [{movie: tmdb:1}]\n...\nrest: [\n",
+    "held": true,
+    "title": "A",
+    "sortKey": "A",
+    "slug": "a",
+    "body": "{}",
+    "members": [
+      "1 movie movie:tmdb:1 \"\" \"\" 0 0 0 0 []"
+    ]
+  },
+  {
+    "file": "name: A\norder: [{movie: tmdb:1}]\n]\n",
+    "held": false
+  },
+  {
+    "file": "name: A\n  order: b\n",
+    "held": false
+  },
+  {
+    "file": "name: A\norder:\n  - movie: tmdb:1\n   - movie: tmdb:2\n",
+    "held": false
+  },
+  {
+    "file": "!!map {name: A, order: [{movie: tmdb:1}]}\n",
+    "held": true,
+    "title": "A",
+    "sortKey": "A",
+    "slug": "a",
+    "body": "{}",
+    "members": [
+      "1 movie movie:tmdb:1 \"\" \"\" 0 0 0 0 []"
+    ]
+  },
+  {
+    "file": "null: x\nname: A\norder: [{movie: tmdb:1}]\n",
+    "held": true,
+    "title": "A",
+    "sortKey": "A",
+    "slug": "a",
+    "body": "{}",
+    "members": [
+      "1 movie movie:tmdb:1 \"\" \"\" 0 0 0 0 []"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: \"\"\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name:\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: 1984\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "1984",
+    "sortKey": "1984",
+    "slug": "1984",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: The Øre: Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: [a]\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: {a: b}\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: true\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "true",
+    "sortKey": "true",
+    "slug": "true",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: The \"Saga\" <1> & more\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "The \"Saga\" <1> & more",
+    "sortKey": "\"Saga\" <1> & more",
+    "slug": "the-saga-1-more",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: |\n  Example\n  Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example\nSaga\n",
+    "sortKey": "Example\nSaga\n",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: a\nname: b\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "? name\n: Example\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example",
+    "sortKey": "Example",
+    "slug": "example",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\ngalaxy: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse:\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nUniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: ~\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\n1: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources: []\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources: one\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources: [one, , two]\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources: [one, null, 2, 2.50, 1999-01-01]\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"one\",\"2\",\"2.50\",\"1999-01-01\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: days\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"days\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: parsecs\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: 1.50\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"1.50\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  until: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5.25\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5.25,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: 0x10\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":16,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: 1e3\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":1000,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: 010\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":8,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: 1_000\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":1000,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: .5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":0.5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: .inf\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: 'five'\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: '5'\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from:\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: 18446744073709551615\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":18446744073709552000,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: 0b101\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: +7\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":7,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: null\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - null\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  -\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder: []\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder: {movie: tmdb:1}\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1 \"\" \"\" 0 0 0 0 []"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder: [{movie: 'tmdb:1'}, null]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1 \"\" \"\" 0 0 0 0 []"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: 1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: TMDB:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:12 01\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: \"tmdb:1201\\n\"\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: imdb:tt12-0_1\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:imdb:tt12-0_1 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:é\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: \"\"\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: 12:30\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:12:30 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: 1:30:00\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    movie: tmdb:1\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: Part 1: one\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: 'It''s'\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"It's\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: !!str 7\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"7\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: >-\n      folded\n      text\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"folded text\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"\\u00e9\\x41\\t\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"éA\\t\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: yes\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"yes\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: # nothing\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: !odd x\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"x\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-13\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-00\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-32\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-00\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-02-31\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-02-31\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 99\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-6-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: '1999-06-18 '\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18T00:00:00Z\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 0000\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"0000\" 0 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: \"1999\\n\"\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: ١٩٩٩\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released:\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"\" 0 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: {}\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time:\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 0 0 0 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: [1, 2]\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: 1.5, to: 0.1 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 1.5 0.1 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: 1, to: 2, until: 3 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: 1, to: 2, from: 3 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: []\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 []"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [\"\"]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, <Mirror> & \"7\", é]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"\\u003cMirror\\u003e \\u0026 \\\"7\\\"\",\"é\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: Prime\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [~, A]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"A\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    seasons: [{season: 1}]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    seasons: []\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 []"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    note: a note\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 []"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    art: {}\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 0\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 0 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: -1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - note: nothing\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: one\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1.0\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1.9\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: '1'\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season:\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n        time: { from: 1 }\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n        time: { from: 1, to: 2 }\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 99999999999999999999\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n        episodes: []\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S3E1, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [s03e01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S003E0100, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 100",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S04E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 4 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01-E05, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01-S04E05, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E05-S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E05-S03E05, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 5",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [3x01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S00E00, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 0 0",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: ['S03E01\n', S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S99999999999999999999E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 9223372036854775807 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E03, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 3",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [null, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\nart:\n  poster: https://art.example/p.jpg\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ],
+    "art": [
+      "poster https://art.example/p.jpg"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\nart:\n  poster: http://art.example/p.jpg\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\nart:\n  Poster: https://art.example/p.jpg\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\nart:\n  thumb: https://art.example/p.jpg\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\nart: {banner: 'https://', logo: 'https://a b', landscape: 'https://a/l', fanart: 'https://a/f', poster: 'https://a/p'}\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ],
+    "art": [
+      "poster https://a/p",
+      "fanart https://a/f",
+      "landscape https://a/l",
+      "clearlogo https://a b",
+      "banner https://"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\nart:\n  poster:\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\nart:\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\nart: [a]\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\n---\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "---\nname: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "﻿name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "%YAML 1.1\n---\nname: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "%YAML 1.2\n---\nname: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "\tname: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\u0000\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\u0007\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: \"Example\"\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\r\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: 'Example\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: &home Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: &all [Prime, Mirror-7]\n  - movie: tmdb:7\n    universes: *all\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]",
+      "4 movie movie:tmdb:7 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - season: 1\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: *none\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - &one\n        season: 1\n      - *one\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - &one\n        season: 1\n        note: n\n      - <<: *one\n        note: more\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 1 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - &one\n        season: 1\n      - <<: [*one]\n        season: 2\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 0",
+      "2 2 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - <<: {season: 4}\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 4 0",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - <<: 4\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": false
+  },
+  {
+    "file": "name: Example Saga\nsources:\n  - https://example.com/example-saga-timeline\ncalendar:\n  unit: years\n  zero: the Founding\n  before: BF\n  after: AF\nuniverse: Prime\neras:\n  - name: The First Age\n    from: -5\n    to: 5\norder:\n  - movie: tmdb:1201\n    title: \"Example Saga: Part I\"\n    released: 1999-06-18\n    time: { from: -32, to: -32 }\n  - series: tvdb:810001\n    title: \"Example Saga: The Long Watch\"\n    released: 2008-10\n    time: { from: -22, to: -19 }\n    seasons:\n      - &one\n        season: 1\n        episodes: [S01E01]\n      - <<: [{season: 8}, *one]\n      - season: 3\n        episodes: [S03E01, S03E03-S03E05]\n        note: The studio plays S03E02 later.\n  - movie: tmdb:1202\n    universes: [Prime, Mirror-7]\n",
+    "held": true,
+    "title": "Example Saga",
+    "sortKey": "Example Saga",
+    "slug": "example-saga",
+    "body": "{\"universe\":\"Prime\",\"calendar\":{\"unit\":\"years\",\"zero\":\"the Founding\",\"before\":\"BF\",\"after\":\"AF\"},\"eras\":[{\"name\":\"The First Age\",\"from\":-5,\"to\":5}],\"sources\":[\"https://example.com/example-saga-timeline\"]}",
+    "members": [
+      "1 movie movie:tmdb:1201 \"Example Saga: Part I\" \"1999-06-18\" 1999 1 -32 -32 []",
+      "2 series series:tvdb:810001 \"Example Saga: The Long Watch\" \"2008-10\" 2008 1 -22 -19 []",
+      "3 movie movie:tmdb:1202 \"\" \"\" 0 0 0 0 [\"Prime\",\"Mirror-7\"]"
+    ],
+    "runs": [
+      "2 1 1",
+      "2 1 1",
+      "2 3 1",
+      "2 3 3",
+      "2 3 4",
+      "2 3 5"
+    ]
+  }
+]
