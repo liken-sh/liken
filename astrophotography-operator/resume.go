@@ -6,7 +6,7 @@ package main
 // the exposure and writes the frame without the operator. Before a
 // runner sends anything else, it waits until the camera's CCD_EXPOSURE
 // is no longer Busy for each target whose status.exposure belongs to
-// its reservation, and asks the worker whether the frame's file is in
+// its reservation, and asks the outbox pod whether the frame's file is in
 // the outbox. It counts the frame only if the file is there, and it
 // clears status.exposure either way, so no frame counts twice.
 

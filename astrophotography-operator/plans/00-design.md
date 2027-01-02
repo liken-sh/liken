@@ -112,7 +112,7 @@ The plans are otherwise in the order they build on each other.
 | Plan | Subject |
 |---|---|
 | [01](completed/01-run-a-targets-sequence.md) | Built: `Target`, running its sequences inside a reservation, and the frame catalog |
-| [02](completed/02-solving-and-centering.md) | Built: the `astrometry` image, the `Solver`, the worker, and centering |
+| [02](completed/02-solving-and-centering.md) | Built: the `astrometry` image, the `Solver`, the outbox pod, and centering |
 | [03](completed/03-promotion-to-the-archive.md) | Built: moving frames from the outbox to the target's archive, and verifying them |
 | [04](completed/04-the-scheduler.md) | Built: the horizon filter. The rest of its design is plan 11 |
 | [05](05-reservations-on-demand.md) | Creating and ending reservations as the sky allows |

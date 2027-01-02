@@ -56,10 +56,10 @@ const (
 	// Target is, gives no answer. No runner claims the Target or slews to
 	// it until sky answers.
 	ReasonSkyNoAnswer = "SkyNoAnswer"
-	// ReasonWorkerNotReady means that the reservation's worker, which each
+	// ReasonOutboxNotReady means that the reservation's outbox pod, which each
 	// frame needs, does not answer yet. The runner keeps the Target and
-	// slews to it when the worker answers.
-	ReasonWorkerNotReady = "WorkerNotReady"
+	// slews to it when the outbox pod answers.
+	ReasonOutboxNotReady = "OutboxNotReady"
 )
 
 // The reasons of ArchiveAvailable.

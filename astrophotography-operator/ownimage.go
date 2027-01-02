@@ -1,6 +1,6 @@
 package main
 
-// The promotion Jobs, the workers, and the solvers run the operator's
+// The promotion Jobs, the outbox pods, and the solvers run the operator's
 // binary, so they run the operator's image. The operator reads that image
 // from its own pod, so only the operator's Deployment sets it.
 

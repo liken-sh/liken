@@ -46,7 +46,7 @@ func TestARunnerExposesEverySequenceOfATarget(t *testing.T) {
 		if status.Reservation != "" || status.Exposure != nil {
 			t.Errorf("reservation %q, exposure %+v; want none", status.Reservation, status.Exposure)
 		}
-		frames := w.worker.outboxFrames()
+		frames := w.outbox.outboxFrames()
 		if len(frames) != 3 || !strings.HasPrefix(frames[2], "east-main/east-tonight/m42/M42/1999-12-31/Red/M42_Red_10s_") {
 			t.Errorf("the outbox holds %q, want 3 frames, the third under east-main/east-tonight/m42/M42/1999-12-31/Red/", frames)
 		}
@@ -75,7 +75,7 @@ func TestARepeatedSequenceGetsItsOwnFrames(t *testing.T) {
 		w.done(t, "m42")
 
 		var filters []string
-		for _, frame := range w.worker.outboxFrames() {
+		for _, frame := range w.outbox.outboxFrames() {
 			filters = append(filters, path.Base(path.Dir(frame)))
 		}
 		if want := []string{"Luminance", "Red", "Luminance"}; !slices.Equal(filters, want) {
@@ -114,9 +114,9 @@ func TestATargetWaitsForADeletedCamera(t *testing.T) {
 	})
 }
 
-// The runner sends its requests to the worker of its own reservation,
-// through that worker's Service.
-func TestTheRunnerCallsTheReservationsWorker(t *testing.T) {
+// The runner sends its requests to the outbox pod of its own reservation,
+// through that outbox pod's Service.
+func TestTheRunnerCallsTheReservationsOutboxPod(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.put(targetsPath, target("m42", lights(1)))
@@ -124,9 +124,9 @@ func TestTheRunnerCallsTheReservationsWorker(t *testing.T) {
 		w.playCamera(t, saves)
 		w.start(t)
 		waitUntil(t, func() bool { return w.imaging(t, "m42") == "False SequencesDone" })
-		for _, host := range w.worker.requestHosts() {
-			if host != "east-tonight-astrophotography.observatory.svc:8080" {
-				t.Errorf("the runner sent a request to %s, want east-tonight-astrophotography.observatory.svc:8080", host)
+		for _, host := range w.outbox.requestHosts() {
+			if host != "east-tonight-outbox.observatory.svc:8080" {
+				t.Errorf("the runner sent a request to %s, want east-tonight-outbox.observatory.svc:8080", host)
 			}
 		}
 	})
@@ -241,7 +241,7 @@ func TestARunnerWaitsForADeviceToBeServed(t *testing.T) {
 		w.start(t)
 		time.Sleep(time.Minute)
 		synctest.Wait()
-		if got := len(w.worker.outboxFrames()); got != 0 {
+		if got := len(w.outbox.outboxFrames()); got != 0 {
 			t.Fatalf("the outbox holds %d frames before the camera is served, want 0", got)
 		}
 		w.put(camerasPath, &observatory.Camera{Metadata: meta("east-main"),

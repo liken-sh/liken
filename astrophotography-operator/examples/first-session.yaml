@@ -17,7 +17,7 @@
 ---
 # The outbox, where the camera writes each frame. A local-path volume
 # is bound to the node of the first pod that uses it, so the camera, the
-# worker, and the promotion Job all run on that node.
+# outbox pod, and the promotion Job all run on that node.
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:

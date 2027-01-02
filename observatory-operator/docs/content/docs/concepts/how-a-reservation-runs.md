@@ -464,8 +464,8 @@ pod on the volume's node can mount a `ReadWriteOnce` claim. Only one
 pod in the cluster can mount a `ReadWriteOncePod` claim, so it works
 only for a telescope with one imaging camera and a holder that mounts
 nothing: a second imaging camera's pod stays `Pending`. When
-`astrophotography-operator` runs the session, its worker pod also
-mounts the outbox, and a `ReadWriteOncePod` claim leaves the worker
+`astrophotography-operator` runs the session, its outbox pod also
+mounts the outbox, and a `ReadWriteOncePod` claim leaves the outbox pod
 `Pending`. Use `ReadWriteOnce` or `ReadWriteMany`, as [Image a
 target](https://liken.sh/astrophotography/docs/guides/image-a-target/)
 does.

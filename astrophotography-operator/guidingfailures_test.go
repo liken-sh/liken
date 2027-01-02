@@ -149,8 +149,8 @@ func TestAReservationThatEndsWhilePHD2SettlesTakesNoFrame(t *testing.T) {
 		waitUntil(t, func() bool { return w.imaging(t, "m42") == "True Guiding" })
 		w.put(reservationsPath, guided(reservationIn(observatory.ReservationDeactivating)))
 		waitUntil(t, func() bool { return w.imaging(t, "m42") == "False Waiting" })
-		if frames := w.worker.outboxFrames(); len(frames) != 0 {
-			t.Errorf("the worker holds the frames %q, want none", frames)
+		if frames := w.outbox.outboxFrames(); len(frames) != 0 {
+			t.Errorf("the outbox pod holds the frames %q, want none", frames)
 		}
 		want := []string{"Slewing", "Guiding", "Waiting"}
 		if got := w.eventReasons("Target", "m42"); !slices.Equal(got, want) {

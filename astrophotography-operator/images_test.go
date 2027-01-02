@@ -10,7 +10,7 @@ import (
 
 // The operator's image comes from the container named operator in its own
 // pod, and the image of plate-solver from the variable.
-func TestTheImagesOfTheSolverAndWorkerPods(t *testing.T) {
+func TestTheImagesOfTheSolverAndOutboxPods(t *testing.T) {
 	const own, plateSolver = "ghcr.io/liken-sh/astrophotography-operator:dev", "ghcr.io/liken-sh/plate-solver:dev"
 	cases := []struct {
 		name      string

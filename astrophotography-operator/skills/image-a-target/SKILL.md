@@ -19,10 +19,10 @@ You need:
 * A telescope that `observatory-operator` runs, such as the `east`
   telescope of its example observatory of INDI simulators.
 * A cluster that can pull the image `ghcr.io/liken-sh/plate-solver`. For
-  each reservation, the operator starts a worker pod that mounts the
-  outbox. The worker reports the outbox's free space, and `plate-solver`
+  each reservation, the operator starts an outbox pod that mounts the
+  outbox claim. It reports the outbox's free space, and `plate-solver`
   beside it finds the stars in a centering frame. The operator starts no
-  exposure until the worker responds.
+  exposure until the outbox pod responds.
 * For a target with `centering`, a `Solver` that is `Ready`
   ([Set up a solver](https://liken.sh/astrophotography/docs/guides/set-up-a-solver/)). Without one, the
   operator images the target without centering it.
@@ -52,7 +52,7 @@ EOF
 Give it room for more than three frames of your camera, because the
 operator does not start an exposure while less than three frames of
 space are free. Do not use `ReadWriteOncePod`, because the camera, the
-worker, and the promotion `Job` all mount the claim.
+outbox pod, and the promotion `Job` all mount the claim.
 
 ## Stay with a German equatorial mount
 
@@ -71,7 +71,7 @@ meridian during the reservation:
   watch it stop the mount once before you trust it.
 
 The mount also keeps tracking while the operator takes no frames. For
-example, when the worker of the reservation stops answering between two
+example, when the outbox pod of the reservation stops answering between two
 targets, the operator waits for it. Until then, the mount tracks the last
 target and PHD2 guides on it, past the meridian too.
 
@@ -131,8 +131,8 @@ steps. The reason of the target's `Imaging` condition is the current
 step, and each change of reason posts an `Event` on the target.
 [Imaging](https://liken.sh/astrophotography/docs/concepts/imaging/) gives every detail.
 
-1. **The worker starts.** The operator creates the `Deployment`
-   `east-tonight-astrophotography`, whose pod mounts the outbox.
+1. **The outbox pod starts.** The operator creates the `Deployment`
+   `east-tonight-outbox`, whose pod mounts the outbox.
 2. **The operator picks a target.** It takes the eligible target with
    the highest priority and writes the reservation's name into the
    target's `status.reservation`. When no target is eligible, the

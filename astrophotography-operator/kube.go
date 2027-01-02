@@ -1,7 +1,7 @@
 package main
 
 // The Deployments and Services that the operator creates for the
-// solvers and the workers, and the pod status that it reads. The pod
+// solvers and the outbox pods, and the pod status that it reads. The pod
 // template types are the ones that promotionobjects.go defines for the
 // promotion Jobs, so the operator has one pod template type. Each type
 // has only the fields that the operator writes or reads, in the JSON
@@ -166,7 +166,7 @@ func workloadLabels(role, name string) map[string]string {
 }
 
 // driverID is the user and group ID of every workload pod. It matches
-// the user of observatory-operator's drivers, so the worker can delete a
+// the user of observatory-operator's drivers, so the outbox pod can delete a
 // centering frame that a driver wrote. The kubelet makes each volume
 // writable by this group, as it does for the camera's pod.
 const driverID = 1000

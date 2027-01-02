@@ -5,7 +5,7 @@ package main
 // then ends each exposure the way the pinned CCD simulator does: after
 // the exposure's length, it sends the message "[INFO] Image saved to
 // <path>" and sets CCD_EXPOSURE to Ok. It also puts the file in the
-// fake worker's outbox.
+// fake outbox.
 
 import (
 	"context"
@@ -93,7 +93,7 @@ func (w *runnerWorld) finishExposure(ctx context.Context, play cameraPlay) {
 		w.indi.Message(ccdINDI, "[INFO] Image saved to "+file)
 	}
 	if play != loses {
-		w.worker.save(strings.TrimPrefix(file, outbox.Root+"/"))
+		w.outbox.save(strings.TrimPrefix(file, outbox.Root+"/"))
 	}
 	w.indi.SetState(ccdINDI, "CCD_EXPOSURE", "Ok")
 }

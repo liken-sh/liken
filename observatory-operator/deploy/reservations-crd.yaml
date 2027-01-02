@@ -169,7 +169,7 @@ spec:
                         `StartDevices` step reports the scheduler's
                         message. A `ReadWriteOncePod` claim can be
                         mounted by one pod only, so a second imaging
-                        camera, or the worker of
+                        camera, or the outbox pod of
                         `astrophotography-operator` as the holder,
                         cannot start beside the first camera.
                 fitsKeywords:

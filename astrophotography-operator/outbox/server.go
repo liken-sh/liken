@@ -1,4 +1,4 @@
-package worker
+package outbox
 
 import (
 	"encoding/json"
@@ -17,7 +17,7 @@ import (
 // frame path.
 const maxRequest = 64 << 10
 
-// Server serves the worker's HTTP paths.
+// Server serves the outbox pod's HTTP paths.
 type Server struct {
 	extractor Extractor
 	logs      io.Writer

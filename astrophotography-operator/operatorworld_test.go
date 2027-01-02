@@ -115,7 +115,7 @@ func podFixture(name, uid string, labels map[string]string, ready bool, unschedu
 
 // podIPs maps a pod's UID to its address when it is ready. The
 // addresses are in k3s's default pod network.
-var podIPs = map[string]string{"pod-0": "10.42.0.10", "pod-1": "10.42.0.11", "worker-0": "10.42.0.20"}
+var podIPs = map[string]string{"pod-0": "10.42.0.10", "pod-1": "10.42.0.11", "outbox-0": "10.42.0.20"}
 
 // readySolverPod creates a ready pod of the Solver's workload.
 func (w *operatorWorld) readySolverPod(name, uid string) {

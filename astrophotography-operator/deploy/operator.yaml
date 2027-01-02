@@ -81,7 +81,7 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
-            # The image that the operator runs beside each worker and in
+            # The image that the operator runs beside each outbox server and in
             # each solver's pod, to find the stars of a frame and where it
             # points. kustomization.yaml sets the tag, through
             # image-fields.yaml.

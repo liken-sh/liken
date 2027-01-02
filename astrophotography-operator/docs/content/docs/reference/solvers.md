@@ -8,7 +8,7 @@ toc: true
 
 # `Solver`
 
-A `Solver` plate-solves the frames of the targets in its namespace whose `spec.centering.solver` is the name of this `Solver`. `astrophotography-operator` runs one pod for it with `plate-solver` and the star catalog in `spec.catalog`, and a `Service` for that pod. A worker beside each reservation's outbox finds the stars in each frame, so the solver receives a list of stars and never the frame itself.
+A `Solver` plate-solves the frames of the targets in its namespace whose `spec.centering.solver` is the name of this `Solver`. `astrophotography-operator` runs one pod for it with `plate-solver` and the star catalog in `spec.catalog`, and a `Service` for that pod. An outbox pod beside each reservation's outbox finds the stars in each frame, so the solver receives a list of stars and never the frame itself.
 
 ## spec
 

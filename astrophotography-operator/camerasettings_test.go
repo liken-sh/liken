@@ -113,7 +113,7 @@ func TestACenteringFrameGetsTheCamerasOwnSettings(t *testing.T) {
 		}
 		waitUntil(t, w.inFlight(t, "m42"))
 		var request solver.SolveRequest
-		w.worker.peers.set(func(f *fakePeers) { request = f.solves[0] })
+		w.outbox.peers.set(func(f *fakePeers) { request = f.solves[0] })
 		if got := request.ScaleLow; math.Abs(got-0.9*2.2345375) > 1e-6 {
 			t.Errorf("the solver's lowest scale is %g arcseconds per pixel, want %g for 1x1 binning", got, 0.9*2.2345375)
 		}

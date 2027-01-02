@@ -1,6 +1,6 @@
 package main
 
-// The binary runs as the solver or the worker when its first argument
+// The binary runs as the solver or the outbox when its first argument
 // is the mode's name, and the rest are the mode's flags. The operator
 // runs each mode in a pod beside plate-solver (platesolver.go). The mode
 // serves the pod's HTTP API and asks plate-solver over its socket.
@@ -14,8 +14,8 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/liken-sh/liken/astrophotography-operator/outbox"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
-	"github.com/liken-sh/liken/astrophotography-operator/worker"
 )
 
 // mode runs one mode until ctx ends. args are the arguments after the
@@ -24,7 +24,7 @@ type mode func(ctx context.Context, args []string, logs io.Writer) error
 
 var modes = map[string]mode{
 	"solver": runSolver,
-	"worker": runWorker,
+	"outbox": runOutbox,
 }
 
 func runSolver(ctx context.Context, args []string, logs io.Writer) error {
@@ -35,12 +35,12 @@ func runSolver(ctx context.Context, args []string, logs io.Writer) error {
 	return serveMode(ctx, ":"+strconv.Itoa(solver.Port), server)
 }
 
-func runWorker(ctx context.Context, args []string, logs io.Writer) error {
-	extractor, err := worker.ParseOptions(args, logs)
+func runOutbox(ctx context.Context, args []string, logs io.Writer) error {
+	extractor, err := outbox.ParseOptions(args, logs)
 	if err != nil {
 		return err
 	}
-	return serveMode(ctx, ":"+strconv.Itoa(worker.Port), worker.NewServer(extractor, logs))
+	return serveMode(ctx, ":"+strconv.Itoa(outbox.Port), outbox.NewServer(extractor, logs))
 }
 
 // serveMode serves a mode's handler until ctx ends, which the kubelet's

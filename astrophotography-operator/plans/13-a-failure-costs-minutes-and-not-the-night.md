@@ -63,7 +63,7 @@ the others.
 | Any other failure of the mount: a timeout, an unpark, tracking | Shared |
 | A setting that the camera refused | That sequence's |
 | An exposure that ended in `Alert` or never ended | Every target's on that camera |
-| The INDI server, the worker, a full outbox | Shared |
+| The INDI server, the outbox pod, a full outbox | Shared |
 | The solver | None: see below |
 
 - **A target's failure** releases it with a time to retry, and the

@@ -129,7 +129,7 @@ func (w *work) run(ctx context.Context) error {
 	if err := w.checkFilters(); err != nil {
 		return err
 	}
-	if over, err := w.waitForWorker(ctx); over || err != nil {
+	if over, err := w.waitForOutbox(ctx); over || err != nil {
 		return err
 	}
 	if err := w.aim(ctx); err != nil {

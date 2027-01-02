@@ -7,7 +7,7 @@
 // One binary serves every program of the component, and its first
 // argument selects the program. With no argument it runs the operator.
 // promote runs the container of a promotion Job, and modes.go lists the
-// modes of the operator's other pods: the solver and the worker.
+// modes of the operator's other pods: the solver and the outbox.
 package main
 
 import (

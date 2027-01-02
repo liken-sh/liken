@@ -5,7 +5,7 @@ package main
 // frame and its own FRAMEID, so it never carries the identity of
 // another frame. It is saved in the reservation's _centering
 // directory, which promotion does not read and no frame count
-// includes, and the worker deletes it after the solve.
+// includes, and the outbox Deployment deletes it after the solve.
 
 import (
 	"context"
@@ -16,7 +16,6 @@ import (
 	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
 	"github.com/liken-sh/liken/astrophotography-operator/outbox"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
-	"github.com/liken-sh/liken/astrophotography-operator/worker"
 )
 
 // solveFrame exposes one centering frame with the given settings,
@@ -71,13 +70,13 @@ func (w *work) cameraNumber(property, member string) float64 {
 	return m.Number
 }
 
-// deleteCenteringFrame sends the reservation's worker a request to
+// deleteCenteringFrame sends the reservation's outbox pod a request to
 // delete a centering frame. A frame left behind only uses space in the
 // outbox, so a failure is logged and centering continues.
 func (o *operator) deleteCenteringFrame(ctx context.Context, namespace, reservation, frameID string) {
-	ctx, cancel := context.WithTimeout(ctx, workerTimeout)
+	ctx, cancel := context.WithTimeout(ctx, outboxTimeout)
 	defer cancel()
-	url := workerURL(namespace, reservation, worker.PathCentering+frameID).String()
+	url := outboxURL(namespace, reservation, outbox.PathCentering+frameID).String()
 	if err := o.peer(ctx, http.MethodDelete, url, nil, nil); err != nil {
 		fmt.Fprintf(o.logs, "%s: deleting the centering frame %s of reservation %s/%s: %v\n", managedBy, frameID, namespace, reservation, err)
 	}

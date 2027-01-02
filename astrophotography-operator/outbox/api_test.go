@@ -1,7 +1,7 @@
-package worker
+package outbox
 
-// The operator and the worker are the same binary, but during a rollout
-// an old worker can run beside a new operator. These tests pin the JSON
+// The operator and the outbox pod are the same binary, but during a rollout
+// an old outbox pod can run beside a new operator. These tests pin the JSON
 // form of each message so that a change to it fails here.
 
 import (
@@ -28,7 +28,7 @@ func TestTheWireFormOfEachMessage(t *testing.T) {
 			ExtractResponse{Width: 1280, Height: 1024, Stars: []platesolver.Star{}},
 			`{"width":1280,"height":1024,"found":0,"stars":[]}`},
 		{"the outbox",
-			OutboxResponse{FreeBytes: 1073741824, Frames: []string{"east-main/east-tonight/m42/M42_0001.fits"}},
+			ContentsResponse{FreeBytes: 1073741824, Frames: []string{"east-main/east-tonight/m42/M42_0001.fits"}},
 			`{"freeBytes":1073741824,"frames":["east-main/east-tonight/m42/M42_0001.fits"]}`},
 	}
 	for _, c := range cases {

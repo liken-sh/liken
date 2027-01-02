@@ -4,7 +4,7 @@ package main
 // runner, and centering register on the same registry from their own
 // files.
 //
-// A scrape reads only memory. It never calls INDI, PHD2, a worker, or
+// A scrape reads only memory. It never calls INDI, PHD2, an outbox pod, or
 // the API server. The operator updates each series when it reads the
 // value for its own work.
 

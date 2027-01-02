@@ -67,7 +67,7 @@ func centeringWorld(t *testing.T, c astrophotography.Centering, solutions ...sol
 	t.Helper()
 	w := newWorld(t)
 	w.indi.Report(ccdINDI, "CCD_INFO", "CCD_PIXEL_SIZE", "5.2")
-	w.worker.peers.set(func(f *fakePeers) { f.reach, f.solutions = 0, solutions })
+	w.outbox.peers.set(func(f *fakePeers) { f.reach, f.solutions = 0, solutions })
 	w.api.put(solversPath, solverObject("lab", nil))
 	w.api.put(podsPath, podFixture("lab-solver-0", "pod-0", workloadLabels(roleSolver, "lab"), true, ""))
 	w.put(targetsPath, centeringTarget(c))

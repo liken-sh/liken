@@ -1,4 +1,4 @@
-package worker
+package outbox
 
 import (
 	"errors"
@@ -14,7 +14,7 @@ import (
 
 const centeringFrame = "east-main/east-tonight/_centering/0f3a.fits"
 
-// pod is a worker's pod: an outbox in a temporary directory, and a fake
+// pod is an outbox pod: an outbox in a temporary directory, and a fake
 // plate-solver beside it.
 type pod struct {
 	extractor Extractor
@@ -55,7 +55,7 @@ func TestExtractAsksForTheFrameAndReturnsItsStars(t *testing.T) {
 	}
 }
 
-// The worker asks only for a path in the outbox's layout.
+// The outbox pod asks only for a path in the outbox's layout.
 func TestAPathThatIsNoFrameIsRefused(t *testing.T) {
 	cases := []struct{ name, frame string }{
 		{"a path outside the outbox", "../../etc/passwd.fits"},
@@ -70,7 +70,7 @@ func TestAPathThatIsNoFrameIsRefused(t *testing.T) {
 	}
 }
 
-func TestTheWorkerModeRefusesWhatItDoesNotTake(t *testing.T) {
+func TestTheOutboxPodModeRefusesWhatItDoesNotTake(t *testing.T) {
 	cases := [][]string{{"--no-such-flag"}, {"extra"}}
 	for _, args := range cases {
 		if _, err := ParseOptions(args, io.Discard); err == nil {

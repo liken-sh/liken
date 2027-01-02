@@ -156,13 +156,13 @@ func TestTheFirstFrameWaitsForSettleDone(t *testing.T) {
 		waitUntil(t, func() bool { return w.imaging(t, "m42") == "True Guiding" })
 		time.Sleep(5 * time.Minute)
 		synctest.Wait()
-		if frames := w.worker.outboxFrames(); len(frames) != 0 || w.targetNow(t, "m42").Status.Exposure != nil {
-			t.Errorf("the worker holds %q and the Target has an exposure before SettleDone, want none", frames)
+		if frames := w.outbox.outboxFrames(); len(frames) != 0 || w.targetNow(t, "m42").Status.Exposure != nil {
+			t.Errorf("the outbox pod holds %q and the Target has an exposure before SettleDone, want none", frames)
 		}
 		w.phd2.current().Settle("")
 		w.done(t, "m42")
-		if frames := w.worker.outboxFrames(); len(frames) != 1 {
-			t.Errorf("the worker holds %d frames after SettleDone, want 1", len(frames))
+		if frames := w.outbox.outboxFrames(); len(frames) != 1 {
+			t.Errorf("the outbox pod holds %d frames after SettleDone, want 1", len(frames))
 		}
 	})
 }

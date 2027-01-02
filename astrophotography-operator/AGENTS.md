@@ -15,8 +15,8 @@ The operator uses those connections to run the imaging session.
 The operator creates these workloads, which run its own image. The
 first argument of the binary is the mode (`modes.go`).
 
-- A worker `Deployment` in the reservation's namespace mounts the
-  outbox, reports what is in it, and gives the stars of a centering
+- An outbox `Deployment` in the reservation's namespace mounts the
+  outbox claim, reports what is in it, and gives the stars of a centering
   frame.
 - A solver `Deployment` for each `Solver` has the star catalog and
   solves one star list at a time.
@@ -29,7 +29,7 @@ unanswered. An error of `sky` is never a failure of the target: the
 mount stays where it is, and the runner tries again
 (`skyquestions.go`).
 
-The worker and the solver each have the sidecar `plate-solver`, from
+The outbox pod and the solver pod each have the sidecar `plate-solver`, from
 `celestial/plate-solver`, which does the work on the frame and the stars
 (`platesolver.go`). The mode of our binary serves HTTP to the operator
 and asks the sidecar over a Unix socket. The kernel can end the sidecar
@@ -38,9 +38,9 @@ or no answer (`patientPeer`). A catalog is data under a license of its
 own, so it is never a default and never part of an image of ours that
 has a program.
 
-The operator is the only client of the worker and solver. It reads
-the star list from the worker and sends it to the solver, so the
-frame stays on the worker's node. The operator records each target's
+The operator is the only client of the outbox and solver pods. It reads
+the star list from the outbox pod and sends it to the solver, so the
+frame stays on the outbox pod's node. The operator records each target's
 progress in its status.
 
 ## Design

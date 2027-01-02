@@ -45,7 +45,7 @@ spec:
   save each frame to it, as
   [The outbox](https://liken.sh/observatory/docs/concepts/how-a-reservation-runs/#the-outbox)
   describes. The `PowerOn` step fails when the claim does not exist.
-  Every imaging camera's pod mounts the claim, and so does the worker
+  Every imaging camera's pod mounts the claim, and so does the outbox pod
   of `astrophotography-operator` when it is the holder. So do not use
   `ReadWriteOncePod`, which lets only one pod mount the volume. A
   `ReadWriteOnce` volume works only when all those pods run on the

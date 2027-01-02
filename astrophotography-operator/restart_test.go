@@ -58,7 +58,7 @@ func TestARestartDuringAnExposureCountsTheFrameOnce(t *testing.T) {
 				waitUntil(t, w.inFlight(t, "m42"))
 				w.stop()
 				if c.ended {
-					waitUntil(t, func() bool { return len(w.worker.outboxFrames()) == 1 })
+					waitUntil(t, func() bool { return len(w.outbox.outboxFrames()) == 1 })
 				}
 				exposures := len(slices.DeleteFunc(w.indi.Changes(), func(change string) bool {
 					return !isExposure(change)
@@ -70,7 +70,7 @@ func TestARestartDuringAnExposureCountsTheFrameOnce(t *testing.T) {
 				if got := pendingOf(status); !slices.Equal(got, []int32{2}) {
 					t.Errorf("pending %v, want [2]", got)
 				}
-				if got := len(w.worker.outboxFrames()); got != 2 {
+				if got := len(w.outbox.outboxFrames()); got != 2 {
 					t.Errorf("%d frames in the outbox, want 2", got)
 				}
 				after := len(slices.DeleteFunc(w.indi.Changes(), func(change string) bool { return !isExposure(change) }))
@@ -130,13 +130,13 @@ func TestADroppedINDIConnectionLosesNoFrame(t *testing.T) {
 				w.put(reservationsPath, reservationIn(observatory.ReservationReady))
 				w.playCamera(t, saves)
 				w.start(t)
-				waitUntil(t, func() bool { return len(w.worker.outboxFrames()) == c.before && w.inFlight(t, "m42")() })
+				waitUntil(t, func() bool { return len(w.outbox.outboxFrames()) == c.before && w.inFlight(t, "m42")() })
 				w.indi.Cut()
 				waitUntil(t, func() bool { return w.imaging(t, "m42") == "False SequencesDone" })
 				if got := pendingOf(w.targetNow(t, "m42").Status); !slices.Equal(got, []int32{9}) {
 					t.Errorf("pending %v, want [9]", got)
 				}
-				if got := len(w.worker.outboxFrames()); got != 9 {
+				if got := len(w.outbox.outboxFrames()); got != 9 {
 					t.Errorf("%d frames in the outbox, want 9", got)
 				}
 				requireSample(t, scrape(t, w.o.metrics), `astrophotography_frames_exposed_total{namespace="observatory",target="m42"} 9`)
@@ -167,7 +167,7 @@ func TestAFrameInFlightThatIsNotInTheOutboxIsNotCounted(t *testing.T) {
 				w.playCamera(t, saves)
 				w.start(t)
 				waitUntil(t, func() bool { return w.imaging(t, "m42") == "False SequencesDone" })
-				if got := len(w.worker.outboxFrames()); got != 1 {
+				if got := len(w.outbox.outboxFrames()); got != 1 {
 					t.Errorf("%d frames, want 1", got)
 				}
 			})
@@ -175,10 +175,10 @@ func TestAFrameInFlightThatIsNotInTheOutboxIsNotCounted(t *testing.T) {
 	}
 }
 
-// The worker does not respond when the next operator starts, so the
+// The outbox pod does not respond when the next operator starts, so the
 // runner cannot tell whether the frame in flight is in the outbox. It
-// waits until the worker responds, then counts the frame.
-func TestARestartWaitsForTheWorkerBeforeCountingTheFrame(t *testing.T) {
+// waits until the outbox pod responds, then counts the frame.
+func TestARestartWaitsForTheOutboxPodBeforeCountingTheFrame(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
 		w.put(targetsPath, target("m42", lights(1)))
@@ -187,15 +187,15 @@ func TestARestartWaitsForTheWorkerBeforeCountingTheFrame(t *testing.T) {
 		w.start(t)
 		waitUntil(t, w.inFlight(t, "m42"))
 		w.stop()
-		waitUntil(t, func() bool { return len(w.worker.outboxFrames()) == 1 })
-		w.worker.set(func() { w.worker.down = true })
+		waitUntil(t, func() bool { return len(w.outbox.outboxFrames()) == 1 })
+		w.outbox.set(func() { w.outbox.down = true })
 		w.start(t)
 		time.Sleep(5 * time.Minute)
 		synctest.Wait()
 		if !w.inFlight(t, "m42")() {
-			t.Fatal("the runner cleared the frame in flight with no response from the worker")
+			t.Fatal("the runner cleared the frame in flight with no response from the outbox pod")
 		}
-		w.worker.set(func() { w.worker.down = false })
+		w.outbox.set(func() { w.outbox.down = false })
 		waitUntil(t, func() bool { return w.imaging(t, "m42") == "False SequencesDone" })
 		if got := pendingOf(w.targetNow(t, "m42").Status); !slices.Equal(got, []int32{1}) {
 			t.Errorf("pending %v, want [1]", got)

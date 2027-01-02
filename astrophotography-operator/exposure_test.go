@@ -170,7 +170,7 @@ func TestAnExposureThatNeverEndsIsAborted(t *testing.T) {
 }
 
 // When the driver saves the frame but sends no message, the runner
-// finds the file in the outbox list that the worker returns, and counts
+// finds the file in the outbox list that the outbox pod returns, and counts
 // the frame.
 func TestAFrameSavedWithNoMessageCounts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -225,7 +225,7 @@ func TestTheSettingsOfASequence(t *testing.T) {
 }
 
 // When the API server refuses to record the frame in flight, or the
-// worker stops responding when the runner needs it to find a frame that
+// outbox pod stops responding when the runner needs it to find a frame that
 // the driver saved with no message, the frame does not count and
 // Imaging turns False with ExposureFailed.
 func TestAFrameTheRunnerCannotConfirmDoesNotCount(t *testing.T) {
@@ -238,9 +238,9 @@ func TestAFrameTheRunnerCannotConfirmDoesNotCount(t *testing.T) {
 			waitUntil(t, func() bool { return w.imaging(t, "m42") == "True Slewing" })
 			w.failStatusWrites(1)
 		}},
-		{"the worker stops responding during the exposure", savesSilently, func(w *runnerWorld) {
+		{"the outbox pod stops responding during the exposure", savesSilently, func(w *runnerWorld) {
 			waitUntil(t, w.inFlight(t, "m42"))
-			w.worker.set(func() { w.worker.down = true })
+			w.outbox.set(func() { w.outbox.down = true })
 		}},
 	}
 	for _, c := range cases {
@@ -261,10 +261,10 @@ func TestAFrameTheRunnerCannotConfirmDoesNotCount(t *testing.T) {
 	}
 }
 
-// The worker goes down during the slew. The outbox space check then fails
+// The outbox pod goes down during the slew. The outbox space check then fails
 // the frame, and the API server refuses to write that failure to the
 // target. The pass ends with an error, and a later pass takes the frame
-// once the worker responds.
+// once the outbox pod responds.
 func TestAFailureThatCannotBeRecordedIsTriedAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
@@ -273,10 +273,10 @@ func TestAFailureThatCannotBeRecordedIsTriedAgain(t *testing.T) {
 		w.playCamera(t, saves)
 		w.start(t)
 		waitUntil(t, func() bool { return w.imaging(t, "m42") == "True Slewing" })
-		w.worker.set(func() { w.worker.down = true })
+		w.outbox.set(func() { w.outbox.down = true })
 		w.failStatusWrites(1)
 		time.Sleep(time.Minute)
-		w.worker.set(func() { w.worker.down = false })
+		w.outbox.set(func() { w.outbox.down = false })
 		waitUntil(t, func() bool { return w.imaging(t, "m42") == "False SequencesDone" })
 	})
 }
@@ -291,7 +291,7 @@ func TestAReservationThatEndsWhileTheRunnerChecksTheFile(t *testing.T) {
 		w.put(reservationsPath, reservationIn(observatory.ReservationReady))
 		w.playCamera(t, savesElsewhere)
 		w.start(t)
-		waitUntil(t, func() bool { return len(w.worker.outboxFrames()) == 1 })
+		waitUntil(t, func() bool { return len(w.outbox.outboxFrames()) == 1 })
 		w.put(reservationsPath, reservationIn(observatory.ReservationDeactivating))
 		waitUntil(t, func() bool { return w.imaging(t, "m42") == "False Waiting" })
 	})

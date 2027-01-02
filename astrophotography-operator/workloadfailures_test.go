@@ -25,7 +25,7 @@ func TestAWorkloadThatCannotBeCreatedIsCreatedAfterTheBackoff(t *testing.T) {
 		w.api.refuse(false)
 		time.Sleep(retryAfter)
 		settle()
-		for _, name := range []string{"lab-solver", "tonight-astrophotography"} {
+		for _, name := range []string{"lab-solver", "tonight-outbox"} {
 			if _, found := objectOf[deployment](t, w.api, deploymentsPath, "observatory", name); !found {
 				t.Errorf("the Deployment %s does not exist after the API server accepts writes again", name)
 			}
@@ -36,7 +36,7 @@ func TestAWorkloadThatCannotBeCreatedIsCreatedAfterTheBackoff(t *testing.T) {
 	})
 }
 
-// A Deployment replace and a worker delete that the API server refuses
+// A Deployment replace and an outbox Deployment delete that the API server refuses
 // are sent again after the backoff.
 func TestAReplaceAndADeleteThatFailAreSentAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -52,11 +52,11 @@ func TestAReplaceAndADeleteThatFailAreSentAgain(t *testing.T) {
 		time.Sleep(retryAfter)
 		settle()
 		d, _ := objectOf[deployment](t, w.api, deploymentsPath, "observatory", "lab-solver")
-		_, worker := objectOf[deployment](t, w.api, deploymentsPath, "observatory", "tonight-astrophotography")
-		_, service := objectOf[service](t, w.api, servicesPath, "observatory", "tonight-astrophotography")
-		if d.Spec.Template.Spec.Volumes[1].Image.Reference != "registry.lab/full:1" || worker || service {
-			t.Errorf("the solver mounts %s, and the worker Deployment exists is %v and the worker Service exists is %v, want the new catalog and neither worker object",
-				d.Spec.Template.Spec.Volumes[1].Image.Reference, worker, service)
+		_, deployed := objectOf[deployment](t, w.api, deploymentsPath, "observatory", "tonight-outbox")
+		_, service := objectOf[service](t, w.api, servicesPath, "observatory", "tonight-outbox")
+		if d.Spec.Template.Spec.Volumes[1].Image.Reference != "registry.lab/full:1" || deployed || service {
+			t.Errorf("the solver mounts %s, and the outbox Deployment exists is %v and the outbox Service exists is %v, want the new catalog and neither outbox object",
+				d.Spec.Template.Spec.Volumes[1].Image.Reference, deployed, service)
 		}
 	})
 }
@@ -79,15 +79,15 @@ func TestADeletedSolverIsLeftToTheGarbageCollector(t *testing.T) {
 
 func TestTheSchedulerMessageOfADeletedPodIsForgotten(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		loop := newWorkerLoop()
+		loop := newOutboxLoop()
 		w := startWorkloads(t, nil)
 		w.api.put(reservationsPath, reservationObject("tonight", "Ready", "frames"))
-		w.api.put(podsPath, podFixture("tonight-astrophotography-0", "worker-0", workloadLabels(roleWorker, "tonight"), false, "0/1 nodes are available."))
+		w.api.put(podsPath, podFixture("tonight-outbox-0", "outbox-0", workloadLabels(roleOutbox, "tonight"), false, "0/1 nodes are available."))
 		settle()
-		_ = w.o.workerPass(t.Context(), loop)
-		w.api.remove(podsPath, "observatory", "tonight-astrophotography-0")
+		_ = w.o.outboxPass(t.Context(), loop)
+		w.api.remove(podsPath, "observatory", "tonight-outbox-0")
 		settle()
-		_ = w.o.workerPass(t.Context(), loop)
+		_ = w.o.outboxPass(t.Context(), loop)
 		if len(loop.posted) != 0 {
 			t.Errorf("the loop still remembers the scheduler messages %v, want none", loop.posted)
 		}

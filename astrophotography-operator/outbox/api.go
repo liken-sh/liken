@@ -1,17 +1,17 @@
-// Package worker is the worker mode of the operator's binary. The
-// operator runs one worker pod for each Reservation that is Activating
+package outbox
+
+import platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
+
+// The HTTP API of the outbox mode, which the operator calls. The
+// operator runs one outbox pod for each Reservation that is Activating
 // or Ready and has an outbox. The pod mounts the outbox and reports its
-// contents and free space. plate-solver runs beside the worker with the
-// same outbox, and finds the stars of a frame for it. This file defines
-// the HTTP API that the operator calls.
+// contents and free space. plate-solver runs beside it with the same
+// outbox, and finds the stars of a frame for it.
 //
 // A request that fails gets a status other than 2xx and a line of text
 // that gives the reason. 503 means that plate-solver gave no answer, or
 // that the frame is not complete yet, so the same request can succeed
 // later.
-package worker
-
-import platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
 
 const Port = 8080
 
@@ -19,18 +19,18 @@ const (
 	// PathExtract accepts a POST with an ExtractRequest and returns an
 	// ExtractResponse.
 	PathExtract = "/extract"
-	// PathOutbox accepts a GET and returns an OutboxResponse.
+	// PathOutbox accepts a GET and returns an ContentsResponse.
 	PathOutbox = "/outbox"
 	// PathCentering accepts a DELETE of PathCentering + <FRAMEID> and
 	// deletes that centering frame from the outbox.
 	PathCentering = "/centering/"
 )
 
-// ExtractRequest asks the worker for the stars of one frame in the
+// ExtractRequest asks the outbox pod for the stars of one frame in the
 // outbox.
 type ExtractRequest struct {
 	// Frame is the frame's path relative to the outbox's root
-	// (outbox.Frame.Path).
+	// (Frame.Path).
 	Frame string `json:"frame"`
 }
 
@@ -50,8 +50,8 @@ type ExtractResponse struct {
 	MedianFWHM *float64 `json:"medianFWHM,omitempty"`
 }
 
-type OutboxResponse struct {
-	// FreeBytes is the free space that statfs reports to the worker for
+type ContentsResponse struct {
+	// FreeBytes is the free space that statfs reports to the outbox pod for
 	// the outbox's file system. For a local-path claim that is the free
 	// space of the node's file system that all local-path claims share,
 	// not the size the claim requested.

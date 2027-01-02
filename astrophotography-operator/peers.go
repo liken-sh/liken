@@ -1,6 +1,6 @@
 package main
 
-// Requests from the operator to its solver and worker pods. Both serve
+// Requests from the operator to its solver and outbox pods. Both serve
 // JSON over plain HTTP inside the cluster, and report a failure as a
 // non-2xx status with a line of text, which peer returns in its error.
 
@@ -73,7 +73,7 @@ const (
 	peerPatience = time.Minute
 )
 
-// patientPeer posts one request to a worker or a solver, and tries again
+// patientPeer posts one request to an outbox pod or a solver, and tries again
 // while the pod can't be reached or has no answer of plate-solver. Any
 // other status is the pod's final word. Each try has the given timeout.
 func (o *operator) patientPeer(ctx context.Context, timeout time.Duration, url string, body, out any) error {

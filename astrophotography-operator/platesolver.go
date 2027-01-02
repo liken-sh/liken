@@ -2,7 +2,7 @@ package main
 
 // plate-solver finds the stars of a frame, and where a list of stars is on
 // the sky. It is a program of its own, from celestial/plate-solver. It runs
-// as a native sidecar in each worker's pod, where it reads the frames of
+// as a native sidecar in each outbox pod, where it reads the frames of
 // the outbox, and in each solver's pod, where it reads the star catalog.
 // The operator's binary in the same pod asks it over a Unix socket.
 //

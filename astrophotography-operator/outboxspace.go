@@ -1,7 +1,7 @@
 package main
 
 // Before each exposure, the runner reads the outbox's free space from
-// the worker. When less than the size of three frames is free, the
+// the outbox pod. When less than the size of three frames is free, the
 // runner does not expose. It sets Imaging to False with the reason
 // OutboxFull, posts a Warning on the reservation, and waits. A promotion
 // Job frees space by moving frames to the archive, and the end of the

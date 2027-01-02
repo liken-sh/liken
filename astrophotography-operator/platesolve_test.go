@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
+	"github.com/liken-sh/liken/astrophotography-operator/outbox"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
-	"github.com/liken-sh/liken/astrophotography-operator/worker"
 )
 
 // centeringFrame is a centering frame of a 400 mm focal length with
@@ -70,7 +70,7 @@ func TestASolveWidensTheSearchUntilTheFrameSolves(t *testing.T) {
 				if err != nil || !slices.Equal(radiiOf(result), c.radii) || result.Response.Solved != c.solved || result.Response.LimitReached != c.limit {
 					t.Errorf("the result is %+v, %v, want the radii %v, solved %v, and limitReached %v", result, err, c.radii, c.solved, c.limit)
 				}
-				if got := w.peers.count("POST tonight-astrophotography.observatory.svc:8080/extract"); got != 1 {
+				if got := w.peers.count("POST tonight-outbox.observatory.svc:8080/extract"); got != 1 {
 					t.Errorf("the stars were extracted %d times, want once", got)
 				}
 				requireSample(t, scrape(t, w.o.metrics), "astrophotography_solves_total"+c.samples)
@@ -114,7 +114,7 @@ func TestASolveSendsTheHintAndReturnsTheSolution(t *testing.T) {
 		if err != nil {
 			t.Fatalf("solving the frame: %v", err)
 		}
-		var extract worker.ExtractRequest
+		var extract outbox.ExtractRequest
 		var solve solver.SolveRequest
 		w.peers.set(func(f *fakePeers) { extract, solve = f.extracts[0], f.solves[0] })
 		if extract.Frame != centeringFrame.Frame || solve.Center != centeringFrame.Center || solve.Radius != 2 || !solve.Time.Equal(centeringFrame.Time) ||
@@ -196,7 +196,7 @@ func TestAFrameWithFewStarsAsksForALongerExposure(t *testing.T) {
 // frame can be a moment from complete. Both get a 503, and both pass.
 func TestARequestWithoutAnAnswerIsSentAgain(t *testing.T) {
 	cases := []struct{ name, path string }{
-		{"the worker", worker.PathExtract},
+		{"the outbox pod", outbox.PathExtract},
 		{"the solver", solver.PathSolve},
 	}
 	for _, c := range cases {
@@ -225,7 +225,7 @@ func TestASolveFails(t *testing.T) {
 		notReady bool
 	}{
 		{"a Solver that does not exist", solveRequest{Namespace: "observatory", Solver: "other"}, "", nil, "no Solver other", 0, true},
-		{"a worker that refuses", centeringFrame, worker.PathExtract, repeated(http.StatusBadRequest, 1), "finding the stars of east-main", 0, false},
+		{"an outbox pod that refuses", centeringFrame, outbox.PathExtract, repeated(http.StatusBadRequest, 1), "finding the stars of east-main", 0, false},
 		{"a solver that refuses", centeringFrame, solver.PathSolve, repeated(http.StatusBadRequest, 1), "solving the stars of east-main", 0, false},
 		{"a solver that stays without an answer", centeringFrame, solver.PathSolve, repeated(http.StatusServiceUnavailable, 100), "plate-solver gave no answer", peerPatience, false},
 	}

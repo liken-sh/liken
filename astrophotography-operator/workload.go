@@ -2,7 +2,7 @@ package main
 
 // A workload is a Deployment with one pod and the Service in front of
 // it. The operator runs one for each Solver and one for each
-// Reservation's worker. It creates the objects that are missing, and
+// Reservation's outbox pod. It creates the objects that are missing, and
 // replaces a Deployment when the spec it would write differs from the
 // one it wrote before, for example after an upgrade changes the image
 // tag. It compares a hash of its own spec, stored in an annotation,

@@ -1,6 +1,6 @@
 # The operator's service account and permissions. The operator reads
 # Targets and Solvers in every namespace, reads the observatory
-# resources that a Reservation it holds refers to, and runs each worker,
+# resources that a Reservation it holds refers to, and runs each outbox pod,
 # solver, and promotion Job in the namespace of the resource it serves.
 # So it needs a ClusterRole. It never writes the spec or status of
 # observatory-operator's resources.
@@ -47,7 +47,7 @@ rules:
   - apiGroups: [astrophotography.liken.sh]
     resources: [targets/status, solvers/status]
     verbs: [update]
-  # The worker for each Reservation the operator holds and the pod for
+  # The outbox pod for each Reservation the operator holds and the pod for
   # each Solver. Each is a Deployment with a Service, in the namespace
   # of its resource.
   - apiGroups: [apps]
@@ -57,8 +57,8 @@ rules:
     resources: [services]
     verbs: [get, list, watch, create, update, delete]
   # The promotion Jobs, and the pods. The operator reads a promotion's
-  # report and the reason a worker is waiting from pod status. It reads
-  # its own pod for its image, which the promotion Jobs, the workers,
+  # report and the reason an outbox pod is waiting from pod status. It reads
+  # its own pod for its image, which the promotion Jobs, the outbox pods,
   # and the solvers run.
   - apiGroups: [batch]
     resources: [jobs]

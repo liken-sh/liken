@@ -2,7 +2,7 @@
 # operator can create Jobs in every namespace it serves, so the image
 # has no shell and no tools for an attacker to use. Its only TLS peer
 # is the API server, whose CA the kubelet mounts, so the image needs no
-# trust store. The promotion Jobs, the workers, and the solvers run this
+# trust store. The promotion Jobs, the outbox pods, and the solvers run this
 # image in modes of their own.
 
 FROM golang AS build
@@ -44,7 +44,6 @@ COPY coordinates/*.go ./coordinates/
 COPY outbox/*.go ./outbox/
 COPY promote/*.go ./promote/
 COPY solver/*.go ./solver/
-COPY worker/*.go ./worker/
 # The version goes into the binary, so the `liken_build_info` metric
 # reports the release and not `dev`.
 ARG VERSION=dev

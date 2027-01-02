@@ -12,7 +12,7 @@ import "math"
 
 // Position is a point on the sky in equatorial coordinates, in
 // degrees: right ascension from 0 up to 360, and declination from -90
-// to 90. The worker and the solver send it as JSON.
+// to 90. The outbox pod and the solver send it as JSON.
 type Position struct {
 	RA  float64 `json:"ra"`
 	Dec float64 `json:"dec"`

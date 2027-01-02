@@ -10,8 +10,8 @@ import (
 	"testing/synctest"
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
+	"github.com/liken-sh/liken/astrophotography-operator/outbox"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
-	"github.com/liken-sh/liken/astrophotography-operator/worker"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
@@ -45,18 +45,18 @@ func TestCenteringFails(t *testing.T) {
 		reason  string
 	}{
 		{"no frame solves", func(w *runnerWorld, _ *observatory.Reservation) {
-			w.worker.peers.set(func(f *fakePeers) { f.reach = -1 })
+			w.outbox.peers.set(func(f *fakePeers) { f.reach = -1 })
 		}, "no centering frame of round 1 solved, at 5s or at 10s: no stars of the catalog match", ""},
 		{"the search runs out of time", func(w *runnerWorld, _ *observatory.Reservation) {
-			w.worker.peers.set(func(f *fakePeers) { f.reach, f.limitReached = -1, true })
+			w.outbox.peers.set(func(f *fakePeers) { f.reach, f.limitReached = -1, true })
 		}, "The solver ran out of time before it had searched everywhere, so the frame can still be near the target", ""},
 		{"the rounds run out", func(w *runnerWorld, _ *observatory.Reservation) {
-			w.worker.peers.set(func(f *fakePeers) {
+			w.outbox.peers.set(func(f *fakePeers) {
 				f.solutions = []solver.SolveResponse{northOf(m42Position(), 600), northOf(m42Position(), 600), northOf(m42Position(), 600), northOf(m42Position(), 600), northOf(m42Position(), 600)}
 			})
 		}, "after 5 rounds the error is 600.0 arcseconds, more than the tolerance of 30", ""},
-		{"the worker fails", func(w *runnerWorld, _ *observatory.Reservation) {
-			w.worker.peers.set(func(f *fakePeers) { f.failures[worker.PathExtract] = repeated(http.StatusBadRequest, 1) })
+		{"the outbox pod fails", func(w *runnerWorld, _ *observatory.Reservation) {
+			w.outbox.peers.set(func(f *fakePeers) { f.failures[outbox.PathExtract] = repeated(http.StatusBadRequest, 1) })
 		}, "finding the stars of", ""},
 		{"the camera reports no pixel size", func(w *runnerWorld, _ *observatory.Reservation) {
 			w.indi.Report(ccdINDI, "CCD_INFO", "CCD_PIXEL_SIZE", "0")
@@ -68,7 +68,7 @@ func TestCenteringFails(t *testing.T) {
 			w.indi.Refuse(ccdINDI, "CCD_EXPOSURE")
 		}, "CCD_EXPOSURE", ""},
 		{"the mount refuses the sync", func(w *runnerWorld, _ *observatory.Reservation) {
-			w.worker.peers.set(func(f *fakePeers) { f.solutions = []solver.SolveResponse{northOf(m42Position(), 600)} })
+			w.outbox.peers.set(func(f *fakePeers) { f.solutions = []solver.SolveResponse{northOf(m42Position(), 600)} })
 			w.indi.Refuse(mountINDI, "ON_COORD_SET")
 		}, "syncing the mount", ""},
 		{"the centering exposure does not read", func(w *runnerWorld, _ *observatory.Reservation) {
@@ -107,13 +107,13 @@ func TestCenteringFails(t *testing.T) {
 func TestAFrameThatDoesNotSolveIsTakenAgainLonger(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := centeringWorld(t, centeringOn("lab"))
-		w.worker.peers.set(func(f *fakePeers) { f.reach = -1 })
+		w.outbox.peers.set(func(f *fakePeers) { f.reach = -1 })
 		w.put(reservationsPath, reservationIn(observatory.ReservationReady))
 		waitUntil(t, func() bool { return w.imaging(t, "m42") == "False CenteringFailed" })
 		if got := exposures(w); !slices.Equal(got, []string{"5", "10"}) {
 			t.Errorf("the exposures are %q, want 5 and 10", got)
 		}
-		if got := w.worker.deletions(); len(got) != 2 {
+		if got := w.outbox.deletions(); len(got) != 2 {
 			t.Errorf("the deleted frames are %q, want both centering frames", got)
 		}
 		got := w.targetNow(t, "m42").Status.Centering
@@ -153,7 +153,7 @@ func TestACenteringCutShortRecordsItsRounds(t *testing.T) {
 	}{
 		{"the mount refuses the sync", func(w *runnerWorld) { w.indi.Refuse(mountINDI, "ON_COORD_SET") }, "False " + astrophotography.ReasonCenteringFailed},
 		{"the Solver is deleted", func(w *runnerWorld) {
-			w.worker.peers.set(func(f *fakePeers) { f.solved = func() { w.api.remove(solversPath, ns, "lab") } })
+			w.outbox.peers.set(func(f *fakePeers) { f.solved = func() { w.api.remove(solversPath, ns, "lab") } })
 		}, "False SequencesDone"},
 	}
 	for _, c := range cases {
@@ -203,7 +203,7 @@ func TestATargetWhoseSolverIsNotReadyIsImagedUncentered(t *testing.T) {
 func TestASolverDeletedBetweenRoundsEndsTheCentering(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := centeringWorld(t, centeringOn("lab"), northOf(m42Position(), 1200))
-		w.worker.peers.set(func(f *fakePeers) {
+		w.outbox.peers.set(func(f *fakePeers) {
 			f.solved = func() { w.api.remove(solversPath, ns, "lab") }
 		})
 		w.put(reservationsPath, reservationIn(observatory.ReservationReady))

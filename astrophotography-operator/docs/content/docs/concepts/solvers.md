@@ -38,34 +38,34 @@ does both steps. It is a small server around `celestial-solver`, Greg
 Aker's plate solver. The operator runs it as a sidecar in two kinds of
 pod, beside the operator's own program, which serves the pod's HTTP API:
 
-* A worker for each reservation, next to the reservation's outbox. Its
-  `Deployment` and `Service` are named `<reservation>-astrophotography`,
+* An outbox pod for each reservation. Its
+  `Deployment` and `Service` are named `<reservation>-outbox`,
   in the reservation's namespace. It mounts the outbox claim at
   `/outbox`, and `plate-solver` reads each centering frame there and
   finds its stars. A `local-path` outbox is bound to the pier machine,
-  so the worker runs on the camera's node and the frames never cross the
+  so the outbox pod runs on the camera's node and the frames never cross the
   network.
 * A solver for each `Solver`, which has the catalog. Its `Deployment` and
   `Service` are named `<solver>-solver`, in the `Solver`'s namespace. It
   solves one star list at a time, so concurrent requests queue.
 
-The operator copies each star list from the worker to the solver, so
-only the list crosses the network between nodes, and the worker and the
-solver never connect to each other. Both serve plain HTTP on port
+The operator copies each star list from the outbox pod to the solver,
+so only the list crosses the network between nodes, and the two pods
+never connect to each other. Both serve plain HTTP on port
 `8080`, and only the operator connects to them. If you write a
 `NetworkPolicy` for the namespace, allow the operator's pod in
 `liken-system` to reach port `8080` of the pods with the labels
 `astrophotography.liken.sh/solver` and
-`astrophotography.liken.sh/worker`.
+`astrophotography.liken.sh/outbox`.
 
-A worker runs while its reservation's phase is `Activating` or
+An outbox pod runs while its reservation's phase is `Activating` or
 `Ready` and the reservation's session has an outbox. The operator
-deletes the worker when the reservation ends, fails, or gets another
-holder. When the worker's pod cannot start, such as when the outbox
+deletes it when the reservation ends, fails, or gets another
+holder. When the outbox pod cannot start, such as when the outbox
 claim's access mode is `ReadWriteOncePod` or the node can't pull the
 image of `plate-solver`, the reservation gets the `Warning`
-`AstrophotographyWorkerPending` with the reason. The operator doesn't
-slew to a target until the worker answers.
+`AstrophotographyOutboxPending` with the reason. The operator doesn't
+slew to a target until the outbox pod answers.
 
 ## The catalog
 

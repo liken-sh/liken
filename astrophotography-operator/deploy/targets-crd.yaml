@@ -726,7 +726,7 @@ spec:
                     target is below the telescope's horizon,
                     `SkyNoAnswer` while the operator's sidecar `sky`
                     doesn't answer where the target is, or
-                    `WorkerNotReady` while the reservation's worker, which
+                    `OutboxNotReady` while the reservation's outbox pod, which
                     each frame needs, doesn't answer.
                     `ArchiveAvailable` is `True` when the last promotion
                     succeeded. It is `False`, with a reason such as

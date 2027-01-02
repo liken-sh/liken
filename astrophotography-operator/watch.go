@@ -71,7 +71,7 @@ var observatoryKinds = []observatory.Kind{
 }
 
 // ownedKinds are the kinds the operator creates: the Deployment and
-// Service of the worker and of the solver, the promotion Jobs, and
+// Service of the outbox pod and of the solver, the promotion Jobs, and
 // their pods. The operator watches the pods because a pod's status
 // holds a promotion's report and the reason the pod is not running.
 var ownedKinds = []struct {

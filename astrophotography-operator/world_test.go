@@ -4,7 +4,7 @@ package main
 // observatory whose telescope east has a mount, an imaging camera, and
 // a filter wheel on the train east-imaging; a fake INDI server that
 // runs the telescope, CCD, and filter wheel simulators from recorded
-// transcripts; and a fake worker that lists the outbox. Each test
+// transcripts; and a fake outbox pod that lists the outbox. Each test
 // declares its Targets and its Reservation, starts the operator, and
 // plays the camera's exposures.
 
@@ -48,7 +48,7 @@ type runnerWorld struct {
 	// connects to it only when the session has a Guider, as guided sets
 	// up.
 	phd2   *phd2Dialer
-	worker *fakeWorker
+	outbox *fakeOutbox
 	// sky answers where the targets are (fakesky_test.go).
 	sky *clienttest.Server
 	o   *operator
@@ -64,7 +64,7 @@ type runnerWorld struct {
 // Ready.
 func newWorld(t *testing.T) *runnerWorld {
 	w := &runnerWorld{t: t, api: startFakeAPI(t), indi: inditest.NewServer(t, "telescope", "ccd", "wheel")}
-	w.worker = startFakeWorker(t)
+	w.outbox = startFakeOutbox(t)
 	w.phd2 = newPHD2Dialer()
 	w.sky = startSky(t)
 	w.put(observatoriesPath, &observatory.Observatory{Metadata: meta("lab"),
@@ -173,7 +173,7 @@ func (w *runnerWorld) startWith(t *testing.T, dialer indi.Dialer) {
 	o.indiDialer = dialer
 	o.phd2Dialer = w.phd2
 	o.sky = w.sky.Client()
-	o.peerClient = w.worker.server.Client()
+	o.peerClient = w.outbox.server.Client()
 	if w.configure != nil {
 		w.configure(o)
 	}

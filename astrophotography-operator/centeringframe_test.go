@@ -8,8 +8,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/liken-sh/liken/astrophotography-operator/outbox"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
-	"github.com/liken-sh/liken/astrophotography-operator/worker"
 	"github.com/liken-sh/liken/observatory-operator/observatory"
 )
 
@@ -54,23 +54,23 @@ func TestACenteringFrameHasItsOwnIdentity(t *testing.T) {
 			t.Errorf("the light frame took the centering frame's FRAMEID %s", frameID)
 		}
 
-		var extract worker.ExtractRequest
+		var extract outbox.ExtractRequest
 		var solve solver.SolveRequest
-		w.worker.peers.set(func(f *fakePeers) { extract, solve = f.extracts[0], f.solves[0] })
+		w.outbox.peers.set(func(f *fakePeers) { extract, solve = f.extracts[0], f.solves[0] })
 		// 206.265 × 5.2 µm / 480 mm is 2.2345 arcseconds per pixel.
 		if extract.Frame != "east-main/east-tonight/_centering/"+frameID+".fits" || solve.Center != m42Position() || solve.Radius != 2 ||
 			math.Abs(solve.ScaleLow-0.9*2.2345375) > 1e-6 || math.Abs(solve.ScaleHigh-1.1*2.2345375) > 1e-6 {
-			t.Errorf("the worker received the request %+v and the solver %+v", extract, solve)
+			t.Errorf("the outbox pod received the request %+v and the solver %+v", extract, solve)
 		}
 		// The exposure takes 5 s, and the frame is solved after it.
 		if since := time.Since(solve.Time); since < 5*time.Second || since > time.Minute {
 			t.Errorf("the solver was told that the exposure started %s ago, want its start", since)
 		}
-		if got := w.worker.deletions(); !slices.Equal(got, []string{frameID}) {
-			t.Errorf("the worker deleted %q, want only the centering frame %s", got, frameID)
+		if got := w.outbox.deletions(); !slices.Equal(got, []string{frameID}) {
+			t.Errorf("the outbox Deployment deleted %q, want only the centering frame %s", got, frameID)
 		}
-		if slices.ContainsFunc(w.worker.outboxFrames(), func(p string) bool { return strings.Contains(p, "/_centering/") }) {
-			t.Errorf("the outbox still holds a centering frame: %q", w.worker.outboxFrames())
+		if slices.ContainsFunc(w.outbox.outboxFrames(), func(p string) bool { return strings.Contains(p, "/_centering/") }) {
+			t.Errorf("the outbox still holds a centering frame: %q", w.outbox.outboxFrames())
 		}
 	})
 }
@@ -85,7 +85,7 @@ func TestTheExpectedScaleFollowsTheBinning(t *testing.T) {
 		w.put(reservationsPath, reservationIn(observatory.ReservationReady))
 		waitUntil(t, w.inFlight(t, "m42"))
 		var solve solver.SolveRequest
-		w.worker.peers.set(func(f *fakePeers) { solve = f.solves[0] })
+		w.outbox.peers.set(func(f *fakePeers) { solve = f.solves[0] })
 		if math.Abs(solve.ScaleLow-0.9*4.469075) > 1e-6 || math.Abs(solve.ScaleHigh-1.1*4.469075) > 1e-6 {
 			t.Errorf("the solver was asked for a scale from %g to %g, want 4.469075 arcseconds per pixel within 10%%", solve.ScaleLow, solve.ScaleHigh)
 		}
@@ -103,12 +103,12 @@ func TestACenteringFrameUsesTheFirstSequencesFilter(t *testing.T) {
 	})
 }
 
-// When the worker cannot delete a centering frame, the frame stays in
+// When the outbox pod cannot delete a centering frame, the frame stays in
 // the outbox and centering continues.
 func TestACenteringFrameThatStaysDoesNotStopTheCentering(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := centeringWorld(t, centeringOn("lab"), northOf(m42Position(), 12))
-		w.worker.set(func() { w.worker.refuseDeletes = true })
+		w.outbox.set(func() { w.outbox.refuseDeletes = true })
 		w.put(reservationsPath, reservationIn(observatory.ReservationReady))
 		waitUntil(t, func() bool { return w.imaging(t, "m42") == "False SequencesDone" })
 		if got := w.targetNow(t, "m42").Status.Centering; got == nil || got.Rounds != 1 {

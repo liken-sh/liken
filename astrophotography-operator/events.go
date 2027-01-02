@@ -22,10 +22,10 @@ const (
 	// Normal, when no target in the namespace is eligible.
 	reasonIdle = "AstrophotographyIdle"
 	// A Warning with the message of the scheduler or the kubelet when the
-	// reservation's worker pod cannot start. Common causes are an outbox
+	// reservation's outbox pod cannot start. Common causes are an outbox
 	// claim with the access mode ReadWriteOncePod, and an image that the
 	// node can't pull.
-	reasonWorkerPending = "AstrophotographyWorkerPending"
+	reasonOutboxPending = "AstrophotographyOutboxPending"
 	// A Warning when the outbox has less free space than three frames
 	// need, so the runner does not expose.
 	reasonOutboxFull = "AstrophotographyOutboxFull"

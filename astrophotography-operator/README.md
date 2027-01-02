@@ -49,8 +49,8 @@ without this operator.
 [`sky`](../celestial/sky/) runs as a sidecar of the operator and computes
 where a target is and when it rises over the horizon.
 
-The operator also runs a worker beside each reservation's outbox,
-which finds the stars of a centering frame, and a promotion `Job`,
+The operator also runs an outbox pod for each reservation, which finds
+the stars of a centering frame, and a promotion `Job`,
 which moves a target's frames from the outbox to the archive.
 
 ## An example

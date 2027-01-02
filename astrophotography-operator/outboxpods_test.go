@@ -20,14 +20,14 @@ func reservationObject(name, phase, outbox string) map[string]any {
 	return o
 }
 
-func TestAReservationGetsItsWorker(t *testing.T) {
+func TestAReservationGetsItsOutboxPod(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorkloads(t, nil)
 		w.api.put(reservationsPath, reservationObject("tonight", "Ready", "frames"))
 		settle()
-		d, found := objectOf[deployment](t, w.api, deploymentsPath, "observatory", "tonight-astrophotography")
+		d, found := objectOf[deployment](t, w.api, deploymentsPath, "observatory", "tonight-outbox")
 		if !found {
-			t.Fatal("the Deployment tonight-astrophotography does not exist")
+			t.Fatal("the Deployment tonight-outbox does not exist")
 		}
 		pod := d.Spec.Template.Spec
 		sidecar := pod.InitContainers[0]
@@ -36,7 +36,7 @@ func TestAReservationGetsItsWorker(t *testing.T) {
 			got, want any
 		}{
 			{"image", pod.Containers[0].Image, testImages.operator},
-			{"args", strings.Join(pod.Containers[0].Args, " "), "worker --plate-solver /run/plate-solver/plate-solver.sock"},
+			{"args", strings.Join(pod.Containers[0].Args, " "), "outbox --plate-solver /run/plate-solver/plate-solver.sock"},
 			{"sidecar", sidecar.Name + " " + sidecar.RestartPolicy, "plate-solver Always"},
 			{"sidecar image", sidecar.Image, testImages.plateSolver},
 			// plate-solver's README says that every frame fits in 512Mi.
@@ -57,14 +57,14 @@ func TestAReservationGetsItsWorker(t *testing.T) {
 				t.Errorf("%s = %v, want %v", c.name, c.got, c.want)
 			}
 		}
-		// The runner reaches the worker also while plate-solver restarts.
-		if s, _ := objectOf[service](t, w.api, servicesPath, "observatory", "tonight-astrophotography"); !s.Spec.PublishNotReadyAddresses {
-			t.Error("the Service tonight-astrophotography does not exist, or leaves out a pod that is not ready")
+		// The runner reaches the outbox pod also while plate-solver restarts.
+		if s, _ := objectOf[service](t, w.api, servicesPath, "observatory", "tonight-outbox"); !s.Spec.PublishNotReadyAddresses {
+			t.Error("the Service tonight-outbox does not exist, or leaves out a pod that is not ready")
 		}
 	})
 }
 
-func TestAWorkerRunsWhileItsReservationIsActive(t *testing.T) {
+func TestAnOutboxPodRunsWhileItsReservationIsActive(t *testing.T) {
 	cases := []struct {
 		name, phase, outbox string
 		runs                bool
@@ -85,8 +85,8 @@ func TestAWorkerRunsWhileItsReservationIsActive(t *testing.T) {
 				settle()
 				w.api.put(reservationsPath, reservationObject("tonight", c.phase, c.outbox))
 				settle()
-				_, deployed := objectOf[deployment](t, w.api, deploymentsPath, "observatory", "tonight-astrophotography")
-				_, served := objectOf[service](t, w.api, servicesPath, "observatory", "tonight-astrophotography")
+				_, deployed := objectOf[deployment](t, w.api, deploymentsPath, "observatory", "tonight-outbox")
+				_, served := objectOf[service](t, w.api, servicesPath, "observatory", "tonight-outbox")
 				if deployed != c.runs || served != c.runs {
 					t.Errorf("Deployment exists = %v and Service exists = %v, want both %v", deployed, served, c.runs)
 				}
@@ -95,40 +95,40 @@ func TestAWorkerRunsWhileItsReservationIsActive(t *testing.T) {
 	}
 }
 
-func TestAWorkerIsDeletedWithItsReservation(t *testing.T) {
+func TestAnOutboxPodIsDeletedWithItsReservation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorkloads(t, nil)
 		w.api.put(reservationsPath, reservationObject("tonight", "Ready", "frames"))
 		settle()
 		w.api.remove(reservationsPath, "observatory", "tonight")
 		settle()
-		if _, held := objectOf[deployment](t, w.api, deploymentsPath, "observatory", "tonight-astrophotography"); held {
-			t.Error("the worker Deployment still exists, want it deleted")
+		if _, held := objectOf[deployment](t, w.api, deploymentsPath, "observatory", "tonight-outbox"); held {
+			t.Error("the outbox Deployment still exists, want it deleted")
 		}
 	})
 }
 
-func TestAWorkerPodThatCannotBeScheduledWarnsOncePerMessage(t *testing.T) {
+func TestAnOutboxPodThatCannotBeScheduledWarnsOncePerMessage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorkloads(t, nil)
 		w.api.put(reservationsPath, reservationObject("tonight", "Ready", "frames"))
-		labels := workloadLabels(roleWorker, "tonight")
+		labels := workloadLabels(roleOutbox, "tonight")
 		waiting := "0/1 nodes are available: 1 node has pod using PersistentVolumeClaim with the same name and ReadWriteOncePod access mode."
-		w.api.put(podsPath, podFixture("tonight-astrophotography-0", "worker-0", labels, false, waiting))
+		w.api.put(podsPath, podFixture("tonight-outbox-0", "outbox-0", labels, false, waiting))
 		settle()
 		w.api.put(targetsPath, object("observatory", "m42", nil, map[string]any{}))
 		settle()
-		w.api.put(podsPath, podFixture("tonight-astrophotography-0", "worker-0", labels, false, "0/1 nodes are available: 1 Insufficient cpu."))
+		w.api.put(podsPath, podFixture("tonight-outbox-0", "outbox-0", labels, false, "0/1 nodes are available: 1 Insufficient cpu."))
 		settle()
-		w.api.put(podsPath, podFixture("tonight-astrophotography-0", "worker-0", labels, true, ""))
+		w.api.put(podsPath, podFixture("tonight-outbox-0", "outbox-0", labels, true, ""))
 		settle()
 		var messages []string
 		for _, e := range w.api.recorded.About("Reservation", "tonight") {
 			messages = append(messages, e.Type+" "+e.Reason+": "+e.Message)
 		}
 		want := []string{
-			"Warning AstrophotographyWorkerPending: The worker pod tonight-astrophotography-0 cannot start: " + waiting,
-			"Warning AstrophotographyWorkerPending: The worker pod tonight-astrophotography-0 cannot start: 0/1 nodes are available: 1 Insufficient cpu.",
+			"Warning AstrophotographyOutboxPending: The outbox pod tonight-outbox-0 cannot start: " + waiting,
+			"Warning AstrophotographyOutboxPending: The outbox pod tonight-outbox-0 cannot start: 0/1 nodes are available: 1 Insufficient cpu.",
 		}
 		if strings.Join(messages, "\n") != strings.Join(want, "\n") {
 			t.Errorf("Events\n%s\nwant\n%s", strings.Join(messages, "\n"), strings.Join(want, "\n"))
@@ -138,21 +138,21 @@ func TestAWorkerPodThatCannotBeScheduledWarnsOncePerMessage(t *testing.T) {
 
 // The kubelet changes between two reasons while it pulls an image again
 // and again. Each of them gets one Event and one line in the log.
-func TestAWorkerPodThatCannotPullItsImageWarnsOncePerMessage(t *testing.T) {
+func TestAnOutboxPodThatCannotPullItsImageWarnsOncePerMessage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorkloads(t, nil)
 		w.api.put(reservationsPath, reservationObject("tonight", "Ready", "frames"))
 		for range 3 {
-			w.api.put(podsPath, stuckWorkerPod("tonight", "ErrImagePull", "plate-solver:tset: not found"))
+			w.api.put(podsPath, stuckOutboxPod("tonight", "ErrImagePull", "plate-solver:tset: not found"))
 			settle()
-			w.api.put(podsPath, stuckWorkerPod("tonight", "ImagePullBackOff", pullError))
+			w.api.put(podsPath, stuckOutboxPod("tonight", "ImagePullBackOff", pullError))
 			settle()
 		}
 		var messages []string
 		for _, e := range w.api.recorded.About("Reservation", "tonight") {
 			messages = append(messages, e.Type+" "+e.Reason+": "+e.Message)
 		}
-		start := "Warning AstrophotographyWorkerPending: The worker pod tonight-astrophotography-0 cannot start: the container plate-solver waits with the reason "
+		start := "Warning AstrophotographyOutboxPending: The outbox pod tonight-outbox-0 cannot start: the container plate-solver waits with the reason "
 		want := []string{start + "ErrImagePull: plate-solver:tset: not found", start + "ImagePullBackOff: " + pullError}
 		if !slices.Equal(messages, want) {
 			t.Errorf("Events\n%s\nwant\n%s", strings.Join(messages, "\n"), strings.Join(want, "\n"))
@@ -164,21 +164,21 @@ func TestAWorkerPodThatCannotPullItsImageWarnsOncePerMessage(t *testing.T) {
 }
 
 // A Service name is a DNS label of at most 63 characters, so a
-// Reservation whose name is too long for <name>-astrophotography gets
-// no worker, and the operator logs why.
-func TestAReservationWithALongNameGetsNoWorker(t *testing.T) {
+// Reservation whose name is too long for <name>-outbox gets
+// no outbox pod, and the operator logs why.
+func TestAReservationWithALongNameGetsNoOutboxPod(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorkloads(t, nil)
-		name := strings.Repeat("a", 48)
+		name := strings.Repeat("a", 57)
 		w.api.put(reservationsPath, reservationObject(name, "Ready", "frames"))
 		settle()
-		if writes := w.api.writes(deploymentsPath); len(writes) != 0 || !strings.Contains(w.logs.String(), workerName(name)) {
-			t.Errorf("writes %q, want none, and the log %q, want the Service name %s", writes, w.logs.String(), workerName(name))
+		if writes := w.api.writes(deploymentsPath); len(writes) != 0 || !strings.Contains(w.logs.String(), outboxName(name)) {
+			t.Errorf("writes %q, want none, and the log %q, want the Service name %s", writes, w.logs.String(), outboxName(name))
 		}
 	})
 }
 
-func TestNoWorkerIsCreatedWithoutAnImage(t *testing.T) {
+func TestNoOutboxPodIsCreatedWithoutAnImage(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := startWorkloads(t, func(o *operator) { o.images = podImages{} })
 		w.api.put(reservationsPath, reservationObject("tonight", "Ready", "frames"))

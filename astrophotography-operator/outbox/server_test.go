@@ -1,4 +1,4 @@
-package worker
+package outbox
 
 import (
 	"bytes"
@@ -80,7 +80,7 @@ func TestTheOutboxResponseListsOnlyTheTargetsFrames(t *testing.T) {
 		p.put(t, path)
 	}
 	reply := serve(NewServer(p.extractor, io.Discard), http.MethodGet, PathOutbox, nil)
-	var response OutboxResponse
+	var response ContentsResponse
 	if err := json.Unmarshal(reply.Body.Bytes(), &response); err != nil {
 		t.Fatalf("parsing the outbox response: %v", err)
 	}

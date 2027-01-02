@@ -53,7 +53,7 @@ func savedFrames(ctx context.Context, client *indi.Client, device string) <-chan
 // checkSaved returns nil when the driver reports saving the frame at its
 // outbox path within savedWait, and an error when the driver reports
 // only other paths. When the driver reports no path at all, it asks the
-// worker for the outbox's frame list and looks for the frame there.
+// outbox pod for the outbox's frame list and looks for the frame there.
 func (w *work) checkSaved(ctx context.Context, saved <-chan string, file outbox.Frame) error {
 	want := path.Join(outbox.Root, file.Path())
 	var elsewhere []string

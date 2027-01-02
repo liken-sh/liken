@@ -16,7 +16,7 @@ import (
 func TestAFullOutboxWaitsForSpace(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.worker.setFree(0)
+		w.outbox.setFree(0)
 		w.put(targetsPath, target("m42", lights(1)))
 		w.put(reservationsPath, reservationIn(observatory.ReservationReady))
 		w.playCamera(t, saves)
@@ -25,7 +25,7 @@ func TestAFullOutboxWaitsForSpace(t *testing.T) {
 		if got := w.eventReasons("Reservation", tonight); !slices.Equal(got, []string{reasonOutboxFull}) {
 			t.Errorf("Events on the reservation %q, want %q", got, reasonOutboxFull)
 		}
-		w.worker.setFree(1 << 40)
+		w.outbox.setFree(1 << 40)
 		// A promotion Job that ends is a change that wakes the runner.
 		w.put(jobsPath, object(ns, "m42-promote", map[string]any{labelManagedBy: managedBy}, map[string]any{}))
 		waitUntil(t, func() bool { return w.imaging(t, "m42") == "False SequencesDone" })
@@ -40,7 +40,7 @@ func TestAFullOutboxWaitsForSpace(t *testing.T) {
 func TestAFullOutboxWithPromotionAfterTheReservation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.worker.setFree(0)
+		w.outbox.setFree(0)
 		x := target("m42", lights(1))
 		x.Spec.Archive.Promotion = astrophotography.PromotionAfterReservation
 		w.put(targetsPath, x)
@@ -54,21 +54,21 @@ func TestAFullOutboxWithPromotionAfterTheReservation(t *testing.T) {
 	})
 }
 
-// When the worker stops to report the outbox's free space during the
-// slew, the runner does not expose. When the worker responds again, the
+// When the outbox pod stops to report the outbox's free space during the
+// slew, the runner does not expose. When the outbox pod responds again, the
 // night continues.
-func TestAWorkerThatCannotReportTheSpaceStopsTheExposures(t *testing.T) {
+func TestAnOutboxPodThatCannotReportTheSpaceStopsTheExposures(t *testing.T) {
 	cases := []struct {
 		name    string
-		fault   func(*fakeWorker, bool)
+		fault   func(*fakeOutbox, bool)
 		message string
 	}{
-		{"a worker that is not ready", func(f *fakeWorker, on bool) { f.set(func() { f.down = on }) },
+		{"an outbox pod that is not ready", func(f *fakeOutbox, on bool) { f.set(func() { f.down = on }) },
 			"503 Service Unavailable"},
-		{"a worker that returns no JSON", func(f *fakeWorker, on bool) { f.set(func() { f.garbled = on }) },
-			"decoding the outbox response of the worker of east-tonight"},
-		{"a worker that is gone", func(f *fakeWorker, on bool) { f.server.SetDown(on) },
-			"requesting the outbox of the worker of east-tonight"},
+		{"an outbox pod that returns no JSON", func(f *fakeOutbox, on bool) { f.set(func() { f.garbled = on }) },
+			"decoding the outbox response of the outbox pod of east-tonight"},
+		{"an outbox pod that is gone", func(f *fakeOutbox, on bool) { f.server.SetDown(on) },
+			"requesting the outbox of the outbox pod of east-tonight"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -79,13 +79,13 @@ func TestAWorkerThatCannotReportTheSpaceStopsTheExposures(t *testing.T) {
 				w.playCamera(t, saves)
 				w.start(t)
 				waitUntil(t, func() bool { return w.imaging(t, "m42") == "True Slewing" })
-				c.fault(w.worker, true)
+				c.fault(w.outbox, true)
 				waitUntil(t, func() bool { return w.imaging(t, "m42") == "False ExposureFailed" })
 				events := w.runnerEvents("Target", "m42")
 				if last := events[len(events)-1]; !strings.Contains(last.Message, c.message) {
 					t.Errorf("the Event says %q, want %q in it", last.Message, c.message)
 				}
-				c.fault(w.worker, false)
+				c.fault(w.outbox, false)
 				waitUntil(t, func() bool { return w.imaging(t, "m42") == "False SequencesDone" })
 				got := w.eventReasons("Target", "m42")
 				want := []string{"Slewing", "ExposureFailed", "Exposing", "SequencesDone"}
@@ -102,7 +102,7 @@ func TestAWorkerThatCannotReportTheSpaceStopsTheExposures(t *testing.T) {
 func TestAFullOutboxWhoseConditionWriteFailsIsCheckedAgain(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		w := newWorld(t)
-		w.worker.setFree(0)
+		w.outbox.setFree(0)
 		w.put(targetsPath, target("m42", lights(1)))
 		w.put(reservationsPath, reservationIn(observatory.ReservationReady))
 		w.start(t)

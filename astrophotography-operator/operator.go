@@ -2,7 +2,7 @@ package main
 
 // The operator runs in the pod that holds the leader Lease. It
 // opens the watches (watch.go) and runs one loop for the Solver pods,
-// one for the worker pods, one for the promotion Jobs, and one that
+// one for the outbox pods, one for the promotion Jobs, and one that
 // starts the runner of each Reservation (runners.go). Each loop waits
 // until a watch reports a change through o.changed, then reads the
 // stores. run returns only after every loop has stopped, so the caller
@@ -37,9 +37,9 @@ type operator struct {
 	recorder *events.Recorder
 	metrics  *metrics
 	logs     io.Writer
-	// images are the images of the solver and worker pods (images.go).
+	// images are the images of the solver and outbox pods (images.go).
 	// They are empty when the leader could not find them, and then no
-	// solver or worker pod is created.
+	// solver or outbox pod is created.
 	images podImages
 
 	changed *changeNotifier
@@ -59,7 +59,7 @@ type operator struct {
 	// before the watch delivers it (workload.go).
 	deploymentVersions, serviceVersions *memo.Versions
 	// indiDialer opens each runner's connection to its telescope's INDI
-	// server, and peerClient sends requests to the worker and solver pods.
+	// server, and peerClient sends requests to the outbox and solver pods.
 	// Tests replace both with in-memory fakes.
 	indiDialer indi.Dialer
 	peerClient *http.Client
@@ -96,12 +96,12 @@ func newOperator(client *apiclient.Client, recorder *events.Recorder, m *metrics
 func (o *operator) run(ctx context.Context, watcher dynamic.Interface) {
 	o.stores = startWatches(ctx, watcher, o.changed, o.metrics)
 	var loops sync.WaitGroup
-	solvers, workers := newSolverLoop(), newWorkerLoop()
+	solvers, outboxes := newSolverLoop(), newOutboxLoop()
 	loops.Go(func() {
 		o.loop(ctx, astrophotography.SolverKind.Name, func(ctx context.Context) error { return o.solverPass(ctx, solvers) })
 	})
 	loops.Go(func() {
-		o.loop(ctx, observatory.ReservationKind.Name, func(ctx context.Context) error { return o.workerPass(ctx, workers) })
+		o.loop(ctx, observatory.ReservationKind.Name, func(ctx context.Context) error { return o.outboxPass(ctx, outboxes) })
 	})
 	loops.Go(func() { o.promote(ctx) })
 	loops.Go(func() { o.superviseRunners(ctx) })

@@ -1,6 +1,6 @@
 package main
 
-// fakePeers fakes the solver and worker pods that the operator calls
+// fakePeers fakes the solver and outbox pods that the operator calls
 // through its HTTP client. One handler serves every host and picks the
 // peer by the host name. A solver returns its catalog only to a request
 // for a pod IP address in 10.42.0.0/16, because a real Service routes no
@@ -14,8 +14,8 @@ import (
 	"sync"
 
 	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
+	"github.com/liken-sh/liken/astrophotography-operator/outbox"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
-	"github.com/liken-sh/liken/astrophotography-operator/worker"
 	platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
 )
 
@@ -47,7 +47,7 @@ type fakePeers struct {
 	failures map[string][]int
 	// requests records the method, host, and path of each request.
 	requests []string
-	extracts []worker.ExtractRequest
+	extracts []outbox.ExtractRequest
 	solves   []solver.SolveRequest
 }
 
@@ -73,12 +73,12 @@ func (f *fakePeers) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&request)
 		f.solves = append(f.solves, request)
 		response = f.solve(request)
-	case strings.Contains(r.Host, "-astrophotography.") && r.URL.Path == worker.PathExtract:
-		var request worker.ExtractRequest
+	case strings.Contains(r.Host, "-outbox.") && r.URL.Path == outbox.PathExtract:
+		var request outbox.ExtractRequest
 		_ = json.NewDecoder(r.Body).Decode(&request)
 		f.extracts = append(f.extracts, request)
 		width := 4.93
-		response = worker.ExtractResponse{
+		response = outbox.ExtractResponse{
 			Width: 1280, Height: 1024, Found: f.stars, Stars: []platesolver.Star{{X: 1, Y: 2, Flux: 3}}, MedianFWHM: &width,
 		}
 	default:

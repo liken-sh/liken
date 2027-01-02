@@ -86,7 +86,7 @@ func (p process) operate(stop context.Context) error {
 	// When imagesOf fails, the leader still runs, and each Solver's Ready
 	// condition reports that its pod cannot start.
 	if o.images, err = imagesOf(client, p.namespace, p.pod); err != nil {
-		fmt.Fprintf(p.logs, "%s: reading the images of the solver and worker pods: %v\n", managedBy, err)
+		fmt.Fprintf(p.logs, "%s: reading the images of the solver and outbox pods: %v\n", managedBy, err)
 	}
 	// Only the leader serves metrics, because only the leader records
 	// them. When the listener fails to open, the operator logs it and

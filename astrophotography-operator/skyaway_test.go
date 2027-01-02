@@ -79,7 +79,7 @@ func TestAClaimedTargetIsImagedToItsEndWithoutSky(t *testing.T) {
 		waitUntil(t, w.inFlight(t, "m42"))
 		w.sky.SetDown(true)
 		waitUntil(t, func() bool { return w.imaging(t, "m43") == "False SkyNoAnswer" })
-		if got, frames := w.imaging(t, "m42"), len(w.worker.outboxFrames()); got != "False SequencesDone" || frames != 5 {
+		if got, frames := w.imaging(t, "m42"), len(w.outbox.outboxFrames()); got != "False SequencesDone" || frames != 5 {
 			t.Errorf("Imaging of m42 is %q after %d frames, want False SequencesDone after 5", got, frames)
 		}
 		w.stop()
@@ -229,7 +229,7 @@ func TestAFrameThatATreeWouldCrossWaits(t *testing.T) {
 		}
 		time.Sleep(4 * time.Hour)
 		synctest.Wait()
-		if got, frames := w.imaging(t, "wandering"), len(w.worker.outboxFrames()); got != "False SequencesDone" || frames != 1 {
+		if got, frames := w.imaging(t, "wandering"), len(w.outbox.outboxFrames()); got != "False SequencesDone" || frames != 1 {
 			t.Errorf("Imaging is %q after %d frames, want False SequencesDone after 1", got, frames)
 		}
 	})

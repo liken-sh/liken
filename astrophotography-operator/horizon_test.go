@@ -266,9 +266,9 @@ func TestAFrameThatWouldEndBelowTheHorizonIsNotStarted(t *testing.T) {
 				w.start(t)
 				time.Sleep(time.Hour)
 				synctest.Wait()
-				if got, slews := w.imaging(t, "setting"), w.slews(); got != "False BelowHorizon" || len(w.worker.outboxFrames()) != c.frames || slews != c.slews {
+				if got, slews := w.imaging(t, "setting"), w.slews(); got != "False BelowHorizon" || len(w.outbox.outboxFrames()) != c.frames || slews != c.slews {
 					t.Errorf("Imaging is %q after %d frames and %d slews, want False BelowHorizon after %d and %d",
-						got, len(w.worker.outboxFrames()), slews, c.frames, c.slews)
+						got, len(w.outbox.outboxFrames()), slews, c.frames, c.slews)
 				}
 				if message := w.imagingMessage(t, "setting"); !strings.Contains(message, "SETTING will be at -") || !strings.Contains(message, "when a frame of 20m0s ends, below the horizon of telescope east") {
 					t.Errorf("the Imaging message is %q, want it to give the position at the end of a frame of 20m0s", message)

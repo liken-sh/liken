@@ -277,7 +277,7 @@ func TestPromotionNumber(t *testing.T) {
 		ok   bool
 	}{
 		{"a promotion Job", job(componentPromotion, "3"), 3, true},
-		{"another Job of the operator", job("worker", "3"), 0, false},
+		{"another Job of the operator", job("outbox", "3"), 0, false},
 		{"a number that does not parse", job(componentPromotion, "three"), 0, false},
 		{"a number too large for an int32", job(componentPromotion, "4294967296"), 0, false},
 	}

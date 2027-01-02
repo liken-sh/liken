@@ -190,7 +190,7 @@ during the night. Each round of centering goes like this:
    is `centering.exposure`, 5 seconds by default. The frame is written
    to `/outbox/<Camera>/<Reservation>/_centering/<FRAMEID>.fits`. It
    does not count toward a sequence, and promotion never moves it.
-2. The reservation's worker finds the frame's stars, and the `Solver`
+2. The reservation's outbox pod finds the frame's stars, and the `Solver`
    that `centering.solver` names solves them
    ([Solvers](/docs/concepts/solvers/)). The runner gives the solver
    the target's coordinates, the time of the exposure, and the
@@ -199,8 +199,8 @@ during the night. Each round of centering goes like this:
    plate scale in arcseconds per pixel is 206.265 × the pixel size in
    µm, from the camera's `CCD_INFO`, × the binning, ÷ the focal length
    in mm of the train's `OpticalTube`. When the frame does not solve,
-   the runner takes one more frame at twice the exposure. The worker
-   deletes each centering frame after its solve.
+   the runner takes one more frame at twice the exposure. The outbox
+   pod deletes each centering frame after its solve.
 3. The error is the angle between the solved center and
    `spec.coordinates`. When the error is at most `centering.tolerance`,
    30 arcseconds by default, the target is centered, and the runner
@@ -265,13 +265,13 @@ part reads `guided by Guider east, dithered every 2 frames`.
 
 ## One frame
 
-Before each frame, the runner asks the reservation's worker for the
-free space of the outbox. The worker is a pod that the operator runs
-next to the outbox while the reservation is `Activating` or `Ready`
+Before each frame, the runner asks the reservation's outbox pod for
+the free space of the outbox. The operator runs that pod, which mounts
+the outbox claim, while the reservation is `Activating` or `Ready`
 ([Solvers](/docs/concepts/solvers/)). When less than three frames'
 worth of space is free, the runner does not expose
 ([Problems during a night](#problems-during-a-night)). Before the
-slew to each target, the runner also waits until the worker answers.
+slew to each target, the runner also waits until the outbox pod answers.
 
 Then the runner writes every setting the frame depends on, in this
 order, and waits for the driver to accept each one:
@@ -319,14 +319,14 @@ where `<name>` comes from `archive.format`.
 | What happens | What the runner does |
 |---|---|
 | The outbox has less than three frames' worth of space free | `Imaging` `False` with `OutboxFull`, and the `Warning` `AstrophotographyOutboxFull` on the reservation. The runner keeps the claim and checks again at the next change, such as the end of a promotion `Job`. |
-| The worker does not answer before the slew to a target | `Imaging` `False` with `WorkerNotReady`, with the reason of the worker's pod in the message. The mount doesn't slew: it keeps tracking the last target, and PHD2 keeps guiding. The runner keeps the claim, and asks again at the next change and every 30 seconds. |
-| The driver reports `Alert` for a setting or the exposure, the exposure does not finish within the exposure time plus 2 minutes, the driver saves the frame under another name, or the worker does not respond | `Imaging` `False` with `ExposureFailed` and the cause in the message. The frame does not count. The runner aborts an unfinished exposure, keeps the claim, and starts the next frame after a minute. |
+| The outbox pod does not answer before the slew to a target | `Imaging` `False` with `OutboxNotReady`, with the reason of the outbox pod in the message. The mount doesn't slew: it keeps tracking the last target, and PHD2 keeps guiding. The runner keeps the claim, and asks again at the next change and every 30 seconds. |
+| The driver reports `Alert` for a setting or the exposure, the exposure does not finish within the exposure time plus 2 minutes, the driver saves the frame under another name, or the outbox pod does not respond | `Imaging` `False` with `ExposureFailed` and the cause in the message. The frame does not count. The runner aborts an unfinished exposure, keeps the claim, and starts the next frame after a minute. |
 | The wheel's `FILTER_NAME` lacks the filter of a sequence with frames left, or of the centering | `Imaging` `False` with `NoFilter`, and the runner releases the target before the mount moves |
 | A person renames the wheel's filters during the night, and a frame's filter is gone | `Imaging` `False` with `NoFilter` at that frame, and the runner releases the target |
 | A sequence names a filter, and the train has no `FilterWheel` | `Imaging` `False` with `NoFilter` at the first frame that names a filter, after the slew and the centering, and the runner releases the target |
 | The sidecar `sky` doesn't answer before a claim, a slew, or a round of centering | `Imaging` `False` with `SkyNoAnswer` on each target that the reservation could image. The mount doesn't move. The runner releases a claimed target and asks again every 30 seconds. |
 | The mount refuses to unpark, to track, or to slew, or does not finish a slew within 10 minutes | `Imaging` `False` with `SlewFailed`, and the runner releases the target |
-| A centering frame does not solve at its exposure or at twice it, `centering.attempts` rounds (5 by default) end outside the tolerance, the plate scale is unknown, the worker or the solver returns an error, the camera fails the centering frame, or the mount refuses the sync | `Imaging` `False` with `CenteringFailed` and the cause in the message, and the runner releases the target. `status.centering` records the rounds that solved. |
+| A centering frame does not solve at its exposure or at twice it, `centering.attempts` rounds (5 by default) end outside the tolerance, the plate scale is unknown, the outbox pod or the solver returns an error, the camera fails the centering frame, or the mount refuses the sync | `Imaging` `False` with `CenteringFailed` and the cause in the message, and the runner releases the target. `status.centering` records the rounds that solved. |
 | The connection to the INDI server drops | The runner reconnects with the same delays as for PHD2, finishes the frame in flight as it does after a restart, and slews again |
 | PHD2 does not respond within 30 seconds, cannot loop, finds no star, refuses a guide or a dither, or does not settle | `Imaging` `False` with `GuidingFailed` and PHD2's reason in the message. A frame that already ended counts. The runner keeps the claim and guides again a minute later, before the next frame. |
 | PHD2 loses its star during an exposure | The exposure continues and the frame counts. The runner skips the dither unless PHD2 finds the star again on its own, and guides again before the next frame. |
@@ -349,7 +349,7 @@ and in the outbox, so it can read all of it again after a restart.
   exposing and writes the frame, because the runner sent every setting
   before the exposure began. The new runner reads `CCD_EXPOSURE`
   before it writes anything and waits while it is `Busy`. Then it asks
-  the worker whether the file in `status.exposure` is in the outbox.
+  the outbox pod whether the file in `status.exposure` is in the outbox.
   It counts the frame if the file is there, and clears
   `status.exposure` either way, so a frame counts once.
 * **The operator restarts while PHD2 is guiding.** The new runner
@@ -376,5 +376,5 @@ these `Event`s on the reservation:
 | `AstrophotographyIdle` | `Normal` | no target of the namespace is eligible, such as when every target is below the horizon |
 | `AstrophotographyUnparked` | `Normal` | the runner unparked the mount |
 | `AstrophotographyOutboxFull` | `Warning` | the outbox has too little free space for the next frame |
-| `AstrophotographyWorkerPending` | `Warning` | the reservation's worker pod cannot start. The message gives the reason of the scheduler or the kubelet. |
+| `AstrophotographyOutboxPending` | `Warning` | the reservation's outbox pod cannot start. The message gives the reason of the scheduler or the kubelet. |
 | `AstrophotographyNotCentered` | `Warning` | the runner images a target without centering it, because its `Solver` is missing or not `Ready` |

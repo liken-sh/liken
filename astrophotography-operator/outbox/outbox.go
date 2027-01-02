@@ -1,9 +1,11 @@
-// Package outbox defines where frames go in a reservation's outbox
-// claim. observatory-operator mounts the claim at /outbox in each
-// camera's pod. This operator mounts it at the same path in the worker
-// pods, which read centering frames, and in the promotion Job, which
-// moves frames to the archive. So the path that the runner tells the
-// camera driver to write is the same path in every pod.
+// Package outbox is about a reservation's outbox claim: where frames go
+// in it, and the server of the outbox mode of the operator's binary,
+// which runs in the reservation's outbox pod. observatory-operator
+// mounts the claim at /outbox in each camera's pod. This operator mounts
+// it at the same path in the outbox pods, which read centering frames,
+// and in the promotion Job, which moves frames to the archive. So the
+// path that the runner tells the camera driver to write is the same
+// path in every pod.
 //
 //	/outbox/<Camera>/<Reservation>/<Target>/<name>.fits
 //	/outbox/<Camera>/<Reservation>/_centering/<FRAMEID>.fits

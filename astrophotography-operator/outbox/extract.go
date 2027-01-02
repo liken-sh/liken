@@ -1,4 +1,4 @@
-package worker
+package outbox
 
 // Extraction asks plate-solver, which mounts the same outbox read-only,
 // for the stars of a frame.
@@ -8,17 +8,16 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/liken-sh/liken/astrophotography-operator/outbox"
 	platesolver "github.com/liken-sh/liken/celestial/plate-solver/client"
 )
 
-// ErrBadRequest marks a request that the worker refuses.
-var ErrBadRequest = errors.New("the worker does not accept the request")
+// ErrBadRequest marks a request that the outbox pod refuses.
+var ErrBadRequest = errors.New("the outbox pod does not accept the request")
 
 // Extractor reads and changes one outbox.
 type Extractor struct {
 	// Outbox is the directory where the pod mounts the outbox claim,
-	// outbox.Root.
+	// Root.
 	Outbox string
 	// PlateSolver finds the stars of a frame. Its directory of frames is
 	// the same outbox.
@@ -32,7 +31,7 @@ type Extractor struct {
 // file can still look short from here for a moment. plate-solver then says
 // that the frame is not complete, and the operator asks again.
 func (e Extractor) Extract(ctx context.Context, request ExtractRequest) (ExtractResponse, error) {
-	frame, err := outbox.Parse(request.Frame)
+	frame, err := Parse(request.Frame)
 	if err != nil {
 		return ExtractResponse{}, fmt.Errorf("%w: %v", ErrBadRequest, err)
 	}

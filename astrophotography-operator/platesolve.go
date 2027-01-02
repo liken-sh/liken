@@ -1,7 +1,7 @@
 package main
 
 // The operator's side of a plate solve of a centering frame in the
-// outbox. The reservation's worker finds the frame's stars, and the
+// outbox. The reservation's outbox pod finds the frame's stars, and the
 // operator sends the list to the target's solver with the position where
 // the frame should point. So only the star list crosses the network, not
 // the frame.
@@ -17,14 +17,14 @@ import (
 
 	"github.com/liken-sh/liken/astrophotography-operator/astrophotography"
 	"github.com/liken-sh/liken/astrophotography-operator/coordinates"
+	"github.com/liken-sh/liken/astrophotography-operator/outbox"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
-	"github.com/liken-sh/liken/astrophotography-operator/worker"
 	"github.com/liken-sh/liken/kubernetes/conditions"
 	"github.com/liken-sh/liken/kubernetes/informer"
 )
 
 // plate-solver answers one question at a time and spends at most 60
-// seconds on each, its default --limit. A worker has one telescope, so an
+// seconds on each, its default --limit. An outbox pod has one telescope, so an
 // extraction waits for nothing else. A solver has every telescope of its
 // namespace, so a solve can also wait for the solves of the others.
 const (
@@ -49,7 +49,7 @@ type solveRequest struct {
 	// Namespace is the namespace of the Reservation, the Target, and the
 	// Solver.
 	Namespace string
-	// Reservation is the Reservation whose worker finds the stars.
+	// Reservation is the Reservation whose outbox pod finds the stars.
 	Reservation string
 	// Solver is the Target's spec.centering.solver.
 	Solver string
@@ -97,9 +97,9 @@ func (o *operator) plateSolve(ctx context.Context, request solveRequest) (solveR
 	if err != nil {
 		return solveResult{}, err
 	}
-	var frame worker.ExtractResponse
-	url := workerURL(request.Namespace, request.Reservation, worker.PathExtract).String()
-	if err := o.patientPeer(ctx, extractTimeout, url, worker.ExtractRequest{Frame: request.Frame}, &frame); err != nil {
+	var frame outbox.ExtractResponse
+	url := outboxURL(request.Namespace, request.Reservation, outbox.PathExtract).String()
+	if err := o.patientPeer(ctx, extractTimeout, url, outbox.ExtractRequest{Frame: request.Frame}, &frame); err != nil {
 		o.metrics.observeSolve(solveFailed, 0)
 		return solveResult{}, fmt.Errorf("finding the stars of %s: %w", request.Frame, err)
 	}
@@ -142,7 +142,7 @@ const fewStarsAdvice = ". Set a longer spec.centering.exposure, and check the fo
 
 // solveWithin asks the solver for the center of the frame within a radius
 // of where it should point.
-func (o *operator) solveWithin(ctx context.Context, url string, radius float64, request solveRequest, frame worker.ExtractResponse) (solver.SolveResponse, error) {
+func (o *operator) solveWithin(ctx context.Context, url string, radius float64, request solveRequest, frame outbox.ExtractResponse) (solver.SolveResponse, error) {
 	question := solver.SolveRequest{
 		Width: frame.Width, Height: frame.Height, Stars: frame.Stars,
 		Center: request.Center, Radius: radius,

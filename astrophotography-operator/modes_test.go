@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/liken-sh/liken/astrophotography-operator/outbox"
 	"github.com/liken-sh/liken/astrophotography-operator/solver"
-	"github.com/liken-sh/liken/astrophotography-operator/worker"
 )
 
 // The answer to a catalog that no plate-solver has is a 503, which shows
@@ -23,7 +23,7 @@ func TestEachModeServesUntilItsContextEnds(t *testing.T) {
 		status int
 	}{
 		{"solver", []string{"--plate-solver", "/nonexistent.sock"}, solver.PathCatalog, http.StatusServiceUnavailable},
-		{"worker", []string{"--outbox", t.TempDir()}, worker.PathOutbox, http.StatusOK},
+		{"outbox", []string{"--outbox", t.TempDir()}, outbox.PathOutbox, http.StatusOK},
 	}
 	for _, c := range cases {
 		t.Run(c.mode, func(t *testing.T) {
@@ -52,7 +52,7 @@ func TestAModeThatCannotStartReturnsAnError(t *testing.T) {
 	}{
 		{"a solver flag it does not take", "solver", []string{"--no-such-flag"}},
 		{"a solver argument", "solver", []string{"extra"}},
-		{"a worker flag it does not take", "worker", []string{"--no-such-flag"}},
+		{"an outbox flag it does not take", "outbox", []string{"--no-such-flag"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -76,8 +76,8 @@ func TestAModeWhosePortIsInUseFails(t *testing.T) {
 		{"the solver", func(t *testing.T) error {
 			return modes["solver"](t.Context(), nil, io.Discard)
 		}},
-		{"the worker", func(t *testing.T) error {
-			return modes["worker"](t.Context(), []string{"--outbox", t.TempDir()}, io.Discard)
+		{"the outbox pod", func(t *testing.T) error {
+			return modes["outbox"](t.Context(), []string{"--outbox", t.TempDir()}, io.Discard)
 		}},
 	}
 	for _, c := range cases {

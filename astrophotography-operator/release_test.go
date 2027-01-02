@@ -40,7 +40,7 @@ func TestAReservationThatEndsReleasesItsTarget(t *testing.T) {
 				w.api.mu.Unlock()
 				w.put(reservationsPath, reservationIn(observatory.ReservationDeactivating))
 				waitUntil(t, func() bool { return w.imaging(t, "m42") == "False Waiting" })
-				waitUntil(t, func() bool { return len(w.worker.outboxFrames()) == 1 })
+				waitUntil(t, func() bool { return len(w.outbox.outboxFrames()) == 1 })
 
 				status := w.targetNow(t, "m42").Status
 				if status.Reservation != "" || status.Exposure != nil {
@@ -93,7 +93,7 @@ func TestADeletedTargetEndsTheWork(t *testing.T) {
 		w.api.remove(targetsPath, ns, "m42")
 		time.Sleep(time.Hour)
 		synctest.Wait()
-		if got := len(w.worker.outboxFrames()); got != 1 {
+		if got := len(w.outbox.outboxFrames()); got != 1 {
 			t.Errorf("%d frames, want the one in flight", got)
 		}
 	})
@@ -124,7 +124,7 @@ func TestADeletedTargetIsReleasedAfterItsFrame(t *testing.T) {
 		promoted.Status.Outboxes = nil
 		w.put(targetsPath, promoted)
 		waitUntil(t, func() bool { return w.api.get(targetsPath, ns, "m42") == nil })
-		if got := len(w.worker.outboxFrames()); got != 1 {
+		if got := len(w.outbox.outboxFrames()); got != 1 {
 			t.Errorf("%d frames, want the one in flight", got)
 		}
 	})
@@ -339,8 +339,8 @@ func TestAClaimLostBeforeTheRecordExposesNothing(t *testing.T) {
 		w.start(t)
 		time.Sleep(time.Hour)
 		synctest.Wait()
-		if !taken || len(w.worker.outboxFrames()) != 0 {
-			t.Errorf("taken %v, %d frames; want the record refused and no frame", taken, len(w.worker.outboxFrames()))
+		if !taken || len(w.outbox.outboxFrames()) != 0 {
+			t.Errorf("taken %v, %d frames; want the record refused and no frame", taken, len(w.outbox.outboxFrames()))
 		}
 	})
 }
