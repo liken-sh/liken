@@ -139,9 +139,12 @@ ends in a `Job`, a condition, or a `Play`, and a process for each would cost mor
   works when the Go programs are gone.
 - **A difference that we want is in a list,** `comparison/testdata/intended.json`, with the exact row
   or file and the reason. Any other one is a failure, and so is an entry that no longer occurs.
-- **Three things are compared:** each table by its key, with JSON by value; the files, with names,
+- **Three things are compared:** each table by its key, with the bytes of JSON apart from its value,
+  because other bytes write the row again in every copy of the catalog; the files, with names,
   owners, modes, and bytes; and the requests to the providers, in their order.
 - **A second run** changes no row and no file.
+- **Each container alone,** on the catalog that a complete `Job` left. A later container can make
+  again what an earlier one took away, and then the end of the `Job` doesn't show it.
 - **Rust after Go, and Go after Rust,** on the same files. Each has to read what the other left.
 - **The watch history** is compared with its backup: no play, mark, person, or recommendation is
   missing, and no position is older. **Two recorders never write to one `Database`.**

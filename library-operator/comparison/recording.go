@@ -15,15 +15,19 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
-// recording is a complete run of the small library: the Jobs, the same Jobs a
-// second time, and the cleanup after the first run.
+// recording is a complete run of the small library: the Jobs, and then from
+// what they left the same Jobs a second time, the walks alone, and the
+// cleanup.
 type recording struct {
-	First, Again, Cleanup outcome
-	library               outcome // the state before the first run
+	First, Again, Walks, Cleanup outcome
+	library                      outcome // the state before the first run
 }
+
+const theWalksAlone = "the walks alone"
 
 // stored is a recording as the file has it. The second run and the cleanup
 // leave most things as the first run does, so the file has only what they
@@ -31,6 +35,7 @@ type recording struct {
 type stored struct {
 	First   outcome `json:"first"`
 	Again   changed `json:"again"`
+	Walks   changed `json:"walks"`
 	Cleanup changed `json:"cleanup"`
 }
 
@@ -117,7 +122,8 @@ func (c changed) on(base outcome) outcome {
 
 // The longest text of a file that a recording has in full. Of a longer one it
 // has the start and the SHA-256, which finds the same differences. The text
-// itself is in the volumes of the run that differs.
+// itself is in the volumes of the run that differs. It has only the SHA-256 of
+// the form of a JSON column.
 const recordedText = 400
 
 func (o outcome) shortened() outcome {
@@ -129,13 +135,27 @@ func (o outcome) shortened() outcome {
 		files[path] = one
 	}
 	o.Files = files
+	tables := o.copied().Tables
+	for _, rows := range tables {
+		for _, row := range rows {
+			for column, text := range row {
+				if value, form, isJSON := strings.Cut(text, formMark); isJSON {
+					row[column] = fmt.Sprintf("%s%ssha256 %x...", value, formMark, sha256.Sum256([]byte(form)))[:len(value)+len(formMark)+len("sha256 ")+8]
+				}
+			}
+		}
+	}
+	o.Tables = tables
 	return o
 }
 
-// record runs one program through everything. afterFirst, where it is set, gets
-// the side after the first run, with what a recording keeps of a state.
-func (s *settings) record(ctx context.Context, out io.Writer, start string, choose func(step) program,
-	afterFirst func(one *side, done []stepOutcome, library outcome, kept func(outcome) outcome) error) (recording, error) {
+// planting looks for the planted faults in the state of a side. made is the
+// recording so far, and kept is what a recording keeps of a state.
+type planting func(one *side, made recording, done []stepOutcome, kept func(outcome) outcome) error
+
+// record runs one program through everything. plant, where it is set, gets
+// the side after the first run and after the walks.
+func (s *settings) record(ctx context.Context, out io.Writer, start string, choose func(step) program, plant planting) (recording, error) {
 	var made recording
 	one, err := newSide(ctx, s, "first", start)
 	if err != nil {
@@ -159,8 +179,8 @@ func (s *settings) record(ctx context.Context, out io.Writer, start string, choo
 		return made, err
 	}
 	printUsage(out, made.First.Steps, made.First.Steps, choose, s.steps)
-	if afterFirst != nil {
-		if err := afterFirst(one, made.First.Steps, made.library, kept); err != nil {
+	if plant != nil {
+		if err := plant(one, made, made.First.Steps, kept); err != nil {
 			return made, err
 		}
 	}
@@ -175,10 +195,24 @@ func (s *settings) record(ctx context.Context, out io.Writer, start string, choo
 	if made.Again, err = run(later, again(s.steps)); err != nil {
 		return made, err
 	}
+	// A later container of a Job can make again what the walk takes away.
+	walks, err := newSide(ctx, s, "walks", after)
+	if err != nil {
+		return made, err
+	}
+	walk := slices.DeleteFunc(again(s.steps), func(one step) bool { return one.mode() != "scan" })
+	if made.Walks, err = run(walks, walk); err != nil {
+		return made, err
+	}
+	if plant != nil {
+		if err := plant(walks, made, made.Walks.Steps, kept); err != nil {
+			return made, err
+		}
+	}
 	if made.Cleanup, err = run(one, s.last); err != nil {
 		return made, err
 	}
-	return made, errors.Join(one.close(), later.close())
+	return made, errors.Join(one.close(), later.close(), walks.close())
 }
 
 // since leaves out the files that are as the library has them, and names the
@@ -222,7 +256,7 @@ func writeRecording(path string, made recording) error {
 	}
 	encoder := json.NewEncoder(packed)
 	encoder.SetEscapeHTML(false)
-	return errors.Join(encoder.Encode(stored{First: made.First, Again: made.Again.from(made.First.later()), Cleanup: made.Cleanup.from(made.First)}), packed.Close(), to.Close())
+	return errors.Join(encoder.Encode(stored{First: made.First, Again: made.Again.from(made.First.later()), Walks: made.Walks.from(made.First.later()), Cleanup: made.Cleanup.from(made.First)}), packed.Close(), to.Close())
 }
 
 func readRecording(path string) (recording, error) {
@@ -240,7 +274,7 @@ func readRecording(path string) (recording, error) {
 	if err := json.NewDecoder(packed).Decode(&held); err != nil {
 		return made, err
 	}
-	return recording{First: held.First, Again: held.Again.on(held.First.later()), Cleanup: held.Cleanup.on(held.First.copied())}, nil
+	return recording{First: held.First, Again: held.Again.on(held.First.later()), Walks: held.Walks.on(held.First.later()), Cleanup: held.Cleanup.on(held.First.copied())}, nil
 }
 
 // check compares a program with the recording.
@@ -254,12 +288,17 @@ func (s *settings) check(ctx context.Context, out io.Writer, start string, choos
 		return false, err
 	}
 	same := true
-	var plant func(*side, []stepOutcome, outcome, func(outcome) outcome) error
+	var plant planting
 	if s.plant {
-		plant = func(one *side, done []stepOutcome, library outcome, kept func(outcome) outcome) (err error) {
-			same, err = one.plantOn(ctx, out, done, func(state outcome) []difference {
-				return allow.in("").rest(compare(want.First, kept(state).unchangedIn(library, want.First)))
+		plant = func(one *side, made recording, done []stepOutcome, kept func(outcome) outcome) error {
+			planted, recorded, in := faults, want.First, ""
+			if made.Walks.Steps != nil {
+				planted, recorded, in = faultsOfAWalk, want.Walks, theWalksAlone
+			}
+			found, err := one.plantOn(ctx, out, planted, done, func(state outcome) []difference {
+				return allow.in(in).rest(compare(recorded, kept(state).unchangedIn(made.library, recorded)))
 			})
+			same = same && found
 			return err
 		}
 	}
@@ -271,7 +310,7 @@ func (s *settings) check(ctx context.Context, out io.Writer, start string, choos
 		name      string
 		in        string
 		want, got outcome
-	}{{"first run", "", want.First, got.First}, {"second run", "candidate after candidate", want.Again, got.Again}, {"cleanup", "cleanup", want.Cleanup, got.Cleanup}} {
+	}{{"first run", "", want.First, got.First}, {"second run", "candidate after candidate", want.Again, got.Again}, {theWalksAlone, theWalksAlone, want.Walks, got.Walks}, {"cleanup", "cleanup", want.Cleanup, got.Cleanup}} {
 		allow := allow.in(part.in)
 		all := compare(part.want, part.got.unchangedIn(got.library, part.want))
 		found := allow.rest(all)

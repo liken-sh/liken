@@ -243,6 +243,12 @@ func (s *settings) compareFrom(ctx context.Context, out io.Writer, from string, 
 			return false, err
 		}
 		same = same && equal
+		if len(todo) > 1 {
+			if equal, err = s.compareAlone(ctx, out, filepath.Join(s.run, strings.TrimSpace(prefix)+"after-0"), todo, reference, candidate); err != nil {
+				return false, err
+			}
+			same = same && equal
+		}
 	}
 	if len(s.last) > 0 && len(todo) > 1 {
 		equal, err := s.compareCleanup(ctx, out, [2]*side{right, other}, reference, candidate)

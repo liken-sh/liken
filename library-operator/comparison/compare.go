@@ -158,8 +158,15 @@ func compareTable(table string, want, got map[string]map[string]string) []differ
 			continue
 		}
 		for _, column := range union(one, other) {
-			if one[column] != other[column] {
-				found = append(found, difference{table + "." + column, key, one[column], other[column]})
+			if one[column] == other[column] {
+				continue
+			}
+			value, form, _ := strings.Cut(one[column], formMark)
+			otherValue, otherForm, _ := strings.Cut(other[column], formMark)
+			if value != otherValue {
+				found = append(found, difference{table + "." + column, key, value, otherValue})
+			} else {
+				found = append(found, difference{"form of JSON in " + table + "." + column, key, form, otherForm})
 			}
 		}
 	}
@@ -169,7 +176,8 @@ func compareTable(table string, want, got map[string]map[string]string) []differ
 func rowText(row map[string]string) string {
 	var parts []string
 	for _, column := range union(row, nil) {
-		parts = append(parts, column+"="+row[column])
+		value, _, _ := strings.Cut(row[column], formMark)
+		parts = append(parts, column+"="+value)
 	}
 	return strings.Join(parts, " ")
 }

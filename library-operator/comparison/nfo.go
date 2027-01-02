@@ -79,7 +79,7 @@ func (w *world) writeFilmNFO(v *volume, f *film, name string) {
 	case 11:
 		v.text(path, strings.Replace(text, "<movie>", "<!-- by hand --><movie xmlns:x=\"urn:x\" x:y='1'>\n  <!-- <title>no</title> --><x:title>other</x:title>", 1))
 	case 12:
-		v.text(path, strings.Replace(text, "<title>", "<plot><![CDATA[A <b>bold</b> & plain plot]]></plot>\n\t<title>", 1))
+		v.text(path, strings.Replace(text, "<title>", "<plot><![CDATA[A <b>bold</b> & plain\u2028plot]]></plot>\n\t<title>", 1))
 	case 13:
 		v.text(path, text+"\nhttps://www.themoviedb.org/movie/"+fmt.Sprint(f.TMDb)+"\n")
 	case 14:

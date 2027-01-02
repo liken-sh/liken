@@ -50,6 +50,34 @@ func TestAnotherValueIsAnotherText(t *testing.T) {
 	}
 }
 
+func TestTheFormOfJSONIsComparedApart(t *testing.T) {
+	for name, pair := range map[string][2]string{
+		"an escape":             {`{"a":"x \u0026 y"}`, `{"a":"x & y"}`},
+		"a whole number":        {`{"a":7,"b":[1]}`, `{"a":7.0,"b":[1]}`},
+		"another order":         {`{"a":1,"b":2}`, `{"b":2,"a":1}`},
+		"a time and its spaces": {`{"a": 1804136400}`, `{"a":1804136401}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			row := func(text string) map[string]map[string]string {
+				return map[string]map[string]string{"x": {"body": cellText(text, testBegan)}}
+			}
+			found := compareTable("movies", row(pair[0]), row(pair[1]))
+			if len(found) != 1 || found[0].Kind != "form of JSON in movies.body" {
+				t.Errorf("compareTable = %+v, want one difference of the form", found)
+			}
+			if found := compareTable("movies", row(pair[0]), row(pair[0])); len(found) != 0 {
+				t.Errorf("compareTable of a row with itself = %+v", found)
+			}
+		})
+	}
+}
+
+func TestATimeOfAProgramIsNoFormOfJSON(t *testing.T) {
+	if one, other := jsonForm(`{"a":1804136400,"b":1}`, testBegan), jsonForm(`{"a":1804136409,"b":1}`, testBegan); one != other || one != `{"a":a time,"b":1}` {
+		t.Errorf("jsonForm = %s and %s", one, other)
+	}
+}
+
 // sample is an outcome with one of each thing.
 func sample() outcome {
 	return outcome{

@@ -6,7 +6,8 @@
       "films/probe",
       "films/arrival",
       "films/identity",
-      "films/dialogue"
+      "films/dialogue",
+      "films/close"
     ],
     "names": [
       "Caf\\xe9 Latin (1971)",
@@ -706,6 +707,42 @@
         "where": "\"media/films\" \"enrich\" \"films-walk-edwol75t6o00-again\" \"probe\" 1893553445 \"attempts\" \"fact=probe,result=found\"",
         "reference": "real 7",
         "candidate": "real 10"
+      }
+    ]
+  },
+  {
+    "reason": "The counts of files, rows, and work that follow from the files with a name that is not UTF-8, which Rust leaves out.",
+    "containers": [
+      "films/scan"
+    ],
+    "in": "alone on a finished catalog",
+    "differences": [
+      {
+        "kind": "runs.removed",
+        "where": "\"media/films\" \"scan\"",
+        "reference": "149",
+        "candidate": "166"
+      }
+    ]
+  },
+  {
+    "reason": "The counts of files, rows, and work that follow from the files with a name that is not UTF-8, which Rust leaves out.",
+    "containers": [
+      "films/close"
+    ],
+    "in": "alone on a finished catalog",
+    "differences": [
+      {
+        "kind": "messages on the bus",
+        "where": "films/close",
+        "reference": "liken/libraries/media/films/missing/trickplay/films-walk-edwol75t6o00-again/count retained=true 57",
+        "candidate": "liken/libraries/media/films/missing/trickplay/films-walk-edwol75t6o00-again/count retained=true 55"
+      },
+      {
+        "kind": "messages on the bus",
+        "where": "films/close",
+        "reference": "liken/libraries/media/films/missing/titles/films-walk-edwol75t6o00-again/count retained=true 59",
+        "candidate": "liken/libraries/media/films/missing/titles/films-walk-edwol75t6o00-again/count retained=true 57"
       }
     ]
   }

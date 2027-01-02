@@ -128,6 +128,7 @@ var faults = []fault{
 	{"a title is in another case", "movies.title", statement(`UPDATE movies SET title = lower(title) || 'x' WHERE rowid = (SELECT min(rowid) FROM movies)`)},
 	{"a value has another type", "movies.path", statement(`UPDATE movies SET path = CAST(path AS BLOB) WHERE rowid = (SELECT min(rowid) FROM movies)`)},
 	{"a value in a JSON column is another one", "movies.body", statement(`UPDATE movies SET body = json_set(body, '$.added', 1) WHERE rowid = (SELECT min(rowid) FROM movies)`)},
+	{"the JSON of a row has another form", "form of JSON in movies.body", statement(`UPDATE movies SET body = '{ ' || substr(body, 2) WHERE rowid = (SELECT min(rowid) FROM movies)`)},
 	{"a file of the volume is missing", "files", onFile(".nfo", os.Remove)},
 	{"a file is left behind", "files", onFile(".nfo", func(path string) error { return os.WriteFile(path+leftBehind, nil, 0o644) })},
 	{"one byte of an .nfo file is another one", "bytes of files", onFile("movie.nfo", replaced("title", "titlE"))},
@@ -166,6 +167,12 @@ var faults = []fault{
 	})},
 }
 
+// What a walk can do to a finished catalog that the end of its Job doesn't
+// show, because a later container makes it again.
+var faultsOfAWalk = []fault{
+	{"a walk deletes a mark that close estimates", "rows of marks", statement(`DELETE FROM marks WHERE rowid = (SELECT min(rowid) FROM marks WHERE ordinal < 0)`)},
+}
+
 func (s *settings) plantFaults(ctx context.Context, out io.Writer, start string) (bool, error) {
 	todo := slices.DeleteFunc(slices.Clone(s.steps), func(one step) bool {
 		return !slices.Contains([]string{"films/scan", "films/probe", "films/identity"}, one.name())
@@ -186,13 +193,13 @@ func (s *settings) plantFaults(ctx context.Context, out io.Writer, start string)
 	if err != nil {
 		return false, err
 	}
-	found, err := right.plantOn(ctx, out, done, func(seen outcome) []difference { return compare(want, seen) })
+	found, err := right.plantOn(ctx, out, faults, done, func(seen outcome) []difference { return compare(want, seen) })
 	return found, errors.Join(err, right.close())
 }
 
 // plantOn makes each fault in the state of a side and takes it back. find is
 // the comparison that has to find it.
-func (s *side) plantOn(ctx context.Context, out io.Writer, done []stepOutcome, find func(outcome) []difference) (bool, error) {
+func (s *side) plantOn(ctx context.Context, out io.Writer, faults []fault, done []stepOutcome, find func(outcome) []difference) (bool, error) {
 	writer, err := sql.Open("sqlite", "file:"+filepath.Join(s.catalogDirectory(), "database.sqlite")+"?_pragma=busy_timeout(30000)")
 	if err != nil {
 		return false, err

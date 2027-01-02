@@ -275,10 +275,15 @@ func inOrder(asked []request) []string {
 }
 
 // reported returns when the reporter has said all it has to say about a
-// catalog that does not change.
+// catalog that does not change. It counts the rows between two messages, which
+// takes seconds in a large catalog.
 func (s *side) reported(ctx context.Context) {
+	enough := time.Second
+	if s.settings.size == "large" {
+		enough = 15 * time.Second
+	}
 	for ctx.Err() == nil {
-		if count, last := s.broker.quiet(); count > 1 && time.Since(last) > time.Second {
+		if count, last := s.broker.quiet(); count > 1 && time.Since(last) > enough {
 			return
 		}
 		select {

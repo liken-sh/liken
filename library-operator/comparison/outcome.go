@@ -182,9 +182,9 @@ func readTable(db reader, name string, began time.Time) (map[string]map[string]s
 		}
 		row, key := map[string]string{}, []string{}
 		for at, column := range columns {
-			row[column] = columnText(values[at], began)
+			row[column] = cellText(values[at], began)
 			if keys[column] {
-				key = append(key, row[column])
+				key = append(key, columnText(values[at], began))
 			}
 		}
 		if name == "tallies" && strings.HasSuffix(row["metric"], measuredMetric+`"`) {
@@ -213,6 +213,46 @@ func columnText(value any, began time.Time) string {
 		return quoted(held, began)
 	}
 	return fmt.Sprintf("%T %v", value, value)
+}
+
+// cellText writes the value of a column, and after formMark how the bytes of
+// its JSON are. Another order of the names or "7.0" for "7" is no other value,
+// but a program that writes it changes the row, and every copy of the catalog
+// gets the row again.
+func cellText(value any, began time.Time) string {
+	text := columnText(value, began)
+	if held, isText := value.(string); isText && strings.HasPrefix(text, "json ") {
+		return text + formMark + jsonForm(held, began)
+	}
+	return text
+}
+
+const formMark = "\x00"
+
+// jsonForm is the text of a document as it stands, with "a time" for each
+// time that says when a program wrote a file.
+func jsonForm(text string, began time.Time) string {
+	decoder := json.NewDecoder(strings.NewReader(text))
+	decoder.UseNumber()
+	var form strings.Builder
+	last := 0
+	for {
+		token, err := decoder.Token()
+		if err != nil {
+			return form.String() + text[last:]
+		}
+		end := int(decoder.InputOffset())
+		piece := text[last:end]
+		last = end
+		switch token.(type) {
+		case json.Number, string:
+			if strings.HasPrefix(plainText(token, began), "a time ") {
+				// What stands before the value is a comma or a colon, with spaces.
+				piece = piece[:len(piece)-len(strings.TrimLeft(piece, " \t\r\n,:"))] + "a time"
+			}
+		}
+		form.WriteString(piece)
+	}
 }
 
 // jsonByValue writes an object or a list with its names in order.
