@@ -227,7 +227,7 @@ fn ids_and_names_grow_like_the_lists_that_they_are() {
     names.push("omdb".into());
 
     assert_eq!(ids, Ids::from([("imdb", "tt1"), ("tmdb", "1")]));
-    assert!(!names.is("tmdb") && names.contains(&"omdb".to_owned()));
+    assert!(!names.is("tmdb") && names.has("tmdb") && names.has("omdb") && !names.has("imdb"));
 }
 
 #[test]

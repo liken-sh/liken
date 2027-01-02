@@ -1,7 +1,7 @@
 //! The walk of a whole library: it writes a row for everything on the volume, and then deletes every
 //! row that it did not write.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use volume::names::CONTRIBUTORS;
@@ -31,6 +31,15 @@ pub struct Walked {
     pub unidentified: usize,
     /// What the container after the walk removes from the volume.
     pub found: Rows,
+}
+
+/// A walk that failed, and what its container still hands on.
+#[derive(Debug)]
+pub struct Unfinished {
+    pub why: String,
+    /// The old partial files in the folders that it read. A folder that can't be read makes each walk
+    /// fail, and the files in the others go all the same.
+    pub stale_partials: Vec<PathBuf>,
 }
 
 /// The rows that wait for the next write, and what is known of the walk so far.
@@ -107,8 +116,36 @@ impl<'a> Walk<'a> {
             .map_err(|error| failed("write a walk batch", &error))
     }
 
-    /// Writes what is left, and deletes the rows that the walk did not find.
-    fn end(mut self) -> Result<Walked, String> {
+    /// Reads the folders with `read`, and ends the walk.
+    fn whole(
+        catalog: &'a Catalog,
+        folders: &'a Folders,
+        log: &'a Log,
+        read: impl FnOnce(&mut Self) -> Result<(), String>,
+    ) -> Result<Walked, Unfinished> {
+        let failed = |why: String, stale_partials| {
+            if why != INCOMPLETE {
+                log.line(&format!("full walk {why}"));
+            }
+            Unfinished {
+                why,
+                stale_partials,
+            }
+        };
+        let mut walk =
+            Self::begin(catalog, folders, log).map_err(|error| failed(error, Vec::new()))?;
+        match read(&mut walk).and_then(|()| walk.end()) {
+            Ok(removed) => Ok(Walked {
+                removed,
+                unidentified: walk.unidentified,
+                found: walk.found,
+            }),
+            Err(error) => Err(failed(error, walk.found.stale_partials)),
+        }
+    }
+
+    /// Writes what is left, and deletes the rows that the walk did not find. It returns how many.
+    fn end(&mut self) -> Result<Option<usize>, String> {
         let (catalog, folders, log) = (self.catalog, self.folders, self.log);
         self.write()?;
         if self.found.not_text > 0 {
@@ -144,11 +181,7 @@ impl<'a> Walk<'a> {
         if let Some(line) = without_identity(folders, &self.names, self.unidentified) {
             log.line(&line);
         }
-        Ok(Walked {
-            removed,
-            unidentified: self.unidentified,
-            found: self.found,
-        })
+        Ok(removed)
     }
 }
 
@@ -166,32 +199,23 @@ pub fn full(
     folders: &Folders,
     ending: &Ending,
     log: &Log,
-) -> Result<Walked, String> {
+) -> Result<Walked, Unfinished> {
     log.line(&format!("walking {}", folders.root.display()));
-    logged(log, walk(catalog, folders, ending, log))
-}
-
-fn walk(
-    catalog: &Catalog,
-    folders: &Folders,
-    ending: &Ending,
-    log: &Log,
-) -> Result<Walked, String> {
-    let mut walk = Walk::begin(catalog, folders, log)?;
-    read_all(
-        folders.root.clone(),
-        ending,
-        |folder| folders.read_tree(folder),
-        |rows| walk.take(rows),
-    )?;
-    walk.take(folders.people_ledger())?;
-    read_all(
-        folders.root.join(CONTRIBUTORS),
-        ending,
-        |folder| folders.read_people(folder),
-        |rows| walk.take(rows),
-    )?;
-    walk.end()
+    Walk::whole(catalog, folders, log, |walk| {
+        read_all(
+            folders.root.clone(),
+            ending,
+            |folder| folders.read_tree(folder),
+            |rows| walk.take(rows),
+        )?;
+        walk.take(folders.people_ledger())?;
+        read_all(
+            folders.root.join(CONTRIBUTORS),
+            ending,
+            |folder| folders.read_people(folder),
+            |rows| walk.take(rows),
+        )
+    })
 }
 
 /// Walks a repository of franchises, whose pictures are on the volume `art`, with the same rule for
@@ -201,22 +225,10 @@ pub fn full_of_franchises(
     folders: &Folders,
     art: &Path,
     log: &Log,
-) -> Result<Walked, String> {
-    let walk = || {
-        let mut walk = Walk::begin(catalog, folders, log)?;
-        walk.take(franchises::read(&folders.root, art).into())?;
-        walk.end()
-    };
-    logged(log, walk())
-}
-
-fn logged(log: &Log, walked: Result<Walked, String>) -> Result<Walked, String> {
-    if let Err(error) = &walked
-        && error != INCOMPLETE
-    {
-        log.line(&format!("full walk {error}"));
-    }
-    walked
+) -> Result<Walked, Unfinished> {
+    Walk::whole(catalog, folders, log, |walk| {
+        walk.take(franchises::read(&folders.root, art).into())
+    })
 }
 
 /// How many items of a library the catalog has.

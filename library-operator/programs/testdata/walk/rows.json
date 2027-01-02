@@ -2764,6 +2764,16 @@
     ],
     "themes": [
       {
+        "evidence": "[[\"class\",4,\"Heist\"]]",
+        "item": "movie:tmdb:1001",
+        "kind": "movies",
+        "library": "house/films",
+        "name": "Heists",
+        "score": 4,
+        "season": 0,
+        "theme": "heist"
+      },
+      {
         "evidence": "[[\"class\",4,\"christmas film\"],[\"keyword\",3,\"christmas\"],[\"plot\",2,\"Christmas\"],[\"dialogue\",4,\"14 lines in 8 tenths\"],[\"released\",1,\"1982-12-03\"]]",
         "item": "movie:tmdb:1001",
         "kind": "movies",

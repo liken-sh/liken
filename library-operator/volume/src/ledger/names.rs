@@ -74,6 +74,11 @@ impl Names {
         Self(vec![name.into()])
     }
 
+    /// Whether this provider answered, alone or with others.
+    pub fn has(&self, name: &str) -> bool {
+        self.iter().any(|held| held == name)
+    }
+
     /// Whether this provider alone answered.
     pub fn is(&self, name: &str) -> bool {
         matches!(&self.0[..], [only] if only == name)

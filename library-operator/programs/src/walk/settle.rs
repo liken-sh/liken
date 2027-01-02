@@ -486,7 +486,7 @@ fn add_keywords(subject: &mut Subject, keywords: &[Keyword]) {
         let alike = keywords.iter().filter(|other| {
             !other.removed
                 && !other.existing
-                && other.provider.is("tmdb") == missing.provider.is("tmdb")
+                && other.provider.has("tmdb") == missing.provider.has("tmdb")
         });
         let (mut written, mut held) = (false, false);
         for other in alike {
@@ -500,11 +500,51 @@ fn add_keywords(subject: &mut Subject, keywords: &[Keyword]) {
             name: keyword.name.clone(),
             class,
         };
-        if keyword.provider.is("wikidata") {
+        if keyword.provider.has("wikidata") {
             subject.tags.retain(|tag| !equal(&tag.name, &keyword.name));
             subject.tags.push(tag(true));
         } else if !keyword.removed && !has(&keyword.name) && was_rewritten(keyword) {
             subject.tags.push(tag(false));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The tags of a title whose file has one tag, with the keywords of its ledger.
+    fn tags(in_the_file: &str, keywords: &[(&str, &[&str])]) -> Vec<(String, bool)> {
+        let mut subject = Subject {
+            tags: super::super::titles::tags(&[in_the_file.to_owned()]),
+            ..Subject::default()
+        };
+        let keyword = |(name, providers): &(&str, &[&str])| Keyword {
+            name: (*name).to_owned(),
+            provider: providers
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>()
+                .into(),
+            ..Keyword::default()
+        };
+        add_keywords(
+            &mut subject,
+            &keywords.iter().map(keyword).collect::<Vec<_>>(),
+        );
+        let tags = subject.tags.into_iter();
+        tags.map(|tag| (tag.name, tag.class)).collect()
+    }
+
+    #[test]
+    fn a_keyword_of_two_providers_is_one_of_each() {
+        let both: &[&str] = &["tmdb", "wikidata"];
+        let heist = [("heist".to_owned(), true)];
+        assert_eq!(tags("Heist", &[("heist", both)]), heist);
+        // The file has one keyword of TMDb, so a person took the other one out.
+        assert_eq!(
+            tags("Heist", &[("heist", both), ("bank", &["tmdb"])]),
+            heist
+        );
     }
 }

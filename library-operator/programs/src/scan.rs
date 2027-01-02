@@ -20,7 +20,9 @@ use crate::notes;
 use crate::opaque::opaque_text;
 use crate::phases::{Board, PHASES_VARIABLE, SCAN_PHASE};
 use crate::themes::subgenres;
-use crate::walk::{self, Folders, Rescanned, Rows, Walked, franchises, full, full_of_franchises};
+use crate::walk::{
+    self, Folders, Rescanned, Rows, Unfinished, Walked, franchises, full, full_of_franchises,
+};
 
 pub const MODE: Mode = Mode {
     name: "scan",
@@ -303,8 +305,7 @@ impl<'a> Scan<'a> {
             &self.folders,
             &self.program.ending,
             &self.log,
-        )?);
-        Ok(())
+        ))
     }
 
     /// The pictures come before the walk, because the rows have their paths.
@@ -318,17 +319,29 @@ impl<'a> Scan<'a> {
             &self.program.clock,
             &self.log,
         );
-        let walked = full_of_franchises(&self.catalog, &self.folders, &self.art, &self.log)?;
-        done.take(walked);
-        Ok(())
+        done.take(full_of_franchises(
+            &self.catalog,
+            &self.folders,
+            &self.art,
+            &self.log,
+        ))
     }
 }
 
 impl Done {
-    fn take(&mut self, walked: Walked) {
-        self.removed = walked.removed.unwrap_or(self.removed);
-        self.unidentified = walked.unidentified;
-        self.found = walked.found;
+    fn take(&mut self, walked: Result<Walked, Unfinished>) -> Result<(), String> {
+        match walked {
+            Ok(walked) => {
+                self.removed = walked.removed.unwrap_or(self.removed);
+                self.unidentified = walked.unidentified;
+                self.found = walked.found;
+                Ok(())
+            }
+            Err(unfinished) => {
+                self.found.stale_partials = unfinished.stale_partials;
+                Err(unfinished.why)
+            }
+        }
     }
 }
 

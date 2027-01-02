@@ -29,7 +29,7 @@ use std::time::SystemTime;
 
 use volume::Kind;
 
-pub use full::{Walked, full, full_of_franchises};
+pub use full::{Unfinished, Walked, full, full_of_franchises};
 pub use rescan::{Rescanned, rescan};
 pub use rows::{Reopened, Replaced, Rows};
 

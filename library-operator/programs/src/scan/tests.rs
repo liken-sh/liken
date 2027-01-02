@@ -223,6 +223,24 @@ fn a_walk_that_failed_is_in_the_row_of_its_run() {
 }
 
 #[test]
+fn a_walk_that_failed_notes_the_old_partial_files_that_it_found() {
+    let job = Job::new();
+    let root = job.held.folders("films").root;
+    let partial = root.join("Survey III/.liken/probe.yaml.partial-node-7");
+    fs::create_dir_all(partial.parent().unwrap()).unwrap();
+    let file = fs::File::create(&partial).unwrap();
+    file.set_modified(UNIX_EPOCH).unwrap();
+
+    // The ledger of another film is broken.
+    job.phase("films", &[]).unwrap_err();
+
+    assert_eq!(
+        job.note(notes::PARTIALS).as_deref(),
+        Some("[\"Survey III/.liken/probe.yaml.partial-node-7\"]")
+    );
+}
+
+#[test]
 fn a_run_that_was_told_to_stop_is_not_finished() {
     let (ending, end) = crate::ending::Ending::by_hand().unwrap();
     let mut job = Job::new();

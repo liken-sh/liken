@@ -159,7 +159,7 @@ pub fn one_line(text: &str) -> String {
 /// Where a source gave one tag alone, a person who takes it out looks like such a program, and the
 /// tag comes back.
 fn rewritten(tags: &[String], entries: &[Keyword], missing: &Keyword) -> bool {
-    let from_tmdb = |entry: &Keyword| entry.provider.is(crate::providers::tmdb::BLOCK.name);
+    let from_tmdb = |entry: &Keyword| entry.provider.has(crate::providers::tmdb::BLOCK.name);
     let written = entries.iter().filter(|entry| {
         !entry.removed && !entry.existing && from_tmdb(entry) == from_tmdb(missing)
     });

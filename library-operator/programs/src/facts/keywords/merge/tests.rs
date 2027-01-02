@@ -11,6 +11,13 @@ fn keyword(name: &str, source: &str) -> Keyword {
     }
 }
 
+fn of_both(name: &str) -> Keyword {
+    Keyword {
+        provider: Names::from(texts(&[TMDB, WIKIDATA])),
+        ..keyword(name, TMDB)
+    }
+}
+
 fn existing(name: &str) -> Keyword {
     Keyword {
         existing: true,
@@ -92,6 +99,15 @@ fn an_answer_is_merged_with_what_the_file_holds() {
             tags: &["harbor"],
             answers: both(),
             entries: vec![removed("heist"), harbor.clone()],
+            add: &[],
+            drop: &[],
+        },
+        Case {
+            what: "a tag of two sources is also one of TMDb, so the other one was taken out",
+            held: vec![of_both("heist"), harbor.clone()],
+            tags: &["heist"],
+            answers: vec![gave(TMDB, &["heist", "harbor"]), gave(WIKIDATA, &["heist"])],
+            entries: vec![of_both("heist"), removed("harbor")],
             add: &[],
             drop: &[],
         },

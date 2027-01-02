@@ -232,6 +232,10 @@ keywords:
     provider: tmdb
   - name: christmas film
     provider: wikidata
+  - name: Heist
+    provider:
+      - tmdb
+      - wikidata
   - name: gone by hand
     provider: tmdb
     removed: true
