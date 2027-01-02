@@ -6,6 +6,7 @@ mod tests;
 use crate::failure::{Failure, Reason};
 use crate::graph::Direction;
 use crate::metrics::{Cause, Metrics};
+use crate::panics;
 use crate::recorder::{Job, Recorder};
 use crate::request::Request;
 use crate::settings::Settings;
@@ -103,7 +104,7 @@ impl Server {
         };
         let recorder = self.recorder.clone();
         let looked = spawn_blocking(move || recorder.run(job)).await;
-        looked.map_err(|error| unavailable(error.to_string()))??;
+        looked.map_err(|_| unavailable(panics::FAULT.to_string()))??;
         let found = found.try_recv();
         let found = found.map_err(|_| unavailable("PipeWire gave no answer".to_string()))?;
         let format = Format {
@@ -191,9 +192,11 @@ impl HttpBody for Body {
     ) -> Poll<Option<io::Result<Frame<Bytes>>>> {
         match self.get_mut() {
             Body::Whole(text) => Poll::Ready(text.take().map(|text| Ok(Frame::data(text)))),
-            Body::Pieces(pieces) => pieces
-                .poll_recv(context)
-                .map(|piece| piece.map(|piece| piece.map(Frame::data))),
+            Body::Pieces(pieces) => pieces.poll_recv(context).map(|piece| match piece {
+                Some(piece) => piece.map(|piece| Ok(Frame::data(piece))),
+                // The error closes the connection with no last chunk.
+                None => Some(Err(io::Error::other("the tap broke off"))),
+            }),
         }
     }
 

@@ -1,6 +1,6 @@
 //! `audio-capture`, the program of the capture pod of a node.
 
-use audio_capture::{log, serve, settings::Settings};
+use audio_capture::{log, panics, serve, settings::Settings};
 use std::process::ExitCode;
 use tokio::net::TcpListener;
 use tokio::runtime::Builder;
@@ -27,6 +27,7 @@ fn main() -> ExitCode {
         print!("{USAGE}");
         return ExitCode::SUCCESS;
     }
+    panics::log_each();
     let result = Builder::new_current_thread()
         .enable_all()
         // A tap works with PipeWire in a thread of its own, which ends soon after the tap. So an
@@ -35,7 +36,7 @@ fn main() -> ExitCode {
         .build()
         .map_err(|error| format!("starting the runtime: {error}"))
         .and_then(|runtime| {
-            let result = runtime.block_on(run());
+            let result = panics::or_end(|| runtime.block_on(run()));
             runtime.shutdown_background();
             result
         });

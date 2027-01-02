@@ -7,13 +7,13 @@ use crate::failure::{Failure, Reason};
 use crate::feed::{self, Feed};
 use crate::log;
 use crate::metrics::Cause;
+use crate::panics;
 use crate::request::Request;
 use crate::server::{Body, Server};
 use crate::slots::Slot;
 use bytes::Bytes;
 use http::header::{CONTENT_TYPE, HeaderName, HeaderValue, X_CONTENT_TYPE_OPTIONS};
 use hyper::Response;
-use std::io;
 use std::sync::{Arc, mpsc as threads};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::io::AsyncReadExt;
@@ -23,8 +23,10 @@ use tokio::task::{JoinHandle, spawn_blocking};
 /// How much of the output of ffmpeg goes to the client at a time.
 const PIECE: usize = 64 << 10;
 
-/// The part of a body that the client gets next, or the error that breaks the response off.
-pub type Piece = io::Result<Bytes>;
+/// The part of a body that the client gets next, or nothing after the last one. When the task goes
+/// away without that, the response breaks off, so the client can't take a broken capture for a whole
+/// one.
+pub type Piece = Option<Bytes>;
 
 const HEADERS: [(HeaderName, HeaderValue); 1] =
     [(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"))];
@@ -78,15 +80,12 @@ async fn run(server: Arc<Server>, request: Request, slot: Slot, answer: Answer) 
     // A client that left before this has dropped the other end, and then the first piece finds
     // nobody.
     let _ = answer.send(Ok(response));
-    server.metrics.began();
+    let active = server.metrics.began();
     let ended = capture.serve(&server, &request, arrived, &body).await;
+    drop(active);
     drop(slot);
-    if ended.is_err() {
-        // The client has the last piece when it takes this one's place. The error then closes the
-        // connection with no last chunk, so the client can't take a broken capture for a whole one.
-        if let Ok(place) = body.reserve().await {
-            place.send(Err(io::Error::other("the capture broke off")));
-        }
+    if ended.is_ok() {
+        let _ = body.send(None).await;
     }
 }
 
@@ -185,7 +184,7 @@ impl Capture {
             };
             let Ok(count @ 1..) = read else { break };
             if body
-                .send(Ok(Bytes::copy_from_slice(&piece[..count])))
+                .send(Some(Bytes::copy_from_slice(&piece[..count])))
                 .await
                 .is_err()
             {
@@ -201,7 +200,7 @@ impl Capture {
         let fed = self
             .frames
             .await
-            .unwrap_or_else(|error| Err(error.to_string()));
+            .unwrap_or_else(|_| Err(panics::FAULT.to_string()));
         let encoded = self.encoder.end(sent > 0).await;
         server
             .metrics

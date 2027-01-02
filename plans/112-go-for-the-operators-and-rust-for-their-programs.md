@@ -59,8 +59,9 @@ peers, versions of TLS, and key exchanges as the program in Go.
 ## What every program does
 
 - **It ends on a panic,** so that the kubelet restarts it. A panic in one task of a program that
-  lives on would leave a pod that runs and does nothing. The realtime hook is the one exception, and
-  `audio-operator` plan 21 says why.
+  lives on would leave a pod that runs and does nothing. There are two exceptions. The realtime
+  hook exits with 0, and `audio-operator` plan 21 says why. In the two capture servers, a panic in
+  one request ends that request, because other clients record on the same machine.
 - **It installs its handler for `SIGTERM` first.** Linux drops a signal that process 1 has no
   handler for.
 - **Its logic is pure:** an input and a time go in, and effects come out. Sockets, clocks, and files

@@ -84,13 +84,26 @@ impl Recorder for Graph {
             rate: node.rate,
             channels: node.channels,
         };
+        let is_faulty = self.is == "faulty" && job.direction == Direction::Source;
         let Some(recording) = (job.takes)(found) else {
             return Ok(());
         };
         self.running.fetch_add(1, Ordering::SeqCst);
-        let ended = self.record(found, recording);
-        self.running.fetch_sub(1, Ordering::SeqCst);
-        ended
+        let _running = Count(&self.running);
+        if is_faulty {
+            (recording.linked)();
+            panic!("a fault in the thread of a tap");
+        }
+        self.record(found, recording)
+    }
+}
+
+/// Counts a recording until this goes away.
+struct Count<'a>(&'a AtomicUsize);
+
+impl Drop for Count<'_> {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -129,7 +142,7 @@ impl Graph {
 struct Running {
     server: Arc<Server>,
     recordings: Arc<AtomicUsize>,
-    _folder: TempDir,
+    folder: TempDir,
 }
 
 /// A server on a PipeWire that `is` like this, with a script as both encoders.
@@ -156,7 +169,7 @@ fn server(is: &'static str, encoder: &str) -> Running {
     Running {
         server: Server::new(settings, graph),
         recordings,
-        _folder: folder,
+        folder,
     }
 }
 
@@ -181,9 +194,15 @@ impl Running {
 
     /// Waits until each place is free and nothing records.
     async fn is_free_again(&self) {
+        self.has_free(self.server.settings.taps).await;
+    }
+
+    /// Waits until this many places are free, and nothing records for them.
+    async fn has_free(&self, places: usize) {
+        let taps = self.server.settings.taps - places;
         let free = async {
-            while self.server.places.available_permits() < self.server.settings.taps
-                || self.recordings.load(Ordering::SeqCst) > 0
+            while self.server.places.available_permits() < places
+                || self.recordings.load(Ordering::SeqCst) > taps
             {
                 tokio::time::sleep(Duration::from_millis(1)).await;
             }
@@ -401,4 +420,54 @@ fn a_name_arrives_as_it_is_in_pipewire() {
     let name = |path| node(path).map(|(_, name)| name);
     assert_eq!(name("/nodes/sink/a%20b%2Fc"), Some("a b/c".to_string()));
     assert_eq!(name("/nodes/source/d%C3%A9sk"), Some("désk".to_string()));
+}
+
+/// Reads a few more pieces of a tap.
+async fn goes_on(body: &mut Body) {
+    for _ in 0..5 {
+        let piece = timeout(Duration::from_secs(10), body.frame()).await;
+        piece.expect("a piece").expect("a piece").expect("a piece");
+    }
+}
+
+#[tokio::test]
+async fn a_panic_in_the_task_of_a_tap_ends_that_tap_alone() {
+    let running = server("running", "echo $$ > $0.process\nexec cat");
+    let mut other = running.ask("POST", "/capture", WAV).await.into_body();
+    goes_on(&mut other).await;
+    running.server.metrics.overflow();
+
+    let response = running.ask("POST", "/capture", FLAC).await;
+
+    let (_, broke_off) = read_all(response.into_body()).await;
+    assert!(broke_off, "the body ended as if it were whole");
+    goes_on(&mut other).await;
+    let taps = running.server.settings.taps;
+    running.has_free(taps - 1).await;
+    let process = running.folder.path().join("flac.process");
+    let process = fs::read_to_string(process).unwrap_or_default();
+    while runs(&process) && !process.is_empty() {
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    drop(other);
+    running.is_free_again().await;
+}
+
+#[tokio::test]
+async fn a_panic_in_the_thread_of_a_tap_ends_that_tap_alone() {
+    let running = server("faulty", "");
+    let mut other = running.ask("POST", "/capture", WAV).await.into_body();
+    goes_on(&mut other).await;
+    let microphone = WAV
+        .replace("desk-dac", "desk-mic")
+        .replace("sink", "source");
+
+    let response = running.ask("POST", "/capture", microphone).await;
+
+    let (_, broke_off) = read_all(response.into_body()).await;
+    assert!(broke_off, "the body ended as if it were whole");
+    goes_on(&mut other).await;
+    running.has_free(running.server.settings.taps - 1).await;
+    let active = r#"audio_captures_active{aspect="audio"} 1"#.to_string();
+    assert!(running.series().contains(&active), "{:?}", running.series());
 }

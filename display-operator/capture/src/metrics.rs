@@ -74,6 +74,15 @@ impl Cause {
     }
 }
 
+/// A capture that runs.
+pub struct Active<'a>(&'a Metrics);
+
+impl Drop for Active<'_> {
+    fn drop(&mut self) {
+        self.0.counts().active -= 1;
+    }
+}
+
 impl Metrics {
     fn counts(&self) -> MutexGuard<'_, Counts> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
@@ -89,15 +98,28 @@ impl Metrics {
         self.counts().failures[cause as usize] += 1;
     }
 
-    /// Counts a capture that began.
-    pub fn began(&self) {
-        self.counts().active += 1;
+    /// Makes the next capture panic where it is counted, because the number overflows.
+    #[cfg(test)]
+    pub fn overflow(&self) {
+        self.counts().active = u64::MAX;
     }
 
-    /// Counts the end of a capture that began, with what its client got.
+    /// Makes the next frame of a format panic where it is counted.
+    #[cfg(test)]
+    pub fn overflow_frames(&self, format: Format) {
+        self.counts().formats[format as usize].frames = u64::MAX;
+    }
+
+    /// Counts a capture as active until the result goes away.
+    #[must_use]
+    pub fn began(&self) -> Active<'_> {
+        self.counts().active += 1;
+        Active(self)
+    }
+
+    /// Counts what the client of a capture got, at its end.
     pub fn ended(&self, format: Format, bytes: u64, time: Duration) {
         let mut counts = self.counts();
-        counts.active -= 1;
         let served = &mut counts.formats[format as usize];
         served.bytes += bytes;
         served.time += time;
@@ -229,8 +251,8 @@ mod tests {
     #[test]
     fn what_happened_is_in_the_series() {
         let metrics = Metrics::default();
-        metrics.began();
-        metrics.began();
+        let _running = metrics.began();
+        drop(metrics.began());
         metrics.framed(Format::Mp4);
         metrics.ended(Format::Mp4, 700, Duration::from_millis(1500));
         metrics.failed(Cause::Encoder);

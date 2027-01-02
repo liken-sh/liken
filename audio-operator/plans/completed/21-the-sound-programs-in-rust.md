@@ -62,7 +62,7 @@ kubelet keeps. The operator still proves the whole graph with its own first read
 
 The container runtime starts the hook as root before each container with realtime priority. **It
 always exits with 0,** because another status keeps the container from starting, and a container
-without the priority is better than none. That holds after a panic too. So this program is the
+without the priority is better than none. That holds after a panic too. So this program is an
 exception to root plan 112's rule that a panic aborts: its panic handler exits with 0.
 
 A static Rust program with the same wait took 1.5 ms for each run on 2027-01-02, and the Go one 16.6
@@ -101,6 +101,12 @@ body breaks off.
 
 **The client isn't `recording-operator`'s crate `hearing`.** That one doesn't know the monitor of a
 `Sink`, and a hardware operator must not depend on an application.
+
+**A panic in one request ends that request.** The log has a line for it, and the stream, the encoder,
+and the place in the limit are free again. The body breaks off without its last chunk. A panic in
+PipeWire's callbacks can't go through its C library, so it ends the connection of that recording.
+A panic in the listeners or the metrics ends the process, because it would go on with nothing that
+anybody sees. The tables that unwind the stack take 0.25 MB.
 
 **`flac` and `opusenc` stay processes.** An encoder that fails ends one recording. Their libraries
 would save less than 2 MB for each recording, and need `unsafe` code.

@@ -37,9 +37,9 @@ tokio-rustls = { version = "=0.26.6", default-features = false }
 resolver = "3"
 
 # The profile sets no `strip`, so the release binary keeps its
-# cargo-auditable record. An abort leaves out the tables that unwind the stack.
+# cargo-auditable record. It sets no `panic = "abort"` either, because a panic in
+# one request must not end the others. src/panics.rs says what it ends.
 [profile.release]
 opt-level = "s"
 lto = true
 codegen-units = 1
-panic = "abort"

@@ -71,6 +71,16 @@ impl Cause {
     }
 }
 
+/// A tap that runs.
+pub struct Active<'a>(&'a Metrics);
+
+impl Drop for Active<'_> {
+    fn drop(&mut self) {
+        let mut counts = self.0.counts();
+        counts.active = counts.active.map(|active| active - 1);
+    }
+}
+
 impl Metrics {
     fn counts(&self) -> MutexGuard<'_, Counts> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
@@ -81,15 +91,22 @@ impl Metrics {
         *self.counts().failures.entry(cause.name()).or_default() += 1;
     }
 
-    /// Counts a tap that began.
-    pub fn began(&self) {
-        *self.counts().active.get_or_insert(0) += 1;
+    /// Makes the next tap panic where it is counted, because the number overflows.
+    #[cfg(test)]
+    pub fn overflow(&self) {
+        self.counts().active = Some(u64::MAX);
     }
 
-    /// Counts the end of a tap that began, with what its client got.
+    /// Counts a tap as active until the result goes away.
+    #[must_use]
+    pub fn began(&self) -> Active<'_> {
+        *self.counts().active.get_or_insert(0) += 1;
+        Active(self)
+    }
+
+    /// Counts what the client of a tap got, at its end.
     pub fn ended(&self, format: Format, bytes: u64, time: Duration) {
         let mut counts = self.counts();
-        counts.active = counts.active.map(|active| active - 1);
         let served = counts.formats.entry(format.name()).or_default();
         served.bytes += bytes;
         served.time += time;
@@ -186,7 +203,7 @@ mod tests {
     fn a_server_that_counted_everything_has_each_series_of_the_manual() {
         let metrics = Metrics::default();
         for format in [Format::Wav, Format::Flac, Format::Opus] {
-            metrics.began();
+            drop(metrics.began());
             metrics.ended(format, 0, Duration::ZERO);
         }
         for cause in [
@@ -226,8 +243,8 @@ mod tests {
     #[test]
     fn what_a_tap_sent_is_in_the_series_of_its_format() {
         let metrics = Metrics::default();
-        metrics.began();
-        metrics.began();
+        let _running = metrics.began();
+        drop(metrics.began());
         metrics.ended(Format::Opus, 700, Duration::from_millis(1500));
         let scrape = metrics.scrape(true, "dev");
         for series in [

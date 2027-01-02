@@ -9,6 +9,7 @@ mod failure;
 mod graph;
 pub mod log;
 mod metrics;
+pub mod panics;
 pub mod pipewire;
 mod recorder;
 mod request;
@@ -44,13 +45,13 @@ pub async fn serve(settings: Settings, captures: TcpListener, probes: TcpListene
     let server = Server::new(settings, PipeWire);
     let ready = {
         let tls = tls.clone();
-        move || tls.has_leaf()
+        move || panics::or_end(|| tls.has_leaf())
     };
     let scrape = {
         let (server, ready) = (server.clone(), ready.clone());
-        move || server.metrics.scrape(ready(), version())
+        move || panics::or_end(|| server.metrics.scrape(ready(), version()))
     };
-    tokio::spawn(metricsport::serve(probes, scrape, ready.clone()));
+    let metrics = metricsport::serve(probes, scrape, ready.clone());
     let seen = {
         let server = server.clone();
         move |result: Result<&'static str, &podtls::Refused>| {
@@ -60,7 +61,7 @@ pub async fn serve(settings: Settings, captures: TcpListener, probes: TcpListene
             }
         }
     };
-    podtls::serve(captures, tls, seen, move |stream| {
+    let taps = podtls::serve(captures, tls, seen, move |stream| {
         let server = server.clone();
         async move {
             let service = service_fn(move |request| {
@@ -75,8 +76,8 @@ pub async fn serve(settings: Settings, captures: TcpListener, probes: TcpListene
                 .serve_connection(TokioIo::new(stream), service)
                 .await;
         }
-    })
-    .await;
+    });
+    tokio::join!(taps, metrics);
 }
 
 /// The release, which the build of the image gives.

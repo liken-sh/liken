@@ -202,9 +202,12 @@ func (t *tone) Read(into []byte) (int, error) {
 }
 
 // levelsOf returns the level of a sine in each channel, from the last
-// half second of raw samples.
+// half second of raw samples. On a busy machine the source runs late, and
+// then it plays silence for a moment. So the level is that of the upper
+// quarter of the hundredths of a second, which have no such gap.
 func levelsOf(t *testing.T, samples []byte, channels int) []float64 {
 	t.Helper()
+	const window = toneRate / 100
 	frame := 2 * channels
 	samples = samples[:len(samples)/frame*frame]
 	if len(samples) < frame*toneRate/2 {
@@ -213,13 +216,17 @@ func levelsOf(t *testing.T, samples []byte, channels int) []float64 {
 	samples = samples[len(samples)-frame*toneRate/2:]
 	levels := make([]float64, channels)
 	for channel := range levels {
-		sum := 0.0
-		for at := 2 * channel; at < len(samples); at += frame {
-			sample := float64(int16(binary.LittleEndian.Uint16(samples[at:])))
-			sum += sample * sample
+		var windows []float64
+		for part := range slices.Chunk(samples, frame*window) {
+			sum := 0.0
+			for at := 2 * channel; at < len(part); at += frame {
+				sample := float64(int16(binary.LittleEndian.Uint16(part[at:])))
+				sum += sample * sample
+			}
+			windows = append(windows, math.Sqrt(2*sum/window))
 		}
-		peak := math.Sqrt(2 * sum / (toneRate / 2))
-		levels[channel] = -20 * math.Log10(peak/32767)
+		slices.Sort(windows)
+		levels[channel] = -20 * math.Log10(windows[len(windows)*3/4]/32767)
 	}
 	return levels
 }

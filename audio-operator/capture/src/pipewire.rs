@@ -9,6 +9,7 @@
 //! another room, so the stream forbids them, and no sample counts before its link is there.
 
 use crate::graph::{Direction, Found, Graph, Link};
+use crate::panics;
 use crate::recorder::{Fault, Job, Recorder, Recording};
 use pipewire as pw;
 use pw::context::ContextRc;
@@ -33,6 +34,7 @@ use pw::types::ObjectType;
 use std::cell::{Cell, RefCell};
 use std::io;
 use std::os::fd::AsFd;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -83,6 +85,14 @@ struct News {
     settings: RefCell<Option<(MetadataListener, Metadata)>>,
 }
 
+/// Runs a callback of PipeWire. Its library is in C, and a panic that goes through C ends the
+/// process. So a panic ends this connection in place of that.
+fn guard(news: &News, callback: impl FnOnce()) {
+    if catch_unwind(AssertUnwindSafe(callback)).is_err() {
+        news.closed.replace(Some(panics::FAULT.to_string()));
+    }
+}
+
 struct Connection<'a> {
     main_loop: &'a MainLoopRc,
     news: Rc<News>,
@@ -131,13 +141,13 @@ impl<'a> Connection<'a> {
                     (Rc::downgrade(&news), name.to_string(), registry.downgrade());
                 move |global| {
                     if let (Some(news), Some(registry)) = (news.upgrade(), registry.upgrade()) {
-                        add(&news, &registry, global, &name, direction);
+                        guard(&news, || add(&news, &registry, global, &name, direction));
                     }
                 }
             })
             .global_remove({
                 let news = news.clone();
-                move |id| news.graph.borrow_mut().remove(id)
+                move |id| guard(&news, || news.graph.borrow_mut().remove(id))
             })
             .register();
         Ok(Connection {
@@ -232,13 +242,14 @@ impl<'a> Connection<'a> {
             })
             .process({
                 let (is_over, is_linked) = (is_over.clone(), is_linked.clone());
-                let samples = RefCell::new(samples);
+                let (news, samples) = (self.news.clone(), RefCell::new(samples));
                 move |stream, ()| {
-                    take(stream, |block| {
+                    let each = |block: &[u8]| {
                         if is_linked.get() && !is_over.get() && !samples.borrow_mut().push(block) {
                             is_over.set(true);
                         }
-                    });
+                    };
+                    guard(&news, || take(stream, each));
                 }
             })
             .register()
@@ -350,14 +361,16 @@ fn listen_to_node(news: &Rc<News>, registry: &RegistryRc, global: &GlobalObject<
                 let (Some(news), Some(param)) = (news.upgrade(), param) else {
                     return;
                 };
-                let rate = audio_number(param, sys::SPA_FORMAT_AUDIO_rate);
-                let channels = audio_number(param, sys::SPA_FORMAT_AUDIO_channels);
-                let mut graph = news.graph.borrow_mut();
-                if kind == ParamType::Format {
-                    graph.set_format(id, rate, channels);
-                } else {
-                    graph.set_offer(id, channels);
-                }
+                guard(&news, || {
+                    let rate = audio_number(param, sys::SPA_FORMAT_AUDIO_rate);
+                    let channels = audio_number(param, sys::SPA_FORMAT_AUDIO_channels);
+                    let mut graph = news.graph.borrow_mut();
+                    if kind == ParamType::Format {
+                        graph.set_format(id, rate, channels);
+                    } else {
+                        graph.set_offer(id, channels);
+                    }
+                });
             }
         })
         .register();
@@ -378,7 +391,9 @@ fn listen_to_settings(news: &Rc<News>, registry: &RegistryRc, global: &GlobalObj
             move |_, key, _, value| {
                 let rate = value.and_then(|value| value.parse().ok());
                 if let (Some("clock.rate"), Some(news)) = (key, news.upgrade()) {
-                    news.graph.borrow_mut().set_rate(rate.unwrap_or(0));
+                    guard(&news, || {
+                        news.graph.borrow_mut().set_rate(rate.unwrap_or(0))
+                    });
                 }
                 0
             }
@@ -500,5 +515,19 @@ fn take(stream: &Stream, mut each: impl FnMut(&[u8])) {
         if let Some(block) = data.data().and_then(|data| data.get(offset..offset + size)) {
             each(block);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_panic_in_a_callback_ends_the_connection() {
+        let news = News::default();
+        guard(&news, || {});
+        assert_eq!(*news.closed.borrow(), None);
+        guard(&news, || panic!("a fault"));
+        assert!(news.closed.borrow().is_some());
     }
 }

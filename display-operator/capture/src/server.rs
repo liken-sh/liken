@@ -9,6 +9,7 @@ use crate::conversion::Conversion;
 use crate::encoding::codecs_of_a_screen;
 use crate::failure::{Failure, Reason};
 use crate::metrics::{Cause, Metrics};
+use crate::panics;
 use crate::request::Request;
 use crate::settings::Settings;
 use crate::slots::Slots;
@@ -102,7 +103,7 @@ impl Server {
         });
         let screen = looked
             .await
-            .unwrap_or_else(|error| Err(Fault::Lost(error.to_string())));
+            .unwrap_or_else(|_| Err(Fault::Lost(panics::FAULT.to_string())));
         let screen = screen.map_err(|fault| capture::compositor(&connector, fault))?;
         let facts = Facts {
             width: screen.size.width,
@@ -161,9 +162,11 @@ impl HttpBody for Body {
     ) -> Poll<Option<io::Result<Frame<Bytes>>>> {
         match self.get_mut() {
             Body::Whole(text) => Poll::Ready(text.take().map(|text| Ok(Frame::data(text)))),
-            Body::Pieces(pieces) => pieces
-                .poll_recv(context)
-                .map(|piece| piece.map(|piece| piece.map(Frame::data))),
+            Body::Pieces(pieces) => pieces.poll_recv(context).map(|piece| match piece {
+                Some(piece) => piece.map(|piece| Ok(Frame::data(piece))),
+                // The error closes the connection with no last chunk.
+                None => Some(Err(io::Error::other("the capture broke off"))),
+            }),
         }
     }
 

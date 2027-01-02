@@ -72,6 +72,9 @@ The Wayland client is the crate `wayland-client`, with code that is made from we
 place of about 1,200 lines by hand. The rows of a frame go from weston's memory straight into
 ffmpeg's pipe. weston's layout module doesn't change.
 
+**A panic in one request ends that request,** and the captures of the other screens go on.
+`audio-operator` plan 21 says what it ends and what it costs.
+
 **ffmpeg stays a process for each request.** A GPU driver that crashes or takes too much memory then
 ends one capture. The CPU of a clip stays as it is, because nearly all of it is ffmpeg's.
 

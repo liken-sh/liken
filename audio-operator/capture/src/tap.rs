@@ -5,6 +5,7 @@ use crate::failure::{Failure, Reason};
 use crate::graph::Found;
 use crate::log;
 use crate::metrics::Cause;
+use crate::panics;
 use crate::recorder::{Fault, Job, Recording};
 use crate::request::Request;
 use crate::samples::{self, Account, PIECE, Reader, Span};
@@ -13,7 +14,6 @@ use crate::wav;
 use bytes::Bytes;
 use http::header::{CONTENT_TYPE, HeaderValue, X_CONTENT_TYPE_OPTIONS};
 use hyper::Response;
-use std::io;
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -21,8 +21,10 @@ use tokio::process::{ChildStdin, ChildStdout};
 use tokio::sync::{OwnedSemaphorePermit, mpsc, oneshot};
 use tokio::task::{JoinHandle, spawn_blocking};
 
-/// The part of a body that the client gets next, or the error that breaks the response off.
-pub type Piece = io::Result<Bytes>;
+/// The part of a body that the client gets next, or nothing after the last one. When the task goes
+/// away without that, the response breaks off, so the client can't take a broken tap for a whole
+/// one.
+pub type Piece = Option<Bytes>;
 
 type Answer = oneshot::Sender<Result<Response<Body>, Failure>>;
 
@@ -73,16 +75,13 @@ async fn run(server: Arc<Server>, request: Request, mut answer: Answer) {
     // A client that left before this has dropped the other end, and then the first piece finds
     // nobody.
     let _ = answer.send(Ok(response));
-    server.metrics.began();
+    let active = server.metrics.began();
     let found = tap.found;
     let ended = tap.serve(&server, &request, &body).await;
+    drop(active);
     line(&id, &request, &found, arrived, &ended.words);
-    if ended.is_cut {
-        // The client has the last piece when it takes this one's place. The error then closes the
-        // connection with no last chunk, so the client can't take a broken tap for a whole one.
-        if let Ok(place) = body.reserve().await {
-            place.send(Err(io::Error::other("the tap broke off")));
-        }
+    if !ended.is_cut {
+        let _ = body.send(None).await;
     }
 }
 
@@ -188,7 +187,7 @@ async fn begin(
 async fn fault(recorder: JoinHandle<Result<(), Fault>>) -> Option<Fault> {
     match recorder.await {
         Ok(ended) => ended.err(),
-        Err(error) => Some(Fault::Unavailable(error.to_string())),
+        Err(_) => Some(Fault::Unavailable(panics::FAULT.to_string())),
     }
 }
 
@@ -231,7 +230,7 @@ impl Tap {
                 let mut piece = Some(Bytes::from(header));
                 while let Some(bytes) = piece {
                     let count = bytes.len() as u64;
-                    if body.send(Ok(bytes)).await.is_err() {
+                    if body.send(Some(bytes)).await.is_err() {
                         break;
                     }
                     sent += count;
@@ -251,7 +250,7 @@ impl Tap {
                     };
                     let Ok(count @ 1..) = read else { break };
                     let bytes = Bytes::copy_from_slice(&piece[..count]);
-                    if body.send(Ok(bytes)).await.is_err() {
+                    if body.send(Some(bytes)).await.is_err() {
                         break;
                     }
                     sent += count as u64;

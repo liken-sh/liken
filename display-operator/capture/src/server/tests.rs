@@ -271,3 +271,74 @@ async fn another_route_is_not_found() {
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{method} {path}");
     }
 }
+
+/// An ffmpeg that notes its number, and writes until somebody kills it.
+const ENDLESS: &str = "echo $$ >> $0.processes\nwhile echo more; do sleep 0.01; done";
+
+/// An ffmpeg that notes its number, and ends at the end of its input, as the real one does.
+const COPIES: &str = "echo $$ >> $0.processes\nexec cat";
+
+/// A server that is in the middle of a stream, and has a place for one more capture.
+async fn with_a_stream(encoder: &str) -> (Arc<Server>, Fake, Body) {
+    let (mut server, fake) = server(screen(), encoder);
+    Arc::get_mut(&mut server).expect("the server").slots = Slots::new(2);
+    let stream =
+        r#"{"connector":"HDMI-A-1","format":"mjpeg","beginSeconds":0,"framerate":30,"quality":85}"#;
+    let mut body = ask(&server, "POST", "/capture", stream.into())
+        .await
+        .into_body();
+    goes_on(&mut body).await;
+    (server, fake, body)
+}
+
+/// Reads a few more pieces of a capture.
+async fn goes_on(body: &mut Body) {
+    for _ in 0..5 {
+        let piece = timeout(Duration::from_secs(10), body.frame()).await;
+        piece.expect("a piece").expect("a piece").expect("a piece");
+    }
+}
+
+/// Waits until only the stream is left, with its place and its ffmpeg.
+async fn only_the_stream_is_left(server: &Arc<Server>, fake: &Fake) {
+    is_free_again(server).await;
+    let processes = fs::read_to_string(fake.folder().join("ffmpeg.processes"));
+    let processes = processes.expect("the numbers");
+    let processes: Vec<&str> = processes.lines().collect();
+    assert!(runs(processes[0]), "the stream has no ffmpeg any more");
+    let ended = async {
+        while processes.get(1).is_some_and(|process| runs(process)) {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    let ended = timeout(Duration::from_secs(10), ended).await;
+    ended.expect("the other ffmpeg still runs");
+}
+
+#[tokio::test]
+async fn a_panic_in_the_task_of_a_capture_ends_that_capture_alone() {
+    let (server, fake, mut stream) = with_a_stream(ENDLESS).await;
+    server.metrics.overflow();
+
+    let response = ask(&server, "POST", "/capture", CLIP.into()).await;
+
+    let (_, broke_off) = read_all(response.into_body()).await;
+    assert!(broke_off, "the body ended as if it were whole");
+    only_the_stream_is_left(&server, &fake).await;
+    goes_on(&mut stream).await;
+}
+
+#[tokio::test]
+async fn a_panic_in_the_thread_of_a_capture_ends_that_capture_alone() {
+    let (server, fake, mut stream) = with_a_stream(COPIES).await;
+    let response = ask(&server, "POST", "/capture", CLIP.into()).await;
+    server.metrics.overflow_frames(crate::request::Format::Mp4);
+
+    let (_, broke_off) = read_all(response.into_body()).await;
+
+    assert!(broke_off, "the body ended as if it were whole");
+    only_the_stream_is_left(&server, &fake).await;
+    goes_on(&mut stream).await;
+    let active = r#"display_captures_active{aspect="screen"} 1"#.to_string();
+    assert!(series(&server).contains(&active), "{:?}", series(&server));
+}
